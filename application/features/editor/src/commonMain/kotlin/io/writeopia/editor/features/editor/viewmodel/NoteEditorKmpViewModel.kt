@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTime::class, ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalTime::class, ExperimentalCoroutinesApi::class, FlowPreview::class)
 
 package io.writeopia.editor.features.editor.viewmodel
 
@@ -89,6 +89,7 @@ import io.writeopia.writingagent.controller.WritingAgentController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -101,6 +102,7 @@ import kotlinx.coroutines.flow.StateFlow
 import io.writeopia.ui.model.EquationEvent
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -237,6 +239,8 @@ class NoteEditorKmpViewModel(
         }
     }
 
+    private var currentWorkspaceId: String = Workspace.disconnectedWorkspace().id
+
     init {
         // While Claude Code writes, the writing agent stays quiet: no suggestions, no offers. The
         // first value counts too: Claude opens editors while AI mode is already on.
@@ -254,32 +258,56 @@ class NoteEditorKmpViewModel(
 
         viewModelScope.launch(Dispatchers.Default) {
             writeopiaManager.workspaceIdFlow.collect { workspaceId ->
-                val workspaceUsersNotAvailable = workspaceApi == null ||
-                    workspaceId.isBlank() ||
-                    workspaceId == Workspace.disconnectedWorkspace().id ||
-                    !authRepository.isLoggedIn()
+                currentWorkspaceId = workspaceId
+                writeopiaManager.clearMentionSearch()
+            }
+        }
 
-                if (workspaceUsersNotAvailable) {
-                    writeopiaManager.setWorkspaceUsers(emptyList())
-                } else {
-                    when (val result = workspaceApi.getWorkspaceMemberUsers(workspaceId)) {
-                        is ResultData.Complete -> {
-                            val users = result.data
-                                .filter { it.username.isNotBlank() }
-                                .map { user ->
-                                    MentionUser(
-                                        id = user.id,
-                                        name = user.name,
-                                        username = user.username,
-                                    )
-                                }
-                            writeopiaManager.setWorkspaceUsers(users)
+        viewModelScope.launch(Dispatchers.Default) {
+            writeopiaManager.mentionSearchQuery
+                .debounce(200)
+                .distinctUntilChanged()
+                .collect { query ->
+                    if (query == null) {
+                        return@collect
+                    }
+
+                    val workspaceId = currentWorkspaceId
+                    val workspaceUsersNotAvailable = workspaceApi == null ||
+                        workspaceId.isBlank() ||
+                        workspaceId == Workspace.disconnectedWorkspace().id ||
+                        !authRepository.isLoggedIn()
+
+                    if (workspaceUsersNotAvailable) {
+                        writeopiaManager.setWorkspaceUsers(emptyList())
+                    } else {
+                        val result = workspaceApi.searchUsers(
+                            workspaceId = workspaceId,
+                            usernameQuery = query,
+                            page = 1,
+                            pageSize = 10,
+                            membersOnly = true,
+                        )
+                        when (result) {
+                            is ResultData.Complete -> {
+                                val users = result.data.users
+                                    .filter { it.username.isNotBlank() }
+                                    .map { user ->
+                                        MentionUser(
+                                            id = user.id,
+                                            name = user.name,
+                                            username = user.username,
+                                        )
+                                    }
+                                writeopiaManager.setWorkspaceUsers(users)
+                            }
+
+                            else -> {
+                                writeopiaManager.setWorkspaceUsers(emptyList())
+                            }
                         }
-
-                        else -> writeopiaManager.setWorkspaceUsers(emptyList())
                     }
                 }
-            }
         }
 
         viewModelScope.launch(Dispatchers.Default) {
