@@ -16,6 +16,9 @@ public extension EnvironmentValues {
     @Entry var wrOnboardingCrowdedByKeyboard: Bool = false
     /// Where a phone's onboarding step keeps the bottom of its main action (`wrKeyboardAnchor()`).
     @Entry var wrKeyboardAnchorBox: WrKeyboardAnchorBox? = nil
+    /// True where folder and document icons are all drawn in the icon gray, whatever color was
+    /// picked for them, like the tree of the v4 sidebar.
+    @Entry var wrMonochromeIcons: Bool = false
 }
 
 public extension View {
