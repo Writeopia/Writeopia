@@ -77,6 +77,7 @@ import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.ui.components.AutoScrollLazyVerticalGrid
+import io.writeopia.ui.utils.depthIndent
 import io.writeopia.ui.components.AutoScrollLazyVerticalStaggeredGrid
 import io.writeopia.ui.components.SwipeBox
 import io.writeopia.ui.components.multiselection.SelectableByDrag
@@ -892,15 +893,17 @@ private fun DocumentItem(
                                 }
                             }
 
-                            drawers[storyStep.type.number]?.Step(
-                                step = storyStep,
-                                drawInfo = DrawInfo(
-                                    editable = false,
-                                    position = Rank.at(i),
-                                    selectMode = documentUi.selected,
-                                    extraData = extraData
-                                ),
-                            )
+                            Box(modifier = Modifier.depthIndent(storyStep)) {
+                                drawers[storyStep.type.number]?.Step(
+                                    step = storyStep,
+                                    drawInfo = DrawInfo(
+                                        editable = false,
+                                        position = Rank.at(i),
+                                        selectMode = documentUi.selected,
+                                        extraData = extraData
+                                    ),
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))

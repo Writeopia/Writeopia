@@ -342,6 +342,11 @@ class SqlDelightDocumentRepositoryTest {
     }
 
     @Test
+    fun `the depth of the steps is saved and loaded`() = runTest {
+        DocumentRepositoryTests(documentRepository).saveAndLoadStepDepth()
+    }
+
+    @Test
     fun deletedStepLeavesATombstoneAndNeverComesBack() = runTest {
         DocumentRepositoryTests(documentRepository).deletedStepLeavesATombstoneAndNeverComesBack()
     }

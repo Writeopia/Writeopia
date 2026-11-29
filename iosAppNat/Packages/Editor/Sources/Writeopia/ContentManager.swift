@@ -100,7 +100,8 @@ public struct ContentManager {
                 checked: newType.number == StoryType.checkItem.number ? false : nil,
                 tags: carriedTags,
                 spans: line.spans,
-                position: Rank.first
+                position: Rank.first,
+                depth: step.depth
             )
         }
 
@@ -138,12 +139,26 @@ public struct ContentManager {
 
     /// Backspace at the start of a step.
     ///
+    /// - An indented step goes one level to the left first, and nothing else changes.
     /// - A list or checklist item becomes a regular paragraph first.
     /// - A heading, box or card becomes a plain paragraph first.
     /// - When the previous step isn't text (divider, link...), that step is removed.
     /// - Otherwise the text joins the previous text step, keeping its spans.
     public func onErase(_ erase: Action.EraseStory, in stories: [String: StoryStep]) -> StoryState? {
         let step = erase.storyStep
+
+        if step.depth > 0, !step.isTitle {
+            var newStep = step
+            newStep.depth -= 1
+            var newStories = stories
+            newStories.place(newStep, at: erase.position)
+            return StoryState(
+                stories: newStories,
+                lastEdit: .whole,
+                focus: erase.position,
+                selection: .cursor(0, at: erase.position)
+            )
+        }
 
         if step.isListLike {
             var newStep = step

@@ -369,7 +369,9 @@ class ContentHandler(
                 type = lineBreakMap(storyStep.type),
                 text = text,
                 tags = carryOverTags,
-                spans = splitSpans.getOrElse(index + 1) { emptySet() }
+                spans = splitSpans.getOrElse(index + 1) { emptySet() },
+                // A new line stays as far to the right as the line it came from.
+                depth = storyStep.depth
             )
         }
 

@@ -539,6 +539,32 @@ public final class WriteopiaStateManager {
         apply(writeopiaManager.onErase(Action.EraseStory(storyStep: step, position: position), state: currentStory))
     }
 
+    /// Tab (`delta` 1) and Shift+Tab (`delta` -1) in the step `stepId`: the selected lines when
+    /// there are some, otherwise that step, move one level of indentation to the right or the
+    /// left. An edit like any other: it can be undone and the steps changed are saved and sent.
+    /// The cursor stays where it is.
+    public func changeDepth(by delta: Int, stepId: String) {
+        guard isEditable, !isInputLocked else { return }
+        let positions = hasSelectedLines ? selectedPositions : (find(stepId).map { [$0.0] } ?? [])
+        guard !positions.isEmpty else { return }
+        commit(writeopiaManager.changeDepth(by: delta, positions: positions, state: currentStory))
+    }
+
+    /// The indent and outdent buttons of the menus: the selected lines, or the line with the
+    /// cursor (see `blockPositions`).
+    public func changeDepthOfBlocks(by delta: Int) {
+        guard !isInputLocked else { return }
+        applyToBlocks { writeopiaManager.changeDepth(by: delta, positions: $0, state: $1) }
+    }
+
+    /// Whether some block can still move `delta` levels: drives the indent and outdent buttons.
+    public func canChangeDepthOfBlocks(by delta: Int) -> Bool {
+        blockPositions.contains { position in
+            guard let step = currentStory.stories[position], !step.isTitle else { return false }
+            return StoryStep.clampedDepth(step.depth + delta) != step.depth
+        }
+    }
+
     public func onFocusChange(stepId: String, hasFocus: Bool) {
         guard let (position, _) = find(stepId) else { return }
         if hasFocus {

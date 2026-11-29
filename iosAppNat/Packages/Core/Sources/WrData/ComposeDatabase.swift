@@ -138,7 +138,7 @@ struct ComposeDatabase {
         let rows = try db.query(
             """
             SELECT id, document_id, \(c("type")), \(c("parent_id")), \(c("url")), \(c("path")), \(c("text")), \(c("checked")),
-            \(c("position")), \(c("background_color")), \(c("tags")), \(c("spans")), \(c("link_to_document")), \(c("last_updated_at"))
+            \(c("position")), \(c("background_color")), \(c("tags")), \(c("spans")), \(c("link_to_document")), \(c("last_updated_at")), \(c("depth"))
             FROM storyStepEntity ORDER BY position
             """
         ) { row -> (documentId: String, step: StoryStep)? in
@@ -158,7 +158,8 @@ struct ComposeDatabase {
                 documentLink: row.text(12).map { DocumentLink(id: $0) },
                 parentId: row.text(3),
                 decoration: row.integer(9).map { Decoration(backgroundColor: Int($0)) },
-                lastUpdatedAt: row.integer(13)
+                lastUpdatedAt: row.integer(13),
+                depth: Int(row.integer(14) ?? 0)
             )
             return (documentId, step)
         }

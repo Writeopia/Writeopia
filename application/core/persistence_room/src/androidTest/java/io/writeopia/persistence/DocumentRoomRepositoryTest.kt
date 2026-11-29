@@ -65,6 +65,11 @@ class DocumentRoomRepositoryTest {
     }
 
     @Test
+    fun saveAndLoadStepDepth() = runTest {
+        documentRepositoryTests.saveAndLoadStepDepth()
+    }
+
+    @Test
     fun saveAndLoadASimpleDocument() = runTest {
         val id = GenerateId.generate()
         val document = Document(

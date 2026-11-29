@@ -49,6 +49,7 @@ struct EditorBottomMenu: View {
                     .accessibilityIdentifier("editor.menu.highlight")
                     MenuButton(systemImage: "link", label: "Link", isActive: manager.isSpanActive(.link), action: onLinkClick)
                         .accessibilityIdentifier("editor.menu.link")
+                    DepthButtons(manager: manager, identifierPrefix: "editor.menu")
                     MenuButton(systemImage: "pencil.and.scribble", label: "Drawing", action: onDrawingClick)
                         .accessibilityIdentifier("editor.menu.drawing")
                     PhotosPicker(selection: $pickedPhoto, matching: .images, photoLibrary: .shared()) {
@@ -138,6 +139,7 @@ struct SelectionMenu: View {
                         typeButton(.checkItem, systemImage: "checkmark.square", label: "Checkbox")
                         typeButton(.unorderedListItem, systemImage: "list.bullet", label: "List item")
                         typeButton(.codeBlock, systemImage: "chevron.left.forwardslash.chevron.right", label: "Code block")
+                        DepthButtons(manager: manager, identifierPrefix: "selection")
                         MenuButton(
                             systemImage: "square.dashed.inset.filled",
                             label: "Box/Card",
@@ -311,6 +313,24 @@ struct MenuIcon: View {
             .foregroundStyle(Color.primary)
             .frame(width: 40, height: 40)
             .contentShape(Circle())
+    }
+}
+
+/// Indent and outdent of the line with the cursor or the selected lines, for the devices with no
+/// Tab key (Tab and Shift+Tab do the same on a hardware keyboard).
+struct DepthButtons: View {
+    let manager: WriteopiaStateManager
+    let identifierPrefix: String
+
+    var body: some View {
+        MenuButton(systemImage: "decrease.indent", label: "Outdent", isEnabled: manager.canChangeDepthOfBlocks(by: -1)) {
+            manager.changeDepthOfBlocks(by: -1)
+        }
+        .accessibilityIdentifier("\(identifierPrefix).outdent")
+        MenuButton(systemImage: "increase.indent", label: "Indent", isEnabled: manager.canChangeDepthOfBlocks(by: 1)) {
+            manager.changeDepthOfBlocks(by: 1)
+        }
+        .accessibilityIdentifier("\(identifierPrefix).indent")
     }
 }
 

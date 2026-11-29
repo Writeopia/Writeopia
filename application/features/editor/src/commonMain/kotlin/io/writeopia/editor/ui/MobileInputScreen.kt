@@ -56,6 +56,8 @@ internal fun MobileInputScreen(
     onImageClick: () -> Unit = {},
     onSpreadsheetClick: () -> Unit = {},
     onAiClick: () -> Unit = {},
+    onIndentClick: () -> Unit = {},
+    onOutdentClick: () -> Unit = {},
     isWorkspaceOfflineState: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     val canUndo by canUndoState.collectAsState()
@@ -195,6 +197,30 @@ internal fun MobileInputScreen(
                         imageVector = WrIcons.highlight,
                         contentDescription = "Highlight",
 //                    stringResource(R.string.undo),
+                        tint = buttonColor
+                    )
+
+                    Spacer(modifier = Modifier.width(15.dp))
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(buttonShape)
+                            .clickable { onOutdentClick() }
+                            .padding(iconPadding),
+                        imageVector = WrIcons.outdent,
+                        contentDescription = "Outdent",
+                        tint = buttonColor
+                    )
+
+                    Spacer(modifier = Modifier.width(15.dp))
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(buttonShape)
+                            .clickable { onIndentClick() }
+                            .padding(iconPadding),
+                        imageVector = WrIcons.indent,
+                        contentDescription = "Indent",
                         tint = buttonColor
                     )
 

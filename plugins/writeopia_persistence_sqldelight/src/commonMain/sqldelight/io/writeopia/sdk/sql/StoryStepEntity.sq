@@ -15,7 +15,9 @@ CREATE TABLE storyStepEntity (
   tags TEXT NOT NULL,
   spans TEXT NOT NULL,
   link_to_document TEXT,
-  last_updated_at INTEGER
+  last_updated_at INTEGER,
+  -- How far the step is shifted to the right, 0 to 2 (StoryStep.depth).
+  depth INTEGER NOT NULL DEFAULT 0
 );
 
 selectByDocumentId:
@@ -32,14 +34,14 @@ WHERE path IS NOT NULL
   AND (url IS NULL OR url = '');
 
 insert:
-INSERT INTO storyStepEntity(id, local_id, type, parent_id, url, path, text, checked, position, document_id, is_group, has_inner_steps, background_color, tags, spans, link_to_document, last_updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO storyStepEntity(id, local_id, type, parent_id, url, path, text, checked, position, document_id, is_group, has_inner_steps, background_color, tags, spans, link_to_document, last_updated_at, depth)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO
 UPDATE SET id=excluded.id, local_id=excluded.local_id, type=excluded.type, parent_id=excluded.parent_id,
 url=excluded.url, path=excluded.path, text=excluded.text, checked=excluded.checked, position=excluded.position,
 document_id=excluded.document_id, is_group=excluded.is_group, has_inner_steps=excluded.has_inner_steps,
 background_color=excluded.background_color, tags=excluded.tags, spans=excluded.spans, link_to_document=excluded.link_to_document,
-last_updated_at=excluded.last_updated_at;
+last_updated_at=excluded.last_updated_at, depth=excluded.depth;
 
 updateUrl:
 UPDATE storyStepEntity

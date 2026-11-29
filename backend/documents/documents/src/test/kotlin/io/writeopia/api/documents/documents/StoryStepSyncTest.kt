@@ -4,6 +4,7 @@ package io.writeopia.api.documents.documents
 
 import io.writeopia.sdk.utils.iterables.Rank
 import io.writeopia.api.documents.documents.repository.getDocumentById
+import io.writeopia.api.documents.documents.repository.getDocumentWithContentById
 import io.writeopia.api.documents.documents.repository.getStoryStepsAfterTime
 import io.writeopia.api.documents.documents.repository.saveDocument
 import io.writeopia.sdk.models.document.Document
@@ -76,6 +77,25 @@ class StoryStepSyncTest {
         assertEquals(editedAt, document.lastUpdatedAt.toEpochMilliseconds())
         // Server time: a folder diff from before this sync now lists the document.
         assertTrue(document.lastSyncedAt!!.toEpochMilliseconds() >= before)
+    }
+
+    @Test
+    fun `the depth of a synced step is stored and read back`() = runBlocking {
+        storeDocument(lastUpdatedAt = editedAt - 60_000, lastSyncedAt = editedAt - 60_000)
+
+        DocumentsService.syncStorySteps(
+            documentId = documentId,
+            workspaceId = workspaceId,
+            request = request(
+                StoryStep(id = "line", type = StoryTypes.UNORDERED_LIST_ITEM.type, text = "Sub item", depth = 2),
+                editedAt
+            ),
+            writeopiaDb = db
+        )
+
+        val steps = db.getDocumentWithContentById(documentId, workspaceId)!!.content.values
+        assertEquals(2, steps.single { it.id == "line" }.depth)
+        assertEquals(0, steps.single { it.id == "title" }.depth)
     }
 
     @Test
