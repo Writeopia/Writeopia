@@ -150,6 +150,16 @@ public struct WriteopiaManager {
         }
     }
 
+    /// Moves each step at `positions` `delta` levels of indentation to the right (to the left when
+    /// negative), within `0...StoryStep.maxDepth`. The title never moves.
+    public func changeDepth(by delta: Int, positions: [String], state: StoryState) -> StoryState {
+        mapSteps(positions, state: state) { step in
+            var step = step
+            step.depth = StoryStep.clampedDepth(step.depth + delta)
+            return step
+        }
+    }
+
     /// Adds `tag` to each step at `positions`, or removes it from the steps that have it, like
     /// `toggleTagForStories` of the SDK.
     public func toggleTag(_ tag: BlockTag, positions: [String], state: StoryState) -> StoryState {

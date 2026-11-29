@@ -835,6 +835,38 @@ class WriteopiaStateManager(
     }
 
     /**
+     * Shifts the step at [position] by [delta] levels: to the right when positive, to the left
+     * when negative, kept between 0 and [StoryStep.MAX_DEPTH]. The title never shifts. The
+     * cursor stays at [cursor] when given.
+     *
+     * @return true when the depth changed.
+     */
+    fun changeDepth(position: String, delta: Int, cursor: Int? = null): Boolean {
+        if (!isEditable) return false
+        val step = getStory(position) ?: return false
+        if (step.type.number == StoryTypes.TITLE.type.number) return false
+
+        val depth = StoryStep.clampDepth(step.depth + delta)
+        if (depth == step.depth) return false
+
+        changeStoryState(
+            Action.StoryStateChange(
+                storyStep = step.copy(depth = depth),
+                position = position,
+                selectionStart = cursor,
+                selectionEnd = cursor
+            )
+        )
+        return true
+    }
+
+    /** Shifts the step being edited one level to the right, like Tab. */
+    fun indent(): Boolean = changeDepth(currentPosition(), 1, _currentStory.value.selection.start)
+
+    /** Shifts the step being edited one level to the left, like Shift+Tab. */
+    fun outdent(): Boolean = changeDepth(currentPosition(), -1, _currentStory.value.selection.start)
+
+    /**
      * Creates a line break. When a line break happens, the line it divided into two [StoryStep]s
      * of the same, if possible, or the next line will be a Message.
      *

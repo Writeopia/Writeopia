@@ -343,6 +343,7 @@ private struct SideTextPanel: View {
                 typeButton(.checkItem, systemImage: "checkmark.square", label: "Checkbox")
                 typeButton(.unorderedListItem, systemImage: "list.bullet", label: "List item")
                 typeButton(.codeBlock, systemImage: "chevron.left.forwardslash.chevron.right", label: "Code block")
+                DepthButtons(manager: manager, identifierPrefix: "side")
             }
             chips([
                 (String(localized: "Box"), manager.blocksHave(.box), { manager.toggleTag(.box) }),

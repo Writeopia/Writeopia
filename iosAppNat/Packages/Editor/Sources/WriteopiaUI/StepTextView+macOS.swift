@@ -257,10 +257,17 @@ struct StepTextViewRepresentable: NSViewRepresentable {
                 return true
 
             case #selector(NSResponder.insertTab(_:)):
-                // Tab accepts the AI suggestions, like the Compose app; it never indents.
+                // Tab accepts the AI suggestions, like the Compose app; otherwise it indents the
+                // line. Never a tab character, never another field.
                 if manager.hasAiSuggestions {
                     manager.acceptAiSuggestions()
+                } else {
+                    manager.changeDepth(by: 1, stepId: parent.step.id)
                 }
+                return true
+
+            case #selector(NSResponder.insertBacktab(_:)):
+                manager.changeDepth(by: -1, stepId: parent.step.id)
                 return true
 
             case #selector(NSResponder.cancelOperation(_:)):

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.writeopia.ui.utils.depthIndent
 import io.writeopia.sdk.model.story.Selection
 import io.writeopia.ui.draganddrop.target.DraggableScreen
 import io.writeopia.ui.drawer.StoryStepDrawer
@@ -50,13 +51,15 @@ fun WriteopiaEditor(
                         val isOnDragSpace = drawStory.storyStep.localId == "onDragSpace"
 
                         Box(
-                            modifier = Modifier.animateItem(
-                                placementSpec = tween(
-                                    durationMillis = if (isOnDragSpace) 80 else 100
-                                ),
-                                fadeInSpec = null,
-                                fadeOutSpec = null
-                            )
+                            modifier = Modifier
+                                .animateItem(
+                                    placementSpec = tween(
+                                        durationMillis = if (isOnDragSpace) 80 else 100
+                                    ),
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null
+                                )
+                                .depthIndent(drawStory.storyStep)
                         ) {
                             drawers[drawStory.storyStep.type.number]?.Step(
                                 step = drawStory.storyStep,

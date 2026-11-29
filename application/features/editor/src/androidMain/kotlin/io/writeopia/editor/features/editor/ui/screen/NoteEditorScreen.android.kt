@@ -286,6 +286,8 @@ internal fun NoteEditorScreen(
                         onCardClick = noteEditorViewModel::toggleCardBlock,
                         onAiClick = { showAiDialog = true },
                         onSelectedLinesAiClick = { showSelectedLinesAiDialog = true },
+                        onIndentClick = noteEditorViewModel::onIndentClick,
+                        onOutdentClick = noteEditorViewModel::onOutdentClick,
                         isWorkspaceOfflineState = noteEditorViewModel.isWorkspaceOffline
                     )
                 }
@@ -699,6 +701,8 @@ private fun BottomScreen(
     onCardClick: () -> Unit = {},
     onAiClick: () -> Unit = {},
     onSelectedLinesAiClick: () -> Unit = {},
+    onIndentClick: () -> Unit = {},
+    onOutdentClick: () -> Unit = {},
     isWorkspaceOfflineState: StateFlow<Boolean> = MutableStateFlow(false)
 ) {
     val edit by editState.collectAsState()
@@ -737,6 +741,8 @@ private fun BottomScreen(
                     onImageClick = onImageClick,
                     onSpreadsheetClick = onSpreadsheetClick,
                     onAiClick = onAiClick,
+                    onIndentClick = onIndentClick,
+                    onOutdentClick = onOutdentClick,
                     isWorkspaceOfflineState = isWorkspaceOfflineState
                 )
             }

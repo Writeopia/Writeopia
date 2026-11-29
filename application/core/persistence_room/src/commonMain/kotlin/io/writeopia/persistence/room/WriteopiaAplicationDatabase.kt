@@ -63,7 +63,7 @@ expect object AppDatabaseConstructor : RoomDatabaseConstructor<WriteopiaApplicat
         TokenEntity::class,
         WorkspaceEntity::class
     ],
-    version = 40,
+    version = 41,
     exportSchema = false
 )
 @TypeConverters(IdListConverter::class)
@@ -122,7 +122,8 @@ abstract class WriteopiaApplicationDatabase : RoomDatabase() {
                     MIGRATION_36_37,
                     MIGRATION_37_38,
                     MIGRATION_38_39,
-                    MIGRATION_39_40
+                    MIGRATION_39_40,
+                    MIGRATION_40_41
                 )
                 .addCallback(FtsTriggersCallback)
                 .fallbackToDestructiveMigration(dropAllTables = true)

@@ -25,5 +25,7 @@ data class StoryStepEntity(
     @ColumnInfo(name = "spans") val spans: String,
     @ColumnInfo(name = "link_to_document") val linkToDocument: String? = null,
     /** Epoch milliseconds of the last edit, compared with the backend copy by the sync. */
-    @ColumnInfo(name = "last_updated_at") val lastUpdatedAt: Long? = null
+    @ColumnInfo(name = "last_updated_at") val lastUpdatedAt: Long? = null,
+    /** How far the step is shifted to the right, 0 to 2 (StoryStep.depth). */
+    @ColumnInfo(name = "depth", defaultValue = "0") val depth: Int = 0
 )

@@ -75,6 +75,14 @@ struct StepTextViewRepresentable: UIViewRepresentable {
         textView.onEraseAtStart = { [weak manager, stepId = step.id] in
             manager?.onErase(stepId: stepId)
         }
+        textView.onTab = { [weak manager, stepId = step.id] backwards in
+            guard let manager else { return }
+            if !backwards, manager.hasAiSuggestions {
+                manager.acceptAiSuggestions()
+            } else {
+                manager.changeDepth(by: backwards ? -1 : 1, stepId: stepId)
+            }
+        }
 
         render(step, in: textView, coordinator: coordinator)
 
@@ -148,6 +156,11 @@ struct StepTextViewRepresentable: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            // A tab typed when the key command didn't catch it: indent instead of a tab character.
+            if text == "\t" {
+                (textView as? StepUITextView)?.onTab?(false)
+                return false
+            }
             guard text.contains("\n") else { return true }
 
             // Return (or pasting several lines) splits the step. The model decides the new layout.
@@ -205,9 +218,34 @@ struct StepTextViewRepresentable: UIViewRepresentable {
     }
 }
 
-/// Reports backspace when the cursor is at the very start, which `UITextViewDelegate` doesn't.
+/// Reports backspace when the cursor is at the very start, which `UITextViewDelegate` doesn't,
+/// and Tab / Shift+Tab of a hardware keyboard (`onTab(backwards)`), which indent the line instead
+/// of typing a tab or moving the focus.
 final class StepUITextView: UITextView {
     var onEraseAtStart: (() -> Void)?
+    var onTab: ((Bool) -> Void)?
+
+    private static let tabCommands: [UIKeyCommand] = {
+        let tab = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(indentLine))
+        let backtab = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(outdentLine))
+        for command in [tab, backtab] {
+            command.wantsPriorityOverSystemBehavior = true
+        }
+        return [tab, backtab]
+    }()
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard isFirstResponder, isEditable else { return super.keyCommands }
+        return Self.tabCommands + (super.keyCommands ?? [])
+    }
+
+    @objc private func indentLine() {
+        onTab?(false)
+    }
+
+    @objc private func outdentLine() {
+        onTab?(true)
+    }
 
     /// The document is the source of truth and keeps the history: without an undo manager the
     /// text view doesn't undo on its own, and Cmd+Z of a hardware keyboard reaches the editor's

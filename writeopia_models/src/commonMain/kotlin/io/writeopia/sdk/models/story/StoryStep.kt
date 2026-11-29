@@ -66,12 +66,20 @@ data class StoryStep(
      * The timestamp when this StoryStep was last updated. Used for conflict resolution during
      * backend sync. This is in epoch milliseconds.
      */
-    val lastUpdatedAt: Long? = null
+    val lastUpdatedAt: Long? = null,
+    /**
+     * How far the step is shifted to the right, like an item of a sub-list: from 0 (no shift)
+     * to [MAX_DEPTH]. The drawers add [depth] steps of space at the start of the step.
+     */
+    val depth: Int = 0
 ) {
 
     val key: Int = localId.hashCode()
 
     val isGroup: Boolean = steps.isNotEmpty()
+
+    /** This step at [depth], kept between 0 and [MAX_DEPTH]. */
+    fun withDepth(depth: Int): StoryStep = copy(depth = clampDepth(depth))
 
     fun copyNewLocalId(localId: String = GenerateId.generate()): StoryStep = copy(localId = localId)
 
@@ -83,5 +91,13 @@ data class StoryStep(
         StoryTypes.TITLE -> true
 
         else -> false
+    }
+
+    companion object {
+        /** The deepest a step can be shifted. */
+        const val MAX_DEPTH = 2
+
+        /** [depth] kept between 0 and [MAX_DEPTH], for values read from storage or the network. */
+        fun clampDepth(depth: Int?): Int = (depth ?: 0).coerceIn(0, MAX_DEPTH)
     }
 }

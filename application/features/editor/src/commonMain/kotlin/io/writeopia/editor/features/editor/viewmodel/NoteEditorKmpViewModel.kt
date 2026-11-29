@@ -1142,6 +1142,16 @@ class NoteEditorKmpViewModel(
         writeopiaManager.onCodeBlockClicked()
     }
 
+    override fun onIndentClick() {
+        if (!isEditable.value) return
+        writeopiaManager.indent()
+    }
+
+    override fun onOutdentClick() {
+        if (!isEditable.value) return
+        writeopiaManager.outdent()
+    }
+
     override fun toggleHighLightBlock() {
         if (!isEditable.value) return
         writeopiaManager.toggleHighLightBlock()

@@ -21,5 +21,7 @@ data class StoryStepApi(
     @Serializable(with = RankSerializer::class)
     val position: String = Rank.FIRST,
     val documentLink: DocumentLinkApi? = null,
-    val lastUpdatedAt: Long? = null
+    val lastUpdatedAt: Long? = null,
+    /** 0 to 2; not written when 0 (the default), so documents without shifts read as before. */
+    val depth: Int = 0
 )

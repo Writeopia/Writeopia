@@ -235,6 +235,12 @@ interface NoteEditorViewModel : BackstackInform, BackstackHandler {
 
     fun onAddCodeBlockClick()
 
+    /** Shifts the line being edited one level to the right (see `StoryStep.depth`). */
+    fun onIndentClick()
+
+    /** Shifts the line being edited one level to the left. */
+    fun onOutdentClick()
+
     fun toggleHighLightBlock()
 
     fun toggleCardBlock()
