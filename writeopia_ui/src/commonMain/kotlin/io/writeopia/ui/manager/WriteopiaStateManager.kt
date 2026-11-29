@@ -542,6 +542,8 @@ class WriteopiaStateManager(
         val withNextPositions = NextPositionCalculator.calculate(normalized)
 
         _currentStory.value = StoryState(withNextPositions, LastEdit.Nothing)
+        // The steps changed outside changeStoryState: the same change must apply again.
+        lastStateChange = null
         _documentInfo.value = document.info()
         backStackManager.addState(_currentStory.value)
         _commentConversations.value = document.commentConversations

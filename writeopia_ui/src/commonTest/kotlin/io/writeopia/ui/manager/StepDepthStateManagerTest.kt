@@ -98,6 +98,32 @@ class StepDepthStateManagerTest {
     }
 
     @Test
+    fun theSameShiftAppliesAgainAfterTheDocumentIsReplaced() = runTest {
+        val manager = managerWith(StoryStep(type = StoryTypes.TEXT.type, text = "line"))
+        val original = manager.currentStory.value.stories
+
+        manager.changeDepth(Rank.at(1), 1)
+        assertEquals(1, manager.depthAt(Rank.at(1)))
+
+        // A sync brings back the line at depth 0, the very same step as before the shift.
+        val now = Clock.System.now()
+        manager.updateDocument(
+            Document(
+                content = original,
+                workspaceId = "",
+                createdAt = now,
+                lastUpdatedAt = now,
+                parentId = "root",
+                lastSyncedAt = null,
+            )
+        )
+        assertEquals(0, manager.depthAt(Rank.at(1)))
+
+        assertTrue(manager.changeDepth(Rank.at(1), 1))
+        assertEquals(1, manager.depthAt(Rank.at(1)), "the shift was dropped as a repeat")
+    }
+
+    @Test
     fun aNewLineKeepsTheDepthOfTheLineItCameFrom() = runTest {
         val manager = managerWith(StoryStep(type = StoryTypes.UNORDERED_LIST_ITEM.type, text = "first", depth = 2))
         val step = manager.currentStory.value.stories.getValue(Rank.at(1))

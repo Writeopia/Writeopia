@@ -72,6 +72,8 @@ struct StepTextViewRepresentable: UIViewRepresentable {
         if manager.isInputLocked, textView.isFirstResponder {
             DispatchQueue.main.async { textView.resignFirstResponder() }
         }
+        // A code block keeps its tab characters, like the Compose app; Shift+Tab still outdents.
+        textView.keepsTabs = step.type == .codeBlock
         textView.onEraseAtStart = { [weak manager, stepId = step.id] in
             manager?.onErase(stepId: stepId)
         }
@@ -156,8 +158,9 @@ struct StepTextViewRepresentable: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            // A tab typed when the key command didn't catch it: indent instead of a tab character.
-            if text == "\t" {
+            // A tab typed when the key command didn't catch it: indent instead of a tab character,
+            // except in a code block.
+            if text == "\t", (textView as? StepUITextView)?.keepsTabs != true {
                 (textView as? StepUITextView)?.onTab?(false)
                 return false
             }
@@ -224,6 +227,8 @@ struct StepTextViewRepresentable: UIViewRepresentable {
 final class StepUITextView: UITextView {
     var onEraseAtStart: (() -> Void)?
     var onTab: ((Bool) -> Void)?
+    /// Tab types a tab character instead of indenting (code blocks).
+    var keepsTabs = false
 
     private static let tabCommands: [UIKeyCommand] = {
         let tab = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(indentLine))
@@ -236,7 +241,8 @@ final class StepUITextView: UITextView {
 
     override var keyCommands: [UIKeyCommand]? {
         guard isFirstResponder, isEditable else { return super.keyCommands }
-        return Self.tabCommands + (super.keyCommands ?? [])
+        let commands = keepsTabs ? Self.tabCommands.filter { $0.modifierFlags.contains(.shift) } : Self.tabCommands
+        return commands + (super.keyCommands ?? [])
     }
 
     @objc private func indentLine() {
