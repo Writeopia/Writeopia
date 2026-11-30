@@ -65,6 +65,7 @@ class McpHandlerTest {
                 "add_tags",
                 "finish_writing",
                 "list_folders",
+                "list_documents",
                 "create_folder",
                 "search_documents",
                 "read_document"

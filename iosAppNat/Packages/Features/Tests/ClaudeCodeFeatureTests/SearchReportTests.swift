@@ -109,6 +109,7 @@ import Testing
             func append(documentId: String?, markdown: String) async -> LiveOutcome { .finished }
             func createFolder(name: String, parentId: String?) async -> LiveOutcome { .finished }
             func listFolders() async -> LiveOutcome { .finished }
+            func listDocuments(folderId: String?) async -> LiveOutcome { .finished }
             func finish() async -> LiveOutcome { .finished }
             func setHeaderImage(documentId: String?, description: String?) async -> LiveOutcome { .finished }
             func listTags() async -> LiveOutcome { .finished }

@@ -53,7 +53,8 @@ fun StoryStepEntity.toModel(
             .toSet(),
         documentLink = documentLink,
         dbPosition = position,
-        lastUpdatedAt = lastUpdatedAt
+        lastUpdatedAt = lastUpdatedAt,
+        depth = StoryStep.clampDepth(depth)
     )
 
 fun StoryStep.toEntity(position: String, documentId: String): StoryStepEntity =
@@ -74,5 +75,6 @@ fun StoryStep.toEntity(position: String, documentId: String): StoryStepEntity =
         tags = this.tags.joinToString(separator = ",") { it.tag.label },
         spans = this.spans.joinToString(separator = ",") { it.toText() },
         linkToDocument = documentLink?.id,
-        lastUpdatedAt = lastUpdatedAt
+        lastUpdatedAt = lastUpdatedAt,
+        depth = StoryStep.clampDepth(depth)
     )

@@ -36,6 +36,10 @@ private final class FakeDocuments: LiveDocumentsWriting {
         .folders([LiveFolder(id: "work", name: "Work", parentId: "root")], currentFolderId: "work")
     }
 
+    func listDocuments(folderId: String?) async -> LiveOutcome {
+        .documents(folder: LiveFolder(id: "work", name: "Work", parentId: "root"), [LiveDocument(id: "d1", title: "Notes")])
+    }
+
     var searched: [(String, Int)] = []
 
     func read(documentId: String, offset: Int) async -> LiveOutcome { .read("read \(documentId) from \(offset)") }
@@ -93,7 +97,7 @@ private func json(_ data: Data?) -> [String: Any] {
     @Test func listsTheTwoTools() async {
         let tools = (await call(#"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#)["result"] as? [String: Any])?["tools"] as? [[String: Any]]
 
-        #expect(tools?.compactMap { $0["name"] as? String } == ["create_document", "append_to_document", "set_header_image", "get_current_place", "list_tags", "add_tags", "finish_writing", "list_folders", "create_folder", "search_documents", "read_document"])
+        #expect(tools?.compactMap { $0["name"] as? String } == ["create_document", "append_to_document", "set_header_image", "get_current_place", "list_tags", "add_tags", "finish_writing", "list_folders", "list_documents", "create_folder", "search_documents", "read_document"])
     }
 
     @Test func createAnswersWithTheDocumentId() async {
@@ -204,6 +208,7 @@ private func json(_ data: Data?) -> [String: Any] {
             func append(documentId: String?, markdown: String) async -> LiveOutcome { .stopped }
             func createFolder(name: String, parentId: String?) async -> LiveOutcome { .stopped }
             func listFolders() async -> LiveOutcome { .stopped }
+            func listDocuments(folderId: String?) async -> LiveOutcome { .stopped }
             func finish() async -> LiveOutcome { .finished }
             func setHeaderImage(documentId: String?, description: String?) async -> LiveOutcome { .stopped }
             func listTags() async -> LiveOutcome { .stopped }
@@ -256,6 +261,35 @@ private func json(_ data: Data?) -> [String: Any] {
         let text = (((answer["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
 
         #expect(text.hasSuffix(#"The app has "Work" (folder_id: work) open: new documents and folders go there unless you pass a folder_id."#))
+    }
+}
+
+/// The same cases as `LiveFoldersTest.kt`: both apps answer list_documents word for word.
+@Suite struct DocumentListTests {
+    @Test func theDocumentsByTitleWithHowToLinkToThem() {
+        let text = DocumentList.describe(
+            folder: LiveFolder(id: "work", name: "Work", parentId: "root"),
+            documents: [LiveDocument(id: "d2", title: "plan"), LiveDocument(id: "d1", title: "Notes"), LiveDocument(id: "d3", title: " ")]
+        )
+
+        #expect(text == """
+        Documents in "Work" (folder_id: work) (3):
+        - Notes (document_id: d1)
+        - plan (document_id: d2)
+        - Untitled (document_id: d3)
+
+        To link to one, write a line holding only [its title](writeopia://document/<document_id>).
+        """)
+        #expect(DocumentList.describe(folder: nil, documents: []) == "Writeopia has no documents in the top level.")
+    }
+
+    @Test func listDocumentsAnswersTheDocuments() async {
+        let answer = json(await McpHandler(documents: FakeDocuments(), serverVersion: "t").handle(Data(
+            #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_documents","arguments":{}}}"#.utf8
+        )))
+        let text = (((answer["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+
+        #expect(text.contains("- Notes (document_id: d1)"))
     }
 }
 

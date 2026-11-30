@@ -209,7 +209,8 @@ extension StoryStep {
             documentLink: documentLink,
             parentId: parentId,
             decoration: decoration,
-            lastUpdatedAt: lastUpdatedAt
+            lastUpdatedAt: lastUpdatedAt,
+            depth: depth
         )
     }
 }

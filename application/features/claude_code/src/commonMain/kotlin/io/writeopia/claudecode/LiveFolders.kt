@@ -1,8 +1,10 @@
 package io.writeopia.claudecode
 
+import io.writeopia.claudecode.mcp.LiveDocument
 import io.writeopia.claudecode.mcp.LiveFolder
 import io.writeopia.core.folders.repository.folder.FolderRepository
 import io.writeopia.sdk.models.document.Folder
+import io.writeopia.sdk.repository.DocumentRepository
 
 /** The folders Claude Code can put documents in, and make. */
 interface LiveFolders {
@@ -16,6 +18,9 @@ interface LiveFolders {
 
     /** Every folder of the workspace, deleted ones left out. */
     suspend fun list(): List<LiveFolder>
+
+    /** The documents right inside [folderId] (not in its subfolders), deleted ones left out. */
+    suspend fun documents(folderId: String): List<LiveDocument>
 }
 
 /**
@@ -24,6 +29,7 @@ interface LiveFolders {
  */
 class RepositoryLiveFolders(
     private val folderRepository: FolderRepository,
+    private val documentRepository: DocumentRepository,
     private val workspaceId: suspend () -> String,
     private val currentFolder: () -> String,
 ) : LiveFolders {
@@ -54,4 +60,9 @@ class RepositoryLiveFolders(
         folderRepository.getFoldersForWorkspace(workspaceId())
             .filter { folder -> !folder.deleted }
             .map { folder -> LiveFolder(folder.id, folder.title, folder.parentId) }
+
+    override suspend fun documents(folderId: String): List<LiveDocument> =
+        documentRepository.loadDocumentsForFolder(folderId, workspaceId())
+            .filter { document -> !document.deleted }
+            .map { document -> LiveDocument(document.id, document.title) }
 }

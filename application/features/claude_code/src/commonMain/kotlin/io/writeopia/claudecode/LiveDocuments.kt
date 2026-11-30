@@ -9,6 +9,7 @@ import io.writeopia.claudecode.mcp.OpenDocument
 import io.writeopia.claudecode.mcp.FolderTree
 import io.writeopia.claudecode.mcp.DocumentSnapshot
 import io.writeopia.sdk.model.action.Action
+import io.writeopia.claudecode.mcp.LiveDocument
 import io.writeopia.claudecode.mcp.LiveFolder
 import io.writeopia.claudecode.markdown.LiveMarkdown
 import io.writeopia.core.folders.sync.ContentLoadActivity
@@ -57,6 +58,9 @@ class LiveDocuments(
         data class FolderCreated(val folderId: String, val name: String, val parentId: String) : Outcome
 
         data class Folders(val folders: List<LiveFolder>, val currentFolderId: String) : Outcome
+
+        /** The documents of [folder]; null for the top level. */
+        data class Documents(val folder: LiveFolder?, val documents: List<LiveDocument>) : Outcome
 
         data object Finished : Outcome
 
@@ -368,31 +372,52 @@ class LiveDocuments(
      */
     suspend fun read(documentId: String, offset: Int): Outcome {
         val id = documentId.trim()
+        // Kept as plain statements: an if/else expression ending in `?: return` here made
+        // ProGuard's optimizer fail on the desktop release build (StackGeneralizationException).
         val onScreen = bridge.current?.takeIf { it.isInitialized() && it.documentInfo.value.id == id }
-        val document = if (onScreen != null) {
-            ReadDocument(
-                id = id,
-                title = titleOf(onScreen),
-                parentId = onScreen.documentInfo.value.parentId,
-                markdown = DocumentToMarkdown.parse(
-                    onScreen.currentStory.value.stories.filterValues { step -> !step.ephemeral }
-                ),
+        val reader = reader
+        if (onScreen == null && reader == null) {
+            return Outcome.Failed("This Writeopia app can't read documents.")
+        }
+        val document: ReadDocument? = if (onScreen != null) onScreenDocument(id, onScreen) else reader?.read(id)
+        if (document == null) {
+            return Outcome.Failed(
+                "Writeopia has no document with the id $id. Use a document_id from search_documents, " +
+                    "create_document or get_current_place."
             )
-        } else {
-            val reader = reader ?: return Outcome.Failed("This Writeopia app can't read documents.")
-            reader.read(id)
-        } ?: return Outcome.Failed(
-            "Writeopia has no document with the id $id. Use a document_id from search_documents, " +
-                "create_document or get_current_place."
-        )
+        }
 
-        return Outcome.Read(ReadReport.describe(document, folders?.list().orEmpty(), offset))
+        val allFolders = folders?.list().orEmpty()
+        return Outcome.Read(ReadReport.describe(document, allFolders, offset))
     }
+
+    private fun onScreenDocument(id: String, onScreen: WriteopiaStateManager): ReadDocument =
+        ReadDocument(
+            id = id,
+            title = titleOf(onScreen),
+            parentId = onScreen.documentInfo.value.parentId,
+            markdown = DocumentToMarkdown.parse(
+                onScreen.currentStory.value.stories.filterValues { step -> !step.ephemeral }
+            ),
+        )
 
     /** The folders, to choose where to write. Only reads: no AI mode, no banner. */
     suspend fun listFolders(): Outcome {
         val folders = folders ?: return Outcome.Failed("This Writeopia app can't list folders.")
         return Outcome.Folders(folders.list(), folders.currentFolderId())
+    }
+
+    /**
+     * The documents right inside [folderId] (the folder open in the app when null), with their
+     * ids, to link to them or write in them. Only reads: no AI mode, no banner.
+     */
+    suspend fun listDocuments(folderId: String?): Outcome {
+        val folders = folders ?: return Outcome.Failed("This Writeopia app can't list documents.")
+        val id = folderId?.trim()?.takeIf { it.isNotEmpty() } ?: folders.currentFolderId()
+        if (!folders.exists(id)) return noFolder(id)
+
+        val folder = folders.list().firstOrNull { it.id == id }
+        return Outcome.Documents(folder, folders.documents(id))
     }
 
     private fun noFolder(id: String) = Outcome.Failed(

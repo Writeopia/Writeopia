@@ -221,7 +221,8 @@ class DocumentSqlBeDao(
                 tags = tags.joinToString(separator = ",") { it.tag.label },
                 spans = spans.joinToString(separator = ",") { it.toText() },
                 link_to_document = documentLink?.id,
-                last_updated_at = lastUpdatedAt
+                last_updated_at = lastUpdatedAt,
+                depth = StoryStep.clampDepth(depth)
             )
 
             // Recursively save nested steps with parent_id set to this step's id
@@ -275,7 +276,8 @@ class DocumentSqlBeDao(
                 DocumentLink(docId, title)
             },
             dbPosition = position,
-            lastUpdatedAt = last_updated_at
+            lastUpdatedAt = last_updated_at,
+            depth = StoryStep.clampDepth(depth)
         )
     }
 
@@ -392,6 +394,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -463,6 +466,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -537,6 +541,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -611,6 +616,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -690,6 +696,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -765,6 +772,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -841,6 +849,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { linkDocId ->
                                 val title = documentQueries.selectTitleByDocumentId(linkDocId)
                                     .executeAsOneOrNull()
@@ -916,6 +925,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -988,6 +998,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val docTitle = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -1180,7 +1191,8 @@ class DocumentSqlBeDao(
                 tags = tags.joinToString(separator = ",") { it.tag.label },
                 spans = spans.joinToString(separator = ",") { it.toText() },
                 link_to_document = documentLink?.id,
-                last_updated_at = lastUpdatedAt
+                last_updated_at = lastUpdatedAt,
+                depth = StoryStep.clampDepth(depth)
             )
         }
     }
@@ -1219,7 +1231,8 @@ class DocumentSqlBeDao(
                             ?.executeAsOneOrNull()
                         DocumentLink(docId, title)
                     },
-                    lastUpdatedAt = entity.last_updated_at
+                    lastUpdatedAt = entity.last_updated_at,
+                    depth = StoryStep.clampDepth(entity.depth)
                 )
                 entity.position to storyStep
             } ?: emptyList()
@@ -1259,7 +1272,8 @@ class DocumentSqlBeDao(
                             ?.executeAsOneOrNull()
                         DocumentLink(docId, title)
                     },
-                    lastUpdatedAt = entity.last_updated_at
+                    lastUpdatedAt = entity.last_updated_at,
+                    depth = StoryStep.clampDepth(entity.depth)
                 )
                 entity.position to storyStep
             }
@@ -1334,6 +1348,7 @@ class DocumentSqlBeDao(
                                 ?.toSet()
                                 ?: emptySet(),
                             lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { linkDocId ->
                                 val title = documentQueries.selectTitleByDocumentId(linkDocId)
                                     .executeAsOneOrNull()

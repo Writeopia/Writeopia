@@ -5,6 +5,8 @@ public enum LiveOutcome: Equatable, Sendable {
     case written(documentId: String, title: String, blocks: Int)
     case folderCreated(folderId: String, name: String, parentId: String)
     case folders([LiveFolder], currentFolderId: String)
+    /// The documents of `folder`; nil for the top level.
+    case documents(folder: LiveFolder?, [LiveDocument])
     case finished
     case headerImageSet(documentId: String, title: String, url: String)
     case tags([LiveTag])
@@ -26,6 +28,7 @@ public protocol LiveDocumentsWriting: AnyObject {
     func append(documentId: String?, markdown: String) async -> LiveOutcome
     func createFolder(name: String, parentId: String?) async -> LiveOutcome
     func listFolders() async -> LiveOutcome
+    func listDocuments(folderId: String?) async -> LiveOutcome
     func finish() async -> LiveOutcome
     func setHeaderImage(documentId: String?, description: String?) async -> LiveOutcome
     func listTags() async -> LiveOutcome
@@ -139,6 +142,8 @@ public final class McpHandler {
             outcome = await documents.append(documentId: argument("document_id"), markdown: markdown)
         case Self.listFolders:
             outcome = await documents.listFolders()
+        case Self.listDocuments:
+            outcome = await documents.listDocuments(folderId: argument("folder_id"))
         case Self.finish:
             outcome = await documents.finish()
         case Self.currentPlace:
@@ -199,6 +204,8 @@ public final class McpHandler {
             return result(id: id, toolText("Put a header picture in \"\(title)\" (document_id: \(documentId)): \(url)"))
         case let .folders(folders, currentFolderId):
             return result(id: id, toolText(FolderTree.describe(folders, currentFolderId: currentFolderId)))
+        case let .documents(folder, documents):
+            return result(id: id, toolText(DocumentList.describe(folder: folder, documents: documents)))
         case let .failed(reason):
             return result(id: id, toolText(reason, isError: true))
         case .stopped:
@@ -244,6 +251,7 @@ public final class McpHandler {
     public static let append = "append_to_document"
     public static let createFolder = "create_folder"
     public static let listFolders = "list_folders"
+    public static let listDocuments = "list_documents"
     public static let finish = "finish_writing"
     public static let setHeaderImage = "set_header_image"
     public static let listTags = "list_tags"
@@ -268,7 +276,9 @@ public final class McpHandler {
     static let markdownGuide =
         "Markdown, one block per line: `#` to `####` headings, `- item` bullets, `- [ ] task` and " +
         "`- [x] done` checkboxes, `> text` highlighted blocks, ``` fenced code, `---` dividers, " +
-        "`![alt](https://...)` images on a line of their own, `$$latex$$` equations. Inside a " +
+        "`![alt](https://...)` images on a line of their own, `[title](writeopia://document/<document_id>)` " +
+        "on a line of its own for a link to another document (ids from \(listDocuments)), " +
+        "`$$latex$$` equations. Inside a " +
         "line: **bold**, *italic*, ==highlight==, [text](https://...) links. Blank lines only " +
         "separate blocks. Numbered lists and tables are not supported: write bullets instead."
 
@@ -279,7 +289,7 @@ public final class McpHandler {
         "the open document holds, and again when a call says something changed. To find " +
         "documents the person wrote, by their title or the words inside them, use \(search), and " +
         "\(read) to read one whole. To organize " +
-        "documents, see the folders with \(listFolders) (reuse " +
+        "documents, see the folders with \(listFolders) and the documents of one with \(listDocuments) (reuse " +
         "one that fits before making a new one), make folders with \(createFolder), and pass a " +
         "folder_id to \(create). For anything longer than a few paragraphs, write in parts so " +
         "the person can follow along: \(create) with the title and the first section, then one " +
@@ -449,6 +459,25 @@ public final class McpHandler {
                 "inputSchema": [
                     "type": "object",
                     "properties": [String: Any](),
+                    "additionalProperties": false,
+                ] as [String: Any],
+            ],
+            [
+                "name": listDocuments,
+                "title": "List the documents of a Writeopia folder",
+                "description":
+                    "Lists the documents right inside a folder (not in its subfolders), each with its " +
+                    "document_id. Only reads. Use the ids to link to the documents, or to write in " +
+                    "them with \(append).",
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "folder_id": [
+                            "type": "string",
+                            "description":
+                                "The folder_id from \(listFolders). Leave it out to use the folder open in Writeopia.",
+                        ],
+                    ],
                     "additionalProperties": false,
                 ] as [String: Any],
             ],

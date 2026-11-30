@@ -82,6 +82,7 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
         db = try SQLiteDatabase(url: directory.appending(path: "writeopia.sqlite"), journalMode: journalMode)
         try createSchema()
         try migratePositionsIfNeeded()
+        try addStepDepthIfNeeded()
         if importsLegacyJson {
             try importJsonFilesIfNeeded()
         }
@@ -329,7 +330,8 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
                     StoryStep(
                         id: UUID().uuidString, type: step.type, text: step.text, checked: step.checked, url: step.url,
                         path: step.path, steps: step.steps, tags: step.tags, spans: step.spans, position: step.position,
-                        documentLink: step.documentLink, parentId: step.parentId, decoration: step.decoration, lastUpdatedAt: now
+                        documentLink: step.documentLink, parentId: step.parentId, decoration: step.decoration, lastUpdatedAt: now,
+                        depth: step.depth
                     )
                 },
                 createdAt: now,
@@ -850,6 +852,15 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
         }
     }
 
+    /// The indentation of a step (`StoryStep.depth`) got its own column; databases made before
+    /// get it with every step at 0, which is what their JSON says too. The positions migration
+    /// above rebuilds the table without it, so this runs after.
+    private func addStepDepthIfNeeded() throws {
+        let columns = try db.query("PRAGMA table_info(story_step)") { $0.text(1) }
+        guard !columns.contains("depth") else { return }
+        try db.execute("ALTER TABLE story_step ADD COLUMN depth INTEGER NOT NULL DEFAULT 0")
+    }
+
     private func createSchema() throws {
         try db.execute(
             """
@@ -876,6 +887,7 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
                 position TEXT NOT NULL,
                 last_updated_at INTEGER,
                 content TEXT NOT NULL,
+                depth INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (document_id, id)
             );
             CREATE INDEX IF NOT EXISTS story_step_document ON story_step(document_id);
@@ -1109,7 +1121,7 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
 
     private func steps(of documentId: String) throws -> [StoryStep] {
         try db.query(
-            "SELECT content, position, last_updated_at FROM story_step WHERE document_id = ? ORDER BY position",
+            "SELECT content, position, last_updated_at, depth FROM story_step WHERE document_id = ? ORDER BY position",
             [.text(documentId)]
         ) { row in
             guard let json = row.text(0), var step = try? decoder.decode(StoryStep.self, from: Data(json.utf8)) else {
@@ -1117,6 +1129,9 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
             }
             step.position = row.text(1) ?? step.position
             step.lastUpdatedAt = row.integer(2) ?? step.lastUpdatedAt
+            if step.type.number != StoryType.title.number {
+                step.depth = StoryStep.clampedDepth(Int(row.integer(3) ?? 0))
+            }
             return step
         }
     }
@@ -1150,8 +1165,8 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
     private func writeStep(_ step: StoryStep, documentId: String) throws {
         let json = String(decoding: try encoder.encode(step), as: UTF8.self)
         try db.run(
-            "INSERT OR REPLACE INTO story_step (id, document_id, position, last_updated_at, content) VALUES (?, ?, ?, ?, ?)",
-            [.text(step.id), .text(documentId), .text(step.position), .integer(step.lastUpdatedAt), .text(json)]
+            "INSERT OR REPLACE INTO story_step (id, document_id, position, last_updated_at, content, depth) VALUES (?, ?, ?, ?, ?, ?)",
+            [.text(step.id), .text(documentId), .text(step.position), .integer(step.lastUpdatedAt), .text(json), .integer(Int64(step.depth))]
         )
     }
 

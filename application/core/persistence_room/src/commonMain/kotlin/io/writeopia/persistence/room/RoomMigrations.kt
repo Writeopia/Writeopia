@@ -273,6 +273,13 @@ val MIGRATION_39_40 = object : Migration(39, 40) {
     }
 }
 
+/** How far each step is shifted to the right, 0 to 2 (StoryStep.depth); existing steps keep no shift. */
+val MIGRATION_40_41 = object : Migration(40, 41) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE STORY_UNIT_ENTITY_TABLE ADD COLUMN depth INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 /** What Room generates for StoryStepFtsEntity (`createAllTables`), word for word, so the schema check passes. */
 private const val STORY_STEP_FTS_CREATE =
     "CREATE VIRTUAL TABLE IF NOT EXISTS `STORY_STEP_FTS_TABLE` USING FTS4(`text` TEXT NOT NULL, `id` TEXT NOT NULL, `document_id` TEXT NOT NULL, `position` TEXT NOT NULL, tokenize=unicode61, notindexed=`id`, notindexed=`document_id`, notindexed=`position`)"

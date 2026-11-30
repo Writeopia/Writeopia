@@ -37,6 +37,8 @@ import io.writeopia.common.utils.icons.all.FolderSync
 import io.writeopia.common.utils.icons.all.Heart
 import io.writeopia.common.utils.icons.all.House
 import io.writeopia.common.utils.icons.all.Image
+import io.writeopia.common.utils.icons.all.IndentDecrease
+import io.writeopia.common.utils.icons.all.IndentIncrease
 import io.writeopia.common.utils.icons.all.Italic
 import io.writeopia.common.utils.icons.all.LayoutGrid
 import io.writeopia.common.utils.icons.all.LayoutPanelLeft
@@ -113,6 +115,10 @@ object WrIcons {
     val italic: ImageVector = Italic
 
     val underline: ImageVector = Underline
+
+    val indent: ImageVector = IndentIncrease
+
+    val outdent: ImageVector = IndentDecrease
 
     val textStyle: ImageVector = ALargeSmall
 

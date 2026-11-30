@@ -55,6 +55,48 @@ class DocumentRepositoryTests(private val documentRepository: DocumentRepository
         assertEquals(document, loadedDocument)
     }
 
+    /** The depth of each step is kept, whether the document is loaded alone or with others. */
+    suspend fun saveAndLoadStepDepth() {
+        val now = Instant.fromEpochMilliseconds(Clock.System.now().toEpochMilliseconds())
+        val id = GenerateId.generate()
+        val content = mapOf(
+            Rank.at(0) to StoryStep(type = StoryTypes.TITLE.type, text = "Title", dbPosition = Rank.at(0)),
+            Rank.at(1) to StoryStep(type = StoryTypes.UNORDERED_LIST_ITEM.type, text = "a", dbPosition = Rank.at(1)),
+            Rank.at(2) to StoryStep(
+                type = StoryTypes.UNORDERED_LIST_ITEM.type,
+                text = "b",
+                dbPosition = Rank.at(2),
+                depth = 1
+            ),
+            Rank.at(3) to StoryStep(
+                type = StoryTypes.CHECK_ITEM.type,
+                text = "c",
+                dbPosition = Rank.at(3),
+                depth = 2
+            ),
+        )
+        val document = Document(
+            id = id,
+            title = "Depth",
+            content = content,
+            createdAt = now,
+            lastUpdatedAt = now,
+            lastSyncedAt = null,
+            workspaceId = "workspaceId",
+            parentId = "root",
+            isLocked = false,
+        )
+
+        documentRepository.saveDocument(document)
+
+        val depths = listOf(0, 0, 1, 2)
+        val alone = documentRepository.loadDocumentById(id, "workspaceId")
+        assertEquals(depths, alone?.content?.values?.map { it.depth })
+
+        val inFolder = documentRepository.loadDocumentsForFolder("root", "workspaceId").single { it.id == id }
+        assertEquals(depths, inFolder.content.values.map { it.depth })
+    }
+
     suspend fun saveAndLoadADocumentWithoutContent() {
         val now = now()
 

@@ -44,6 +44,8 @@ struct StoryStepDrawer: View {
             content
         } else {
             content
+                // Indentation: the whole row moves, handle, bullet and checkbox included.
+                .padding(.leading, EditorLayout.indent(of: step))
                 .reorderFrame(stepId: step.id)
                 .opacity(reorder?.active?.stepId == step.id ? 0.35 : 1)
         }
@@ -171,6 +173,12 @@ struct DraggableStep<Content: View>: View {
 
 enum EditorLayout {
     static let gutter: CGFloat = 20
+    /// The room each level of `StoryStep.depth` adds on the left of a row.
+    static let depthIndent: CGFloat = 24
+
+    static func indent(of step: StoryStep) -> CGFloat {
+        CGFloat(step.depth) * depthIndent
+    }
 }
 
 /// The title of the document, with its colored header when it has one, like `HeaderDrawer` of

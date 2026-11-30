@@ -33,7 +33,10 @@ CREATE TABLE story_step_entity (
   tags TEXT NOT NULL,
   spans TEXT NOT NULL,
   link_to_document TEXT,
-  last_updated_at BIGINT
+  last_updated_at BIGINT,
+  -- How far the step is shifted to the right, 0 to 2 (StoryStep.depth). Production migration in
+  -- WriteopiaScripts2/db-migrations/story_step_depth/.
+  depth INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE user_entity (
