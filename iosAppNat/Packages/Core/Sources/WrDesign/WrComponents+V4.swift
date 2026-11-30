@@ -1130,6 +1130,7 @@ public struct WrSpaceCard: View {
     private let isHighlighted: Bool
     private let isDimmed: Bool
     private let density: Density
+    private let spreadsHeight: Bool
     private let actionIdentifier: String
     #if os(iOS)
     /// When the finger went down on the card, to tell a tap from a hold.
@@ -1152,6 +1153,7 @@ public struct WrSpaceCard: View {
         isHighlighted: Bool,
         isDimmed: Bool,
         density: Density = .regular,
+        spreadsHeight: Bool = false,
         actionIdentifier: String,
         onHover: @escaping (Bool) -> Void = { _ in },
         action: @escaping () -> Void
@@ -1169,6 +1171,7 @@ public struct WrSpaceCard: View {
         self.isHighlighted = isHighlighted
         self.isDimmed = isDimmed
         self.density = density
+        self.spreadsHeight = spreadsHeight
         self.actionIdentifier = actionIdentifier
         self.onHover = onHover
         self.action = action
@@ -1294,6 +1297,10 @@ public struct WrSpaceCard: View {
             )
             .padding(.top, isCompact ? WrTheme.Space.s200 : WrTheme.Space.s300)
 
+            // A card made taller than its content (iPad upright) shares the extra height
+            // between its sections instead of leaving it all above the action.
+            if spreadsHeight { Spacer(minLength: 0) }
+
             if !models.isEmpty && !isCompact {
                 Text("AI models")
                     .textCase(.uppercase)
@@ -1308,6 +1315,8 @@ public struct WrSpaceCard: View {
 
             // On a phone the description says enough; the list would push the second space
             // off the screen.
+            if spreadsHeight { Spacer(minLength: 0) }
+
             if !isCompact {
                 WrDivider()
                     .padding(.vertical, WrTheme.Space.s300)

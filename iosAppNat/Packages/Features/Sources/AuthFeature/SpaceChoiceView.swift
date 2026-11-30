@@ -210,9 +210,9 @@ private struct SpaceChoiceLayout: View {
                 WrBrandMark(size: 40)
                 titleBlock(.displayLarge)
             }
-            GrowsUpTo(limit: 640) {
+            GrowsUpTo(limit: 640, extra: 180) {
                 HStack(alignment: .top, spacing: WrTheme.Space.s300) {
-                    cards(.regular)
+                    cards(.regular, spreadsHeight: true)
                 }
             }
         }
@@ -284,7 +284,7 @@ private struct SpaceChoiceLayout: View {
     }
 
     @ViewBuilder
-    private func cards(_ density: WrSpaceCard.Density) -> some View {
+    private func cards(_ density: WrSpaceCard.Density, spreadsHeight: Bool = false) -> some View {
         WrSpaceCard(
             eyebrow: "Private space",
             title: "Nothing ever leaves the room.",
@@ -299,6 +299,7 @@ private struct SpaceChoiceLayout: View {
             isHighlighted: hovered == .privateSpace,
             isDimmed: hovered == .openSpace,
             density: density,
+            spreadsHeight: spreadsHeight,
             actionIdentifier: "space.private",
             onHover: { hover(.privateSpace, $0) },
             action: session.chooseOfflineSpace
@@ -318,6 +319,7 @@ private struct SpaceChoiceLayout: View {
             isHighlighted: hovered == .openSpace,
             isDimmed: hovered == .privateSpace,
             density: density,
+            spreadsHeight: spreadsHeight,
             actionIdentifier: "space.open",
             onHover: { hover(.openSpace, $0) },
             action: session.chooseOnlineSpace
@@ -344,15 +346,17 @@ private struct SpaceChoiceLayout: View {
 }
 
 #if os(iOS)
-/// Gives its content the free height up to `limit`, and never less than the content needs:
-/// the iPad's cards grow into an empty screen without becoming towers on the largest ones.
+/// Gives its content the free height, but no more than `extra` above what it needs nor taller
+/// than `limit`, and never less than it needs: the iPad's cards grow into an empty screen
+/// without turning into tall, half-empty boxes; the rest stays margin around them.
 private struct GrowsUpTo: Layout {
     let limit: CGFloat
+    let extra: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let content = subviews.first else { return .zero }
         let ideal = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        let height = max(ideal.height, min(proposal.height ?? ideal.height, limit))
+        let height = max(ideal.height, min(proposal.height ?? ideal.height, limit, ideal.height + extra))
         return content.sizeThatFits(ProposedViewSize(width: proposal.width, height: height))
     }
 
