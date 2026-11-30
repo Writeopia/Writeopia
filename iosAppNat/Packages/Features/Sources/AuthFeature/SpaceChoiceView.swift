@@ -3,7 +3,8 @@ import WrDesign
 import WrSession
 
 /// "Choose your space": the private (offline) space or the open (connected) space, on the v4
-/// design. The two cards sit side by side when the window is wide and stack when it's narrow.
+/// design. The two cards sit side by side when the window is wide and stack when it's narrow;
+/// on iPhone and iPad the whole choice always fits the first screen.
 ///
 /// Pointing at a card highlights it and dims the other. Pointing at the private space also
 /// turns the whole screen dark, "nothing ever leaves the room"; the open space keeps it light.
@@ -109,41 +110,29 @@ private struct SpaceChoiceLayout: View {
     @Environment(AppSession.self) private var session
     @Environment(\.isWideLayout) private var isWideLayout
     @Environment(\.colorScheme) private var systemScheme
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    #endif
     @State private var hovered: HoveredSpace = .none
     @State private var pointerX: CGFloat?
 
     var body: some View {
         GeometryReader { proxy in
+            #if os(iOS)
+            firstScreen(in: proxy.size)
+            #else
             ScrollView {
                 Group {
-                    if isSideBySide {
-                        VStack(alignment: .leading, spacing: WrTheme.Space.s400) {
-                            header
-                            HStack(alignment: .top, spacing: WrTheme.Space.s300) {
-                                cards
-                            }
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(WrTheme.Space.s400)
-                        .frame(maxWidth: 1024)
+                    if isWideLayout {
+                        sideBySide(.regular, header: .large)
                     } else {
-                        VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
-                            header
-                            cards
-                        }
-                        .padding(WrTheme.Space.s300)
-                        .frame(maxWidth: 700)
+                        stacked(.regular, header: .large)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 // At least the window's height, so the content sits in the middle; it scrolls
-                // when the window is short (iPad in landscape, iPhone on its side).
+                // when the window is short.
                 .frame(minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            #endif
         }
         #if os(iOS)
         // There is no navigation bar here: a band of material under the status bar keeps the
@@ -181,21 +170,98 @@ private struct SpaceChoiceLayout: View {
         .animation(.easeInOut(duration: 0.35), value: hovered)
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
-            WrBrandMark()
-
-            WrTitleBlock(
-                eyebrow: "Choose your space",
-                title: "Where are you writing today?",
-                subtitle: "You can have both and switch anytime in Settings › Account.",
-                titleStyle: isWideLayout ? .displayLarge : .headingXL
-            )
+    #if os(iOS)
+    /// iPhone and iPad: the whole choice on the first screen, never scrolled. The fullest
+    /// layout that fits the screen is drawn: the Mac's cards side by side where there is room
+    /// (iPad), lighter cards, then one row per space (iPhone), side by side when the phone is
+    /// on its side. Only text sizes too large for any of them scroll.
+    private func firstScreen(in size: CGSize) -> some View {
+        let roomForTwo = size.width >= 600
+        return ViewThatFits(in: .vertical) {
+            if roomForTwo {
+                sideBySide(.regular, header: .large)
+                sideBySide(.compact, header: .large)
+                sideBySide(.compact, header: .medium)
+            }
+            stacked(.compact, header: .large)
+            stacked(.row, header: .large)
+            stacked(.row, header: .medium)
+            if roomForTwo {
+                sideBySide(.row, header: .small)
+            }
+            stacked(.row, header: .small)
+            ScrollView {
+                stacked(.row, header: .medium)
+                    .frame(minHeight: size.height)
+            }
         }
+        .frame(width: size.width, height: size.height)
+    }
+    #endif
+
+    private enum HeaderSize {
+        case large, medium, small
+    }
+
+    private func sideBySide(_ density: WrSpaceCard.Density, header size: HeaderSize) -> some View {
+        VStack(alignment: .leading, spacing: density == .regular ? WrTheme.Space.s400 : WrTheme.Space.s300) {
+            header(size)
+            HStack(alignment: .top, spacing: density == .row ? WrTheme.Space.s200 : WrTheme.Space.s300) {
+                cards(density)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(density == .row ? WrTheme.Space.s300 : WrTheme.Space.s400)
+        .frame(maxWidth: 1024)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func stacked(_ density: WrSpaceCard.Density, header size: HeaderSize) -> some View {
+        VStack(alignment: .leading, spacing: size == .large ? WrTheme.Space.s300 : WrTheme.Space.s200) {
+            header(size)
+            VStack(spacing: density == .row ? WrTheme.Space.s150 : WrTheme.Space.s300) {
+                cards(density)
+            }
+        }
+        .padding(size == .small ? WrTheme.Space.s200 : WrTheme.Space.s300)
+        .frame(maxWidth: 700)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
-    private var cards: some View {
+    private func header(_ size: HeaderSize) -> some View {
+        switch size {
+        case .large:
+            VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+                WrBrandMark()
+                titleBlock(isWideLayout ? .displayLarge : .headingXL)
+            }
+        case .medium:
+            VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                WrBrandMark(size: 28)
+                titleBlock(.headingLarge)
+            }
+        case .small:
+            HStack(alignment: .top, spacing: WrTheme.Space.s200) {
+                WrBrandMark(size: 28)
+                titleBlock(.headingMedium)
+            }
+        }
+    }
+
+    private func titleBlock(_ style: WrTextStyle) -> some View {
+        WrTitleBlock(
+            eyebrow: "Choose your space",
+            title: "Where are you writing today?",
+            subtitle: "You can have both and switch anytime in Settings › Account.",
+            titleStyle: style
+        )
+    }
+
+    @ViewBuilder
+    private func cards(_ density: WrSpaceCard.Density) -> some View {
         WrSpaceCard(
             eyebrow: "Private space",
             title: "Nothing ever leaves the room.",
@@ -209,7 +275,7 @@ private struct SpaceChoiceLayout: View {
             footnote: "No account needed",
             isHighlighted: hovered == .privateSpace,
             isDimmed: hovered == .openSpace,
-            isCompact: isCompact,
+            density: density,
             actionIdentifier: "space.private",
             onHover: { hover(.privateSpace, $0) },
             action: session.chooseOfflineSpace
@@ -228,29 +294,11 @@ private struct SpaceChoiceLayout: View {
             footnote: "Sign in or create an account",
             isHighlighted: hovered == .openSpace,
             isDimmed: hovered == .privateSpace,
-            isCompact: isCompact,
+            density: density,
             actionIdentifier: "space.open",
             onHover: { hover(.openSpace, $0) },
             action: session.chooseOnlineSpace
         )
-    }
-
-    /// Cards side by side: a window wider than tall, or an iPad's regular width even upright.
-    private var isSideBySide: Bool {
-        #if os(iOS)
-        isWideLayout || horizontalSizeClass == .regular
-        #else
-        isWideLayout
-        #endif
-    }
-
-    /// A phone: the cards drop the model list and the benefits so both fit on one screen.
-    private var isCompact: Bool {
-        #if os(iOS)
-        horizontalSizeClass == .compact
-        #else
-        false
-        #endif
     }
 
     // The private space's AI is Ollama or llmman on the Mac and Apple Intelligence on iPhone

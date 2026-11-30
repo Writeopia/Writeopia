@@ -1106,6 +1106,17 @@ public struct WrSpaceCard: View {
         case accent
     }
 
+    /// How much of the card is drawn, so both spaces fit on one screen whatever its size.
+    public enum Density: Sendable {
+        /// Everything: the models, the benefits, the action and its footnote (Mac, iPad).
+        case regular
+        /// The title block and the action, without the models and the benefits.
+        case compact
+        /// One row: the icon, the eyebrow and status, the title and the description, and a
+        /// chevron; the whole row is the action (iPhone).
+        case row
+    }
+
     private let eyebrow: LocalizedStringKey
     private let title: LocalizedStringKey
     private let description: LocalizedStringKey
@@ -1118,7 +1129,7 @@ public struct WrSpaceCard: View {
     private let footnote: LocalizedStringKey
     private let isHighlighted: Bool
     private let isDimmed: Bool
-    private let isCompact: Bool
+    private let density: Density
     private let actionIdentifier: String
     #if os(iOS)
     /// When the finger went down on the card, to tell a tap from a hold.
@@ -1140,7 +1151,7 @@ public struct WrSpaceCard: View {
         footnote: LocalizedStringKey,
         isHighlighted: Bool,
         isDimmed: Bool,
-        isCompact: Bool = false,
+        density: Density = .regular,
         actionIdentifier: String,
         onHover: @escaping (Bool) -> Void = { _ in },
         action: @escaping () -> Void
@@ -1157,7 +1168,7 @@ public struct WrSpaceCard: View {
         self.footnote = footnote
         self.isHighlighted = isHighlighted
         self.isDimmed = isDimmed
-        self.isCompact = isCompact
+        self.density = density
         self.actionIdentifier = actionIdentifier
         self.onHover = onHover
         self.action = action
@@ -1186,14 +1197,88 @@ public struct WrSpaceCard: View {
         #endif
     }
 
+    private var isCompact: Bool { density != .regular }
+
+    @ViewBuilder
     private var card: some View {
+        if density == .row {
+            framed(rowContent, padding: WrTheme.Space.s200)
+        } else {
+            framed(stackedContent, padding: isCompact ? WrTheme.Space.s300 : WrTheme.Space.s400)
+        }
+    }
+
+    private var iconTile: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.iconPrimary)
+            .frame(width: 40, height: 40)
+            .background(tone == .accent ? WrTheme.Colors.accentSubtle : WrTheme.Colors.bgHover, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
+    }
+
+    private var eyebrowColor: Color {
+        tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.textTertiary
+    }
+
+    /// The iPhone's card: one row, read at a glance, both spaces on the first screen.
+    private var rowContent: some View {
+        HStack(alignment: .center, spacing: WrTheme.Space.s200) {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
+                HStack(alignment: .center, spacing: WrTheme.Space.s150) {
+                    iconTile
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(eyebrow)
+                            .textCase(.uppercase)
+                            .wrTextStyle(.overline)
+                            .foregroundStyle(eyebrowColor)
+                        Text(title)
+                            .wrTextStyle(.headingSmall)
+                            .foregroundStyle(WrTheme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text(description)
+                    .wrTextStyle(.bodySmall)
+                    .foregroundStyle(WrTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, WrTheme.Space.s50)
+                HStack(spacing: WrTheme.Space.s100) {
+                    status
+                    Text(footnote)
+                        .wrTextStyle(.bodySmall)
+                        .foregroundStyle(WrTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                }
+                .padding(.top, WrTheme.Space.s50)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(isHighlighted ? WrTheme.Colors.accent : WrTheme.Colors.iconSecondary)
+                .accessibilityHidden(true)
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private func framed(_ content: some View, padding: CGFloat) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(WrTheme.Colors.bgRaised, in: shape)
+            .overlay {
+                shape.strokeBorder(isHighlighted ? WrTheme.Colors.accent : WrTheme.Colors.borderDefault, lineWidth: isHighlighted ? 2 : 1)
+            }
+            .wrElevation(isHighlighted ? .dialog : .raised)
+            .opacity(isDimmed ? 0.6 : 1)
+            .animation(.easeInOut(duration: 0.2), value: isHighlighted)
+            .animation(.easeInOut(duration: 0.2), value: isDimmed)
+    }
+
+    private var stackedContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: systemImage)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.iconPrimary)
-                    .frame(width: 40, height: 40)
-                    .background(tone == .accent ? WrTheme.Colors.accentSubtle : WrTheme.Colors.bgHover, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
+                iconTile
                 Spacer()
                 status
             }
@@ -1202,9 +1287,10 @@ public struct WrSpaceCard: View {
                 eyebrow: eyebrow,
                 title: title,
                 subtitle: description,
-                eyebrowColor: tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.textTertiary
+                eyebrowColor: eyebrowColor,
+                titleStyle: isCompact ? .headingMedium : .headingLarge
             )
-            .padding(.top, WrTheme.Space.s300)
+            .padding(.top, isCompact ? WrTheme.Space.s200 : WrTheme.Space.s300)
 
             if !models.isEmpty && !isCompact {
                 Text("AI models")
@@ -1239,16 +1325,6 @@ public struct WrSpaceCard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, WrTheme.Space.s100)
         }
-        .padding(isCompact ? WrTheme.Space.s300 : WrTheme.Space.s400)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(WrTheme.Colors.bgRaised, in: shape)
-        .overlay {
-            shape.strokeBorder(isHighlighted ? WrTheme.Colors.accent : WrTheme.Colors.borderDefault, lineWidth: isHighlighted ? 2 : 1)
-        }
-        .wrElevation(isHighlighted ? .dialog : .raised)
-        .opacity(isDimmed ? 0.6 : 1)
-        .animation(.easeInOut(duration: 0.2), value: isHighlighted)
-        .animation(.easeInOut(duration: 0.2), value: isDimmed)
     }
 
     #if os(iOS)
