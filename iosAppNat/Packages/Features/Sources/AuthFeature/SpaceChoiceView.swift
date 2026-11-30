@@ -115,23 +115,11 @@ private struct SpaceChoiceLayout: View {
     /// Where each card's middle is across the screen: a touch has no pointer, so the lantern
     /// swings to the card that is held.
     @State private var cardCenters: [HoveredSpace: CGFloat] = [:]
-    /// The top safe area with the status bar shown (iOS).
-    @State private var topInset: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
             #if os(iOS)
-            // The top inset is drawn by hand: holding the private space hides the status bar,
-            // and on iPad the safe area would shrink with it and the content jump up. The
-            // inset is kept through that and only taken again when the screen size changes.
-            let top = max(proxy.safeAreaInsets.top, topInset)
-            firstScreen(in: CGSize(width: proxy.size.width, height: proxy.size.height - top))
-                .padding(.top, top)
-                .onAppear { topInset = proxy.safeAreaInsets.top }
-                .onChange(of: proxy.size) { topInset = proxy.safeAreaInsets.top }
-                .onChange(of: proxy.safeAreaInsets.top) { _, inset in
-                    if inset > 0 { topInset = inset }
-                }
+            firstScreen(in: proxy.size)
             #else
             ScrollView {
                 Group {
@@ -150,19 +138,19 @@ private struct SpaceChoiceLayout: View {
             #endif
         }
         #if os(iOS)
-        .ignoresSafeArea(.container, edges: .top)
         // There is no navigation bar here: a band of material under the status bar keeps the
         // scrolled title from running under the time.
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear
                 .frame(height: 0)
                 .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
-                // The material keeps the system's light look; in the dark room the status bar
-                // is hidden, so the band goes too and the dark stays even.
+                // The material keeps the system's light look; in the dark room the band goes
+                // so the dark stays even.
                 .opacity(hovered == .privateSpace ? 0 : 1)
         }
-        // While the dark room is held, the status bar's dark text would vanish on it.
-        .statusBarHidden(hovered == .privateSpace)
+        // While the dark room is held, the status bar turns light with it. Hiding the bar
+        // instead would shrink the safe area on iPad and make the content jump.
+        .preferredColorScheme(hovered == .privateSpace ? .dark : nil)
         #endif
         .background {
             ZStack {
