@@ -285,6 +285,8 @@ class LiveDocuments(
         if (folder != null && folders != null && !folders.exists(folder)) return noFolder(folder)
         // A new presentation goes next to its document; one published before keeps its folder.
         val target = folder ?: if (previous == null) folderOfDocument(document) else null
+        // The folder lookups suspend: the person may have pressed Stop meanwhile.
+        if (bridge.isRecentlyStopped()) return Outcome.Stopped
 
         return presentations.publish(document, title.trim(), html, previous, target).fold(
             onSuccess = { presentation -> Outcome.PresentationPublished(presentation, replaced = previous != null) },

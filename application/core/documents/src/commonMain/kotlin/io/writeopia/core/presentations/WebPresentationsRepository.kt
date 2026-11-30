@@ -9,6 +9,7 @@ import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationNotFound
 import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -31,7 +32,12 @@ class WebPresentationsRepository(
     private val api: WebPresentationsApi?,
 ) {
     private val state = MutableStateFlow<Map<String, List<LocalWebPresentation>>>(emptyMap())
+
+    /** One sync or unpublish at a time: an unpublish can't be undone by a sync's older list. */
     private val syncLock = Mutex()
+
+    /** Every read-modify-write of the local copy, so an edit is never written over by a sync. */
+    private val localLock = Mutex()
 
     /** The presentations of [workspaceId], as menu items. */
     fun listen(workspaceId: String): Flow<List<PresentationMenuItem>> =
@@ -60,11 +66,19 @@ class WebPresentationsRepository(
                 favorite = presentation.favorite.takeIf { presentation.pendingFavorite },
             )
             when {
-                sent is ResultData.Complete ->
-                    dao.upsert(listOf(presentation.copy(pendingFolder = false, pendingFavorite = false)))
+                sent is ResultData.Complete -> localLock.withLock {
+                    // Only what was sent is acknowledged: a change made meanwhile stays pending.
+                    val now = dao.byWorkspace(workspaceId).firstOrNull { it.id == presentation.id } ?: return@withLock
+                    val acknowledged = now.copy(
+                        pendingFolder = now.pendingFolder && !(presentation.pendingFolder && now.folderId == presentation.folderId),
+                        pendingFavorite = now.pendingFavorite &&
+                            !(presentation.pendingFavorite && now.favorite == presentation.favorite),
+                    )
+                    if (acknowledged != now) dao.upsert(listOf(acknowledged))
+                }
 
                 (sent as? ResultData.Error)?.exception is WebPresentationNotFound ->
-                    dao.delete(listOf(presentation.id))
+                    localLock.withLock { dao.delete(listOf(presentation.id)) }
             }
         }
 
@@ -73,19 +87,21 @@ class WebPresentationsRepository(
             reload(workspaceId)
             return false
         }
-        val local = dao.byWorkspace(workspaceId).associateBy { it.id }
-        val kept = remote.map { presentation ->
-            val mine = local[presentation.id]
-            presentation.toLocal(workspaceId).copy(
-                folderId = if (mine?.pendingFolder == true) mine.folderId else presentation.folderId,
-                favorite = if (mine?.pendingFavorite == true) mine.favorite else presentation.favorite,
-                pendingFolder = mine?.pendingFolder == true,
-                pendingFavorite = mine?.pendingFavorite == true,
-            )
+        localLock.withLock {
+            val local = dao.byWorkspace(workspaceId).associateBy { it.id }
+            val kept = remote.map { presentation ->
+                val mine = local[presentation.id]
+                presentation.toLocal(workspaceId).copy(
+                    folderId = if (mine?.pendingFolder == true) mine.folderId else presentation.folderId,
+                    favorite = if (mine?.pendingFavorite == true) mine.favorite else presentation.favorite,
+                    pendingFolder = mine?.pendingFolder == true,
+                    pendingFavorite = mine?.pendingFavorite == true,
+                )
+            }
+            // Gone from the backend: unpublished, here or on another device.
+            dao.delete(local.keys - kept.map { it.id }.toSet())
+            dao.upsert(kept)
         }
-        // Gone from the backend: unpublished, here or on another device.
-        dao.delete(local.keys - kept.map { it.id }.toSet())
-        dao.upsert(kept)
         reload(workspaceId)
         true
     }
@@ -104,8 +120,12 @@ class WebPresentationsRepository(
      * Takes the pages down on the backend and the cards off the menu. Needs the network: the ones
      * that could not be unpublished stay, and the reason is returned.
      */
-    suspend fun unpublish(ids: Collection<String>, workspaceId: String): Result<Unit> {
+    suspend fun unpublish(ids: Collection<String>, workspaceId: String): Result<Unit> = syncLock.withLock {
         val api = api ?: return Result.failure(Exception("This app can't unpublish presentations."))
+        // The offline workspace has no backend: its cards (there should be none) stay.
+        if (workspaceId == Workspace.disconnectedWorkspace().id) {
+            return Result.failure(Exception("The offline workspace can't unpublish presentations."))
+        }
         var failure: Throwable? = null
         val removed = ids.filter { id ->
             when (val result = api.unpublish(workspaceId, id)) {
@@ -117,9 +137,9 @@ class WebPresentationsRepository(
                 else -> false
             }
         }
-        dao.delete(removed)
+        localLock.withLock { dao.delete(removed) }
         reload(workspaceId)
-        return failure?.let { Result.failure(Exception(it.message ?: "Writeopia could not reach its server.")) }
+        failure?.let { Result.failure(Exception(it.message ?: "Writeopia could not reach its server.")) }
             ?: Result.success(Unit)
     }
 
@@ -129,9 +149,12 @@ class WebPresentationsRepository(
         transform: (LocalWebPresentation) -> LocalWebPresentation,
     ) {
         val wanted = ids.toSet()
-        val changed = dao.byWorkspace(workspaceId).filter { it.id in wanted }.map(transform)
+        val changed = localLock.withLock {
+            dao.byWorkspace(workspaceId).filter { it.id in wanted }.map(transform).also { changed ->
+                if (changed.isNotEmpty()) dao.upsert(changed)
+            }
+        }
         if (changed.isEmpty()) return
-        dao.upsert(changed)
         reload(workspaceId)
     }
 

@@ -363,6 +363,8 @@ public final class LiveDocuments: LiveDocumentsWriting {
         if let folder, !(await folderExists(folder, in: session)) { return Self.noFolder(folder) }
         // A new presentation goes next to its document; one published before keeps its folder.
         let target: String? = if let folder { folder } else if previous == nil { await folderOf(document, in: session) } else { nil }
+        // The folder lookups suspend: the person may have pressed Stop meanwhile.
+        if editors.isRecentlyStopped { return .stopped }
 
         do {
             let presentation = try await publisher.publish(

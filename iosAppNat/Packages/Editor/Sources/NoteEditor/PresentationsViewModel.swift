@@ -27,6 +27,8 @@ public final class PresentationsViewModel {
     @ObservationIgnored private var generationTask: Task<Presentation?, Never>?
     /// Where Claude Code's pages are published; nil outside an online workspace.
     @ObservationIgnored private let webPresentations: WebPresentationPublishing?
+    /// The pages unpublished from here: ids are never reused, so a later list leaves them out.
+    @ObservationIgnored private var unpublished = Set<String>()
 
     public init(
         documentId: String,
@@ -101,7 +103,8 @@ public final class PresentationsViewModel {
     private func loadPublished() async {
         guard let webPresentations else { return }
         if let found = try? await webPresentations.presentations(ofDocument: documentId) {
-            published = found
+            // A page unpublished while the list was on its way stays out of it.
+            published = found.filter { !unpublished.contains($0.id) }
         }
     }
 
@@ -110,6 +113,7 @@ public final class PresentationsViewModel {
         guard let webPresentations else { return }
         do {
             try await webPresentations.unpublish(id: presentation.id)
+            unpublished.insert(presentation.id)
             published.removeAll { $0.id == presentation.id }
         } catch {
             lastActionWasGenerate = false

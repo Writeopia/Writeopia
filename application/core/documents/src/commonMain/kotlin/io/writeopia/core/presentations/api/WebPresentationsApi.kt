@@ -14,6 +14,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
@@ -74,6 +75,9 @@ class WebPresentationsApi(
         presentationId: String? = null,
         folderId: String? = null,
     ): ResultData<WebPresentation> = request {
+        if (workspaceId == Workspace.disconnectedWorkspace().id) {
+            throw WebPresentationException("The offline workspace can't publish presentations.")
+        }
         val response = client.post("$baseUrl/${EndPoints.documentWebPresentations(workspaceId, documentId)}") {
             contentType(ContentType.Application.Json)
             // Encoded here, so the call doesn't depend on the plugins of the client.

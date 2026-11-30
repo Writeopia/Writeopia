@@ -12,6 +12,8 @@ class WebPresentationsService(
     private val writeopiaDb: WriteopiaDbBackend,
     private val storage: WebPresentationStorage,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Whether the workspace is being deleted (or gone): a page written then is taken down again. */
+    private val isWorkspaceClosed: (workspaceId: String) -> Boolean = { id -> writeopiaDb.isWorkspaceClosed(id, debug = false) },
 ) {
     sealed interface Result {
         data class Published(val presentation: WebPresentationRow) : Result
@@ -70,7 +72,21 @@ class WebPresentationsService(
             createdAt = previous?.createdAt ?: time,
             updatedAt = time,
         )
-        writeopiaDb.saveWebPresentation(row)
+        if (previous == null) {
+            writeopiaDb.saveWebPresentation(row)
+        } else if (!writeopiaDb.updateWebPresentationPage(row)) {
+            // Unpublished while this page was being written: the page goes too.
+            storage.delete(workspaceId, id)
+            return Result.NotFound
+        }
+
+        // The workspace deletion takes the pages down after it starts; a publish that got in
+        // before it may write after that, so it checks once its row is saved and undoes itself.
+        if (isWorkspaceClosed(workspaceId)) {
+            storage.delete(workspaceId, id)
+            writeopiaDb.deleteWebPresentation(id, workspaceId)
+            return Result.Invalid("The workspace is being deleted.")
+        }
         return Result.Published(row)
     }
 
@@ -103,8 +119,11 @@ class WebPresentationsService(
     /** Takes the page down; false when the workspace has no such presentation. */
     suspend fun unpublish(workspaceId: String, presentationId: String): Boolean {
         writeopiaDb.webPresentation(presentationId, workspaceId) ?: return false
+        // The page goes before the row, so a failure leaves the row to try again; and once more
+        // after it, for a republish that wrote the page in between (it finds no row and stops).
         storage.delete(workspaceId, presentationId)
         writeopiaDb.deleteWebPresentation(presentationId, workspaceId)
+        storage.delete(workspaceId, presentationId)
         return true
     }
 

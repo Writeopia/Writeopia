@@ -181,7 +181,12 @@ class NotesUseCase internal constructor(
                 orderPreference.takeIf { it.isNotEmpty() }?.let(OrderBy.Companion::fromString)
                     ?: OrderBy.UPDATE
 
+            // SQLDelight keys the folders "parentId:workspaceId", Room by the parent alone: both are
+            // brought to the parent id here, so the presentations join the same list.
             val items: Map<String, List<MenuItem>> = folders.merge(documents)
+                .entries
+                .groupBy({ (key, _) -> parentKey(key) }, { (_, list) -> list })
+                .mapValues { (_, lists) -> lists.flatten() }
             val byFolder = presentationsByFolder(presentations)
             (items.keys + byFolder.keys).associateWith { key ->
                 (items[key].orEmpty() + byFolder[key].orEmpty()).sortedWithOrderBy(order)
@@ -226,10 +231,11 @@ class NotesUseCase internal constructor(
 
             is NotesNavigation.Tag -> listenForDocumentsWithTag(notesNavigation.id, userId, workspaceId)
         }.map { menuMap ->
-            menuMap.mapKeys { (key, value) ->
-                key.split(":", limit = 2)[0]
-            }
+            menuMap.mapKeys { (key, _) -> parentKey(key) }
         }
+
+    /** The parent id of a listing key: SQLDelight adds ":workspaceId" to it, Room doesn't. */
+    private fun parentKey(key: String): String = key.split(":", limit = 2)[0]
 
     /**
      * The favorite folders and documents of the whole workspace, wherever they are, keyed by

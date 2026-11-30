@@ -19,6 +19,33 @@ internal fun WriteopiaDbBackend.saveWebPresentation(presentation: WebPresentatio
     )
 }
 
+/**
+ * The new page of a presentation published before. False when its row is gone (unpublished
+ * meanwhile): nothing is written then.
+ */
+internal suspend fun WriteopiaDbBackend.updateWebPresentationPage(presentation: WebPresentationRow): Boolean =
+    webPresentationEntityQueries.updatePage(
+        folder_id = presentation.folderId,
+        user_id = presentation.userId,
+        title = presentation.title,
+        url = presentation.url,
+        size_bytes = presentation.sizeBytes,
+        updated_at = presentation.updatedAt,
+        id = presentation.id,
+        workspace_id = presentation.workspaceId,
+    ).await() > 0
+
+/**
+ * Whether [workspaceId] is being deleted, or is gone. A workspace without a row counts as gone
+ * only outside [debug] mode, where the workspaces aren't made.
+ */
+internal fun WriteopiaDbBackend.isWorkspaceClosed(workspaceId: String, debug: Boolean): Boolean =
+    when (workspaceEntityQueries.selectStatus(workspaceId).executeAsOneOrNull()) {
+        null -> !debug
+        "DELETION_PENDING" -> true
+        else -> false
+    }
+
 internal fun WriteopiaDbBackend.webPresentation(id: String, workspaceId: String): WebPresentationRow? =
     webPresentationEntityQueries.selectById(id, workspaceId).executeAsOneOrNull()?.toRow()
 

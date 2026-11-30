@@ -239,6 +239,8 @@ private struct FolderTreeLevel: View {
     /// The presentations Claude Code published into this folder.
     @State private var presentations: [WebPresentation] = []
     @State private var expanded: Set<String> = []
+    /// Counts the loads of this level: only the latest one may show what it read.
+    @State private var loadGeneration = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -387,14 +389,19 @@ private struct FolderTreeLevel: View {
     }
 
     private func loadLocal() async {
+        loadGeneration += 1
+        let generation = loadGeneration
         guard let loaded = try? await session.documents.folderContents(folderId: parentId) else { return }
-        contents = loaded
-        presentations = await FolderPresentations.of(
+        let found = await FolderPresentations.of(
             folderId: parentId,
             in: session.presentationCards?.presentations() ?? [],
             folderExists: { id in (try? await session.documents.folder(id: id)).flatMap { $0 }.map { !$0.deleted } ?? false }
         )
         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        // A newer load started meanwhile: its result is the one to show.
+        guard generation == loadGeneration else { return }
+        contents = loaded
+        presentations = found
     }
 
     /// Shown here right away; the list of the folder reloads to show it on the card too.

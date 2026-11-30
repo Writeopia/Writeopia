@@ -5,6 +5,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
+import io.ktor.utils.io.readRemaining
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
@@ -23,7 +25,9 @@ import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
+import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sql.WriteopiaDbBackend
+import kotlinx.io.readByteArray
 
 /**
  * Presentations written as web pages and published: Claude Code writes the page from a document,
@@ -35,7 +39,11 @@ fun Routing.webPresentationsRoute(
     storage: WebPresentationStorage,
     debug: Boolean = false,
 ) {
-    val service = WebPresentationsService(writeopiaDb, storage)
+    val service = WebPresentationsService(
+        writeopiaDb,
+        storage,
+        isWorkspaceClosed = { workspaceId -> writeopiaDb.isWorkspaceClosed(workspaceId, debug) },
+    )
 
     // Public: the stable link of a presentation, which sends the browser to its page.
     get("/${EndPoints.publicWebPresentation()}") {
@@ -66,16 +74,27 @@ fun Routing.webPresentationsRoute(
 
         runIfMember(userId, workspaceId, writeopiaDb, debug) {
             // The JSON escapes the page, so it may be a little longer than the page itself.
-            if ((call.request.contentLength() ?: 0) > WebPresentationsService.MAX_HTML_BYTES * 2L) {
+            val limit = WebPresentationsService.MAX_HTML_BYTES * 2L
+            val tooLarge = suspend {
                 call.respond(
                     HttpStatusCode.PayloadTooLarge,
                     PublishWebPresentationResponse(error = "The page is too large.")
                 )
+            }
+            // A declared length is refused before reading; one without (chunked) is read only up
+            // to the limit, so the body is never held whole when it is larger.
+            if ((call.request.contentLength() ?: 0) > limit) {
+                tooLarge()
+                return@runIfMember
+            }
+            val body = call.receiveChannel().readRemaining(limit + 1).readByteArray()
+            if (body.size > limit) {
+                tooLarge()
                 return@runIfMember
             }
 
             val request = try {
-                call.receive<PublishWebPresentationRequest>()
+                writeopiaJson.decodeFromString(PublishWebPresentationRequest.serializer(), body.decodeToString())
             } catch (e: Exception) {
                 call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
                 return@runIfMember
@@ -130,9 +149,10 @@ fun Routing.webPresentationsRoute(
         val documentId = call.pathParameters["documentId"].orEmpty()
 
         runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val favorites = service.favorites(userId, workspaceId)
             call.respond(
                 HttpStatusCode.OK,
-                WebPresentationsResponse(service.list(workspaceId, documentId).map { it.toApi() })
+                WebPresentationsResponse(service.list(workspaceId, documentId).map { it.toApi(it.id in favorites) })
             )
         }
     }
