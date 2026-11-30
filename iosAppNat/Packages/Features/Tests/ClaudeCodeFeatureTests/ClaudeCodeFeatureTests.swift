@@ -97,7 +97,7 @@ private func json(_ data: Data?) -> [String: Any] {
     @Test func listsTheTwoTools() async {
         let tools = (await call(#"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#)["result"] as? [String: Any])?["tools"] as? [[String: Any]]
 
-        #expect(tools?.compactMap { $0["name"] as? String } == ["create_document", "append_to_document", "set_header_image", "get_current_place", "list_tags", "add_tags", "finish_writing", "list_folders", "list_documents", "create_folder", "search_documents", "read_document"])
+        #expect(tools?.compactMap { $0["name"] as? String } == ["create_document", "append_to_document", "set_header_image", "get_current_place", "list_tags", "add_tags", "finish_writing", "list_folders", "list_documents", "publish_presentation", "list_presentations", "create_folder", "search_documents", "read_document"])
     }
 
     @Test func createAnswersWithTheDocumentId() async {

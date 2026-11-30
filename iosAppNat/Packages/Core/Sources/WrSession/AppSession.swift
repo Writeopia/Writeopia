@@ -288,6 +288,13 @@ public final class AppSession {
         return PublishingAPI(client: client, workspaceId: workspace.id)
     }
 
+    /// The presentations Claude Code writes as web pages and publishes; nil outside an online
+    /// workspace, since the backend keeps the pages.
+    public var webPresentations: WebPresentationPublishing? {
+        guard isOnline, let workspace, workspace.id != Workspace.localId else { return nil }
+        return WebPresentationsAPI(client: client, workspaceId: workspace.id)
+    }
+
     // MARK: - Space
 
     public func chooseOfflineSpace() {

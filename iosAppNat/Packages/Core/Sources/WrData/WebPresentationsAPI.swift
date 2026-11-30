@@ -1,0 +1,95 @@
+import Foundation
+import WrModels
+import WrNetwork
+
+/// Publishing the presentations Claude Code writes as web pages. Abstracted so Claude Code's tools
+/// can be tested offline.
+public protocol WebPresentationPublishing: AnyObject {
+    /// Publishes `html`; with `presentationId`, replaces that presentation's page and keeps its link.
+    func publish(documentId: String, title: String, html: String, presentationId: String?) async throws -> WebPresentation
+    func presentations(ofDocument documentId: String) async throws -> [WebPresentation]
+    /// Takes the page down: its link stops working.
+    func unpublish(id: String) async throws
+}
+
+/// The presentations written as web pages of an online workspace: the backend puts each page in a
+/// public bucket and answers with its link. Mirrors `WebPresentationsApi.kt`: the errors read the
+/// same, since Claude Code is told them.
+public final class WebPresentationsAPI: WebPresentationPublishing {
+    private let client: APIClient
+    private let workspaceId: String
+
+    public init(client: APIClient, workspaceId: String) {
+        self.client = client
+        self.workspaceId = workspaceId
+    }
+
+    private var base: String { "api/docs/workspace/\(workspaceId)" }
+
+    private struct PublishBody: Encodable {
+        var title: String
+        var html: String
+        var presentationId: String?
+    }
+
+    private struct PublishResponse: Decodable {
+        var presentation: WebPresentation?
+        var error: String?
+    }
+
+    private struct ListResponse: Decodable {
+        var presentations: [WebPresentation]
+    }
+
+    public func publish(documentId: String, title: String, html: String, presentationId: String?) async throws -> WebPresentation {
+        let response: PublishResponse = try await translated(presentationId: presentationId) {
+            try await client.send(
+                .post,
+                "\(base)/document/\(documentId)/web-presentations",
+                body: PublishBody(title: title, html: html, presentationId: presentationId)
+            )
+        }
+        guard let presentation = response.presentation else {
+            throw WebPresentationError(response.error ?? "The presentation could not be published.")
+        }
+        return presentation
+    }
+
+    public func presentations(ofDocument documentId: String) async throws -> [WebPresentation] {
+        let response: ListResponse = try await translated(presentationId: nil) {
+            try await client.get("\(base)/document/\(documentId)/web-presentations")
+        }
+        return response.presentations
+    }
+
+    public func unpublish(id: String) async throws {
+        try await translated(presentationId: id) {
+            try await client.perform(.delete, "\(base)/web-presentation/\(id)")
+        }
+    }
+
+    private func translated<T>(presentationId: String?, _ call: () async throws -> T) async throws -> T {
+        do {
+            return try await call()
+        } catch let error as APIError {
+            throw Self.translate(error, presentationId: presentationId)
+        }
+    }
+
+    static func translate(_ error: APIError, presentationId: String?) -> Error {
+        switch error {
+        case .unauthorized:
+            WebPresentationError("The Writeopia session ended. Sign in again in the app.")
+        case .forbidden:
+            WebPresentationError("Publishing presentations needs a premium account in an online workspace.")
+        case .unexpectedStatus(413):
+            WebPresentationError("The page is too large to publish (at most 3 MB).")
+        case .notFound where presentationId != nil:
+            WebPresentationError("No presentation with the id \(presentationId ?? "") in this workspace.")
+        case .badRequest(let message):
+            WebPresentationError(message ?? "The request was not valid.")
+        default:
+            error
+        }
+    }
+}

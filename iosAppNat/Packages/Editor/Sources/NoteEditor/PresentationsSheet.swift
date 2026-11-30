@@ -12,6 +12,9 @@ struct PresentationsSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// The presentation whose deletion waits for a confirmation.
     @State private var deleting: Presentation?
+    /// The published page whose unpublishing waits for a confirmation.
+    @State private var unpublishing: WebPresentation?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -23,6 +26,18 @@ struct PresentationsSheet: View {
                     }
                     ForEach(viewModel.presentations) { presentation in
                         row(presentation)
+                    }
+                }
+
+                if !viewModel.published.isEmpty {
+                    Section {
+                        ForEach(viewModel.published) { presentation in
+                            publishedRow(presentation)
+                        }
+                    } header: {
+                        Text("Published on the web")
+                    } footer: {
+                        Text("Made by Claude Code. Anyone with the link can open them.")
                     }
                 }
 
@@ -63,6 +78,18 @@ struct PresentationsSheet: View {
                 }
             } message: { presentation in
                 Text("\"\(presentation.title)\" will be removed from this device. This can't be undone.")
+            }
+            .confirmationDialog(
+                "Unpublish this presentation?",
+                isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
+                titleVisibility: .visible,
+                presenting: unpublishing
+            ) { presentation in
+                Button("Unpublish", role: .destructive) {
+                    Task { await viewModel.unpublish(presentation) }
+                }
+            } message: { presentation in
+                Text("The link of \"\(presentation.title)\" will stop working for everyone who has it.")
             }
             .alert(
                 viewModel.isGenerating || viewModel.lastActionWasGenerate ? "Could not create the presentation" : "Could not load the presentations",
@@ -117,6 +144,68 @@ struct PresentationsSheet: View {
                 deleting = presentation
             }
         }
+    }
+
+    /// A page Claude Code published: the title opens it in the browser, then its link can be
+    /// copied or the page taken down.
+    private func publishedRow(_ presentation: WebPresentation) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                if let url = URL(string: presentation.url) { openURL(url) }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "globe")
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: presentation.title)
+                        Text(verbatim: presentation.url)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                }
+                .foregroundStyle(WrColors.textLight)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("presentations.published")
+
+            Button {
+                copyLink(presentation.url)
+            } label: {
+                Image(systemName: "link")
+                    .frame(width: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Copy link")
+            .accessibilityLabel("Copy link")
+
+            Button {
+                unpublishing = presentation
+            } label: {
+                Image(systemName: "trash")
+                    .foregroundStyle(.red)
+                    .frame(width: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Unpublish presentation")
+            .accessibilityLabel("Unpublish presentation")
+            .accessibilityIdentifier("presentations.unpublish")
+        }
+    }
+
+    private func copyLink(_ url: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url, forType: .string)
+        #else
+        UIPasteboard.general.string = url
+        #endif
     }
 
     private func subtitle(of presentation: Presentation) -> String {

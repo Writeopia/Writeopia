@@ -2,7 +2,15 @@
 
 package io.writeopia.editor.features.presentation
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import io.mockk.coEvery
+import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.mockk.mockk
 import io.writeopia.ai.task.AiTaskManager
 import io.writeopia.ai.task.AiTaskStatus
@@ -23,6 +31,7 @@ import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -345,5 +354,70 @@ class PresentationsControllerTest {
         controller.openPresentation("missing")
         assertNull(controller.generated.value)
         assertEquals("The presentation was not found.", controller.error.value)
+    }
+
+    private fun webApi(requests: MutableList<String>) = WebPresentationsApi(
+        HttpClient(
+            MockEngine { request ->
+                requests.add("${request.method.value} ${request.url.encodedPath}")
+                if (request.method == HttpMethod.Get) {
+                    respond(
+                        """{"presentations":[{"id":"wp1","documentId":"d1","title":"Sky","url":"https://pages.test/wp1",""" +
+                            """"sizeBytes":1,"createdAt":1,"updatedAt":1}]}""",
+                        HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "application/json")
+                    )
+                } else {
+                    respond("", HttpStatusCode.OK)
+                }
+            }
+        ),
+        "https://api.test"
+    )
+
+    @Test
+    fun `the dialog lists the pages published by Claude Code and can take one down`() = runTest(UnconfinedTestDispatcher()) {
+        val requests = mutableListOf<String>()
+        val cloud = FakePresentations()
+        val controller = PresentationsController(
+            scope = this,
+            documentId = { "d1" },
+            authRepository = auth(online, Tier.PREMIUM),
+            cloud = { PresentationsSource.Cloud(cloud, cloud) },
+            local = null,
+            providerChanges = emptyFlow(),
+            aiTaskManager = aiTasks(),
+            webPresentations = webApi(requests),
+            dispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        controller.openDialog()
+        // The client answers on a thread of its own: wait for it.
+        assertEquals(listOf("wp1"), controller.published.first { it.isNotEmpty() }.map { it.id })
+
+        controller.unpublish(controller.published.value.single())
+        controller.published.first { it.isEmpty() }
+        assertEquals("DELETE /api/docs/workspace/w1/web-presentation/wp1", requests.last())
+    }
+
+    @Test
+    fun `the offline workspace asks nothing about published pages`() = runTest(UnconfinedTestDispatcher()) {
+        val requests = mutableListOf<String>()
+        val local = FakePresentations()
+        val controller = PresentationsController(
+            scope = this,
+            documentId = { "d1" },
+            authRepository = auth(Workspace.disconnectedWorkspace(), Tier.FREE),
+            cloud = null,
+            local = { PresentationsSource.Local(local, local) },
+            providerChanges = emptyFlow(),
+            aiTaskManager = aiTasks(),
+            webPresentations = webApi(requests),
+            dispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        controller.openDialog()
+        assertTrue(controller.published.value.isEmpty())
+        assertTrue(requests.isEmpty())
     }
 }

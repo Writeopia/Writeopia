@@ -1,0 +1,48 @@
+-- Presentations written as web pages (HTML) from a document, published to a public bucket.
+-- The page itself lives in the bucket; this row says where and whose it is.
+CREATE TABLE web_presentation_entity (
+  id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE INDEX idx_web_presentation_workspace_document ON web_presentation_entity(workspace_id, document_id);
+
+selectPublicById:
+SELECT *
+FROM web_presentation_entity
+WHERE id = ?;
+
+selectById:
+SELECT *
+FROM web_presentation_entity
+WHERE id = ? AND workspace_id = ?;
+
+selectByDocumentId:
+SELECT *
+FROM web_presentation_entity
+WHERE workspace_id = ? AND document_id = ?
+ORDER BY updated_at DESC;
+
+insert:
+INSERT INTO web_presentation_entity(id, document_id, workspace_id, user_id, title, url, size_bytes, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO
+UPDATE SET user_id=excluded.user_id, title=excluded.title, url=excluded.url,
+size_bytes=excluded.size_bytes, updated_at=excluded.updated_at;
+
+deleteById:
+DELETE
+FROM web_presentation_entity
+WHERE id = ? AND workspace_id = ?;
+
+deleteByWorkspaceId:
+DELETE
+FROM web_presentation_entity
+WHERE workspace_id = ?;

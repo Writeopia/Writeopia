@@ -101,6 +101,7 @@ public struct SearchRootView: View {
             imageUploader: session.imageUploader,
             isPremium: session.user?.isPremium ?? false,
             presentations: session.presentationsSource,
+            webPresentations: session.webPresentations,
             writingAgent: session.writingAgent,
             headerImages: session.headerImages,
             equations: session.equations,
@@ -120,6 +121,7 @@ struct SearchView: View {
     private let imageUploader: ImageUploading?
     private let isPremium: Bool
     private let presentations: PresentationsSource?
+    private let webPresentations: WebPresentationPublishing?
     private let writingAgent: WritingAgentAPI?
     private let headerImages: HeaderImagesAPI?
     private let equations: EquationAPI?
@@ -138,6 +140,7 @@ struct SearchView: View {
         imageUploader: ImageUploading?,
         isPremium: Bool,
         presentations: PresentationsSource? = nil,
+        webPresentations: WebPresentationPublishing? = nil,
         writingAgent: WritingAgentAPI? = nil,
         headerImages: HeaderImagesAPI? = nil,
         equations: EquationAPI? = nil,
@@ -150,6 +153,7 @@ struct SearchView: View {
         self.imageUploader = imageUploader
         self.isPremium = isPremium
         self.presentations = presentations
+        self.webPresentations = webPresentations
         self.writingAgent = writingAgent
         self.headerImages = headerImages
         self.equations = equations
@@ -209,6 +213,7 @@ struct SearchView: View {
                         imageUploader: imageUploader,
                         isPremium: isPremium,
                         presentations: presentations,
+                        webPresentations: webPresentations,
                         writingAgent: writingAgent,
                         imageGenerator: writingAgent,
                         headerImages: headerImages,

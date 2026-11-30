@@ -31,6 +31,9 @@ import io.writeopia.api.documents.documents.repository.getSyncEventsAfterTime
 import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.backend.models.ImageStorageService
+import io.writeopia.backend.models.WebPresentationStorage
+import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.api.documents.webpresentation.webPresentationsRoute
 import io.writeopia.buckets.GcpBucketImageStorageService
 import io.writeopia.connection.ResultData
 import io.writeopia.connection.logger
@@ -82,8 +85,12 @@ fun Routing.documentsRoute(
     debug: Boolean = false,
     imageStorageService: ImageStorageService = GcpBucketImageStorageService,
     genAiService: GenAiService? = null,
-    embeddingService: DocumentEmbeddingService? = null
+    embeddingService: DocumentEmbeddingService? = null,
+    webPresentationStorage: WebPresentationStorage = WebPresentationStorages.of(debug),
 ) {
+    // Presentations written as web pages by Claude Code, published to their own bucket.
+    webPresentationsRoute(writeopiaDb, webPresentationStorage, debug)
+
     // Public site endpoint - no authentication required
     get("/api/site/{documentId}") {
         val documentId = call.pathParameters["documentId"] ?: ""

@@ -14,6 +14,7 @@ import io.writeopia.api.documents.documents.repository.getAccountDeletionWorkspa
 import io.writeopia.api.documents.documents.repository.getIncompleteAccountDeletionWorkspaceRows
 import io.writeopia.api.documents.documents.repository.hardDeleteWorkspaceContents
 import io.writeopia.api.embeddings.EmbeddingStore
+import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.api.documents.documents.repository.insertAccountDeletionWorkspace
 import io.writeopia.api.documents.documents.repository.markAccountDeletionWorkspaceCompleted
 import io.writeopia.api.documents.documents.repository.removeUserFromWorkspaceContents
@@ -49,6 +50,8 @@ object AccountDeletionWorkspaceService {
             PubsubPublisher::publish,
         /** Where the workspace's document and folder embeddings are, to go with the rest. */
         embeddingStore: EmbeddingStore? = null,
+        /** Where the workspace's published presentation pages are, to take them down. */
+        webPresentationStorage: WebPresentationStorage? = null,
     ) {
         logger.info("[AccountDeletion] documents workspace teardown started for user $userId")
 
@@ -57,7 +60,7 @@ object AccountDeletionWorkspaceService {
         }
 
         writeopiaDb.getIncompleteAccountDeletionWorkspaceRows(userId).forEach { row ->
-            processRow(row, writeopiaDb, embeddingStore)
+            processRow(row, writeopiaDb, embeddingStore, webPresentationStorage)
         }
 
         if (writeopiaDb.getIncompleteAccountDeletionWorkspaceRows(userId).isNotEmpty()) {
@@ -103,7 +106,8 @@ object AccountDeletionWorkspaceService {
     private suspend fun processRow(
         row: AccountDeletionWorkspaceRow,
         writeopiaDb: WriteopiaDbBackend,
-        embeddingStore: EmbeddingStore?
+        embeddingStore: EmbeddingStore?,
+        webPresentationStorage: WebPresentationStorage?,
     ) {
         when (row.action) {
             AccountDeletionWorkspaceAction.DELETE_WORKSPACE -> {
@@ -111,6 +115,11 @@ object AccountDeletionWorkspaceService {
                 // (runIfMember/runIfAdmin) for the whole duration of step 2, however long it
                 // takes, instead of only becoming visible the instant the workspace vanishes.
                 writeopiaDb.setWorkspaceStatusDeletionPending(row.workspaceId)
+
+                // The published pages are public: they go first, outside the transaction (a
+                // bucket can't roll back). A failure throws, so the event is redelivered and
+                // this runs again; deleting pages already gone is a no-op.
+                webPresentationStorage?.deleteWorkspace(row.workspaceId)
 
                 // Step 2: one atomic transaction. A crash here leaves everything as it was
                 // (nothing partially deleted) and completed=false, so a retry just re-runs

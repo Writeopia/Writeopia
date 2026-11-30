@@ -129,6 +129,7 @@ class EditorKmpInjector private constructor(
             documentsApi = workspaceInjection.provideDocumentsApi(),
             documentSyncService = workspaceInjection.provideDocumentSyncService(),
             presentationsApi = workspaceInjection.providePresentationsApi(),
+            webPresentationsApi = workspaceInjection.provideWebPresentationsApi(),
             presentationsStore = WriteopiaDbInjector.singleton()?.database?.let { db ->
                 PresentationSqlStore(db.presentationEntityQueries, db.presentationStepEntityQueries)
             },

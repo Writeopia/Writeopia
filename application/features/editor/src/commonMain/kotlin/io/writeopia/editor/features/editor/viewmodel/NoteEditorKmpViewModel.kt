@@ -21,6 +21,7 @@ import io.writeopia.core.folders.sync.ContentLoadActivity
 import io.writeopia.core.folders.sync.DocumentSyncService
 import io.writeopia.core.presentations.PresentationsStore
 import io.writeopia.core.presentations.api.PresentationsApi
+import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.editor.features.presentation.repository.CloudPresentationsSaver
 import io.writeopia.editor.features.presentation.repository.LocalPresentationGenerator
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
@@ -152,6 +153,7 @@ class NoteEditorKmpViewModel(
     ),
     presentationsApi: PresentationsApi? = null,
     presentationsStore: PresentationsStore? = null,
+    webPresentationsApi: WebPresentationsApi? = null,
     private val writingAgentApi: WritingAgentApi? = null,
     private val writingAgentStartsCollapsed: Boolean = false,
     /** The workspace tag catalogue. Null where the app has no tags. */
@@ -175,6 +177,7 @@ class NoteEditorKmpViewModel(
                 authRepository = authRepository,
                 selectedProvider = aiClients::selectedProvider,
                 localStore = presentationsStore,
+                webPresentations = webPresentationsApi,
                 // What the cloud sends is kept on the device too, for the search and offline.
                 cloud = presentationsApi?.let { api -> cloudSource(api, presentationsStore) },
                 local = if (presentationsStore != null && localAiRepository != null) {
