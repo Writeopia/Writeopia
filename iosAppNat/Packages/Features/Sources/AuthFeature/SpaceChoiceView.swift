@@ -115,11 +115,23 @@ private struct SpaceChoiceLayout: View {
     /// Where each card's middle is across the screen: a touch has no pointer, so the lantern
     /// swings to the card that is held.
     @State private var cardCenters: [HoveredSpace: CGFloat] = [:]
+    /// The top safe area with the status bar shown (iOS).
+    @State private var topInset: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
             #if os(iOS)
-            firstScreen(in: proxy.size)
+            // The top inset is drawn by hand: holding the private space hides the status bar,
+            // and on iPad the safe area would shrink with it and the content jump up. The
+            // inset is kept through that and only taken again when the screen size changes.
+            let top = max(proxy.safeAreaInsets.top, topInset)
+            firstScreen(in: CGSize(width: proxy.size.width, height: proxy.size.height - top))
+                .padding(.top, top)
+                .onAppear { topInset = proxy.safeAreaInsets.top }
+                .onChange(of: proxy.size) { topInset = proxy.safeAreaInsets.top }
+                .onChange(of: proxy.safeAreaInsets.top) { _, inset in
+                    if inset > 0 { topInset = inset }
+                }
             #else
             ScrollView {
                 Group {
@@ -138,6 +150,7 @@ private struct SpaceChoiceLayout: View {
             #endif
         }
         #if os(iOS)
+        .ignoresSafeArea(.container, edges: .top)
         // There is no navigation bar here: a band of material under the status bar keeps the
         // scrolled title from running under the time.
         .safeAreaInset(edge: .top, spacing: 0) {

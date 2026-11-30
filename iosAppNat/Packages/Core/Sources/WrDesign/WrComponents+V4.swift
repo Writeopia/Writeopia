@@ -1246,12 +1246,16 @@ public struct WrSpaceCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .lineSpacing(2)
                     .padding(.top, WrTheme.Space.s200)
-                HStack(spacing: WrTheme.Space.s100) {
+                // The footnote only where it fits whole beside the status; never cut.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: WrTheme.Space.s100) {
+                        status
+                        Text(footnote)
+                            .wrTextStyle(.bodySmall)
+                            .foregroundStyle(WrTheme.Colors.textTertiary)
+                            .fixedSize()
+                    }
                     status
-                    Text(footnote)
-                        .wrTextStyle(.bodySmall)
-                        .foregroundStyle(WrTheme.Colors.textTertiary)
-                        .lineLimit(1)
                 }
                 .padding(.top, WrTheme.Space.s200)
             }
