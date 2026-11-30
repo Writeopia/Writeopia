@@ -31,8 +31,20 @@ public final class WebPresentationsRepository {
 
     /// Sends what changed here, then reads the backend's list and keeps it, the changes the backend
     /// didn't take yet aside. False when the backend couldn't be reached (the copy stays).
+    /// One sync at a time per workspace: each waits for the one before it, so an older request
+    /// can never reach the backend after a newer one and undo a later move or favorite.
     @discardableResult
     public func sync() async -> Bool {
+        let previous = Self.syncs[workspaceId]
+        let task = Task { () -> Bool in
+            _ = await previous?.value
+            return await syncNow()
+        }
+        Self.syncs[workspaceId] = task
+        return await task.value
+    }
+
+    private func syncNow() async -> Bool {
         guard let api else { return false }
         // A failed read is not an empty list: nothing is sent nor reconciled then.
         guard let local = try? store.storedWebPresentations(workspaceId: workspaceId) else { return false }
@@ -56,7 +68,7 @@ public final class WebPresentationsRepository {
             guard let current = try? store.storedWebPresentations(workspaceId: workspaceId) else { return false }
             let mine = Dictionary(current.map { ($0.presentation.id, $0) }, uniquingKeysWith: { first, _ in first })
             // A page unpublished while the list was on its way stays out of it.
-            let kept = remote.filter { !Self.unpublished.contains($0.id) }.map { presentation -> StoredWebPresentation in
+            let kept = remote.filter { !Self.unpublished[workspaceId, default: []].contains($0.id) }.map { presentation -> StoredWebPresentation in
                 var copy = StoredWebPresentation(presentation: presentation, workspaceId: workspaceId)
                 if let local = mine[presentation.id] {
                     if local.pendingFolder {
@@ -132,7 +144,7 @@ public final class WebPresentationsRepository {
             }
         }
         try Self.locked {
-            Self.unpublished.formUnion(removed)
+            Self.unpublished[workspaceId, default: []].formUnion(removed)
             // The backend has let them go: a failure here is thrown, and a retry (404 = gone) cleans up.
             try store.deleteWebPresentations(ids: removed)
         }
@@ -157,9 +169,11 @@ public final class WebPresentationsRepository {
     // A repository is made each time the session is asked for one, so what they share is here.
     // Every read-modify-write of the local copies goes under the lock (never across an await).
     private static let lock = NSLock()
-    /// The presentations unpublished from this app: ids are never reused, so a backend list that
-    /// was read before the unpublish can't bring them back.
-    nonisolated(unsafe) private static var unpublished = Set<String>()
+    /// The presentations unpublished from this app, by workspace: ids are never reused, so a
+    /// backend list that was read before the unpublish can't bring them back.
+    nonisolated(unsafe) private static var unpublished: [String: Set<String>] = [:]
+    /// The last sync asked for in each workspace, which the next one waits for.
+    private static var syncs: [String: Task<Bool, Never>] = [:]
 
     private static func locked<T>(_ body: () throws -> T) rethrows -> T {
         lock.lock()

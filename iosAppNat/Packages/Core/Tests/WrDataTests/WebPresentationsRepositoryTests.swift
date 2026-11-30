@@ -58,7 +58,10 @@ private final class FakePresentationsBackend: WebPresentationPublishing {
 @Suite struct WebPresentationsRepositoryTests {
     private let store = MemoryPresentationStore()
     private let backend = FakePresentationsBackend()
-    private var repository: WebPresentationsRepository { WebPresentationsRepository(store: store, api: backend, workspaceId: "w1") }
+    /// A workspace of its own per test: what the repositories share (unpublished ids, the sync
+    /// queue) is kept by workspace, and the tests run in parallel.
+    private let workspaceId = "w-\(UUID().uuidString)"
+    private var repository: WebPresentationsRepository { WebPresentationsRepository(store: store, api: backend, workspaceId: workspaceId) }
 
     private func cards() -> [String: String] {
         Dictionary(uniqueKeysWithValues: repository.presentations().map { ($0.id, "\($0.folderId)|\($0.favorite)") })

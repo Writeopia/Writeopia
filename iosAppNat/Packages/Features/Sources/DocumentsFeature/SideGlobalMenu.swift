@@ -407,6 +407,8 @@ private struct FolderTreeLevel: View {
     /// Shown here right away; the list of the folder reloads to show it on the card too.
     private func changeIcon(ofFolder folderId: String, to icon: IconInfo?) {
         guard let index = contents.folders.firstIndex(where: { $0.id == folderId }) else { return }
+        // A load already on its way read the old icon: its result is dropped.
+        loadGeneration += 1
         contents.folders[index].icon = icon
         let folder = contents.folders[index]
         Task {
@@ -418,6 +420,8 @@ private struct FolderTreeLevel: View {
     /// Shown here right away; the list of the folder reloads to show it on the card too.
     private func changeIcon(of documentId: String, to icon: IconInfo?) {
         if let index = contents.documents.firstIndex(where: { $0.id == documentId }) {
+            // A load already on its way read the old icon: its result is dropped.
+            loadGeneration += 1
             contents.documents[index].icon = icon
         }
         Task {
