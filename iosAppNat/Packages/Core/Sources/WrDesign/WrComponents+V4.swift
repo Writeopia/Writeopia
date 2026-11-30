@@ -643,14 +643,26 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
+                    // The Mac window keeps the way back in its top corner, like the design.
+                    #if os(macOS)
                     if let back {
                         WrBackButton(back.title, action: back.action)
                             .padding(.bottom, WrTheme.Space.s300)
                     }
+                    #endif
                     Spacer(minLength: WrTheme.Space.s300)
-                    card
-                        .frame(maxWidth: width)
-                        .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                        // On an iPad's big screen the corner is far from the card: the way
+                        // back sits right above it.
+                        #if os(iOS)
+                        if let back {
+                            WrBackButton(back.title, action: back.action)
+                        }
+                        #endif
+                        card
+                    }
+                    .frame(maxWidth: width)
+                    .frame(maxWidth: .infinity)
                     Spacer(minLength: WrTheme.Space.s300)
                 }
                 .padding(WrTheme.Space.s300)

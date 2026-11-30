@@ -152,6 +152,9 @@ private struct SpaceChoiceLayout: View {
             Color.clear
                 .frame(height: 0)
                 .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
+                // The material keeps the system's light look; in the dark room the status bar
+                // is hidden, so the band goes too and the dark stays even.
+                .opacity(hovered == .privateSpace ? 0 : 1)
         }
         // While the dark room is held, the status bar's dark text would vanish on it.
         .statusBarHidden(hovered == .privateSpace)
