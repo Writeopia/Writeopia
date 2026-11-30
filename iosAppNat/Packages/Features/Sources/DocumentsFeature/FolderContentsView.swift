@@ -903,22 +903,8 @@ struct FolderContentsView: View {
         // On the scroll view only: applied to the whole screen, the sheets would inherit it and
         // get a pull to refresh of their own.
         .refreshable { await viewModel.load() }
-        // Published or unpublished from this app (by Claude Code or in a menu).
-        .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
-            Task { await viewModel.refreshPresentations() }
-        }
-        .confirmationDialog(
-            "Unpublish this presentation?",
-            isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
-            titleVisibility: .visible,
-            presenting: unpublishing
-        ) { presentation in
-            Button("Unpublish", role: .destructive) {
-                Task { await viewModel.unpublish(ids: [presentation.id]) }
-            }
-        } message: { presentation in
-            Text("The link of \"\(presentation.title)\" will stop working for everyone who has it.")
-        }
+        // Kept in a modifier of its own: one chain this long is more than the CI's Xcode type-checks in time.
+        .modifier(PresentationUnpublishing(viewModel: viewModel, unpublishing: $unpublishing))
         .background(WrColors.background)
         .modifier(folderMenuPresentations)
         // A folder of the list, edited from the "more" button of its card, like the edition
@@ -932,56 +918,7 @@ struct FolderContentsView: View {
             .presentationDetents([.medium, .large])
             .wrSheetSize(width: 440, height: 440)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if viewModel.hasSelection {
-                DocumentsSelectionMenu(
-                    count: viewModel.selectedIds.count,
-                    isFavorite: viewModel.selectionIsFavorite,
-                    showsCopy: !viewModel.selectionHasFolders,
-                    showsSummary: viewModel.canSummarize && !viewModel.selectionHasFolders,
-                    onCopy: { Task { await viewModel.copySelected() } },
-                    onFavorite: { Task { await viewModel.favoriteSelected() } },
-                    onSummary: { viewModel.summarizeSelected() },
-                    onMove: { showsMoveSelection = true },
-                    onDelete: { Task { await viewModel.deleteSelected() } },
-                    onClose: { withAnimation(.snappy) { viewModel.clearSelection() } }
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if viewModel.isSummarizing {
-                HStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Label("Summarizing…", systemImage: "sparkles")
-                        .font(.subheadline.weight(.semibold))
-                    Button {
-                        withAnimation(.snappy) { viewModel.cancelSummary() }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.footnote.weight(.bold))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("Cancel summary")
-                    .accessibilityLabel("Cancel summary")
-                    .accessibilityIdentifier("documents.summary.cancel")
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 6)
-                .frame(height: 44)
-                .background(.regularMaterial, in: Capsule())
-                .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let drop = viewModel.lastDrop {
-                DropUndoBanner(
-                    drop: drop,
-                    onUndo: { Task { await viewModel.undo(drop) } },
-                    onTimeout: { withAnimation(.snappy) { viewModel.dismiss(drop) } }
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .animation(.snappy, value: viewModel.hasSelection)
         .animation(.snappy, value: viewModel.isSummarizing)
         .animation(.snappy, value: viewModel.lastDrop)
@@ -1012,54 +949,7 @@ struct FolderContentsView: View {
         .navigationTitle(viewModel.folder?.displayTitle ?? title)
         // A large title can't show an icon, so inside a folder the title is inline, with the icon.
         .toolbarTitleDisplayMode(viewModel.isRoot ? .automatic : .inline)
-        .toolbar {
-            if !viewModel.isRoot, !viewModel.isFavorites, !viewModel.isTag {
-                ToolbarItem(placement: .principal) {
-                    folderTitle
-                }
-            }
-            if viewModel.isRoot {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        path.append(DocumentsRoute.graph)
-                    } label: {
-                        Label("Documents graph", systemImage: "point.3.connected.trianglepath.dotted")
-                    }
-                    .accessibilityIdentifier("documents.graph")
-                }
-            }
-            if !viewModel.isTag {
-                ToolbarItem(placement: .primaryAction) {
-                    folderMenu
-                }
-            }
-            ToolbarItem(placement: .wrTrailing) {
-                if viewModel.isSyncing {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel("Syncing")
-                }
-            }
-            if viewModel.canCreateItems {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            createDocument()
-                        } label: {
-                            Label("New document", systemImage: "doc.badge.plus")
-                        }
-                        Button {
-                            showsNewFolder = true
-                        } label: {
-                            Label("New folder", systemImage: "folder.badge.plus")
-                        }
-                    } label: {
-                        Label("Add", systemImage: "plus")
-                    }
-                    .accessibilityIdentifier("documents.add")
-                }
-            }
-        }
+        .toolbar { toolbarItems }
         .task {
             depth = path.count
             await viewModel.load()
@@ -1100,6 +990,110 @@ struct FolderContentsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(viewModel.actionError ?? "")
+        }
+    }
+
+    /// The title of a folder, the graph, the folder menu, the sync state and the add menu.
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        if !viewModel.isRoot, !viewModel.isFavorites, !viewModel.isTag {
+            ToolbarItem(placement: .principal) {
+                folderTitle
+            }
+        }
+        if viewModel.isRoot {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    path.append(DocumentsRoute.graph)
+                } label: {
+                    Label("Documents graph", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                .accessibilityIdentifier("documents.graph")
+            }
+        }
+        if !viewModel.isTag {
+            ToolbarItem(placement: .primaryAction) {
+                folderMenu
+            }
+        }
+        ToolbarItem(placement: .wrTrailing) {
+            if viewModel.isSyncing {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Syncing")
+            }
+        }
+        if viewModel.canCreateItems {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button {
+                        createDocument()
+                    } label: {
+                        Label("New document", systemImage: "doc.badge.plus")
+                    }
+                    Button {
+                        showsNewFolder = true
+                    } label: {
+                        Label("New folder", systemImage: "folder.badge.plus")
+                    }
+                } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                .accessibilityIdentifier("documents.add")
+            }
+        }
+    }
+
+    /// The bar at the bottom: the selection menu, the summary in progress or the undo of a drop.
+    @ViewBuilder
+    private var bottomBar: some View {
+        if viewModel.hasSelection {
+            DocumentsSelectionMenu(
+                count: viewModel.selectedIds.count,
+                isFavorite: viewModel.selectionIsFavorite,
+                showsCopy: !viewModel.selectionHasFolders,
+                showsSummary: viewModel.canSummarize && !viewModel.selectionHasFolders,
+                onCopy: { Task { await viewModel.copySelected() } },
+                onFavorite: { Task { await viewModel.favoriteSelected() } },
+                onSummary: { viewModel.summarizeSelected() },
+                onMove: { showsMoveSelection = true },
+                onDelete: { Task { await viewModel.deleteSelected() } },
+                onClose: { withAnimation(.snappy) { viewModel.clearSelection() } }
+            )
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if viewModel.isSummarizing {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                Label("Summarizing…", systemImage: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                Button {
+                    withAnimation(.snappy) { viewModel.cancelSummary() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Cancel summary")
+                .accessibilityLabel("Cancel summary")
+                .accessibilityIdentifier("documents.summary.cancel")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 6)
+            .frame(height: 44)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let drop = viewModel.lastDrop {
+            DropUndoBanner(
+                drop: drop,
+                onUndo: { Task { await viewModel.undo(drop) } },
+                onTimeout: { withAnimation(.snappy) { viewModel.dismiss(drop) } }
+            )
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -1977,5 +1971,31 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// Follows the presentations published or unpublished from this app (by Claude Code or in a
+/// menu), and asks before taking one down.
+private struct PresentationUnpublishing: ViewModifier {
+    let viewModel: FolderContentsViewModel
+    @Binding var unpublishing: WebPresentation?
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
+                Task { await viewModel.refreshPresentations() }
+            }
+            .confirmationDialog(
+                "Unpublish this presentation?",
+                isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
+                titleVisibility: .visible,
+                presenting: unpublishing
+            ) { presentation in
+                Button("Unpublish", role: .destructive) {
+                    Task { await viewModel.unpublish(ids: [presentation.id]) }
+                }
+            } message: { presentation in
+                Text("The link of \"\(presentation.title)\" will stop working for everyone who has it.")
+            }
     }
 }
