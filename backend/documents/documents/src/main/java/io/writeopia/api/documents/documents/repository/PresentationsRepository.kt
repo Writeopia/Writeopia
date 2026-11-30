@@ -122,7 +122,7 @@ private fun Presentation_entity.toModel(slides: List<Slide>) =
 private fun Presentation_step_entity.toStoryStep() =
     StoryStep(
         id = id,
-        type = StoryTypes.fromNumber(type).type,
+        type = StoryTypes.storyTypeOf(type),
         text = text,
         checked = checked,
         url = url,

@@ -948,7 +948,9 @@ struct DocumentCardDrawer: View {
         .accessibilityIdentifier("documentCard")
         .task(id: step.documentLink) {
             guard let id = step.documentLink?.id else { return }
-            preview = await manager.documentCardPreview?(id)
+            let loaded = await manager.documentCardPreview?(id)
+            guard !Task.isCancelled else { return }
+            preview = loaded
         }
     }
 

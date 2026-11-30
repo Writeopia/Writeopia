@@ -208,7 +208,13 @@ public struct WrDocument: Codable, Identifiable, Equatable, Hashable, Sendable {
         ]
         let lines = bodySteps
             .filter { textTypes.contains($0.type.number) }
-            .flatMap { ($0.text ?? "").split(separator: "\n", omittingEmptySubsequences: false) }
+            .flatMap { step in
+                // Like `lineSequence` of Kotlin: CRLF and a lone CR end a line too.
+                (step.text ?? "")
+                    .replacingOccurrences(of: "\r\n", with: "\n")
+                    .replacingOccurrences(of: "\r", with: "\n")
+                    .split(separator: "\n", omittingEmptySubsequences: false)
+            }
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let titleText = content.first { $0.type.number == StoryType.title.number }?.text ?? ""

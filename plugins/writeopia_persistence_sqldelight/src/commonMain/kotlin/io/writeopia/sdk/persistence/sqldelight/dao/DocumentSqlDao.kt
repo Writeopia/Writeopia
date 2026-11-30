@@ -219,7 +219,7 @@ class DocumentSqlDao(
                 StoryStep(
                     id = entity.id,
                     localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type.toInt()).type,
+                    type = StoryTypes.storyTypeOf(entity.type.toInt()),
                     parentId = entity.parent_id,
                     url = entity.url,
                     path = entity.path,
@@ -372,7 +372,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -454,7 +454,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -539,7 +539,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -624,7 +624,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -707,7 +707,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -837,7 +837,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -917,7 +917,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -1000,7 +1000,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -1080,7 +1080,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -1212,7 +1212,7 @@ class DocumentSqlDao(
                 val storyStep = StoryStep(
                     id = innerContent.id,
                     localId = innerContent.local_id,
-                    type = StoryTypes.fromNumber(innerContent.type.toInt()).type,
+                    type = StoryTypes.storyTypeOf(innerContent.type.toInt()),
                     parentId = innerContent.parent_id,
                     url = innerContent.url,
                     path = innerContent.path,

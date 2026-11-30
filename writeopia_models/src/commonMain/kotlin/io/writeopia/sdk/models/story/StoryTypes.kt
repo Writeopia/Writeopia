@@ -88,5 +88,14 @@ enum class StoryTypes(val type: StoryType) {
         /** A type this version does not know (added by a newer app) is read as [TEXT]. */
         fun fromNumber(number: Int): StoryTypes =
             entries.firstOrNull { it.type.number == number } ?: TEXT
+
+        /**
+         * The [StoryType] stored with [number]. A type this version does not know keeps its number
+         * (it is not drawn), so saving the document again doesn't turn it into another type.
+         */
+        fun storyTypeOf(number: Int): StoryType =
+            entries.firstOrNull { it.type.number == number }?.type ?: StoryType(UNKNOWN_NAME, number)
+
+        const val UNKNOWN_NAME = "unknown"
     }
 }

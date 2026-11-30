@@ -100,4 +100,10 @@ class DocumentCardPreviewTest {
         assertEquals(StoryTypes.TEXT, StoryTypes.fromName("from_a_newer_app"))
         assertEquals(StoryTypes.DOCUMENT_CARD, StoryTypes.fromNumber(26))
     }
+
+    @Test
+    fun `a stored type this version does not know keeps its number`() {
+        assertEquals(9999, StoryTypes.storyTypeOf(9999).number)
+        assertEquals(StoryTypes.DOCUMENT_CARD.type, StoryTypes.storyTypeOf(26))
+    }
 }
