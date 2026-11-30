@@ -90,26 +90,32 @@ struct GoogleSignUpView: View {
     let onDone: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    WrScreenHeader(
+                VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                    WrTitleBlock(
+                        eyebrow: "Open space",
                         title: "Choose your username",
-                        subtitle: "This is the first time \(viewModel.signUp.email) signs in to Writeopia. Pick a username to create your account."
+                        eyebrowColor: WrTheme.Colors.accent
                     )
-                    .padding(.bottom, 8)
+                    Text("This is the first time \(viewModel.signUp.email) signs in to Writeopia. Pick a username to create your account.")
+                        .wrTextStyle(.bodyMedium)
+                        .foregroundStyle(WrTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, WrTheme.Space.s100)
 
-                    VStack(spacing: 4) {
-                        WrTextField("Username", text: $viewModel.username, systemImage: "at", kind: .email)
-                            .accessibilityIdentifier("googleSignUp.username")
-                            .onChange(of: viewModel.username) { viewModel.usernameChanged() }
-                        if let hint = viewModel.usernameHint {
-                            Text(hint)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                    AuthField("Username") {
+                        VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
+                            WrTextField("Username", text: $viewModel.username, systemImage: "at", kind: .email)
+                                .focused($isFocused)
+                                .submitLabel(.done)
+                                .onSubmit { isFocused = false }
+                                .accessibilityIdentifier("googleSignUp.username")
+                                .onChange(of: viewModel.username) { viewModel.usernameChanged() }
+                            AuthFieldHint(text: viewModel.usernameHint)
                         }
                     }
 
@@ -120,22 +126,34 @@ struct GoogleSignUpView: View {
                     )
 
                     WrErrorText(viewModel.errorMessage)
-
-                    WrPrimaryButton("Create account", isLoading: viewModel.isLoading) {
-                        Task {
-                            if await viewModel.create() { onDone() }
-                        }
-                    }
-                    .disabled(!viewModel.canCreate)
-                    .accessibilityIdentifier("googleSignUp.create")
                 }
-                .padding(24)
+                .padding(.horizontal, WrTheme.Space.s300)
+                .padding(.top, WrTheme.Space.s200)
                 .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(WrColors.background)
+            // The main action stays at the bottom, above the keyboard on the iPhone.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                WrPrimaryButton("Create account", isLoading: viewModel.isLoading) {
+                    isFocused = false
+                    Task {
+                        if await viewModel.create() { onDone() }
+                    }
+                }
+                .disabled(!viewModel.canCreate)
+                .accessibilityIdentifier("googleSignUp.create")
+                .padding(.horizontal, WrTheme.Space.s300)
+                .padding(.vertical, WrTheme.Space.s200)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+                .background(WrTheme.Colors.bgRaised)
+            }
+            .background(WrTheme.Colors.bgRaised.ignoresSafeArea())
+            .wrV4()
+            .defaultFocus($isFocused, true)
             .animation(.default, value: viewModel.errorMessage)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -149,7 +167,9 @@ struct GoogleSignUpView: View {
             }
         }
         .interactiveDismissDisabled(viewModel.isLoading)
-        #if os(macOS)
+        #if os(iOS)
+        .presentationDetents([.large])
+        #else
         .frame(minWidth: 440, minHeight: 420)
         #endif
     }

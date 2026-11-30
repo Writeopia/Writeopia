@@ -39,7 +39,7 @@ struct LegalDocumentView: View {
             Group {
                 switch phase {
                 case .loading:
-                    ProgressView()
+                    WrSpinner(size: 24)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .loaded(let document):
                     ScrollView {
@@ -49,14 +49,17 @@ struct LegalDocumentView: View {
                             .frame(maxWidth: .infinity)
                     }
                 case .failed:
-                    VStack(spacing: 12) {
+                    VStack(spacing: WrTheme.Space.s150) {
                         Text("Couldn't load this document.")
-                            .foregroundStyle(.secondary)
-                        Button("Retry") { Task { await fetch() } }
+                            .wrTextStyle(.bodyMedium)
+                            .foregroundStyle(WrTheme.Colors.textSecondary)
+                        WrButton("Retry", kind: .secondary) { Task { await fetch() } }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .background(WrTheme.Colors.bgRaised.ignoresSafeArea())
+            .wrV4()
             .navigationTitle(LegalDocumentRoute(type: type)?.title ?? "Terms of Service")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -83,15 +86,16 @@ struct LegalDocumentView: View {
 
     @ViewBuilder
     private func content(_ document: LegalDocument) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
             Text("Effective \(document.effectiveDate)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .wrTextStyle(.bodySmall)
+                .foregroundStyle(WrTheme.Colors.textTertiary)
 
             ForEach(Array(document.sections.enumerated()), id: \.offset) { _, section in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: WrTheme.Space.s100) {
                     Text(verbatim: section.heading)
-                        .font(.headline)
+                        .wrTextStyle(.headingSmall)
+                        .foregroundStyle(WrTheme.Colors.textPrimary)
 
                     ForEach(Array(Self.lines(of: section.body).enumerated()), id: \.offset) { _, line in
                         if line.hasPrefix("- ") {
@@ -101,6 +105,9 @@ struct LegalDocumentView: View {
                             Text(verbatim: line)
                         }
                     }
+                    .wrTextStyle(.bodyMedium)
+                    .foregroundStyle(WrTheme.Colors.textSecondary)
+                    .textSelection(.enabled)
                 }
             }
         }

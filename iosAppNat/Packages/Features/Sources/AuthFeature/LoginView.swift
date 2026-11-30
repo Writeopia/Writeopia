@@ -119,7 +119,7 @@ struct LoginView: View {
 
     var body: some View {
         WrOnboardingScreen(width: 440, back: backToSpaces) {
-            if viewModel.isGoogleLoading {
+            if viewModel.isGoogleLoading && Self.showsGoogleWaiting {
                 googleWaiting
             } else {
                 form
@@ -143,6 +143,16 @@ struct LoginView: View {
                 }
             }
         }
+        #endif
+    }
+
+    /// The Mac opens Google in the browser, so the window says to go there. iOS shows Google's
+    /// page in a sheet over the app, so the form stays and the button spins.
+    private static var showsGoogleWaiting: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
         #endif
     }
 
@@ -185,7 +195,7 @@ struct LoginView: View {
                 )
                 .padding(.bottom, WrTheme.Space.s100)
 
-                field("Email") {
+                AuthField("Email") {
                     WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .email)
                         .focused($focusedField, equals: .email)
                         .submitLabel(.next)
@@ -193,17 +203,15 @@ struct LoginView: View {
                         .accessibilityIdentifier("login.email")
                 }
 
-                field("Password") {
+                AuthField("Password") {
                     WrTextField("Password", text: $viewModel.password, systemImage: "lock", kind: .password)
                         .focused($focusedField, equals: .password)
                         .submitLabel(.go)
                         .onSubmit(logIn)
                         .accessibilityIdentifier("login.password")
                 } trailing: {
-                    Button("Forgot password?") { navigate(.forgotPassword) }
-                        .buttonStyle(.plain)
-                        .wrTextStyle(.labelSmall)
-                        .foregroundStyle(WrTheme.Colors.textLink)
+                    AuthLinkButton("Forgot password?") { navigate(.forgotPassword) }
+                        .accessibilityIdentifier("login.forgotPassword")
                 }
 
                 WrErrorText(viewModel.errorMessage)
@@ -215,18 +223,19 @@ struct LoginView: View {
                 if viewModel.isGoogleAvailable {
                     orDivider
 
-                    GoogleSignInButton(isLoading: false, action: signInWithGoogle)
-                        .disabled(viewModel.isLoading)
+                    GoogleSignInButton(isLoading: viewModel.isGoogleLoading, action: signInWithGoogle)
+                        .disabled(viewModel.isLoading || viewModel.isGoogleLoading)
                         .accessibilityIdentifier("login.google")
                 }
 
                 HStack(spacing: WrTheme.Space.s50) {
                     Text("New to Writeopia?")
                         .foregroundStyle(WrTheme.Colors.textTertiary)
-                    Button("Create an account") { navigate(.register) }
-                        .buttonStyle(.plain)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(WrTheme.Colors.textLink)
+                    AuthLinkButton(action: { navigate(.register) }) {
+                        Text("Create an account")
+                            .fontWeight(.semibold)
+                    }
+                    .accessibilityIdentifier("login.register")
                 }
                 .wrTextStyle(.bodySmall)
                 .frame(maxWidth: .infinity)
@@ -242,24 +251,6 @@ struct LoginView: View {
         #else
         return nil
         #endif
-    }
-
-    /// A label above a field, with an optional link at its end, like the v4 forms.
-    private func field<Content: View, Trailing: View>(
-        _ label: LocalizedStringKey,
-        @ViewBuilder field: () -> Content,
-        @ViewBuilder trailing: () -> Trailing = { EmptyView() }
-    ) -> some View {
-        VStack(alignment: .leading, spacing: WrTheme.Space.s100) {
-            HStack {
-                Text(label)
-                    .wrTextStyle(.labelSmall)
-                    .foregroundStyle(WrTheme.Colors.textSecondary)
-                Spacer()
-                trailing()
-            }
-            field()
-        }
     }
 
     private func logIn() {
@@ -315,8 +306,12 @@ struct GoogleSignInButton: View {
         if usesV4 {
             Button(action: action) {
                 HStack(spacing: WrTheme.Space.s100) {
-                    GoogleLogo()
-                        .frame(width: 16, height: 16)
+                    if isLoading {
+                        WrSpinner()
+                    } else {
+                        GoogleLogo()
+                            .frame(width: 16, height: 16)
+                    }
                     Text("Continue with Google")
                 }
             }

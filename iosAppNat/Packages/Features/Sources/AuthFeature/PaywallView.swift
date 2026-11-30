@@ -75,20 +75,20 @@ public struct PaywallView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(WrColors.background)
         .task { await viewModel.start() }
     }
 }
 
 private struct PaywallCheckingView: View {
     var body: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .controlSize(.large)
-            Text("Checking your subscription…")
-                .font(.callout)
-                .foregroundStyle(WrColors.textLighter)
+        VStack(spacing: WrTheme.Space.s200) {
+            WrBrandMark()
+            WrStatusBanner("Checking your subscription…")
+                .fixedSize()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(WrTheme.Colors.bgApp.ignoresSafeArea())
+        .wrV4()
         .accessibilityIdentifier("paywall.checking")
     }
 }
@@ -97,33 +97,32 @@ private struct PaywallContent: View {
     let viewModel: PaywallViewModel
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                PaywallHeader(monthlyPrice: viewModel.monthlyPrice)
-                    .padding(.bottom, 12)
+        WrOnboardingScreen(width: 480, footerSpacing: WrTheme.Space.s300) {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+                VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                    WrBrandMark()
+                        .padding(.bottom, WrTheme.Space.s50)
+                    PaywallHeader(monthlyPrice: viewModel.monthlyPrice)
+                }
+
+                WrDivider()
 
                 PaywallBenefits()
-                    .padding(.bottom, 12)
 
                 PaywallMessages(viewModel: viewModel)
-
-                WrPrimaryButton("I've subscribed – check again", isLoading: viewModel.isChecking) {
-                    Task { await viewModel.check() }
-                }
-                .disabled(viewModel.isChecking || viewModel.isLeaving)
-                .accessibilityIdentifier("paywall.checkAgain")
-
-                Button("Sign out") {
-                    Task { await viewModel.signOut() }
-                }
-                .font(.callout.weight(.semibold))
-                .tint(WrColors.accent)
-                .disabled(viewModel.isLeaving)
-                .accessibilityIdentifier("paywall.signOut")
             }
-            .padding(24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
+        } footer: {
+            WrPrimaryButton("I've subscribed – check again", isLoading: viewModel.isChecking) {
+                Task { await viewModel.check() }
+            }
+            .disabled(viewModel.isChecking || viewModel.isLeaving)
+            .accessibilityIdentifier("paywall.checkAgain")
+
+            WrButton("Sign out", kind: .ghost, size: .large, fillsWidth: true, isLoading: viewModel.isLeaving) {
+                Task { await viewModel.signOut() }
+            }
+            .disabled(viewModel.isLeaving)
+            .accessibilityIdentifier("paywall.signOut")
         }
         .animation(.default, value: viewModel.errorMessage)
         .animation(.default, value: viewModel.stillNotPremium)
@@ -134,17 +133,18 @@ private struct PaywallHeader: View {
     let monthlyPrice: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WrScreenHeader(
+        VStack(alignment: .leading, spacing: WrTheme.Space.s150) {
+            WrTitleBlock(
                 eyebrow: "Open space",
                 title: "Subscribe to use your cloud account",
-                subtitle: "Your account is ready. Subscribe to get everything the Writeopia cloud offers:"
+                subtitle: "Your account is ready. Subscribe to get everything the Writeopia cloud offers:",
+                eyebrowColor: WrTheme.Colors.accent
             )
 
             if let monthlyPrice {
                 Text("\(monthlyPrice) per month")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(WrColors.accent)
+                    .wrTextStyle(.headingMedium)
+                    .foregroundStyle(WrTheme.Colors.accent)
                     .accessibilityIdentifier("paywall.price")
             }
         }
@@ -155,7 +155,7 @@ private struct PaywallHeader: View {
 /// What the subscription brings: the reasons to subscribe.
 private struct PaywallBenefits: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
             PaywallBenefit(
                 systemImage: "arrow.triangle.2.circlepath",
                 title: "Sync across all platforms",
@@ -188,21 +188,24 @@ private struct PaywallBenefit: View {
     let detail: LocalizedStringKey
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: WrTheme.Space.s150) {
             Image(systemName: systemImage)
-                .font(.title3)
-                .foregroundStyle(WrColors.accent)
-                .frame(width: 28)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(WrTheme.Colors.accent)
+                .frame(width: 32, height: 32)
+                .background(WrTheme.Colors.accentSubtle, in: RoundedRectangle(cornerRadius: WrTheme.Radius.md))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .wrTextStyle(.labelLarge)
+                    .foregroundStyle(WrTheme.Colors.textPrimary)
                 Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(WrColors.textLighter)
+                    .wrTextStyle(.bodySmall)
+                    .foregroundStyle(WrTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -212,25 +215,27 @@ private struct PaywallMessages: View {
 
     var body: some View {
         if let errorMessage = viewModel.errorMessage {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s100) {
                 Text("We couldn't check your subscription.")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.red)
+                    .wrTextStyle(.labelMedium)
+                    .foregroundStyle(WrTheme.Colors.danger)
                 WrErrorText(errorMessage)
-                Button("Try again") {
+                AuthLinkButton("Try again") {
                     Task { await viewModel.check() }
                 }
-                .font(.footnote.weight(.semibold))
-                .tint(WrColors.accent)
                 .disabled(viewModel.isChecking)
             }
+            .padding(WrTheme.Space.s200)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(WrTheme.Colors.dangerSubtle, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
             .accessibilityIdentifier("paywall.error")
         } else if viewModel.stillNotPremium {
             Label("This account doesn't have a subscription yet.", systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(WrColors.textLighter)
+                .wrTextStyle(.bodySmall)
+                .foregroundStyle(WrTheme.Colors.textSecondary)
+                .padding(WrTheme.Space.s200)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(WrTheme.Colors.infoSubtle, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
                 .accessibilityIdentifier("paywall.stillFree")
         }
     }

@@ -194,144 +194,170 @@ final class RegisterViewModel {
 struct RegisterEmailView: View {
     @Bindable var viewModel: RegisterViewModel
     let onCodeSent: () -> Void
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        AuthFormContainer(
+        AuthStepScreen(
             title: "Create your account",
-            subtitle: "First, verify your email. We'll send you a code."
+            subtitle: Text("First, verify your email. We'll send you a code.")
         ) {
-            WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .email)
-                .accessibilityIdentifier("register.email")
+            AuthField("Email") {
+                WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .email)
+                    .focused($isFocused)
+                    .submitLabel(.send)
+                    .onSubmit(sendCode)
+                    .accessibilityIdentifier("register.email")
+            }
 
             WrErrorText(viewModel.errorMessage)
-
-            WrPrimaryButton("Send code", isLoading: viewModel.isLoading) {
-                Task {
-                    if await viewModel.sendCode() {
-                        onCodeSent()
-                    }
-                }
-            }
-            .disabled(!viewModel.canSendCode)
-            .accessibilityIdentifier("register.sendCode")
+        } footer: {
+            WrPrimaryButton("Send code", isLoading: viewModel.isLoading, action: sendCode)
+                .disabled(!viewModel.canSendCode)
+                .accessibilityIdentifier("register.sendCode")
         }
-        .navigationTitle("Register")
+        .defaultFocus($isFocused, true)
         .animation(.default, value: viewModel.errorMessage)
+    }
+
+    private func sendCode() {
+        guard viewModel.canSendCode else { return }
+        Task {
+            if await viewModel.sendCode() {
+                onCodeSent()
+            }
+        }
     }
 }
 
 struct RegisterCodeView: View {
     @Bindable var viewModel: RegisterViewModel
     let onCodeVerified: () -> Void
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        AuthFormContainer(
+        AuthStepScreen(
             title: "Verify your email",
-            subtitle: "If \(viewModel.normalizedEmail) can be used to register, we sent a code to it."
+            subtitle: Text("If \(viewModel.normalizedEmail) can be used to register, we sent a code to it.")
         ) {
-            WrTextField("Code", text: $viewModel.code, systemImage: "number", kind: .code)
-                .accessibilityIdentifier("register.code")
-
-            WrErrorText(viewModel.errorMessage)
-
-            WrPrimaryButton("Verify code", isLoading: viewModel.isLoading) {
-                Task {
-                    if await viewModel.verifyCode() {
-                        onCodeVerified()
-                    }
+            AuthField("Code") {
+                WrTextField("Code", text: $viewModel.code, systemImage: "number", kind: .code)
+                    .focused($isFocused)
+                    .submitLabel(.continue)
+                    .onSubmit(verify)
+                    .accessibilityIdentifier("register.code")
+            } trailing: {
+                ResendButton(cooldown: viewModel.resendCooldown) {
+                    Task { await viewModel.resendCode() }
                 }
             }
-            .disabled(!viewModel.canVerifyCode)
-            .accessibilityIdentifier("register.verifyCode")
 
-            ResendButton(cooldown: viewModel.resendCooldown) {
-                Task { await viewModel.resendCode() }
+            WrErrorText(viewModel.errorMessage)
+        } footer: {
+            WrPrimaryButton("Verify code", isLoading: viewModel.isLoading, action: verify)
+                .disabled(!viewModel.canVerifyCode)
+                .accessibilityIdentifier("register.verifyCode")
+        }
+        .defaultFocus($isFocused, true)
+        .animation(.default, value: viewModel.errorMessage)
+    }
+
+    private func verify() {
+        guard viewModel.canVerifyCode else { return }
+        Task {
+            if await viewModel.verifyCode() {
+                onCodeVerified()
             }
         }
-        .navigationTitle("Register")
-        .animation(.default, value: viewModel.errorMessage)
     }
 }
 
 struct RegisterView: View {
     @Bindable var viewModel: RegisterViewModel
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case name
+        case username
+        case workspace
+        case password
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                WrScreenHeader(
-                    title: "Create your account",
-                    subtitle: "Your account for \(viewModel.normalizedEmail) comes with a team workspace you can invite people to."
-                )
-                .padding(.bottom, 8)
-
+        AuthStepScreen(
+            title: "Create your account",
+            subtitle: Text("Your account for \(viewModel.normalizedEmail) comes with a team workspace you can invite people to.")
+        ) {
+            AuthField("Name") {
                 WrTextField("Name", text: $viewModel.name, systemImage: "person", kind: .name)
+                    .focused($focusedField, equals: .name)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .username }
                     .accessibilityIdentifier("register.name")
+            }
 
-                VStack(spacing: 4) {
+            AuthField("Username") {
+                VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
                     WrTextField("Username", text: $viewModel.username, systemImage: "at", kind: .email)
+                        .focused($focusedField, equals: .username)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .workspace }
                         .accessibilityIdentifier("register.username")
                         .overlay(alignment: .trailing) {
                             if viewModel.usernameAvailability == .checking {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .padding(.trailing, 12)
+                                WrSpinner()
+                                    .padding(.trailing, WrTheme.Space.s150)
                             }
                         }
                         .task(id: viewModel.username) {
                             await viewModel.checkUsernameAvailability()
                         }
-                    hint(viewModel.usernameHint)
+                    AuthFieldHint(text: viewModel.usernameHint)
                 }
+            }
 
-                VStack(spacing: 4) {
+            AuthField("Team workspace name") {
+                VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
                     WrTextField("Team workspace name", text: $viewModel.workspaceName, systemImage: "person.3")
+                        .focused($focusedField, equals: .workspace)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .password }
                         .accessibilityIdentifier("register.workspace")
-                    hint(viewModel.workspaceHint)
+                    AuthFieldHint(text: viewModel.workspaceHint)
                 }
+            }
 
-                VStack(spacing: 8) {
+            AuthField("Password") {
+                VStack(alignment: .leading, spacing: WrTheme.Space.s100) {
                     WrTextField("Password", text: $viewModel.password, systemImage: "lock", kind: .newPassword)
+                        .focused($focusedField, equals: .password)
+                        .submitLabel(.done)
+                        .onSubmit { focusedField = nil }
                         .accessibilityIdentifier("register.password")
                     PasswordStrengthView(validation: viewModel.passwordValidation)
                 }
-
-                TermsAgreementRow(
-                    accepted: $viewModel.termsAccepted,
-                    disabled: viewModel.isLoading,
-                    open: { viewModel.legalDocument = $0 }
-                )
-
-                WrErrorText(viewModel.errorMessage)
-
-                WrPrimaryButton("Create account", isLoading: viewModel.isLoading) {
-                    Task { await viewModel.register() }
-                }
-                .disabled(!viewModel.canRegister)
-                .accessibilityIdentifier("register.submit")
             }
-            .padding(24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
+
+            TermsAgreementRow(
+                accepted: $viewModel.termsAccepted,
+                disabled: viewModel.isLoading,
+                open: { viewModel.legalDocument = $0 }
+            )
+
+            WrErrorText(viewModel.errorMessage)
+        } footer: {
+            WrPrimaryButton("Create account", isLoading: viewModel.isLoading) {
+                focusedField = nil
+                Task { await viewModel.register() }
+            }
+            .disabled(!viewModel.canRegister)
+            .accessibilityIdentifier("register.submit")
         }
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Register")
-        .toolbarTitleDisplayMode(.inline)
+        .defaultFocus($focusedField, .name)
         .animation(.default, value: viewModel.errorMessage)
         .sheet(item: $viewModel.legalDocument) { route in
             LegalDocumentView(type: route.type) { type in
                 try await viewModel.loadLegalDocument(type)
             }
-        }
-    }
-
-    @ViewBuilder
-    private func hint(_ text: String?) -> some View {
-        if let text {
-            Text(text)
-                .font(.caption)
-                .foregroundStyle(.orange)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -343,24 +369,29 @@ struct TermsAgreementRow: View {
     let open: (LegalDocumentRoute) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: WrTheme.Space.s150) {
             Button {
                 accepted.toggle()
             } label: {
-                Image(systemName: accepted ? "checkmark.square.fill" : "square")
-                    .font(.title3)
-                    .foregroundStyle(accepted ? Color.accentColor : WrColors.textLighter)
+                checkbox
+                    // A 44 pt tap target around the 18 pt box.
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .padding(-13)
             }
             .buttonStyle(.plain)
             .disabled(disabled)
             .accessibilityLabel("Accept the Terms of Service and the Privacy Policy")
             .accessibilityValue(accepted ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
             .accessibilityIdentifier("register.terms")
 
             // The links are markdown inside the translated string, so each language orders
             // the words as it needs. Tapping one is caught here and opens the sheet.
             Text("I agree to the [Terms of Service](writeopia://legal/terms) and the [Privacy Policy](writeopia://legal/privacy)")
-                .font(.footnote)
+                .wrTextStyle(.bodySmall)
+                .foregroundStyle(WrTheme.Colors.textSecondary)
+                .tint(WrTheme.Colors.textLink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.openURL, OpenURLAction { url in
                     guard url.scheme == "writeopia", url.host == "legal",
@@ -371,6 +402,25 @@ struct TermsAgreementRow: View {
                     return .handled
                 })
         }
+        .padding(.top, WrTheme.Space.s50)
+    }
+
+    private var checkbox: some View {
+        RoundedRectangle(cornerRadius: WrTheme.Radius.sm)
+            .fill(accepted ? WrTheme.Colors.accent : WrTheme.Colors.bgRaised)
+            .overlay {
+                RoundedRectangle(cornerRadius: WrTheme.Radius.sm)
+                    .strokeBorder(accepted ? WrTheme.Colors.accent : WrTheme.Colors.borderStrong)
+            }
+            .overlay {
+                if accepted {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(WrTheme.Colors.textOnAccent)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .animation(.easeOut(duration: 0.12), value: accepted)
     }
 }
 
@@ -378,11 +428,11 @@ struct PasswordStrengthView: View {
     let validation: PasswordValidation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s100) {
+            HStack(spacing: WrTheme.Space.s50) {
                 ForEach(1...3, id: \.self) { index in
                     Capsule()
-                        .fill(index <= validation.strength.rawValue ? color : WrColors.divider)
+                        .fill(index <= validation.strength.rawValue ? color : WrTheme.Colors.borderSubtle)
                         .frame(height: 4)
                 }
             }
@@ -395,15 +445,20 @@ struct PasswordStrengthView: View {
 
     private var color: Color {
         switch validation.strength {
-        case .none, .weak: .red
-        case .medium: .orange
-        case .strong: .green
+        case .none, .weak: WrTheme.Colors.danger
+        case .medium: WrTheme.Colors.warning
+        case .strong: WrTheme.Colors.success
         }
     }
 
     private func requirement(_ text: LocalizedStringKey, met: Bool) -> some View {
-        Label(text, systemImage: met ? "checkmark.circle.fill" : "circle")
-            .font(.caption)
-            .foregroundStyle(met ? .green : WrColors.textLighter)
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: met ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(met ? WrTheme.Colors.success : WrTheme.Colors.iconTertiary)
+        }
+        .wrTextStyle(.bodySmall)
+        .foregroundStyle(met ? WrTheme.Colors.textPrimary : WrTheme.Colors.textTertiary)
     }
 }

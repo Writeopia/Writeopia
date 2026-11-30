@@ -11,29 +11,35 @@ public struct LocalAiSetupView: View {
     public init() {}
 
     public var body: some View {
-        WrOnboardingScreen(width: WrTheme.Size.dialogMd, back: ("Choose space", session.retreatOfflineSetup)) {
+        WrOnboardingScreen(width: WrTheme.Size.dialogMd, back: ("Choose space", session.retreatOfflineSetup), footerSpacing: WrTheme.Space.s300) {
             VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
-                WrTitleBlock(
-                    eyebrow: "Private space · Step 1 of 2",
-                    title: "Set up AI",
-                    subtitle: "Choose what runs AI on this computer. Your text never leaves the device, and you can change this later in Settings."
-                )
+                WrTitleBlock(eyebrow: Self.eyebrow, title: "Set up AI", subtitle: Self.subtitle)
 
                 AiSetupContent()
-
-                VStack(spacing: WrTheme.Space.s100) {
-                    WrPrimaryButton("Continue", action: session.advanceOfflineSetup)
-                        .disabled(session.localAiConfig.wizard == .detecting)
-                        .accessibilityIdentifier("setup.ai.continue")
-
-                    // Goes on without configuring anything now: the AI choice stays as it is
-                    // and can be changed in Settings.
-                    WrButton("Skip, set up later", kind: .ghost, action: skip)
-                        .accessibilityIdentifier("setup.ai.skip")
-                }
             }
+        } footer: {
+            WrPrimaryButton(Self.continueTitle, action: session.advanceOfflineSetup)
+                .disabled(session.localAiConfig.wizard == .detecting)
+                .accessibilityIdentifier("setup.ai.continue")
+
+            // Goes on without configuring anything now: the AI choice stays as it is
+            // and can be changed in Settings.
+            WrButton("Skip, set up later", kind: .ghost, size: .large, fillsWidth: true, action: skip)
+                .accessibilityIdentifier("setup.ai.skip")
         }
     }
+
+    // The Mac has a second step (the folder) and a choice of AI; iPhone and iPad only have
+    // Apple Intelligence.
+    #if os(macOS)
+    private static let eyebrow: LocalizedStringKey = "Private space · Step 1 of 2"
+    private static let subtitle: LocalizedStringKey = "Choose what runs AI on this computer. Your text never leaves the device, and you can change this later in Settings."
+    private static let continueTitle: LocalizedStringKey = "Continue"
+    #else
+    private static let continueTitle: LocalizedStringKey = "Start writing"
+    private static let eyebrow: LocalizedStringKey = "Private space"
+    private static let subtitle: LocalizedStringKey = "Writeopia uses Apple Intelligence, which runs on this device. Your text never leaves it, and you can change this later in Settings."
+    #endif
 
     private func skip() {
         session.localAiConfig.closeWizard()

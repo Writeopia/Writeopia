@@ -109,33 +109,41 @@ private struct SpaceChoiceLayout: View {
     @Environment(AppSession.self) private var session
     @Environment(\.isWideLayout) private var isWideLayout
     @Environment(\.colorScheme) private var systemScheme
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     @State private var hovered: HoveredSpace = .none
     @State private var pointerX: CGFloat?
 
     var body: some View {
-        Group {
-            if isWideLayout {
-                VStack(alignment: .leading, spacing: WrTheme.Space.s400) {
-                    header
-                    HStack(alignment: .top, spacing: WrTheme.Space.s300) {
-                        cards
+        GeometryReader { proxy in
+            ScrollView {
+                Group {
+                    if isSideBySide {
+                        VStack(alignment: .leading, spacing: WrTheme.Space.s400) {
+                            header
+                            HStack(alignment: .top, spacing: WrTheme.Space.s300) {
+                                cards
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(WrTheme.Space.s400)
+                        .frame(maxWidth: 1024)
+                    } else {
+                        VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+                            header
+                            cards
+                        }
+                        .padding(WrTheme.Space.s300)
+                        .frame(maxWidth: 700)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(WrTheme.Space.s400)
-                .frame(maxWidth: 1024)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
-                        header
-                        cards
-                    }
-                    .padding(WrTheme.Space.s300)
-                    .frame(maxWidth: 700)
-                    .frame(maxWidth: .infinity)
-                }
+                .frame(maxWidth: .infinity)
+                // At least the window's height, so the content sits in the middle; it scrolls
+                // when the window is short (iPad in landscape, iPhone on its side).
+                .frame(minHeight: proxy.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
         .background {
             ZStack {
@@ -181,12 +189,13 @@ private struct SpaceChoiceLayout: View {
             systemImage: "lock",
             tone: .neutral,
             status: WrPill("Offline", kind: .neutral),
-            models: ["llama3", "mistral", "deepseek-r1"],
-            benefits: ["Works fully offline", "Plain files in a folder you pick", "AI runs on this computer"],
+            models: Self.privateModels,
+            benefits: Self.privateBenefits,
             actionTitle: "Enter private space",
             footnote: "No account needed",
             isHighlighted: hovered == .privateSpace,
             isDimmed: hovered == .openSpace,
+            isCompact: isCompact,
             actionIdentifier: "space.private",
             onHover: { hover(.privateSpace, $0) },
             action: session.chooseOfflineSpace
@@ -205,11 +214,40 @@ private struct SpaceChoiceLayout: View {
             footnote: "Sign in or create an account",
             isHighlighted: hovered == .openSpace,
             isDimmed: hovered == .privateSpace,
+            isCompact: isCompact,
             actionIdentifier: "space.open",
             onHover: { hover(.openSpace, $0) },
             action: session.chooseOnlineSpace
         )
     }
+
+    /// Cards side by side: a window wider than tall, or an iPad's regular width even upright.
+    private var isSideBySide: Bool {
+        #if os(iOS)
+        isWideLayout || horizontalSizeClass == .regular
+        #else
+        isWideLayout
+        #endif
+    }
+
+    /// A phone: the cards drop the model list and the benefits so both fit on one screen.
+    private var isCompact: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
+    // The private space's AI is Ollama or llmman on the Mac and Apple Intelligence on iPhone
+    // and iPad, which have no folder to pick either.
+    #if os(macOS)
+    private static let privateModels = ["llama3", "mistral", "deepseek-r1"]
+    private static let privateBenefits: [LocalizedStringKey] = ["Works fully offline", "Plain files in a folder you pick", "AI runs on this computer"]
+    #else
+    private static let privateModels = ["apple intelligence"]
+    private static let privateBenefits: [LocalizedStringKey] = ["Works fully offline", "Documents stay on this device", "AI runs on this device"]
+    #endif
 
     private func hover(_ space: HoveredSpace, _ isHovering: Bool) {
         if isHovering {

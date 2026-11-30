@@ -587,22 +587,56 @@ public struct WrCard<Content: View>: View {
 
 /// A full-window onboarding step: the app background, an optional way back at the top and a
 /// card in the middle. Scrolls when the window is short.
-public struct WrOnboardingScreen<Content: View>: View {
+///
+/// Where the width is compact (iPhone, iPad in Slide Over or a narrow split) there is no card:
+/// the step fills the screen on the raised background, and the `footer` (the main action) stays
+/// at the bottom, above the keyboard. Elsewhere the footer ends the card.
+public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     private let width: CGFloat
     private let back: (title: LocalizedStringKey, action: () -> Void)?
     @ViewBuilder private let content: Content
+    @ViewBuilder private let footer: Footer
+    private let footerSpacing: CGFloat
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
 
     public init(
         width: CGFloat = 520,
         back: (title: LocalizedStringKey, action: () -> Void)? = nil,
-        @ViewBuilder content: () -> Content
+        footerSpacing: CGFloat = WrTheme.Space.s200,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder footer: () -> Footer
     ) {
         self.width = width
         self.back = back
+        self.footerSpacing = footerSpacing
         self.content = content()
+        self.footer = footer()
     }
 
     public var body: some View {
+        Group {
+            if isCompact {
+                compact
+            } else {
+                regular
+            }
+        }
+        .wrV4()
+    }
+
+    private var isCompact: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
+    private var hasFooter: Bool { Footer.self != EmptyView.self }
+
+    private var regular: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -611,7 +645,7 @@ public struct WrOnboardingScreen<Content: View>: View {
                             .padding(.bottom, WrTheme.Space.s300)
                     }
                     Spacer(minLength: WrTheme.Space.s300)
-                    WrCard { content }
+                    card
                         .frame(maxWidth: width)
                         .frame(maxWidth: .infinity)
                     Spacer(minLength: WrTheme.Space.s300)
@@ -621,8 +655,66 @@ public struct WrOnboardingScreen<Content: View>: View {
                 .frame(minHeight: proxy.size.height)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(WrTheme.Colors.bgApp)
-        .wrV4()
+    }
+
+    @ViewBuilder
+    private var card: some View {
+        if hasFooter {
+            WrCard {
+                VStack(alignment: .leading, spacing: footerSpacing) {
+                    content
+                    VStack(spacing: WrTheme.Space.s100) {
+                        footer
+                    }
+                }
+            }
+        } else {
+            WrCard { content }
+        }
+    }
+
+    /// The phone: the step is the screen. 20 pt margins like the system's readable width.
+    private var compact: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let back {
+                    WrBackButton(back.title, action: back.action)
+                        .padding(.bottom, WrTheme.Space.s200)
+                }
+                content
+            }
+            .padding(.horizontal, Self.compactMargin)
+            .padding(.vertical, WrTheme.Space.s300)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if hasFooter {
+                VStack(spacing: WrTheme.Space.s100) {
+                    footer
+                }
+                .padding(.horizontal, Self.compactMargin)
+                .padding(.top, WrTheme.Space.s150)
+                .padding(.bottom, WrTheme.Space.s200)
+                .frame(maxWidth: .infinity)
+                .background(WrTheme.Colors.bgRaised)
+            }
+        }
+        .background(WrTheme.Colors.bgRaised.ignoresSafeArea())
+    }
+
+    private static var compactMargin: CGFloat { WrTheme.Space.s200 + WrTheme.Space.s50 }
+}
+
+public extension WrOnboardingScreen where Footer == EmptyView {
+    init(
+        width: CGFloat = 520,
+        back: (title: LocalizedStringKey, action: () -> Void)? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(width: width, back: back, content: content, footer: { EmptyView() })
     }
 }
 
@@ -969,6 +1061,7 @@ public struct WrSpaceCard: View {
     private let footnote: LocalizedStringKey
     private let isHighlighted: Bool
     private let isDimmed: Bool
+    private let isCompact: Bool
     private let actionIdentifier: String
     private let onHover: (Bool) -> Void
     private let action: () -> Void
@@ -986,6 +1079,7 @@ public struct WrSpaceCard: View {
         footnote: LocalizedStringKey,
         isHighlighted: Bool,
         isDimmed: Bool,
+        isCompact: Bool = false,
         actionIdentifier: String,
         onHover: @escaping (Bool) -> Void = { _ in },
         action: @escaping () -> Void
@@ -1002,12 +1096,35 @@ public struct WrSpaceCard: View {
         self.footnote = footnote
         self.isHighlighted = isHighlighted
         self.isDimmed = isDimmed
+        self.isCompact = isCompact
         self.actionIdentifier = actionIdentifier
         self.onHover = onHover
         self.action = action
     }
 
     public var body: some View {
+        #if os(iOS)
+        // Touch: the whole card is a button. Holding it down does what the pointer does on the
+        // Mac (highlight it, dim the other, light or darken the room), lifting the finger
+        // enters, and scrolling away cancels, like any button.
+        Button(action: action) {
+            card
+        }
+        .buttonStyle(SpaceCardPressStyle(onPress: onHover))
+        .onHover(perform: onHover)
+        .accessibilityLabel(Text(actionTitle))
+        .accessibilityHint(Text(description))
+        .accessibilityIdentifier(actionIdentifier)
+        #else
+        card
+            .contentShape(shape)
+            .onTapGesture(perform: action)
+            .onHover(perform: onHover)
+            .accessibilityElement(children: .contain)
+        #endif
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: systemImage)
@@ -1027,7 +1144,7 @@ public struct WrSpaceCard: View {
             )
             .padding(.top, WrTheme.Space.s300)
 
-            if !models.isEmpty {
+            if !models.isEmpty && !isCompact {
                 Text("AI models")
                     .textCase(.uppercase)
                     .wrTextStyle(.overline)
@@ -1039,17 +1156,20 @@ public struct WrSpaceCard: View {
                 .padding(.top, WrTheme.Space.s100)
             }
 
-            WrDivider()
-                .padding(.vertical, WrTheme.Space.s300)
+            // On a phone the description says enough; the list would push the second space
+            // off the screen.
+            if !isCompact {
+                WrDivider()
+                    .padding(.vertical, WrTheme.Space.s300)
 
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(benefits.enumerated()), id: \.offset) { WrCheckItem($0.element) }
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(benefits.enumerated()), id: \.offset) { WrCheckItem($0.element) }
+                }
             }
 
-            Spacer(minLength: WrTheme.Space.s400)
+            Spacer(minLength: isCompact ? WrTheme.Space.s300 : WrTheme.Space.s400)
 
-            WrButton(actionTitle, kind: isHighlighted ? .primary : .secondary, fillsWidth: true, action: action)
-                .accessibilityIdentifier(actionIdentifier)
+            actionButton
 
             Text(footnote)
                 .wrTextStyle(.bodySmall)
@@ -1057,7 +1177,7 @@ public struct WrSpaceCard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, WrTheme.Space.s100)
         }
-        .padding(WrTheme.Space.s400)
+        .padding(isCompact ? WrTheme.Space.s300 : WrTheme.Space.s400)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(WrTheme.Colors.bgRaised, in: shape)
         .overlay {
@@ -1065,15 +1185,40 @@ public struct WrSpaceCard: View {
         }
         .wrElevation(isHighlighted ? .dialog : .raised)
         .opacity(isDimmed ? 0.6 : 1)
-        .contentShape(shape)
-        .onTapGesture(perform: action)
-        .onHover(perform: onHover)
-        .accessibilityElement(children: .contain)
         .animation(.easeInOut(duration: 0.2), value: isHighlighted)
         .animation(.easeInOut(duration: 0.2), value: isDimmed)
+    }
+
+    /// The action at the foot of the card. Inside the card's own button on iOS it is only drawn
+    /// (a button in a button would take the touch from the card).
+    @ViewBuilder
+    private var actionButton: some View {
+        #if os(iOS)
+        WrButton(actionTitle, kind: isHighlighted ? .primary : .secondary, fillsWidth: true, action: action)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        #else
+        WrButton(actionTitle, kind: isHighlighted ? .primary : .secondary, fillsWidth: true, action: action)
+            .accessibilityIdentifier(actionIdentifier)
+        #endif
     }
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: WrTheme.Radius.xl)
     }
 }
+
+#if os(iOS)
+/// Reports when a space card is held down, so the screen reacts like the pointer over it on the
+/// Mac; draws nothing of its own.
+private struct SpaceCardPressStyle: ButtonStyle {
+    let onPress: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, isPressed in onPress(isPressed) }
+    }
+}
+#endif
