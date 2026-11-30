@@ -17,7 +17,7 @@ public struct SpaceChoiceView: View {
     }
 }
 
-private enum HoveredSpace {
+private enum HoveredSpace: Hashable {
     case none
     case privateSpace
     case openSpace
@@ -112,6 +112,9 @@ private struct SpaceChoiceLayout: View {
     @Environment(\.colorScheme) private var systemScheme
     @State private var hovered: HoveredSpace = .none
     @State private var pointerX: CGFloat?
+    /// Where each card's middle is across the screen: a touch has no pointer, so the lantern
+    /// swings to the card that is held.
+    @State private var cardCenters: [HoveredSpace: CGFloat] = [:]
 
     var body: some View {
         GeometryReader { proxy in
@@ -243,7 +246,7 @@ private struct SpaceChoiceLayout: View {
     private func stacked(_ density: WrSpaceCard.Density, header size: HeaderSize) -> some View {
         VStack(alignment: .leading, spacing: size == .large ? WrTheme.Space.s300 : WrTheme.Space.s200) {
             header(size)
-            VStack(spacing: density == .row ? WrTheme.Space.s150 : WrTheme.Space.s300) {
+            VStack(spacing: density == .row ? WrTheme.Space.s200 : WrTheme.Space.s300) {
                 cards(density)
             }
         }
@@ -304,6 +307,7 @@ private struct SpaceChoiceLayout: View {
             onHover: { hover(.privateSpace, $0) },
             action: session.chooseOfflineSpace
         )
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { cardCenters[.privateSpace] = $0 }
 
         WrSpaceCard(
             eyebrow: "Open space",
@@ -324,6 +328,7 @@ private struct SpaceChoiceLayout: View {
             onHover: { hover(.openSpace, $0) },
             action: session.chooseOnlineSpace
         )
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { cardCenters[.openSpace] = $0 }
     }
 
     // The private space's AI is Ollama or llmman on the Mac and Apple Intelligence on iPhone
@@ -339,6 +344,12 @@ private struct SpaceChoiceLayout: View {
     private func hover(_ space: HoveredSpace, _ isHovering: Bool) {
         if isHovering {
             hovered = space
+            #if os(iOS)
+            // A held card: the lantern swings over it, as it follows the pointer on the Mac.
+            if let center = cardCenters[space] {
+                withAnimation(.easeOut(duration: 0.6)) { pointerX = center }
+            }
+            #endif
         } else if hovered == space {
             hovered = .none
         }

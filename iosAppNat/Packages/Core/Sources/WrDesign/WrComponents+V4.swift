@@ -1205,7 +1205,7 @@ public struct WrSpaceCard: View {
     @ViewBuilder
     private var card: some View {
         if density == .row {
-            framed(rowContent, padding: WrTheme.Space.s200)
+            framed(rowContent, padding: WrTheme.Space.s300)
         } else {
             framed(stackedContent, padding: isCompact ? WrTheme.Space.s300 : WrTheme.Space.s400)
         }
@@ -1226,10 +1226,10 @@ public struct WrSpaceCard: View {
     /// The iPhone's card: one row, read at a glance, both spaces on the first screen.
     private var rowContent: some View {
         HStack(alignment: .center, spacing: WrTheme.Space.s200) {
-            VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
-                HStack(alignment: .center, spacing: WrTheme.Space.s150) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: WrTheme.Space.s200) {
                     iconTile
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
                         Text(eyebrow)
                             .textCase(.uppercase)
                             .wrTextStyle(.overline)
@@ -1244,7 +1244,8 @@ public struct WrSpaceCard: View {
                     .wrTextStyle(.bodySmall)
                     .foregroundStyle(WrTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, WrTheme.Space.s50)
+                    .lineSpacing(2)
+                    .padding(.top, WrTheme.Space.s200)
                 HStack(spacing: WrTheme.Space.s100) {
                     status
                     Text(footnote)
@@ -1252,7 +1253,7 @@ public struct WrSpaceCard: View {
                         .foregroundStyle(WrTheme.Colors.textTertiary)
                         .lineLimit(1)
                 }
-                .padding(.top, WrTheme.Space.s50)
+                .padding(.top, WrTheme.Space.s200)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
@@ -1321,7 +1322,7 @@ public struct WrSpaceCard: View {
                 WrDivider()
                     .padding(.vertical, WrTheme.Space.s300)
 
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: spreadsHeight ? WrTheme.Space.s150 : 10) {
                     ForEach(Array(benefits.enumerated()), id: \.offset) { WrCheckItem($0.element) }
                 }
             }
