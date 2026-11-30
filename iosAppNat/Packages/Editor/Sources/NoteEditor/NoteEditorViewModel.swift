@@ -137,6 +137,7 @@ public final class NoteEditorViewModel {
         imageUploader: ImageUploading? = nil,
         isPremium: Bool = false,
         presentations: PresentationsSource? = nil,
+        webPresentations: WebPresentationPublishing? = nil,
         writingAgent: WritingAgentServing? = nil,
         imageGenerator: AiImageGenerating? = nil,
         headerImages: HeaderImageServing? = nil,
@@ -184,7 +185,8 @@ public final class NoteEditorViewModel {
                 documentId: documentId,
                 repository: api,
                 generator: api,
-                beforeGenerate: { [weak self] in await self?.flush() }
+                beforeGenerate: { [weak self] in await self?.flush() },
+                webPresentations: webPresentations
             )
         case .local:
             if let aiClient, let store = repository as? PresentationsStore {
@@ -196,7 +198,8 @@ public final class NoteEditorViewModel {
                         store: store,
                         documentTitle: { [weak self] in self?.writeopiaManager.title ?? "" },
                         documentMarkdown: { [weak self] in self?.exportMarkdown() ?? "" }
-                    )
+                    ),
+                    webPresentations: webPresentations
                 )
             }
         case nil:

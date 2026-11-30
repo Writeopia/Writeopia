@@ -9,6 +9,8 @@ import io.writeopia.core.presentations.PresentationException
 import io.writeopia.core.presentations.PresentationGenerator
 import io.writeopia.core.presentations.PresentationsRepository
 import io.writeopia.core.presentations.PresentationsStore
+import io.writeopia.core.presentations.api.WebPresentation
+import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.model.AiProvider
 import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.models.presentation.Presentation
@@ -65,6 +67,8 @@ class PresentationsController(
     private val selectedProvider: suspend (userId: String) -> AiProvider = { AiProvider.CLOUD },
     private val providerChanges: Flow<AiProvider> = AiClients.providerChanges,
     private val localStore: PresentationsRepository? = null,
+    /** The presentations Claude Code wrote as web pages and published, online premium workspaces only. */
+    private val webPresentations: WebPresentationsApi? = null,
     private val aiTaskManager: AiTaskManager = AiTaskManager.singleton(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
@@ -77,6 +81,7 @@ class PresentationsController(
     private val _isGenerating = MutableStateFlow(false)
     private val _error = MutableStateFlow<String?>(null)
     private val _generated = MutableStateFlow<Presentation?>(null)
+    private val _published = MutableStateFlow<List<WebPresentation>>(emptyList())
     private var generationTaskId: String? = null
     private var workspaceId = ""
 
@@ -207,7 +212,11 @@ class PresentationsController(
         }
     }
 
+    /** The presentations of the document published as web pages (by Claude Code), newest first. */
+    val published: StateFlow<List<WebPresentation>> = _published.asStateFlow()
+
     fun load() {
+        loadPublished()
         val repository = repository() ?: return
         scope.launch(dispatcher) {
             _isLoading.value = true
@@ -276,6 +285,35 @@ class PresentationsController(
         scope.launch(dispatcher) {
             when (val result = repository.deletePresentation(presentation.id, workspaceId)) {
                 is ResultData.Complete -> _presentations.value = _presentations.value.filter { it.id != presentation.id }
+                is ResultData.Error -> _error.value = result.exception.message()
+                else -> {}
+            }
+        }
+    }
+
+    private fun loadPublished() {
+        val api = webPresentations ?: return
+        scope.launch(dispatcher) {
+            val workspace = authRepository.getWorkspace()
+            val online = workspace != null && workspace.id != Workspace.disconnectedWorkspace().id
+            if (!online || authRepository.getUser().tier != Tier.PREMIUM) {
+                _published.value = emptyList()
+                return@launch
+            }
+            // Quiet on failure: the list of the AI presentations is what the dialog is about.
+            (api.presentations(workspace.id, documentId()) as? ResultData.Complete)?.let { result ->
+                _published.value = result.data
+            }
+        }
+    }
+
+    /** Takes the page down: its link stops working for everyone. */
+    fun unpublish(presentation: WebPresentation) {
+        val api = webPresentations ?: return
+        scope.launch(dispatcher) {
+            val workspaceId = authRepository.getWorkspace()?.id ?: return@launch
+            when (val result = api.unpublish(workspaceId, presentation.id)) {
+                is ResultData.Complete -> _published.value = _published.value.filter { it.id != presentation.id }
                 is ResultData.Error -> _error.value = result.exception.message()
                 else -> {}
             }

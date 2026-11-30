@@ -270,6 +270,63 @@ public final class LiveDocuments: LiveDocumentsWriting {
         }
     }
 
+    /// Publishes `html`, a presentation of the document written as one web page, and answers with
+    /// its public link. With `presentationId`, the page replaces that presentation's (the link stays
+    /// the same). Nothing is written in the document, so no AI mode: the editor stays free.
+    public func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?) async -> LiveOutcome {
+        if editors.isRecentlyStopped { return .stopped }
+        let size = html.utf8.count
+        guard size <= Self.maxPresentationBytes else {
+            return .failed(
+                "The page has \(size) bytes; at most \(Self.maxPresentationBytes) can be published. Link big pictures " +
+                    "from https addresses instead of putting them inside the page."
+            )
+        }
+        guard let document = documentFor(documentId) else { return Self.noDocument }
+        guard let publisher = readySession()?.webPresentations else { return .failed(Self.offline) }
+        let previous = presentationId?.trimmingCharacters(in: .whitespaces).nonEmpty
+
+        do {
+            let presentation = try await publisher.publish(
+                documentId: document,
+                title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                html: html,
+                presentationId: previous
+            )
+            return .presentationPublished(presentation, replaced: previous != nil)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// The presentations of the document published so far. Only reads: no AI mode.
+    public func listPresentations(documentId: String?) async -> LiveOutcome {
+        guard let document = documentFor(documentId) else { return Self.noDocument }
+        guard let publisher = readySession()?.webPresentations else { return .failed(Self.offline) }
+        do {
+            return .presentations(documentId: document, try await publisher.presentations(ofDocument: document))
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// `documentId`, or the document open in the editor when it is left out.
+    private func documentFor(_ documentId: String?) -> String? {
+        documentId?.trimmingCharacters(in: .whitespaces).nonEmpty ?? editors.current?.documentId
+    }
+
+    private static let noDocument = LiveOutcome.failed(
+        "No document is open in Writeopia. Pass the document_id of the document the presentation is about."
+    )
+
+    /// Word for word `ApiLivePresentations.OFFLINE` of the Compose app.
+    static let offline =
+        "Presentations are published by the Writeopia cloud: the person must sign in to an online " +
+        "workspace (premium) in the app. The offline workspace can't publish."
+
+    /// What the backend takes; the page is sent whole, in one request.
+    static let maxPresentationBytes = 3 * 1024 * 1024
+
     private static let maxTags = 10
 
     /// As much of the document as the header picture is drawn from, like the Compose app.

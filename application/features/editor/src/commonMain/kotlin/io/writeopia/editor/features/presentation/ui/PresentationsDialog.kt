@@ -33,6 +33,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
 import io.writeopia.sdk.models.presentation.Presentation
@@ -54,6 +61,7 @@ fun PresentationsDialog(
     val isLoading by controller.isLoading.collectAsState()
     val isGenerating by controller.isGenerating.collectAsState()
     val error by controller.error.collectAsState()
+    val published by controller.published.collectAsState()
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -94,6 +102,11 @@ fun PresentationsDialog(
                             HorizontalDivider(color = WriteopiaTheme.colorScheme.dividerColor)
                         }
                     }
+                }
+
+                if (published.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    PublishedSection(published = published, onUnpublish = controller::unpublish)
                 }
 
                 if (error != null) {
@@ -147,6 +160,74 @@ fun PresentationsDialog(
                         TextButton(onClick = onDismiss) { Text("Done") }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The presentations Claude Code wrote as web pages and published: anyone with the link opens
+ * them, so each can be opened, its link copied, or taken down.
+ */
+@Composable
+private fun PublishedSection(published: List<WebPresentation>, onUnpublish: (WebPresentation) -> Unit) {
+    val uriHandler = LocalUriHandler.current
+
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+
+    Text(
+        text = "Published on the web",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onBackground
+    )
+    Text(
+        text = "Made by Claude Code. Anyone with the link can open them.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Column(modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+        published.forEach { presentation ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable { uriHandler.openUri(presentation.url) }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = presentation.title.ifBlank { "Untitled" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = presentation.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = { clipboard.setText(AnnotatedString(presentation.url)) }) {
+                    Text("Copy link")
+                }
+                Icon(
+                    imageVector = WrIcons.delete,
+                    contentDescription = "Unpublish presentation",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { onUnpublish(presentation) }
+                        .padding(6.dp)
+                        .size(18.dp)
+                )
             }
         }
     }

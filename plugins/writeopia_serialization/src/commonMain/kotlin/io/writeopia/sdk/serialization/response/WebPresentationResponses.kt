@@ -1,0 +1,26 @@
+package io.writeopia.sdk.serialization.response
+
+import kotlinx.serialization.Serializable
+
+/** A presentation published as a web page: [url] opens it, for anyone with the link. */
+@Serializable
+data class WebPresentationApi(
+    val id: String,
+    val documentId: String,
+    val title: String,
+    val url: String,
+    val sizeBytes: Long,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Serializable
+data class PublishWebPresentationResponse(
+    val presentation: WebPresentationApi? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class WebPresentationsResponse(
+    val presentations: List<WebPresentationApi> = emptyList(),
+)

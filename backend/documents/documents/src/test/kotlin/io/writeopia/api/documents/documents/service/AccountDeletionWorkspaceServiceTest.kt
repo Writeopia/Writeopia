@@ -6,6 +6,7 @@ import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.documents.documents.configureTestPersistence
 import io.writeopia.api.documents.documents.repository.AccountDeletionWorkspaceAction
 import io.writeopia.api.documents.documents.repository.getAccountDeletionWorkspaceRows
+import io.writeopia.api.documents.webpresentation.DebugWebPresentationStorage
 import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.sql.WriteopiaDbBackend
 import java.util.UUID
@@ -191,5 +192,31 @@ class AccountDeletionWorkspaceServiceTest {
 
         assertEquals(rowsAfterFirst.size, rowsAfterSecond.size)
         assertEquals(2, callCount, "completion is republished on redelivery - that's expected, not a bug")
+    }
+
+    @Test
+    fun `the published presentation pages of a torn-down workspace go with it, those of kept workspaces stay`() = runTest {
+        val pages = DebugWebPresentationStorage(baseUrl = "http://test")
+        pages.store(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
+        pages.store(sharedWorkspaceId, "shared-page", "<html></html>".toByteArray())
+        db.webPresentationEntityQueries.insert(
+            "sole-page", documentId, soleAdminWorkspaceId, userId, "Deck", "http://test/p", 13, 0, 0
+        )
+
+        try {
+            AccountDeletionWorkspaceService.handleAccountDeletionRequested(
+                userId = userId,
+                writeopiaDb = db,
+                debugMode = false,
+                publish = { _, _, _, _ -> },
+                webPresentationStorage = pages,
+            )
+
+            assertNull(pages.page("sole-page"))
+            assertNull(db.webPresentationEntityQueries.selectPublicById("sole-page").executeAsOneOrNull())
+            assertNotNull(pages.page("shared-page"))
+        } finally {
+            db.webPresentationEntityQueries.deleteByWorkspaceId(soleAdminWorkspaceId)
+        }
     }
 }

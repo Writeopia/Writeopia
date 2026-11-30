@@ -42,6 +42,20 @@ object BucketConfig {
                 )
         }
 
+    /** The public bucket of the presentations written as web pages. */
+    fun presentationsBucketName(): String =
+        System.getenv("PRESENTATIONS_BUCKET_NAME")
+            ?: throw IllegalStateException("Environment variable 'PRESENTATIONS_BUCKET_NAME' is not set.")
+
+    /**
+     * Where the pages of the presentations are served from: an origin other than writeopia.io,
+     * since they run their own scripts. The bucket on storage.googleapis.com unless
+     * PRESENTATIONS_BASE_URL names another host (a domain of their own in front of the bucket).
+     */
+    fun presentationsBaseUrl(): String =
+        System.getenv("PRESENTATIONS_BASE_URL")?.takeIf { it.isNotBlank() }
+            ?: "https://storage.googleapis.com/${presentationsBucketName()}"
+
     /** The host the CDN serves the header pictures from, like https://writeopia.io */
     fun headerImagesBaseUrl(debugMode: Boolean): String =
         if (debugMode) {

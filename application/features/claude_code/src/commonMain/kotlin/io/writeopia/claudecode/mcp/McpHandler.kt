@@ -125,6 +125,16 @@ class McpHandler(
                 documents.addTags(argument("document_id"), names)
             }
 
+            PUBLISH_PRESENTATION -> {
+                val title = argument("title")?.takeIf { it.isNotBlank() }
+                    ?: return result(id, toolText("The title is required.", isError = true))
+                val html = argument("html")?.takeIf { it.isNotBlank() }
+                    ?: return result(id, toolText("The html is required: the whole page of the presentation.", isError = true))
+                documents.publishPresentation(argument("document_id"), title, html, argument("presentation_id"))
+            }
+
+            LIST_PRESENTATIONS -> documents.listPresentations(argument("document_id"))
+
             CREATE_FOLDER -> {
                 val folderName = argument("name")?.takeIf { it.isNotBlank() }
                     ?: return result(id, toolText("The name is required.", isError = true))
@@ -164,6 +174,10 @@ class McpHandler(
 
                 is LiveDocuments.Outcome.Documents -> toolText(DocumentList.describe(outcome.folder, outcome.documents))
 
+                is LiveDocuments.Outcome.PresentationPublished -> toolText(describePublished(outcome))
+
+                is LiveDocuments.Outcome.Presentations -> toolText(describePresentations(outcome))
+
                 is LiveDocuments.Outcome.Failed -> toolText(outcome.reason, isError = true)
 
                 LiveDocuments.Outcome.Stopped -> toolText(STOPPED, isError = true)
@@ -188,6 +202,29 @@ class McpHandler(
             if (tagged.already.isNotEmpty()) append(" It already had: ${tagged.already.joinToString(", ")}.")
         }
     }
+
+    private fun describePublished(published: LiveDocuments.Outcome.PresentationPublished): String {
+        val presentation = published.presentation
+        return if (published.replaced) {
+            "Published the new version of \"${presentation.title}\" (presentation_id: ${presentation.id}): " +
+                "${presentation.url}\nThe link is the same as before; a browser may show the old version " +
+                "for up to a minute."
+        } else {
+            "Published \"${presentation.title}\" (presentation_id: ${presentation.id}) for the document " +
+                "${presentation.documentId}: ${presentation.url}\nAnyone with the link can open it. To change " +
+                "it, call $PUBLISH_PRESENTATION again with this presentation_id: the link stays the same."
+        }
+    }
+
+    private fun describePresentations(listed: LiveDocuments.Outcome.Presentations): String =
+        if (listed.presentations.isEmpty()) {
+            "The document ${listed.documentId} has no published presentations. Publish one with $PUBLISH_PRESENTATION."
+        } else {
+            "Published presentations of the document ${listed.documentId} (${listed.presentations.size}):\n" +
+                listed.presentations.joinToString("\n") { presentation ->
+                    "- \"${presentation.title}\" (presentation_id: ${presentation.id}): ${presentation.url}"
+                }
+        }
 
     private fun toolText(text: String, isError: Boolean = false) = buildJsonObject {
         put(
@@ -228,6 +265,8 @@ class McpHandler(
         const val LIST_TAGS = "list_tags"
         const val CURRENT_PLACE = "get_current_place"
         const val ADD_TAGS = "add_tags"
+        const val PUBLISH_PRESENTATION = "publish_presentation"
+        const val LIST_PRESENTATIONS = "list_presentations"
 
         const val FINISHED = "Writeopia left AI mode: the person can edit the documents again."
 
@@ -262,7 +301,10 @@ class McpHandler(
                 "the person can follow along: $CREATE with the title and the first section, then one " +
                 "$APPEND call per following section, with the document_id $CREATE returned. When you " +
                 "are done writing, call $FINISH: until then the app stays in AI mode and the person " +
-                "can't edit. " +
+                "can't edit. To present a document, write its slides as one web page (HTML with its CSS " +
+                "and JavaScript inside) from what $CURRENT_PLACE returns, and publish it with " +
+                "$PUBLISH_PRESENTATION, which answers with a public link; $LIST_PRESENTATIONS shows the " +
+                "ones published before. " +
                 MARKDOWN_GUIDE
 
         val tools: JsonArray = buildJsonArray {
@@ -479,6 +521,81 @@ class McpHandler(
                             put(
                                 "description",
                                 "The folder_id from $LIST_FOLDERS. Leave it out to use the folder open in Writeopia."
+                            )
+                        }
+                    }
+                    put("additionalProperties", false)
+                }
+            }
+            addJsonObject {
+                put("name", PUBLISH_PRESENTATION)
+                put("title", "Publish a presentation of a Writeopia document")
+                put(
+                    "description",
+                    "Publishes a presentation of a document, written as one web page, and returns its " +
+                        "public link: the Writeopia cloud keeps the page and anyone with the link can open " +
+                        "it in a browser. The page must stand alone: one HTML file with its CSS and " +
+                        "JavaScript inside, pictures from https addresses or data: URLs, other scripts " +
+                        "and fonts only from https CDNs, at most 3 MB. Make it a slide deck: one slide " +
+                        "per screen, scaled to fit any window and phones, moved with the arrow keys, " +
+                        "space, clicks and swipes, with the slide number shown. Publishing makes the " +
+                        "content public: do it when the person asked for a presentation to share, or " +
+                        "after they agreed. To change a presentation, call again with its " +
+                        "presentation_id: the link stays the same. Needs an online workspace."
+                )
+                putJsonObject("inputSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("title") {
+                            put("type", "string")
+                            put("description", "The title of the presentation, plain text.")
+                        }
+                        putJsonObject("html") {
+                            put("type", "string")
+                            put("description", "The whole page, from <!doctype html> to </html>.")
+                        }
+                        putJsonObject("document_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The document the presentation is about. Leave it out to use the document open in the editor."
+                            )
+                        }
+                        putJsonObject("presentation_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The presentation_id of a presentation published before, to replace its page. Leave it out to publish a new one."
+                            )
+                        }
+                    }
+                    put(
+                        "required",
+                        buildJsonArray {
+                            add("title")
+                            add("html")
+                        }
+                    )
+                    put("additionalProperties", false)
+                }
+            }
+            addJsonObject {
+                put("name", LIST_PRESENTATIONS)
+                put("title", "List the published presentations of a Writeopia document")
+                put(
+                    "description",
+                    "Lists the presentations of a document published with $PUBLISH_PRESENTATION, each with " +
+                        "its presentation_id and public link. Only reads. Call it before publishing, to " +
+                        "update a presentation the person already shared instead of making another link."
+                )
+                putJsonObject("inputSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("document_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The document whose presentations to list. Leave it out to use the document open in the editor."
                             )
                         }
                     }

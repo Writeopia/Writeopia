@@ -66,6 +66,8 @@ class McpHandlerTest {
                 "finish_writing",
                 "list_folders",
                 "list_documents",
+                "publish_presentation",
+                "list_presentations",
                 "create_folder"
             ),
             tools.map {

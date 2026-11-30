@@ -67,6 +67,7 @@ fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
         this.presentationStepEntityQueries.deleteByPresentationIds(presentationIds)
     }
     this.presentationEntityQueries.deleteByWorkspaceId(workspaceId)
+    this.webPresentationEntityQueries.deleteByWorkspaceId(workspaceId)
     this.folderEntityQueries.deleteByWorkspace(workspaceId)
     this.documentTagLinkEntityQueries.deleteByWorkspace(workspaceId)
     this.documentTagEntityQueries.deleteByWorkspace(workspaceId)

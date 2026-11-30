@@ -10,6 +10,7 @@ import io.writeopia.claudecode.mcp.LiveDocument
 import io.writeopia.claudecode.mcp.LiveFolder
 import io.writeopia.claudecode.markdown.LiveMarkdown
 import io.writeopia.core.folders.sync.ContentLoadActivity
+import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.ui.manager.WriteopiaStateManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +38,8 @@ class LiveDocuments(
     private val folders: LiveFolders? = null,
     /** The tag catalogue of the workspace; null where the app has no tags. */
     private val tags: LiveTags? = null,
+    /** Where presentations are published; null where the app can't publish them. */
+    private val presentations: LivePresentations? = null,
 ) {
     private val mutex = Mutex()
 
@@ -68,6 +71,11 @@ class LiveDocuments(
         ) : Outcome
 
         data class HeaderImageSet(val documentId: String, val title: String, val url: String) : Outcome
+
+        /** [replaced]: the presentation was published before, its link stays the same. */
+        data class PresentationPublished(val presentation: WebPresentation, val replaced: Boolean) : Outcome
+
+        data class Presentations(val documentId: String, val presentations: List<WebPresentation>) : Outcome
 
         /** The text of get_current_place. */
         data class Place(val text: String) : Outcome
@@ -235,6 +243,55 @@ class LiveDocuments(
 
         Outcome.HeaderImageSet(manager.documentInfo.value.id, titleOf(manager), url)
     }
+
+    /**
+     * Publishes [html], a presentation of the document written as one web page, and answers with
+     * its public link. With [presentationId], the page replaces that presentation's (the link
+     * stays the same). Nothing is written in the document, so no AI mode: the editor stays free.
+     */
+    suspend fun publishPresentation(
+        documentId: String?,
+        title: String,
+        html: String,
+        presentationId: String?,
+    ): Outcome {
+        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't publish presentations.")
+        if (bridge.isRecentlyStopped()) return Outcome.Stopped
+        val size = html.encodeToByteArray().size
+        if (size > MAX_PRESENTATION_BYTES) {
+            return Outcome.Failed(
+                "The page has $size bytes; at most $MAX_PRESENTATION_BYTES can be published. Link big pictures " +
+                    "from https addresses instead of putting them inside the page."
+            )
+        }
+        val document = documentFor(documentId) ?: return noDocument()
+        val previous = presentationId?.trim()?.takeIf { it.isNotEmpty() }
+
+        return presentations.publish(document, title.trim(), html, previous).fold(
+            onSuccess = { presentation -> Outcome.PresentationPublished(presentation, replaced = previous != null) },
+            onFailure = { error -> Outcome.Failed(error.message ?: "The presentation could not be published.") },
+        )
+    }
+
+    /** The presentations of the document published so far. Only reads: no AI mode. */
+    suspend fun listPresentations(documentId: String?): Outcome {
+        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't publish presentations.")
+        val document = documentFor(documentId) ?: return noDocument()
+
+        return presentations.list(document).fold(
+            onSuccess = { list -> Outcome.Presentations(document, list) },
+            onFailure = { error -> Outcome.Failed(error.message ?: "The presentations could not be listed.") },
+        )
+    }
+
+    /** [documentId], or the document open in the editor when it is left out. */
+    private fun documentFor(documentId: String?): String? =
+        documentId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: bridge.current?.takeIf { it.isInitialized() }?.documentInfo?.value?.id
+
+    private fun noDocument() = Outcome.Failed(
+        "No document is open in Writeopia. Pass the document_id of the document the presentation is about."
+    )
 
     /** The tag catalogue, to reuse tags before making new ones. Only reads: no AI mode. */
     suspend fun listTags(): Outcome {
@@ -416,7 +473,10 @@ class LiveDocuments(
                 .first { manager -> manager != null && manager.isInitialized() && accept(manager) }
         }
 
-    private companion object {
-        const val MAX_TAGS = 10
+    companion object {
+        private const val MAX_TAGS = 10
+
+        /** What the backend takes; the page is sent whole, in one request. */
+        const val MAX_PRESENTATION_BYTES = 3 * 1024 * 1024
     }
 }

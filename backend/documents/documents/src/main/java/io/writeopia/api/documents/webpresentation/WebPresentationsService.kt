@@ -1,0 +1,91 @@
+package io.writeopia.api.documents.webpresentation
+
+import io.writeopia.backend.models.WebPresentationStorage
+import io.writeopia.sql.WriteopiaDbBackend
+import java.util.UUID
+
+/**
+ * Presentations written as web pages (by Claude Code, from a document) and published: the page
+ * goes to the [WebPresentationStorage], the row says whose it is and where.
+ */
+class WebPresentationsService(
+    private val writeopiaDb: WriteopiaDbBackend,
+    private val storage: WebPresentationStorage,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    sealed interface Result {
+        data class Published(val presentation: WebPresentationRow) : Result
+
+        data class Invalid(val message: String) : Result
+
+        data class TooLarge(val message: String) : Result
+
+        data object NotFound : Result
+    }
+
+    /**
+     * Publishes [html] as a presentation of [documentId]. With [presentationId], replaces the
+     * page of that presentation (of the same workspace), so its link stays the same.
+     */
+    suspend fun publish(
+        workspaceId: String,
+        documentId: String,
+        userId: String,
+        title: String,
+        html: String,
+        presentationId: String?,
+    ): Result {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return Result.Invalid("The title is required.")
+        if (cleanTitle.length > MAX_TITLE_LENGTH) return Result.Invalid("The title is longer than $MAX_TITLE_LENGTH characters.")
+        if (documentId.isBlank()) return Result.Invalid("The document is required.")
+        if (html.isBlank()) return Result.Invalid("The page is empty.")
+
+        val bytes = html.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_HTML_BYTES) {
+            return Result.TooLarge("The page has ${bytes.size} bytes; at most $MAX_HTML_BYTES are accepted.")
+        }
+
+        val previous = presentationId?.takeIf { it.isNotBlank() }?.let { id ->
+            writeopiaDb.webPresentation(id, workspaceId) ?: return Result.NotFound
+        }
+        if (previous != null && previous.documentId != documentId) {
+            return Result.Invalid("The presentation ${previous.id} belongs to another document.")
+        }
+
+        val id = previous?.id ?: UUID.randomUUID().toString()
+        val url = storage.store(workspaceId, id, bytes)
+        val time = now()
+        val row = WebPresentationRow(
+            id = id,
+            documentId = documentId,
+            workspaceId = workspaceId,
+            userId = userId,
+            title = cleanTitle,
+            url = url,
+            sizeBytes = bytes.size.toLong(),
+            createdAt = previous?.createdAt ?: time,
+            updatedAt = time,
+        )
+        writeopiaDb.saveWebPresentation(row)
+        return Result.Published(row)
+    }
+
+    fun list(workspaceId: String, documentId: String): List<WebPresentationRow> =
+        writeopiaDb.webPresentationsOf(workspaceId, documentId)
+
+    /** Takes the page down; false when the workspace has no such presentation. */
+    suspend fun unpublish(workspaceId: String, presentationId: String): Boolean {
+        writeopiaDb.webPresentation(presentationId, workspaceId) ?: return false
+        storage.delete(workspaceId, presentationId)
+        writeopiaDb.deleteWebPresentation(presentationId, workspaceId)
+        return true
+    }
+
+    companion object {
+        /** A page with its pictures inside it stays well below; the local MCP server takes 4 MB. */
+        const val MAX_HTML_BYTES = 3 * 1024 * 1024
+
+        const val MAX_TITLE_LENGTH = 200
+    }
+}
