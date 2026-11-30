@@ -1506,6 +1506,12 @@ class NoteEditorKmpViewModel(
         }
     }
 
+    override fun addPageCard() {
+        viewModelScope.launch(Dispatchers.Default) {
+            writeopiaManager.addLinkToDocument(asCard = true)
+        }
+    }
+
     override fun copySelection() {
         if (!writeopiaManager.isOnSelection) return
 

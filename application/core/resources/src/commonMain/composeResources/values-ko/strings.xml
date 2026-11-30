@@ -104,6 +104,8 @@
   <string name="image">이미지</string>
   <string name="links">링크</string>
   <string name="page">페이지</string>
+  <string name="page_link">페이지 링크</string>
+  <string name="page_card">페이지 카드</string>
   <string name="ask_ai">AI에게 묻기</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>

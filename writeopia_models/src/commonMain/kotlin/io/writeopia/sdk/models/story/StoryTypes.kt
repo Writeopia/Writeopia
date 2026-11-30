@@ -60,6 +60,12 @@ enum class StoryTypes(val type: StoryType) {
      */
     SKELETON(StoryType("skeleton", 25)),
     DOCUMENT_LINK(StoryType("document_link", 20)),
+
+    /**
+     * A link to another document drawn as a card: its title and the first lines of its content.
+     * Holds the same data as [DOCUMENT_LINK] ([StoryStep.documentLink]), only drawn differently.
+     */
+    DOCUMENT_CARD(StoryType("document_card", 26)),
     DIVIDER(StoryType("divider", 21)),
     EQUATION(StoryType("equation", 22)),
 
@@ -75,9 +81,12 @@ enum class StoryTypes(val type: StoryType) {
     ;
 
     companion object {
+        /** A type this version does not know (added by a newer app) is read as [TEXT]. */
         fun fromName(stringValue: String): StoryTypes =
-            entries.first { it.type.name == stringValue }
+            entries.firstOrNull { it.type.name == stringValue } ?: TEXT
 
-        fun fromNumber(number: Int): StoryTypes = entries.first { it.type.number == number }
+        /** A type this version does not know (added by a newer app) is read as [TEXT]. */
+        fun fromNumber(number: Int): StoryTypes =
+            entries.firstOrNull { it.type.number == number } ?: TEXT
     }
 }

@@ -124,7 +124,7 @@ object LiveMarkdown {
         documentLink.matchEntire(trimmed)?.let { match ->
             val title = match.groupValues[1].trim().ifEmpty { null }
             return StoryStep(
-                type = StoryTypes.DOCUMENT_LINK.type,
+                type = StoryTypes.DOCUMENT_CARD.type,
                 text = title,
                 documentLink = DocumentLink(match.groupValues[2], title),
             )

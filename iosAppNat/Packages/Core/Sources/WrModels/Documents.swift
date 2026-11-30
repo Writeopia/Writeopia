@@ -197,6 +197,29 @@ public struct WrDocument: Codable, Identifiable, Equatable, Hashable, Sendable {
             .flatMap { $0.isEmpty ? nil : URL(string: $0) }
     }
 
+    /// What a document card (`StoryType.documentCard`) shows of this document: its title, the
+    /// header color and the first `maxLines` lines of text, skipping the steps without text. The
+    /// same as `cardPreview` of the Kotlin SDK.
+    public func cardPreview(maxLines: Int = 2) -> DocumentCardPreview {
+        let textTypes: Set<Int> = [
+            StoryType.text.number, StoryType.checkItem.number,
+            StoryType.unorderedListItem.number, StoryType.codeBlock.number,
+            StoryType.aiAnswer.number,
+        ]
+        let lines = bodySteps
+            .filter { textTypes.contains($0.type.number) }
+            .flatMap { ($0.text ?? "").split(separator: "\n", omittingEmptySubsequences: false) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        let titleText = content.first { $0.type.number == StoryType.title.number }?.text ?? ""
+        return DocumentCardPreview(
+            title: title.trimmingCharacters(in: .whitespaces).isEmpty ? titleText : title,
+            lines: Array(lines.prefix(maxLines)),
+            headerColor: headerColor,
+            headerImageURL: headerImageURL
+        )
+    }
+
     /// Steps sorted by position, without the title step (which is shown as the navigation title).
     public var bodySteps: [StoryStep] {
         content
@@ -381,4 +404,21 @@ enum FlexibleDate {
     }()
 
     nonisolated(unsafe) private static let withoutFractional = ISO8601DateFormatter()
+}
+
+/// What a document card shows of the document it links to, from `WrDocument.cardPreview`.
+public struct DocumentCardPreview: Equatable, Sendable {
+    public let title: String
+    public let lines: [String]
+    /// ARGB color of the header; nil when it has none or has a picture.
+    public let headerColor: Int?
+    /// The picture of the header, which takes the place of the color.
+    public let headerImageURL: URL?
+
+    public init(title: String, lines: [String], headerColor: Int? = nil, headerImageURL: URL? = nil) {
+        self.title = title
+        self.lines = lines
+        self.headerColor = headerColor
+        self.headerImageURL = headerImageURL
+    }
 }

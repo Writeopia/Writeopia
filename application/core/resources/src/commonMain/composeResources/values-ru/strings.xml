@@ -104,6 +104,8 @@
   <string name="image">Изображение</string>
   <string name="links">Ссылки</string>
   <string name="page">Страница</string>
+  <string name="page_link">Ссылка на страницу</string>
+  <string name="page_card">Карточка страницы</string>
   <string name="ask_ai">Спросить ИИ</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>

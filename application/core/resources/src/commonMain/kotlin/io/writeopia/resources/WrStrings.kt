@@ -289,6 +289,8 @@ import writeopia.application.core.resources.generated.resources.local_folder_set
 import writeopia.application.core.resources.generated.resources.local_folder_setup_title
 import writeopia.application.core.resources.generated.resources.or_word
 import writeopia.application.core.resources.generated.resources.page
+import writeopia.application.core.resources.generated.resources.page_card
+import writeopia.application.core.resources.generated.resources.page_link
 import writeopia.application.core.resources.generated.resources.password
 import writeopia.application.core.resources.generated.resources.reset_password
 import writeopia.application.core.resources.generated.resources.recent
@@ -657,6 +659,12 @@ object WrStrings {
 
     @Composable
     fun page() = stringResource(Res.string.page)
+
+    @Composable
+    fun pageLink() = stringResource(Res.string.page_link)
+
+    @Composable
+    fun pageCard() = stringResource(Res.string.page_card)
 
     @Composable
     fun askAi() = stringResource(Res.string.ask_ai)
