@@ -179,6 +179,7 @@ private struct SpaceChoiceLayout: View {
         let roomForTwo = size.width >= 600
         return ViewThatFits(in: .vertical) {
             if roomForTwo {
+                filling(in: size)
                 sideBySide(.regular, header: .large)
                 sideBySide(.compact, header: .large)
                 sideBySide(.compact, header: .medium)
@@ -199,6 +200,25 @@ private struct SpaceChoiceLayout: View {
             }
         }
         .frame(width: size.width, height: size.height)
+    }
+
+    /// The iPad: the Mac's cards side by side, grown with the free height (up to a limit) so
+    /// the screen upright isn't half empty; the content stays in the middle.
+    private func filling(in size: CGSize) -> some View {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s500) {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+                WrBrandMark(size: 40)
+                titleBlock(.displayLarge)
+            }
+            GrowsUpTo(limit: 640) {
+                HStack(alignment: .top, spacing: WrTheme.Space.s300) {
+                    cards(.regular)
+                }
+            }
+        }
+        .padding(WrTheme.Space.s500)
+        .frame(maxWidth: 1024)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     #endif
 
@@ -322,3 +342,22 @@ private struct SpaceChoiceLayout: View {
         }
     }
 }
+
+#if os(iOS)
+/// Gives its content the free height up to `limit`, and never less than the content needs:
+/// the iPad's cards grow into an empty screen without becoming towers on the largest ones.
+private struct GrowsUpTo: Layout {
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let ideal = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let height = max(ideal.height, min(proposal.height ?? ideal.height, limit))
+        return content.sizeThatFits(ProposedViewSize(width: proposal.width, height: height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+#endif
