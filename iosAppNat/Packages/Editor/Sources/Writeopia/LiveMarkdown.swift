@@ -9,13 +9,17 @@ import WrModels
 ///
 /// Blocks: `#`..`######` headings (H1..H4, deeper ones are H4), `- [ ]`/`- [x]` checks,
 /// `-`/`*`/`+` bullets, `>` quotes (highlighted blocks), fenced code (one code block per line),
-/// `---` dividers, a line holding only `![alt](url)` (an image), `$$latex$$` (an equation, also
-/// over several lines); anything else is a paragraph. Blank lines only separate blocks.
+/// `---` dividers, a line holding only `![alt](url)` (an image), a line holding only
+/// `[title](writeopia://document/<id>)` (a link to another document of the workspace),
+/// `$$latex$$` (an equation, also over several lines); anything else is a paragraph. Blank lines only separate blocks.
 ///
 /// Inline: `**bold**`, `*italic*`/`_italic_`, `==highlight==`, `[text](url)`, bare `http(s)://`
 /// addresses (links), `` `code` `` (kept as plain text) and `\` escapes.
 public enum LiveMarkdown {
     private static let equationDelimiter = "$$"
+
+    /// The address of a document of the workspace, for a link to it: `writeopia://document/<id>`.
+    public static let documentLinkPrefix = "writeopia://document/"
 
     public static func blocks(_ markdown: String) -> [StoryStep] {
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n")
@@ -100,6 +104,17 @@ public enum LiveMarkdown {
                 text: alt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : alt,
                 url: String(match.2),
                 position: Rank.none
+            )
+        }
+
+        if let match = trimmed.wholeMatch(of: /\[([^\]]*)\]\(writeopia:\/\/document\/([^)\s\/]+)\)/) {
+            let label = String(match.1).trimmed
+            let title: String? = label.isEmpty ? nil : label
+            return StoryStep(
+                type: .documentLink,
+                text: title,
+                position: Rank.none,
+                documentLink: DocumentLink(id: String(match.2), title: title)
             )
         }
 

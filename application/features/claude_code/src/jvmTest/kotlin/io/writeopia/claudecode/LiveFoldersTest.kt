@@ -1,6 +1,8 @@
 package io.writeopia.claudecode
 
+import io.writeopia.claudecode.mcp.DocumentList
 import io.writeopia.claudecode.mcp.FolderTree
+import io.writeopia.claudecode.mcp.LiveDocument
 import io.writeopia.claudecode.mcp.LiveFolder
 import io.writeopia.claudecode.mcp.McpHandler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +39,9 @@ private class FakeFolders(private val current: String = "root") : LiveFolders {
         LiveFolder("a", "Alpha", "work"),
         LiveFolder("orphan", "Lost", "gone"),
     ) + made.mapIndexed { index, (name, parent) -> LiveFolder("folder${index + 1}", name, parent) }
+
+    override suspend fun documents(folderId: String): List<LiveDocument> =
+        if (folderId == "work") listOf(LiveDocument("d2", "plan"), LiveDocument("d1", "Notes"), LiveDocument("d3", " ")) else emptyList()
 }
 
 class LiveFoldersTest {
@@ -163,5 +168,36 @@ class LiveFoldersTest {
             "Writeopia has no folders yet: everything is in the top level. Make one with create_folder.",
             FolderTree.describe(emptyList(), "root")
         )
+    }
+
+    @Test
+    fun `list_documents answers the documents of the folder open, without ai mode`() = runTest {
+        val handler = handler(FakeFolders(current = "work"))
+
+        val open = handler.handle(call("list_documents", "{}"))!!
+        val unknown = handler.handle(call("list_documents", """{"folder_id":"nope"}"""))!!
+
+        assertTrue(open.contains("- Notes (document_id: d1)"))
+        assertTrue(unknown.contains("\"isError\":true") && unknown.contains("no folder with the id nope"))
+        assertEquals(ClaudeCodeBridge.AiMode.OFF, ClaudeCodeBridge.aiMode.value)
+    }
+
+    @Test
+    fun `the documents by title, with how to link to them`() {
+        assertEquals(
+            """
+            Documents in "Work" (folder_id: work) (3):
+            - Notes (document_id: d1)
+            - plan (document_id: d2)
+            - Untitled (document_id: d3)
+
+            To link to one, write a line holding only [its title](writeopia://document/<document_id>).
+            """.trimIndent(),
+            DocumentList.describe(
+                LiveFolder("work", "Work", "root"),
+                listOf(LiveDocument("d2", "plan"), LiveDocument("d1", "Notes"), LiveDocument("d3", " ")),
+            )
+        )
+        assertEquals("Writeopia has no documents in the top level.", DocumentList.describe(null, emptyList()))
     }
 }

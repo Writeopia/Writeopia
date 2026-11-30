@@ -349,6 +349,28 @@ public final class LiveDocuments: LiveDocumentsWriting {
         }
     }
 
+    /// The documents right inside `folderId` (the folder open in the app when nil), with their
+    /// ids, to link to them or write in them. Only reads: no AI mode, no banner.
+    public func listDocuments(folderId: String?) async -> LiveOutcome {
+        guard let session = readySession() else { return Self.noWorkspace }
+        let id = folderId?.trimmingCharacters(in: .whitespaces).nonEmpty ?? currentFolderId()
+        do {
+            let contents = try await session.documents.allContents()
+            let folder = contents.folders.first { $0.id == id && !$0.deleted }
+            guard id == Folder.rootId || folder != nil else { return Self.noFolder(id) }
+
+            let documents = contents.documents
+                .filter { !$0.deleted && ($0.parentId ?? Folder.rootId) == id }
+                .map { LiveDocument(id: $0.id, title: $0.title) }
+            return .documents(
+                folder: folder.map { LiveFolder(id: $0.id, name: $0.title, parentId: $0.parentId) },
+                documents
+            )
+        } catch {
+            return .failed("Writeopia could not read the documents: \(error.localizedDescription)")
+        }
+    }
+
     private func currentFolderId() -> String { ClaudeCode.currentFolderId?() ?? Folder.rootId }
 
     private func folderExists(_ id: String, in session: AppSession) async -> Bool {

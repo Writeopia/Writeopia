@@ -1,6 +1,7 @@
 package io.writeopia.claudecode
 
 import io.writeopia.claudecode.markdown.LiveMarkdown
+import io.writeopia.sdk.models.link.DocumentLink
 import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.span.SpanInfo
 import io.writeopia.sdk.models.story.StoryTypes
@@ -143,5 +144,22 @@ class LiveMarkdownTest {
     fun `an escaped marker never closes a span`() {
         assertEquals("*word*" to emptyList(), LiveMarkdown.inline("*word\\*"))
         assertEquals("a word b" to listOf(SpanInfo.create(2, 6, Span.ITALIC)), LiveMarkdown.inline("a *word* b"))
+    }
+
+    @Test
+    fun `a line holding only a link to a writeopia document is a document link`() {
+        val blocks = LiveMarkdown.blocks(
+            "[Ditto Android](writeopia://document/9ad80c40-b6ac)\n" +
+                "See [Plan](writeopia://document/p1) here\n" +
+                "[Site](https://a.io)"
+        )
+
+        assertEquals(
+            listOf(StoryTypes.DOCUMENT_LINK, StoryTypes.TEXT, StoryTypes.TEXT).map { it.type },
+            blocks.map { it.type }
+        )
+        assertEquals(DocumentLink("9ad80c40-b6ac", "Ditto Android"), blocks[0].documentLink)
+        assertEquals("Ditto Android", blocks[0].text)
+        assertEquals(null, blocks[1].documentLink)
     }
 }

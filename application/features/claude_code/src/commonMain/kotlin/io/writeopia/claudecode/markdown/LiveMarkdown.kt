@@ -1,5 +1,6 @@
 package io.writeopia.claudecode.markdown
 
+import io.writeopia.sdk.models.link.DocumentLink
 import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.span.SpanInfo
 import io.writeopia.sdk.models.story.StoryStep
@@ -16,8 +17,9 @@ import io.writeopia.sdk.models.story.TagInfo
  *
  * Blocks: `#`..`######` headings (H1..H4, deeper ones are H4), `- [ ]`/`- [x]` checks, `-`/`*`/`+`
  * bullets, `>` quotes (highlighted blocks), fenced code (one code block per line), `---` dividers,
- * a line holding only `![alt](url)` (an image), `$$latex$$` (an equation, also over several
- * lines); anything else is a paragraph. Blank lines only separate blocks.
+ * a line holding only `![alt](url)` (an image), a line holding only
+ * `[title](writeopia://document/<id>)` (a link to another document of the workspace),
+ * `$$latex$$` (an equation, also over several lines); anything else is a paragraph. Blank lines only separate blocks.
  *
  * Inline: `**bold**`, `*italic*`/`_italic_`, `==highlight==`, `[text](url)`, bare `http(s)://`
  * addresses (links), `` `code` `` (kept as plain text) and `\` escapes.
@@ -30,6 +32,10 @@ object LiveMarkdown {
     private val divider = Regex("""^(-{3,}|\*{3,}|_{3,})$""")
     private val image = Regex("""^!\[([^\]]*)]\((\S+?)\)$""")
     private val quote = Regex("""^>\s?(.*)$""")
+    private val documentLink = Regex("""^\[([^\]]*)]\(writeopia://document/([^)\s/]+)\)$""")
+
+    /** The address of a document of the workspace, for a link to it: `writeopia://document/<id>`. */
+    const val DOCUMENT_LINK_PREFIX = "writeopia://document/"
 
     private const val EQUATION = "$$"
 
@@ -112,6 +118,15 @@ object LiveMarkdown {
                 type = StoryTypes.IMAGE.type,
                 text = match.groupValues[1].ifBlank { null },
                 url = match.groupValues[2],
+            )
+        }
+
+        documentLink.matchEntire(trimmed)?.let { match ->
+            val title = match.groupValues[1].trim().ifEmpty { null }
+            return StoryStep(
+                type = StoryTypes.DOCUMENT_LINK.type,
+                text = title,
+                documentLink = DocumentLink(match.groupValues[2], title),
             )
         }
 
