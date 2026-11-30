@@ -148,9 +148,13 @@ private struct SpaceChoiceLayout: View {
                 // so the dark stays even.
                 .opacity(hovered == .privateSpace ? 0 : 1)
         }
-        // While the dark room is held, the status bar turns light with it. Hiding the bar
-        // instead would shrink the safe area on iPad and make the content jump.
-        .preferredColorScheme(hovered == .privateSpace ? .dark : nil)
+        // While the dark room is held the whole window goes dark, so the status bar turns
+        // light with it. Hiding the bar instead would shrink the safe area on iPad and make
+        // the content jump.
+        .onChange(of: hovered) { _, hovered in
+            ScreenColorScheme.shared.override = hovered == .privateSpace ? .dark : nil
+        }
+        .onDisappear { ScreenColorScheme.shared.override = nil }
         #endif
         .background {
             ZStack {
