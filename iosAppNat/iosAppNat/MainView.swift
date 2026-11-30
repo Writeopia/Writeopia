@@ -42,10 +42,17 @@ private struct MainSplitView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
-            AppSidebar(selection: $selection, columnVisibility: $columnVisibility, router: router) {
+            // The column of a split view gets a compact size class of its own on the iPad, so
+            // whether the sidebar is a column is decided here, from the whole window.
+            AppSidebar(selection: $selection, columnVisibility: $columnVisibility, router: router, isColumn: !isCompact) {
                 compactColumn = .detail
             }
+            #if os(macOS)
             .navigationSplitViewColumnWidth(min: 220, ideal: WrTheme.Size.sidebar, max: 320)
+            #else
+            // The iPad would make it 320 pt, leaving a portrait canvas a single column of cards.
+            .navigationSplitViewColumnWidth(WrTheme.Size.sidebar + WrTheme.Space.s300)
+            #endif
             // The sidebar has its own button to hide it, in its title bar.
             .toolbar(removing: .sidebarToggle)
             #if os(macOS)

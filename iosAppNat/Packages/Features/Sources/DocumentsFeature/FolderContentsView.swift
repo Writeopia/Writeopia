@@ -912,6 +912,9 @@ struct FolderContentsView: View {
         // Mac and iPad: the canvas header is the bar, and the breadcrumb and its back button
         // the way back.
         .toolbar(isCompact ? .automatic : .hidden, for: .navigationBar)
+        // Hiding the bar also turns off the swipe from the left edge that goes back; the iPad
+        // keeps it, like every other screen of the system.
+        .background { if !isCompact { EdgeSwipeBack() } }
         .toolbarBackground(WrTheme.Colors.bgCanvas, for: .navigationBar)
         #endif
         .task {
@@ -1679,6 +1682,8 @@ extension FolderContentsView {
                 WrIconButton("New folder", systemImage: "folder.badge.plus") { showsNewFolder = true }
                     .accessibilityIdentifier("documents.newFolder")
                 WrButton("New document", systemImage: "plus", kind: .primary) { createDocument() }
+                    // The breadcrumb gives way first in a narrow canvas (a portrait iPad).
+                    .fixedSize()
                     .padding(.leading, WrTheme.Space.s100)
                     .accessibilityIdentifier("documents.newDocument")
             }
@@ -1718,20 +1723,9 @@ extension FolderContentsView {
             }
         }
         ToolbarItem(placement: .wrTrailing) {
+            // What the canvas header offers as buttons: creating and the folder first, like the
+            // "…" of Files, then how the items are shown, each choice in a submenu.
             Menu {
-                Picker("View", selection: Bindable(settings).arrangement) {
-                    ForEach(DocumentsArrangement.allCases, id: \.self) { arrangement in
-                        Label(arrangement.title, systemImage: arrangement.systemImage).tag(arrangement)
-                    }
-                }
-                Picker("Sort by", selection: Bindable(settings).order) {
-                    ForEach(DocumentsOrder.allCases, id: \.self) { order in
-                        Label(order.title, systemImage: order.systemImage).tag(order)
-                    }
-                }
-                if viewModel.canCreateItems || isRealFolder {
-                    Divider()
-                }
                 if viewModel.canCreateItems {
                     Button { showsNewFolder = true } label: {
                         Label("New folder", systemImage: "folder.badge.plus")
@@ -1744,6 +1738,25 @@ extension FolderContentsView {
                     }
                     .accessibilityIdentifier("documents.folderMenu")
                 }
+                if viewModel.canCreateItems || isRealFolder {
+                    Divider()
+                }
+                Picker(selection: Bindable(settings).arrangement) {
+                    ForEach(DocumentsArrangement.allCases, id: \.self) { arrangement in
+                        Label(arrangement.title, systemImage: arrangement.systemImage).tag(arrangement)
+                    }
+                } label: {
+                    Label("View", systemImage: settings.arrangement.v4SystemImage)
+                }
+                .pickerStyle(.menu)
+                Picker(selection: Bindable(settings).order) {
+                    ForEach(DocumentsOrder.allCases, id: \.self) { order in
+                        Label(order.title, systemImage: order.systemImage).tag(order)
+                    }
+                } label: {
+                    Label("Sort by", systemImage: "arrow.up.arrow.down")
+                }
+                .pickerStyle(.menu)
             } label: {
                 Label("More", systemImage: "ellipsis")
             }
@@ -1864,7 +1877,11 @@ extension FolderContentsView {
 
     /// The side margin of the canvas content: 48 pt on the Mac and the iPad, the 16 pt of the
     /// system lists on the iPhone.
-    private var canvasMargin: CGFloat { isCompact ? WrTheme.Space.s200 : WrTheme.Space.s600 }
+    /// A narrow canvas beside the sidebar (a portrait iPad) keeps 24 pt, so two columns fit.
+    private var canvasMargin: CGFloat {
+        if isCompact { return WrTheme.Space.s200 }
+        return contentWidth > 0 && contentWidth < 640 ? WrTheme.Space.s300 : WrTheme.Space.s600
+    }
 
     /// The iPhone has no sidebar beside the canvas to drag from.
     private var emptyFolderDescription: LocalizedStringKey {
@@ -2222,3 +2239,24 @@ private struct CanvasChrome: ViewModifier {
         }
     }
 }
+
+#if os(iOS)
+/// Turns the swipe from the left edge back on for a screen whose navigation bar is hidden:
+/// UIKit only allows it while the bar's back button is there.
+private struct EdgeSwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = self
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+#endif
