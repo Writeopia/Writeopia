@@ -183,7 +183,10 @@ private struct SpaceChoiceLayout: View {
                 sideBySide(.compact, header: .large)
                 sideBySide(.compact, header: .medium)
             }
-            stacked(.compact, header: .large)
+            // A phone always gets the rows, whatever its size, so every iPhone looks the same.
+            if roomForTwo {
+                stacked(.compact, header: .large)
+            }
             stacked(.row, header: .large)
             stacked(.row, header: .medium)
             if roomForTwo {

@@ -1251,13 +1251,15 @@ public struct WrSpaceCard: View {
                 }
                 .padding(.top, WrTheme.Space.s50)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             Image(systemName: "chevron.right")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(isHighlighted ? WrTheme.Colors.accent : WrTheme.Colors.iconSecondary)
                 .accessibilityHidden(true)
         }
+        // Rows side by side share a height: the chevrons sit at the same place in both.
+        .frame(maxHeight: .infinity)
         .multilineTextAlignment(.leading)
     }
 
