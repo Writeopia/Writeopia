@@ -145,7 +145,13 @@ class McpHandler(
                     ?: return result(id, toolText("The title is required.", isError = true))
                 val html = argument("html")?.takeIf { it.isNotBlank() }
                     ?: return result(id, toolText("The html is required: the whole page of the presentation.", isError = true))
-                documents.publishPresentation(argument("document_id"), title, html, argument("presentation_id"))
+                documents.publishPresentation(
+                    argument("document_id"),
+                    title,
+                    html,
+                    argument("presentation_id"),
+                    argument("folder_id"),
+                )
             }
 
             LIST_PRESENTATIONS -> documents.listPresentations(argument("document_id"))
@@ -225,12 +231,14 @@ class McpHandler(
     private fun describePublished(published: LiveDocuments.Outcome.PresentationPublished): String {
         val presentation = published.presentation
         return if (published.replaced) {
-            "Published the new version of \"${presentation.title}\" (presentation_id: ${presentation.id}): " +
+            "Published the new version of \"${presentation.title}\" (presentation_id: ${presentation.id}), " +
+                "in the folder ${presentation.folderId}: " +
                 "${presentation.url}\nThe link is the same as before; a browser may show the old version " +
                 "for up to a minute."
         } else {
             "Published \"${presentation.title}\" (presentation_id: ${presentation.id}) for the document " +
-                "${presentation.documentId}: ${presentation.url}\nAnyone with the link can open it. To change " +
+                "${presentation.documentId}, in the folder ${presentation.folderId}: ${presentation.url}\n" +
+                "Anyone with the link can open it. To change " +
                 "it, call $PUBLISH_PRESENTATION again with this presentation_id: the link stays the same."
         }
     }
@@ -565,8 +573,10 @@ class McpHandler(
                         "per screen, scaled to fit any window and phones, moved with the arrow keys, " +
                         "space, clicks and swipes, with the slide number shown. Publishing makes the " +
                         "content public: do it when the person asked for a presentation to share, or " +
-                        "after they agreed. To change a presentation, call again with its " +
-                        "presentation_id: the link stays the same. Needs an online workspace."
+                        "after they agreed. The presentation shows as a card in the documents menu of " +
+                        "its folder: the folder of the document unless you pass folder_id (from " +
+                        "$LIST_FOLDERS, or make one with $CREATE_FOLDER). To change a presentation, call " +
+                        "again with its presentation_id: the link stays the same. Needs an online workspace."
                 )
                 putJsonObject("inputSchema") {
                     put("type", "object")
@@ -591,6 +601,14 @@ class McpHandler(
                             put(
                                 "description",
                                 "The presentation_id of a presentation published before, to replace its page. Leave it out to publish a new one."
+                            )
+                        }
+                        putJsonObject("folder_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The folder whose documents menu shows the presentation, from $LIST_FOLDERS or $CREATE_FOLDER. " +
+                                    "Leave it out to use the folder of the document (a presentation published before keeps its folder)."
                             )
                         }
                     }

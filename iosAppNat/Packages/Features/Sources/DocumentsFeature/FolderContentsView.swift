@@ -697,7 +697,8 @@ private struct DocumentsNavigation: View {
             path: $router.path,
             contentsVersion: router.contentsVersion,
             onItemsChange: router.treeChanged,
-            transitionNamespace: zoomNamespace
+            transitionNamespace: zoomNamespace,
+            webPresentations: session.webPresentations
         )
         // Shown again when the person comes back to it: the last one shown is the one open.
         .onAppear { router.folderShown(id, isFolder: isFolder) }
@@ -706,6 +707,8 @@ private struct DocumentsNavigation: View {
 
 struct FolderContentsView: View {
     @State private var viewModel: FolderContentsViewModel
+    /// The presentations Claude Code published into this folder, drawn after the documents.
+    @State private var presentations: FolderPresentationsModel
     @Binding private var path: [DocumentsRoute]
     /// Set on the Mac, where each window is a tab: Cmd+click and the right-click menu use it.
     @Environment(\.openInNewTab) private var openInNewTab
@@ -749,11 +752,23 @@ struct FolderContentsView: View {
         path: Binding<[DocumentsRoute]>,
         contentsVersion: Int = 0,
         onItemsChange: @escaping () -> Void = {},
-        transitionNamespace: Namespace.ID? = nil
+        transitionNamespace: Namespace.ID? = nil,
+        webPresentations: WebPresentationPublishing? = nil
     ) {
         _viewModel = State(
             initialValue: FolderContentsViewModel(
                 folderId: folderId, folder: folder, tag: tag, repository: repository, aiClient: aiClient, settings: settings
+            )
+        )
+        let isFolder = tag == nil && folderId != FolderContentsViewModel.favoritesId
+        _presentations = State(
+            initialValue: FolderPresentationsModel(
+                folderId: isFolder ? folderId : nil,
+                publisher: webPresentations,
+                folderExists: { id in
+                    guard let folder = try? await repository.folder(id: id) else { return false }
+                    return !folder.deleted
+                }
             )
         )
         _path = path
@@ -810,7 +825,22 @@ struct FolderContentsView: View {
         }
         // On the scroll view only: applied to the whole screen, the sheets would inherit it and
         // get a pull to refresh of their own.
-        .refreshable { await viewModel.load() }
+        .refreshable {
+            await viewModel.load()
+            await presentations.load()
+        }
+        .task { await presentations.load() }
+        .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
+            Task { await presentations.load() }
+        }
+        .alert(
+            "Could not unpublish the presentation",
+            isPresented: Binding(get: { presentations.error != nil }, set: { if !$0 { presentations.error = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(presentations.error ?? "")
+        }
         .background(WrColors.background)
         .modifier(folderMenuPresentations)
         // A folder of the list, edited from the "more" button of its card, like the edition
@@ -1006,19 +1036,51 @@ struct FolderContentsView: View {
             LazyVStack(alignment: .leading, spacing: 8) {
                 listSection("Folders", items: viewModel.items.filter(\.isFolder))
                 listSection("Documents", items: viewModel.items.filter { !$0.isFolder })
+                presentationsSection
             }
         case .grid:
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(viewModel.items) { cell($0, style: .grid) }
+                ForEach(presentations.presentations) { presentationCard($0, style: .grid) }
             }
         case .staggeredGrid:
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(Array(staggeredColumns.enumerated()), id: \.offset) { _, column in
-                    LazyVStack(spacing: 12) {
-                        ForEach(column) { cell($0, style: .staggered) }
+            VStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(staggeredColumns.enumerated()), id: \.offset) { _, column in
+                        LazyVStack(spacing: 12) {
+                            ForEach(column) { cell($0, style: .staggered) }
+                        }
+                    }
+                }
+                if !presentations.presentations.isEmpty {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(presentations.presentations) { presentationCard($0, style: .staggered) }
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var presentationsSection: some View {
+        if !presentations.presentations.isEmpty {
+            Section {
+                ForEach(presentations.presentations) { presentationCard($0, style: .row) }
+            } header: {
+                Text("Presentations")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WrColors.textLighter)
+                    .textCase(.uppercase)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 8)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+    }
+
+    private func presentationCard(_ presentation: WebPresentation, style: ItemCard.Style) -> some View {
+        PresentationCard(presentation: presentation, style: style) {
+            Task { await presentations.unpublish(presentation) }
         }
     }
 

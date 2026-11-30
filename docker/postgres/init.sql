@@ -258,6 +258,7 @@ CREATE TABLE web_presentation_entity (
   id TEXT PRIMARY KEY,
   document_id TEXT NOT NULL,
   workspace_id TEXT NOT NULL,
+  folder_id TEXT NOT NULL DEFAULT 'root',
   user_id TEXT NOT NULL,
   title TEXT NOT NULL,
   url TEXT NOT NULL,

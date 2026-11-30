@@ -140,4 +140,34 @@ class WebPresentationsIntegrationTest {
         assertEquals(HttpStatusCode.NotFound, response.status)
         assertEquals(null, response.headers[HttpHeaders.Location])
     }
+
+    @Test
+    fun `a presentation is shown in its folder, and keeps it when published again without one`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+
+        val inRoot = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "Top", html = page))
+        }.body<PublishWebPresentationResponse>().presentation!!
+        assertEquals("root", inRoot.folderId)
+
+        val inFolder = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "Deck", html = page, folderId = "talks"))
+        }.body<PublishWebPresentationResponse>().presentation!!
+        assertEquals("talks", inFolder.folderId)
+
+        val again = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "Deck v2", html = page, presentationId = inFolder.id))
+        }.body<PublishWebPresentationResponse>().presentation!!
+        assertEquals("talks", again.folderId)
+
+        val workspace = client.get("$base/web-presentations").body<WebPresentationsResponse>().presentations
+        assertEquals(setOf(inRoot.id to "root", inFolder.id to "talks"), workspace.map { it.id to it.folderId }.toSet())
+
+        client.delete("$base/web-presentation/${inRoot.id}")
+        client.delete("$base/web-presentation/${inFolder.id}")
+    }
 }

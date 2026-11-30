@@ -9,8 +9,18 @@ import io.writeopia.sdk.models.utils.ResultData
  * which keeps it in a public bucket and answers with its link. Online workspaces only.
  */
 interface LivePresentations {
-    /** Publishes [html]; with [presentationId], replaces that presentation's page and keeps its link. */
-    suspend fun publish(documentId: String, title: String, html: String, presentationId: String?): Result<WebPresentation>
+    /**
+     * Publishes [html]; with [presentationId], replaces that presentation's page and keeps its
+     * link. [folderId] is the folder whose documents menu shows it; null keeps the folder of a
+     * presentation published before.
+     */
+    suspend fun publish(
+        documentId: String,
+        title: String,
+        html: String,
+        presentationId: String?,
+        folderId: String?,
+    ): Result<WebPresentation>
 
     /** The presentations of [documentId] published so far. */
     suspend fun list(documentId: String): Result<List<WebPresentation>>
@@ -28,9 +38,10 @@ class ApiLivePresentations(
         title: String,
         html: String,
         presentationId: String?,
+        folderId: String?,
     ): Result<WebPresentation> {
         val workspaceId = onlineWorkspaceId() ?: return Result.failure(Exception(OFFLINE))
-        return api.publish(workspaceId, documentId, title, html, presentationId).toResult()
+        return api.publish(workspaceId, documentId, title, html, presentationId, folderId).toResult()
     }
 
     override suspend fun list(documentId: String): Result<List<WebPresentation>> {

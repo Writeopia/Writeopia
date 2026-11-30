@@ -48,9 +48,9 @@ object BucketConfig {
             ?: throw IllegalStateException("Environment variable 'PRESENTATIONS_BUCKET_NAME' is not set.")
 
     /**
-     * Where the pages of the presentations are served from: an origin other than writeopia.io,
-     * since they run their own scripts. The bucket on storage.googleapis.com unless
-     * PRESENTATIONS_BASE_URL names another host (a domain of their own in front of the bucket).
+     * Where the pages of the presentations are served from: https://slides.writeopia.io in
+     * production (PRESENTATIONS_BASE_URL; the load balancer serves the bucket there in a CSP
+     * sandbox, since the pages run their own scripts), else the bucket on storage.googleapis.com.
      */
     fun presentationsBaseUrl(): String =
         System.getenv("PRESENTATIONS_BASE_URL")?.takeIf { it.isNotBlank() }

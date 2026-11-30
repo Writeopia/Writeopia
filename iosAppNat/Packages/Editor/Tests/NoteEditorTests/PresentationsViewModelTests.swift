@@ -281,7 +281,7 @@ final class FakeWebPresentations: WebPresentationPublishing {
     var pages: [WebPresentation] = []
     var unpublished: [String] = []
 
-    func publish(documentId: String, title: String, html: String, presentationId: String?) async throws -> WebPresentation {
+    func publish(documentId: String, title: String, html: String, presentationId: String?, folderId: String?) async throws -> WebPresentation {
         let page = WebPresentation(id: presentationId ?? "wp", documentId: documentId, title: title, url: "https://pages.test/wp", updatedAt: 1)
         pages.append(page)
         return page
@@ -290,6 +290,8 @@ final class FakeWebPresentations: WebPresentationPublishing {
     func presentations(ofDocument documentId: String) async throws -> [WebPresentation] {
         pages.filter { $0.documentId == documentId }
     }
+
+    func workspacePresentations() async throws -> [WebPresentation] { pages }
 
     func unpublish(id: String) async throws {
         unpublished.append(id)

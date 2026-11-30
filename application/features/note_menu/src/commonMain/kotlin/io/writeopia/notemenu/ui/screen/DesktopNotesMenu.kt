@@ -109,6 +109,10 @@ fun DesktopNotesMenu(
                         showCreateNoteWhenEmpty = currentTag == null,
                         isDarkTheme = isDarkTheme,
                         documents = chooseNoteViewModel.documentsState.collectAsState().value,
+                        presentations = chooseNoteViewModel.publishedPresentations.collectAsState().value,
+                        onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
+                        presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
+                        onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
                         showAddMenuState = chooseNoteViewModel.showAddMenuState,
                         loadNote = { id, title ->
                             val handled = chooseNoteViewModel.handleMenuItemTap(id)

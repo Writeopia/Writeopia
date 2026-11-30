@@ -90,6 +90,10 @@ object EndPoints {
     fun documentWebPresentations(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
         "api/docs/workspace/$workspaceId/document/$documentId/web-presentations"
 
+    /** Every presentation of a workspace written as a web page, for the documents menu. */
+    fun workspaceWebPresentations(workspaceId: String = "{workspaceId}") =
+        "api/docs/workspace/$workspaceId/web-presentations"
+
     /** One presentation written as a web page: DELETE unpublishes it. */
     fun webPresentation(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/web-presentation/$presentationId"

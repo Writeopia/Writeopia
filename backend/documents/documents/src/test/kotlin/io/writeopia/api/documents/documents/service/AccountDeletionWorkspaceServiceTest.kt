@@ -200,7 +200,7 @@ class AccountDeletionWorkspaceServiceTest {
         pages.store(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
         pages.store(sharedWorkspaceId, "shared-page", "<html></html>".toByteArray())
         db.webPresentationEntityQueries.insert(
-            "sole-page", documentId, soleAdminWorkspaceId, userId, "Deck", "http://test/p", 13, 0, 0
+            "sole-page", documentId, soleAdminWorkspaceId, "root", userId, "Deck", "http://test/p", 13, 0, 0
         )
 
         try {

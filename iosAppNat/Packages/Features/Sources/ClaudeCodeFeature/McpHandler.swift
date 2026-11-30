@@ -40,12 +40,12 @@ public protocol LiveDocumentsWriting: AnyObject {
     func addTags(documentId: String?, names: [String]) async -> LiveOutcome
     func search(query: String, limit: Int) async -> LiveOutcome
     func read(documentId: String, offset: Int) async -> LiveOutcome
-    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?) async -> LiveOutcome
+    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?, folderId: String?) async -> LiveOutcome
     func listPresentations(documentId: String?) async -> LiveOutcome
 }
 
 public extension LiveDocumentsWriting {
-    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?) async -> LiveOutcome {
+    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?, folderId: String?) async -> LiveOutcome {
         .failed("This Writeopia app can't publish presentations.")
     }
 
@@ -194,7 +194,8 @@ public final class McpHandler {
                 documentId: argument("document_id"),
                 title: title,
                 html: html,
-                presentationId: argument("presentation_id")
+                presentationId: argument("presentation_id"),
+                folderId: argument("folder_id")
             )
         case Self.listPresentations:
             outcome = await documents.listPresentations(documentId: argument("document_id"))
@@ -266,12 +267,14 @@ public final class McpHandler {
 
     static func describePublished(_ presentation: WebPresentation, replaced: Bool) -> String {
         if replaced {
-            return "Published the new version of \"\(presentation.title)\" (presentation_id: \(presentation.id)): " +
+            return "Published the new version of \"\(presentation.title)\" (presentation_id: \(presentation.id)), " +
+                "in the folder \(presentation.folderId): " +
                 "\(presentation.url)\nThe link is the same as before; a browser may show the old version " +
                 "for up to a minute."
         }
         return "Published \"\(presentation.title)\" (presentation_id: \(presentation.id)) for the document " +
-            "\(presentation.documentId): \(presentation.url)\nAnyone with the link can open it. To change " +
+            "\(presentation.documentId), in the folder \(presentation.folderId): \(presentation.url)\n" +
+            "Anyone with the link can open it. To change " +
             "it, call \(publishPresentation) again with this presentation_id: the link stays the same."
     }
 
@@ -356,6 +359,24 @@ public final class McpHandler {
         "\(publishPresentation), which answers with a public link; \(listPresentations) shows the " +
         "ones published before. " +
         markdownGuide
+
+    private static let publishDescription: String =
+        "Publishes a presentation of a document, written as one web page, and returns its " +
+        "public link: the Writeopia cloud keeps the page and anyone with the link can open " +
+        "it in a browser. The page must stand alone: one HTML file with its CSS and " +
+        "JavaScript inside, pictures from https addresses or data: URLs, other scripts " +
+        "and fonts only from https CDNs, at most 3 MB. Make it a slide deck: one slide " +
+        "per screen, scaled to fit any window and phones, moved with the arrow keys, " +
+        "space, clicks and swipes, with the slide number shown. Publishing makes the " +
+        "content public: do it when the person asked for a presentation to share, or " +
+        "after they agreed. The presentation shows as a card in the documents menu of " +
+        "its folder: the folder of the document unless you pass folder_id (from " +
+        "\(listFolders), or make one with \(createFolder)). To change a presentation, call " +
+        "again with its presentation_id: the link stays the same. Needs an online workspace."
+
+    private static let publishFolderDescription: String =
+        "The folder whose documents menu shows the presentation, from \(listFolders) or \(createFolder). " +
+        "Leave it out to use the folder of the document (a presentation published before keeps its folder)."
 
     static var tools: [[String: Any]] {
         [
@@ -543,17 +564,7 @@ public final class McpHandler {
             [
                 "name": publishPresentation,
                 "title": "Publish a presentation of a Writeopia document",
-                "description":
-                    "Publishes a presentation of a document, written as one web page, and returns its " +
-                    "public link: the Writeopia cloud keeps the page and anyone with the link can open " +
-                    "it in a browser. The page must stand alone: one HTML file with its CSS and " +
-                    "JavaScript inside, pictures from https addresses or data: URLs, other scripts " +
-                    "and fonts only from https CDNs, at most 3 MB. Make it a slide deck: one slide " +
-                    "per screen, scaled to fit any window and phones, moved with the arrow keys, " +
-                    "space, clicks and swipes, with the slide number shown. Publishing makes the " +
-                    "content public: do it when the person asked for a presentation to share, or " +
-                    "after they agreed. To change a presentation, call again with its " +
-                    "presentation_id: the link stays the same. Needs an online workspace.",
+                "description": publishDescription,
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -569,6 +580,7 @@ public final class McpHandler {
                             "description":
                                 "The presentation_id of a presentation published before, to replace its page. Leave it out to publish a new one.",
                         ],
+                        "folder_id": ["type": "string", "description": publishFolderDescription],
                     ],
                     "required": ["title", "html"],
                     "additionalProperties": false,

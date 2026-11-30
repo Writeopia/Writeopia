@@ -341,7 +341,13 @@ public final class LiveDocuments: LiveDocumentsWriting {
     /// Publishes `html`, a presentation of the document written as one web page, and answers with
     /// its public link. With `presentationId`, the page replaces that presentation's (the link stays
     /// the same). Nothing is written in the document, so no AI mode: the editor stays free.
-    public func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?) async -> LiveOutcome {
+    public func publishPresentation(
+        documentId: String?,
+        title: String,
+        html: String,
+        presentationId: String?,
+        folderId: String?
+    ) async -> LiveOutcome {
         if editors.isRecentlyStopped { return .stopped }
         let size = html.utf8.count
         guard size <= Self.maxPresentationBytes else {
@@ -351,15 +357,20 @@ public final class LiveDocuments: LiveDocumentsWriting {
             )
         }
         guard let document = documentFor(documentId) else { return Self.noDocument }
-        guard let publisher = readySession()?.webPresentations else { return .failed(Self.offline) }
+        guard let session = readySession(), let publisher = session.webPresentations else { return .failed(Self.offline) }
         let previous = presentationId?.trimmingCharacters(in: .whitespaces).nonEmpty
+        let folder = folderId?.trimmingCharacters(in: .whitespaces).nonEmpty
+        if let folder, !(await folderExists(folder, in: session)) { return Self.noFolder(folder) }
+        // A new presentation goes next to its document; one published before keeps its folder.
+        let target: String? = if let folder { folder } else if previous == nil { await folderOf(document, in: session) } else { nil }
 
         do {
             let presentation = try await publisher.publish(
                 documentId: document,
                 title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                 html: html,
-                presentationId: previous
+                presentationId: previous,
+                folderId: target
             )
             return .presentationPublished(presentation, replaced: previous != nil)
         } catch {
@@ -376,6 +387,14 @@ public final class LiveDocuments: LiveDocumentsWriting {
         } catch {
             return .failed(error.localizedDescription)
         }
+    }
+
+    /// The folder of `documentId`; the top level when unknown.
+    private func folderOf(_ documentId: String, in session: AppSession) async -> String {
+        guard let document = try? await session.documents.document(id: documentId), !document.deleted else {
+            return Folder.rootId
+        }
+        return document.parentId?.nonEmpty ?? Folder.rootId
     }
 
     /// `documentId`, or the document open in the editor when it is left out.

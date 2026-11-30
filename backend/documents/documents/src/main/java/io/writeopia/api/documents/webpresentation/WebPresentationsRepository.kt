@@ -9,6 +9,7 @@ internal fun WriteopiaDbBackend.saveWebPresentation(presentation: WebPresentatio
         id = presentation.id,
         document_id = presentation.documentId,
         workspace_id = presentation.workspaceId,
+        folder_id = presentation.folderId,
         user_id = presentation.userId,
         title = presentation.title,
         url = presentation.url,
@@ -28,6 +29,9 @@ internal fun WriteopiaDbBackend.publicWebPresentation(id: String): WebPresentati
 internal fun WriteopiaDbBackend.webPresentationsOf(workspaceId: String, documentId: String): List<WebPresentationRow> =
     webPresentationEntityQueries.selectByDocumentId(workspaceId, documentId).executeAsList().map { it.toRow() }
 
+internal fun WriteopiaDbBackend.webPresentationsOfWorkspace(workspaceId: String): List<WebPresentationRow> =
+    webPresentationEntityQueries.selectByWorkspaceId(workspaceId).executeAsList().map { it.toRow() }
+
 internal fun WriteopiaDbBackend.deleteWebPresentation(id: String, workspaceId: String) {
     webPresentationEntityQueries.deleteById(id, workspaceId)
 }
@@ -36,6 +40,7 @@ data class WebPresentationRow(
     val id: String,
     val documentId: String,
     val workspaceId: String,
+    val folderId: String,
     val userId: String,
     val title: String,
     val url: String,
@@ -46,6 +51,7 @@ data class WebPresentationRow(
     fun toApi() = WebPresentationApi(
         id = id,
         documentId = documentId,
+        folderId = folderId,
         title = title,
         url = url,
         sizeBytes = sizeBytes,
@@ -58,6 +64,7 @@ private fun Web_presentation_entity.toRow() = WebPresentationRow(
     id = id,
     documentId = document_id,
     workspaceId = workspace_id,
+    folderId = folder_id,
     userId = user_id,
     title = title,
     url = url,

@@ -40,7 +40,13 @@ class PresentationsTest {
 
     private var attached: WriteopiaStateManager? = null
 
-    private class Published(val documentId: String, val title: String, val html: String, val presentationId: String?)
+    private class Published(
+        val documentId: String,
+        val title: String,
+        val html: String,
+        val presentationId: String?,
+        val folderId: String?,
+    )
 
     private class FakePresentations : LivePresentations {
         val published = mutableListOf<Published>()
@@ -51,8 +57,9 @@ class PresentationsTest {
             title: String,
             html: String,
             presentationId: String?,
+            folderId: String?,
         ): Result<WebPresentation> {
-            published.add(Published(documentId, title, html, presentationId))
+            published.add(Published(documentId, title, html, presentationId, folderId))
             return Result.success(
                 WebPresentation(
                     id = presentationId ?: "p1",
@@ -60,6 +67,7 @@ class PresentationsTest {
                     title = title,
                     url = "https://pages.test/presentations/ws/${presentationId ?: "p1"}/index.html",
                     updatedAt = 1,
+                    folderId = folderId ?: "kept",
                 )
             )
         }
@@ -84,7 +92,21 @@ class PresentationsTest {
         ClaudeCodeBridge.reset()
     }
 
-    private fun openDocument(id: String) {
+    private class Folders(private val known: Map<String, String> = emptyMap()) : LiveFolders {
+        override fun currentFolderId(): String = "root"
+
+        override suspend fun exists(folderId: String): Boolean = folderId == "root" || folderId == "talks"
+
+        override suspend fun create(name: String, parentId: String): String = error("not used")
+
+        override suspend fun list(): List<io.writeopia.claudecode.mcp.LiveFolder> = emptyList()
+
+        override suspend fun documents(folderId: String): List<io.writeopia.claudecode.mcp.LiveDocument> = emptyList()
+
+        override suspend fun folderOf(documentId: String): String? = known[documentId]
+    }
+
+    private fun openDocument(id: String, parentId: String = "root") {
         val now = Clock.System.now()
         val manager = WriteopiaStateManager.create(
             writeopiaManager = WriteopiaManager(),
@@ -97,7 +119,7 @@ class PresentationsTest {
                     workspaceId = "",
                     createdAt = now,
                     lastUpdatedAt = now,
-                    parentId = "root",
+                    parentId = parentId,
                     lastSyncedAt = null,
                 )
             )
@@ -110,6 +132,7 @@ class PresentationsTest {
         name: String,
         arguments: Map<String, String>,
         live: LivePresentations? = presentations,
+        folders: LiveFolders? = null,
     ): Pair<String, Boolean> {
         val body = buildJsonObject {
             put("jsonrpc", "2.0")
@@ -121,7 +144,12 @@ class PresentationsTest {
             }
         }
         val answer = McpHandler(
-            LiveDocuments(openTimeout = 50.milliseconds, isLoading = MutableStateFlow(false), presentations = live),
+            LiveDocuments(
+                openTimeout = 50.milliseconds,
+                isLoading = MutableStateFlow(false),
+                folders = folders,
+                presentations = live,
+            ),
             serverVersion = "test"
         ).handle(body.toString())!!
         val result = Json.parseToJsonElement(answer).jsonObject["result"]!!.jsonObject
@@ -133,13 +161,13 @@ class PresentationsTest {
 
     @Test
     fun `a presentation of the open document is published and its link returned`() = runTest {
-        openDocument("doc-open")
+        openDocument("doc-open", parentId = "plans")
 
         val (text, isError) = call("publish_presentation", mapOf("title" to " Roadmap ", "html" to page))
 
         assertTrue(!isError)
         assertEquals(
-            "Published \"Roadmap\" (presentation_id: p1) for the document doc-open: " +
+            "Published \"Roadmap\" (presentation_id: p1) for the document doc-open, in the folder plans: " +
                 "https://pages.test/presentations/ws/p1/index.html\nAnyone with the link can open it. To change " +
                 "it, call publish_presentation again with this presentation_id: the link stays the same.",
             text
@@ -149,6 +177,46 @@ class PresentationsTest {
         assertEquals("Roadmap", sent.title)
         assertEquals(page, sent.html)
         assertNull(sent.presentationId)
+        // A new presentation goes next to its document.
+        assertEquals("plans", sent.folderId)
+    }
+
+    @Test
+    fun `a new presentation of a document not on screen goes to the document's folder`() = runTest {
+        call(
+            "publish_presentation",
+            mapOf("title" to "R", "html" to page, "document_id" to "d1"),
+            folders = Folders(mapOf("d1" to "talks"))
+        )
+
+        assertEquals("talks", presentations.published.single().folderId)
+    }
+
+    @Test
+    fun `the folder Claude names is used, when it exists`() = runTest {
+        val (_, isError) = call(
+            "publish_presentation",
+            mapOf("title" to "R", "html" to page, "document_id" to "d1", "folder_id" to "talks"),
+            folders = Folders()
+        )
+        assertTrue(!isError)
+        assertEquals("talks", presentations.published.single().folderId)
+
+        val (text, missing) = call(
+            "publish_presentation",
+            mapOf("title" to "R", "html" to page, "document_id" to "d1", "folder_id" to "nope"),
+            folders = Folders()
+        )
+        assertTrue(missing)
+        assertTrue(text.startsWith("Writeopia has no folder with the id nope."))
+        assertEquals(1, presentations.published.size)
+    }
+
+    @Test
+    fun `an unknown document's presentation goes to the top level`() = runTest {
+        call("publish_presentation", mapOf("title" to "R", "html" to page, "document_id" to "d9"), folders = Folders())
+
+        assertEquals("root", presentations.published.single().folderId)
     }
 
     @Test
@@ -160,12 +228,14 @@ class PresentationsTest {
 
         assertTrue(!isError)
         assertEquals(
-            "Published the new version of \"Roadmap\" (presentation_id: p9): " +
+            "Published the new version of \"Roadmap\" (presentation_id: p9), in the folder kept: " +
                 "https://pages.test/presentations/ws/p9/index.html\nThe link is the same as before; a browser may " +
                 "show the old version for up to a minute.",
             text
         )
         assertEquals("p9", presentations.published.single().presentationId)
+        // Published before: it keeps its folder.
+        assertNull(presentations.published.single().folderId)
     }
 
     @Test
