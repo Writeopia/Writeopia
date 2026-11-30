@@ -18,6 +18,8 @@ import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
@@ -28,7 +30,13 @@ data class WebPresentation(
     val title: String,
     val url: String,
     val updatedAt: Long,
-)
+    /** The folder whose documents menu shows it, [ROOT_FOLDER] for the top level. */
+    val folderId: String = ROOT_FOLDER,
+) {
+    companion object {
+        const val ROOT_FOLDER = "root"
+    }
+}
 
 class WebPresentationException(message: String) : Exception(message)
 
@@ -45,13 +53,18 @@ class WebPresentationsApi(
 
     private val client: HttpClient get() = clientProvider()
 
-    /** Publishes [html]; with [presentationId], replaces that presentation's page and keeps its link. */
+    /**
+     * Publishes [html]; with [presentationId], replaces that presentation's page and keeps its
+     * link. [folderId] is the folder whose documents menu shows it (unchanged when null on a
+     * presentation published before, the top level on a new one).
+     */
     suspend fun publish(
         workspaceId: String,
         documentId: String,
         title: String,
         html: String,
         presentationId: String? = null,
+        folderId: String? = null,
     ): ResultData<WebPresentation> = request {
         val response = client.post("$baseUrl/${EndPoints.documentWebPresentations(workspaceId, documentId)}") {
             contentType(ContentType.Application.Json)
@@ -59,7 +72,12 @@ class WebPresentationsApi(
             setBody(
                 json.encodeToString(
                     PublishWebPresentationRequest.serializer(),
-                    PublishWebPresentationRequest(title = title, html = html, presentationId = presentationId)
+                    PublishWebPresentationRequest(
+                        title = title,
+                        html = html,
+                        presentationId = presentationId,
+                        folderId = folderId,
+                    )
                 )
             )
         }
@@ -73,7 +91,7 @@ class WebPresentationsApi(
         }
         val presentation = body?.presentation
         if (response.status.isSuccess() && presentation != null) {
-            presentation.toModel()
+            presentation.toModel().also { changes.tryEmit(Unit) }
         } else {
             throw WebPresentationException(body?.error ?: errorMessage(response.status, text))
         }
@@ -86,10 +104,27 @@ class WebPresentationsApi(
         json.decodeFromString<WebPresentationsResponse>(text).presentations.map { it.toModel() }
     }
 
+    /** Every presentation of the workspace, for the documents menu. */
+    suspend fun workspacePresentations(workspaceId: String): ResultData<List<WebPresentation>> = request {
+        val response = client.get("$baseUrl/${EndPoints.workspaceWebPresentations(workspaceId)}")
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
+        json.decodeFromString<WebPresentationsResponse>(text).presentations.map { it.toModel() }
+    }
+
     /** Takes the page down: its link stops working. */
     suspend fun unpublish(workspaceId: String, presentationId: String): ResultData<Unit> = request {
         val response = client.delete("$baseUrl/${EndPoints.webPresentation(workspaceId, presentationId)}")
         if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, response.bodyAsText()))
+        changes.tryEmit(Unit)
+    }
+
+    companion object {
+        /**
+         * Says a presentation was published or unpublished from this app (by Claude Code or in a
+         * menu), so the screens that show them read them again.
+         */
+        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     }
 
     private fun errorMessage(status: HttpStatusCode, body: String): String =
@@ -116,4 +151,5 @@ private fun WebPresentationApi.toModel() = WebPresentation(
     title = title,
     url = url,
     updatedAt = updatedAt,
+    folderId = folderId,
 )

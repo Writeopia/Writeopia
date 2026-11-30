@@ -7,7 +7,7 @@ import WrModels
 /// The same cases as `PresentationsTest.kt`: both apps answer publish_presentation and
 /// list_presentations word for word.
 private final class FakePresentations: LiveDocumentsWriting {
-    var published: [(documentId: String?, title: String, html: String, presentationId: String?)] = []
+    var published: [(documentId: String?, title: String, html: String, presentationId: String?, folderId: String?)] = []
     var existing: [WebPresentation] = []
 
     func create(title: String, markdown: String?, folderId: String?) async -> LiveOutcome { .finished }
@@ -21,8 +21,8 @@ private final class FakePresentations: LiveDocumentsWriting {
     func currentPlace(includeContent: Bool) async -> LiveOutcome { .finished }
     func addTags(documentId: String?, names: [String]) async -> LiveOutcome { .finished }
 
-    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?) async -> LiveOutcome {
-        published.append((documentId, title, html, presentationId))
+    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?, folderId: String?) async -> LiveOutcome {
+        published.append((documentId, title, html, presentationId, folderId))
         let id = presentationId ?? "p1"
         return .presentationPublished(
             WebPresentation(
@@ -30,7 +30,8 @@ private final class FakePresentations: LiveDocumentsWriting {
                 documentId: documentId ?? "doc-open",
                 title: title.trimmingCharacters(in: .whitespaces),
                 url: "https://pages.test/presentations/ws/\(id)/index.html",
-                updatedAt: 1
+                updatedAt: 1,
+                folderId: folderId ?? (presentationId == nil ? "plans" : "kept")
             ),
             replaced: presentationId != nil
         )
@@ -61,7 +62,7 @@ private let page = "<!doctype html><html><body><section>Slide</section></body></
 
         #expect(!isError)
         #expect(text ==
-            "Published \"Roadmap\" (presentation_id: p1) for the document doc-open: " +
+            "Published \"Roadmap\" (presentation_id: p1) for the document doc-open, in the folder plans: " +
             "https://pages.test/presentations/ws/p1/index.html\nAnyone with the link can open it. To change " +
             "it, call publish_presentation again with this presentation_id: the link stays the same.")
     }
@@ -76,10 +77,22 @@ private let page = "<!doctype html><html><body><section>Slide</section></body></
 
         #expect(!isError)
         #expect(text ==
-            "Published the new version of \"Roadmap\" (presentation_id: p9): " +
+            "Published the new version of \"Roadmap\" (presentation_id: p9), in the folder kept: " +
             "https://pages.test/presentations/ws/p9/index.html\nThe link is the same as before; a browser may " +
             "show the old version for up to a minute.")
         #expect(documents.published.first?.presentationId == "p9")
+    }
+
+    @Test func theFolderIdReachesThePublisher() async {
+        let documents = FakePresentations()
+        let (text, _) = await call(
+            documents,
+            "publish_presentation",
+            ["title": "Roadmap", "html": page, "document_id": "d", "folder_id": "talks"]
+        )
+
+        #expect(documents.published.first?.folderId == "talks")
+        #expect(text.hasPrefix("Published \"Roadmap\" (presentation_id: p1) for the document d, in the folder talks: "))
     }
 
     @Test func theTitleAndThePageAreRequired() async {
@@ -135,7 +148,7 @@ private let page = "<!doctype html><html><body><section>Slide</section></body></
     }
 
     @Test func withoutADocumentOpenNorAnIdNothingIsPublished() async {
-        let outcome = await documents().publishPresentation(documentId: nil, title: "R", html: page, presentationId: nil)
+        let outcome = await documents().publishPresentation(documentId: nil, title: "R", html: page, presentationId: nil, folderId: nil)
 
         #expect(outcome == .failed(
             "No document is open in Writeopia. Pass the document_id of the document the presentation is about."
@@ -143,7 +156,7 @@ private let page = "<!doctype html><html><body><section>Slide</section></body></
     }
 
     @Test func theOfflineWorkspaceCantPublish() async {
-        let outcome = await documents().publishPresentation(documentId: "d", title: "R", html: page, presentationId: nil)
+        let outcome = await documents().publishPresentation(documentId: "d", title: "R", html: page, presentationId: nil, folderId: nil)
 
         #expect(outcome == .failed(LiveDocuments.offline))
         #expect(LiveDocuments.offline ==
@@ -153,7 +166,7 @@ private let page = "<!doctype html><html><body><section>Slide</section></body></
 
     @Test func aPageTooLargeIsRefusedBeforeReachingTheCloud() async {
         let html = String(repeating: "a", count: LiveDocuments.maxPresentationBytes + 1)
-        let outcome = await documents().publishPresentation(documentId: "d", title: "Big", html: html, presentationId: nil)
+        let outcome = await documents().publishPresentation(documentId: "d", title: "Big", html: html, presentationId: nil, folderId: nil)
 
         guard case let .failed(reason) = outcome else {
             Issue.record("Expected a failure, got \(outcome)")
@@ -166,7 +179,7 @@ private let page = "<!doctype html><html><body><section>Slide</section></body></
         let editors = LiveEditors()
         editors.stop()
 
-        let outcome = await documents(editors).publishPresentation(documentId: "d", title: "R", html: page, presentationId: nil)
+        let outcome = await documents(editors).publishPresentation(documentId: "d", title: "R", html: page, presentationId: nil, folderId: nil)
 
         #expect(outcome == .stopped)
     }

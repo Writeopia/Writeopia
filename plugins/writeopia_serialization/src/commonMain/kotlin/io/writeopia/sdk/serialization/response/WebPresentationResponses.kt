@@ -7,6 +7,8 @@ import kotlinx.serialization.Serializable
 data class WebPresentationApi(
     val id: String,
     val documentId: String,
+    /** The folder whose documents menu shows it, "root" for the top level. */
+    val folderId: String = "root",
     val title: String,
     val url: String,
     val sizeBytes: Long,

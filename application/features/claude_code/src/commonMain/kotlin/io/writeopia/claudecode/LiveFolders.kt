@@ -21,6 +21,9 @@ interface LiveFolders {
 
     /** The documents right inside [folderId] (not in its subfolders), deleted ones left out. */
     suspend fun documents(folderId: String): List<LiveDocument>
+
+    /** The folder holding [documentId], or null when the app doesn't know the document. */
+    suspend fun folderOf(documentId: String): String? = null
 }
 
 /**
@@ -60,6 +63,11 @@ class RepositoryLiveFolders(
         folderRepository.getFoldersForWorkspace(workspaceId())
             .filter { folder -> !folder.deleted }
             .map { folder -> LiveFolder(folder.id, folder.title, folder.parentId) }
+
+    override suspend fun folderOf(documentId: String): String? =
+        documentRepository.loadDocumentById(documentId, workspaceId())
+            ?.takeIf { document -> !document.deleted }
+            ?.parentId
 
     override suspend fun documents(folderId: String): List<LiveDocument> =
         documentRepository.loadDocumentsForFolder(folderId, workspaceId())

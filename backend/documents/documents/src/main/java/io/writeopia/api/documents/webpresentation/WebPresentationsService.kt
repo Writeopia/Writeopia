@@ -24,8 +24,9 @@ class WebPresentationsService(
     }
 
     /**
-     * Publishes [html] as a presentation of [documentId]. With [presentationId], replaces the
-     * page of that presentation (of the same workspace), so its link stays the same.
+     * Publishes [html] as a presentation of [documentId], shown in the documents menu of
+     * [folderId]. With [presentationId], replaces the page of that presentation (of the same
+     * workspace), so its link stays the same, and keeps its folder unless [folderId] is given.
      */
     suspend fun publish(
         workspaceId: String,
@@ -34,6 +35,7 @@ class WebPresentationsService(
         title: String,
         html: String,
         presentationId: String?,
+        folderId: String? = null,
     ): Result {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return Result.Invalid("The title is required.")
@@ -60,6 +62,7 @@ class WebPresentationsService(
             id = id,
             documentId = documentId,
             workspaceId = workspaceId,
+            folderId = folderId?.trim()?.takeIf { it.isNotEmpty() } ?: previous?.folderId ?: ROOT_FOLDER,
             userId = userId,
             title = cleanTitle,
             url = url,
@@ -74,6 +77,9 @@ class WebPresentationsService(
     fun list(workspaceId: String, documentId: String): List<WebPresentationRow> =
         writeopiaDb.webPresentationsOf(workspaceId, documentId)
 
+    fun listWorkspace(workspaceId: String): List<WebPresentationRow> =
+        writeopiaDb.webPresentationsOfWorkspace(workspaceId)
+
     /** Takes the page down; false when the workspace has no such presentation. */
     suspend fun unpublish(workspaceId: String, presentationId: String): Boolean {
         writeopiaDb.webPresentation(presentationId, workspaceId) ?: return false
@@ -87,5 +93,7 @@ class WebPresentationsService(
         const val MAX_HTML_BYTES = 3 * 1024 * 1024
 
         const val MAX_TITLE_LENGTH = 200
+
+        const val ROOT_FOLDER = "root"
     }
 }

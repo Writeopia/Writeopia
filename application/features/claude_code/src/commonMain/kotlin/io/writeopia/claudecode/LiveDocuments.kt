@@ -11,6 +11,7 @@ import io.writeopia.claudecode.mcp.LiveFolder
 import io.writeopia.claudecode.markdown.LiveMarkdown
 import io.writeopia.core.folders.sync.ContentLoadActivity
 import io.writeopia.core.presentations.api.WebPresentation
+import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.ui.manager.WriteopiaStateManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -254,6 +255,7 @@ class LiveDocuments(
         title: String,
         html: String,
         presentationId: String?,
+        folderId: String? = null,
     ): Outcome {
         val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't publish presentations.")
         if (bridge.isRecentlyStopped()) return Outcome.Stopped
@@ -266,8 +268,12 @@ class LiveDocuments(
         }
         val document = documentFor(documentId) ?: return noDocument()
         val previous = presentationId?.trim()?.takeIf { it.isNotEmpty() }
+        val folder = folderId?.trim()?.takeIf { it.isNotEmpty() }
+        if (folder != null && folders != null && !folders.exists(folder)) return noFolder(folder)
+        // A new presentation goes next to its document; one published before keeps its folder.
+        val target = folder ?: if (previous == null) folderOfDocument(document) else null
 
-        return presentations.publish(document, title.trim(), html, previous).fold(
+        return presentations.publish(document, title.trim(), html, previous, target).fold(
             onSuccess = { presentation -> Outcome.PresentationPublished(presentation, replaced = previous != null) },
             onFailure = { error -> Outcome.Failed(error.message ?: "The presentation could not be published.") },
         )
@@ -283,6 +289,13 @@ class LiveDocuments(
             onFailure = { error -> Outcome.Failed(error.message ?: "The presentations could not be listed.") },
         )
     }
+
+    /** The folder of [documentId]: from the editor when it shows it, else from the folders; the top level when unknown. */
+    private suspend fun folderOfDocument(documentId: String): String =
+        bridge.current?.takeIf { it.isInitialized() && it.documentInfo.value.id == documentId }
+            ?.documentInfo?.value?.parentId?.takeIf { it.isNotBlank() }
+            ?: folders?.folderOf(documentId)?.takeIf { it.isNotBlank() }
+            ?: Folder.ROOT_PATH
 
     /** [documentId], or the document open in the editor when it is left out. */
     private fun documentFor(documentId: String?): String? =

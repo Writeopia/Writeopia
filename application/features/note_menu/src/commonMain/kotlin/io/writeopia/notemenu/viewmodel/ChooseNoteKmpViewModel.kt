@@ -48,6 +48,8 @@ import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
+import io.writeopia.core.presentations.api.WebPresentation
+import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.sdk.preview.PreviewParser
 import io.writeopia.ui.keyboard.KeyboardEvent
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +104,8 @@ internal class ChooseNoteKmpViewModel(
     private val supportedImageFiles: Set<String> = setOf("jpg", "jpeg", "png"),
     /** Picks the AI of the summaries: the one the user selected, local or cloud. */
     private val aiClients: AiClients? = null,
+    /** The presentations Claude Code published; null where the app can't read them. */
+    private val webPresentationsApi: WebPresentationsApi? = null,
     private val documentsSummarizer: DocumentsSummarizer = DocumentsSummarizer(
         notesUseCase = notesUseCase,
         authRepository = authRepository,
@@ -112,6 +116,39 @@ internal class ChooseNoteKmpViewModel(
 ) : ChooseNoteViewModel, ViewModel(), FolderController by folderController {
 
     override val currentFolderId: String get() = notesNavigation.id
+
+    private val folderPresentations: FolderPresentations? by lazy {
+        val folderId = when (notesNavigation) {
+            NotesNavigation.Root -> Folder.ROOT_PATH
+            is NotesNavigation.Folder -> notesNavigation.id
+            NotesNavigation.Favorites, is NotesNavigation.Tag -> null
+        }
+        webPresentationsApi?.let { api ->
+            FolderPresentations(
+                scope = viewModelScope,
+                api = api,
+                authRepository = authRepository,
+                folderId = folderId,
+                folderExists = { id -> notesUseCase.getFolderById(id)?.takeIf { !it.deleted } != null },
+            ).also { it.start() }
+        }
+    }
+
+    override val publishedPresentations: StateFlow<List<WebPresentation>> by lazy {
+        folderPresentations?.presentations ?: MutableStateFlow(emptyList())
+    }
+
+    override val presentationError: StateFlow<String?> by lazy {
+        folderPresentations?.error ?: MutableStateFlow(null)
+    }
+
+    override fun unpublishPresentation(presentation: WebPresentation) {
+        folderPresentations?.unpublish(presentation)
+    }
+
+    override fun clearPresentationError() {
+        folderPresentations?.clearError()
+    }
 
     override val hasSelectedNotes: StateFlow<Boolean> by lazy {
         selectedNotes.map { selectedIds ->

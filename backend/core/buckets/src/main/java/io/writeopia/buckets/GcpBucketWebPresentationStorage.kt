@@ -9,9 +9,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * The presentations written as web pages, in a public bucket of their own:
- * `presentations/<workspaceId>/<presentationId>/index.html`. The bucket is served from its own
- * origin ([BucketConfig.presentationsBaseUrl], storage.googleapis.com by default), never from
- * writeopia.io, so the script of a page can't act with the sessions of the people who open it.
+ * `presentations/<workspaceId>/<presentationId>/index.html`, served at
+ * [BucketConfig.presentationsBaseUrl] (slides.writeopia.io, sandboxed by the load balancer), never
+ * under writeopia.io itself, so the script of a page can't act with the sessions of its visitors.
  *
  * A presentation published again keeps its object name, so its link stays the same: the cache
  * is short, so the new version shows within a minute.

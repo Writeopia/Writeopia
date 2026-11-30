@@ -87,6 +87,7 @@ fun Routing.webPresentationsRoute(
                     title = request.title,
                     html = request.html,
                     presentationId = request.presentationId,
+                    folderId = request.folderId,
                 )
             } catch (e: Exception) {
                 logger.error("Publishing a web presentation of document $documentId failed", e)
@@ -130,6 +131,18 @@ fun Routing.webPresentationsRoute(
             call.respond(
                 HttpStatusCode.OK,
                 WebPresentationsResponse(service.list(workspaceId, documentId).map { it.toApi() })
+            )
+        }
+    }
+
+    get("/${EndPoints.workspaceWebPresentations()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            call.respond(
+                HttpStatusCode.OK,
+                WebPresentationsResponse(service.listWorkspace(workspaceId).map { it.toApi() })
             )
         }
     }

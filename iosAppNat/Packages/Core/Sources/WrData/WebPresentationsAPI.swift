@@ -5,9 +5,13 @@ import WrNetwork
 /// Publishing the presentations Claude Code writes as web pages. Abstracted so Claude Code's tools
 /// can be tested offline.
 public protocol WebPresentationPublishing: AnyObject {
-    /// Publishes `html`; with `presentationId`, replaces that presentation's page and keeps its link.
-    func publish(documentId: String, title: String, html: String, presentationId: String?) async throws -> WebPresentation
+    /// Publishes `html`; with `presentationId`, replaces that presentation's page and keeps its
+    /// link. `folderId` is the folder whose documents menu shows it; nil keeps the folder of a
+    /// presentation published before (the top level for a new one).
+    func publish(documentId: String, title: String, html: String, presentationId: String?, folderId: String?) async throws -> WebPresentation
     func presentations(ofDocument documentId: String) async throws -> [WebPresentation]
+    /// Every presentation of the workspace, for the documents menu.
+    func workspacePresentations() async throws -> [WebPresentation]
     /// Takes the page down: its link stops working.
     func unpublish(id: String) async throws
 }
@@ -30,6 +34,7 @@ public final class WebPresentationsAPI: WebPresentationPublishing {
         var title: String
         var html: String
         var presentationId: String?
+        var folderId: String?
     }
 
     private struct PublishResponse: Decodable {
@@ -41,17 +46,18 @@ public final class WebPresentationsAPI: WebPresentationPublishing {
         var presentations: [WebPresentation]
     }
 
-    public func publish(documentId: String, title: String, html: String, presentationId: String?) async throws -> WebPresentation {
+    public func publish(documentId: String, title: String, html: String, presentationId: String?, folderId: String?) async throws -> WebPresentation {
         let response: PublishResponse = try await translated(presentationId: presentationId) {
             try await client.send(
                 .post,
                 "\(base)/document/\(documentId)/web-presentations",
-                body: PublishBody(title: title, html: html, presentationId: presentationId)
+                body: PublishBody(title: title, html: html, presentationId: presentationId, folderId: folderId)
             )
         }
         guard let presentation = response.presentation else {
             throw WebPresentationError(response.error ?? "The presentation could not be published.")
         }
+        NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
         return presentation
     }
 
@@ -62,10 +68,18 @@ public final class WebPresentationsAPI: WebPresentationPublishing {
         return response.presentations
     }
 
+    public func workspacePresentations() async throws -> [WebPresentation] {
+        let response: ListResponse = try await translated(presentationId: nil) {
+            try await client.get("\(base)/web-presentations")
+        }
+        return response.presentations
+    }
+
     public func unpublish(id: String) async throws {
         try await translated(presentationId: id) {
             try await client.perform(.delete, "\(base)/web-presentation/\(id)")
         }
+        NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
     }
 
     private func translated<T>(presentationId: String?, _ call: () async throws -> T) async throws -> T {

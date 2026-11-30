@@ -8,6 +8,8 @@ import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.files.ExternalFile
 import io.writeopia.sdk.models.sorting.OrderBy
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.core.presentations.api.WebPresentation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 
@@ -45,6 +47,17 @@ interface ChooseNoteViewModel : FolderController {
     val folderPath: StateFlow<List<Folder>>
 
     val documentsState: StateFlow<ResultData<NotesUi>>
+
+    /** The presentations Claude Code published into the folder shown, drawn as cards after the documents. */
+    val publishedPresentations: StateFlow<List<WebPresentation>> get() = NO_PRESENTATIONS
+
+    /** Why the last unpublish failed; null when nothing to say. */
+    val presentationError: StateFlow<String?> get() = NO_ERROR
+
+    /** Takes a published presentation down: its link stops working for everyone. */
+    fun unpublishPresentation(presentation: WebPresentation) {}
+
+    fun clearPresentationError() {}
 
     val menuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>>
 
@@ -219,3 +232,7 @@ fun StateFlow<NotesArrangement>.toNumberDesktop() =
             NotesArrangement.LIST -> 2
         }
     }
+
+private val NO_PRESENTATIONS: StateFlow<List<WebPresentation>> = MutableStateFlow(emptyList())
+
+private val NO_ERROR: StateFlow<String?> = MutableStateFlow(null)
