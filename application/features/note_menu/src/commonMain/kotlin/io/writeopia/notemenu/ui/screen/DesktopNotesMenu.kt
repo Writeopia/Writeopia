@@ -1,5 +1,6 @@
 package io.writeopia.notemenu.ui.screen
 
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -69,6 +70,7 @@ fun DesktopNotesMenu(
 //    editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
     LaunchedEffect(
         key1 = "refresh",
         block = {
@@ -109,7 +111,9 @@ fun DesktopNotesMenu(
                         showCreateNoteWhenEmpty = currentTag == null,
                         isDarkTheme = isDarkTheme,
                         documents = chooseNoteViewModel.documentsState.collectAsState().value,
-                        presentations = chooseNoteViewModel.publishedPresentations.collectAsState().value,
+                        onPresentationClick = { id, url ->
+                            if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
+                        },
                         onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,

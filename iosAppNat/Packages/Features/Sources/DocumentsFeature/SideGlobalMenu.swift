@@ -128,6 +128,7 @@ public struct SideGlobalMenu: View {
 /// folder, then the tree from the root, with the folders expanding in place. `onOpen` runs when
 /// a folder or a document is picked, so the menu can show the documents.
 public struct SidebarFolders: View {
+    @Environment(\.openURL) private var openURL
     private let router: DocumentsRouter
     private let onOpen: () -> Void
     @Environment(AppSession.self) private var session
@@ -188,6 +189,8 @@ public struct SidebarFolders: View {
             Task { await router.open(folder: folder, repository: session.documents) }
         case .document(let document):
             router.open(document: document)
+        case .presentation(let presentation):
+            if let url = URL(string: presentation.url) { openURL(url) }
         }
     }
 
@@ -231,6 +234,8 @@ private struct FolderTreeLevel: View {
     let open: (FolderItem) -> Void
     @Environment(AppSession.self) private var session
     @State private var contents = FolderContents()
+    /// The presentations Claude Code published into this folder.
+    @State private var presentations: [WebPresentation] = []
     @State private var expanded: Set<String> = []
 
     var body: some View {
@@ -262,8 +267,19 @@ private struct FolderTreeLevel: View {
                     open(.document(document))
                 }
             }
+            ForEach(presentations) { presentation in
+                row(
+                    title: presentation.title,
+                    icon: { Image(systemName: "play.rectangle") }
+                ) {
+                    open(.presentation(presentation))
+                }
+            }
         }
         .task(id: router.treeVersion) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
+            Task { await loadLocal() }
+        }
     }
 
     private var sortedFolders: [Folder] {
@@ -369,6 +385,12 @@ private struct FolderTreeLevel: View {
     private func loadLocal() async {
         guard let loaded = try? await session.documents.folderContents(folderId: parentId) else { return }
         contents = loaded
+        presentations = await FolderPresentations.of(
+            folderId: parentId,
+            in: session.presentationCards?.presentations() ?? [],
+            folderExists: { id in (try? await session.documents.folder(id: id)).flatMap { $0 }.map { !$0.deleted } ?? false }
+        )
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
     /// Shown here right away; the list of the folder reloads to show it on the card too.

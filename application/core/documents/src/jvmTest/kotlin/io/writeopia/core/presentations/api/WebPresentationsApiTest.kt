@@ -50,7 +50,7 @@ class WebPresentationsApiTest {
         val body = (request.body as TextContent).text
         assertTrue(body.contains("\"html\":\"<html></html>\"") && body.contains("\"presentationId\":\"p1\""))
         assertEquals(
-            WebPresentation("p1", "d1", "Sky", "https://pages.test/p1", 2),
+            WebPresentation("p1", "d1", "Sky", "https://pages.test/p1", updatedAt = 2, createdAt = 1),
             assertIs<ResultData.Complete<WebPresentation>>(result).data
         )
     }

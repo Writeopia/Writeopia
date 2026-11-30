@@ -293,6 +293,11 @@ final class FakeWebPresentations: WebPresentationPublishing {
 
     func workspacePresentations() async throws -> [WebPresentation] { pages }
 
+    func update(id: String, folderId: String?, favorite: Bool?) async throws -> WebPresentation {
+        guard let page = pages.first(where: { $0.id == id }) else { throw APIError.notFound }
+        return page
+    }
+
     func unpublish(id: String) async throws {
         unpublished.append(id)
         pages.removeAll { $0.id == id }

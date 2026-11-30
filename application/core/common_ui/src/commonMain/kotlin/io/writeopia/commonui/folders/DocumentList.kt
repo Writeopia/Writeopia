@@ -1,5 +1,6 @@
 package io.writeopia.commonui.folders
 
+import androidx.compose.ui.platform.LocalUriHandler
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +72,10 @@ fun LazyListScope.documentList(
                     },
                     modifier = itemModifier
                 )
+            }
+
+            is MenuItemUi.PresentationUi -> {
+                PresentationRow(item, position = Rank.at(i), modifier = itemModifier)
             }
 
             is MenuItemUi.FolderUi -> {
@@ -218,6 +223,50 @@ private fun FolderItem(
 
             Spacer(modifier = Modifier.width(6.dp))
         }
+    }
+}
+
+/** A presentation Claude Code published: dragged like a document, opened in the browser. */
+@Composable
+private fun PresentationRow(
+    presentation: MenuItemUi.PresentationUi,
+    position: String,
+    modifier: Modifier = Modifier,
+) {
+    val depth = presentation.depth - 1
+    val uriHandler = LocalUriHandler.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    DragRowTarget(
+        modifier = modifier
+            .padding(start = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable { uriHandler.openUri(presentation.url) }
+            .background(WriteopiaTheme.colorScheme.globalBackground)
+            .hoverable(interactionSource)
+            .padding(start = 4.dp, bottom = 6.dp, top = 6.dp),
+        dataToDrop = DropInfo(presentation, position),
+        position = position,
+        emptySpaceClick = { uriHandler.openUri(presentation.url) },
+        isHoldDraggable = false,
+        showIcon = isHovered
+    ) {
+        Spacer(modifier = Modifier.width(4.dp + 12.dp * depth))
+        Spacer(modifier = Modifier.width(6.dp))
+        Icon(
+            imageVector = WrIcons.play,
+            contentDescription = "Presentation",
+            tint = WriteopiaTheme.colorScheme.textLight,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = presentation.title,
+            color = WriteopiaTheme.colorScheme.textLight,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1
+        )
     }
 }
 

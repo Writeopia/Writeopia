@@ -38,6 +38,8 @@ enum CardSize {
 final class FolderContentsViewModel {
     private(set) var folders: [Folder] = []
     private(set) var documents: [WrDocument] = []
+    /// The presentations Claude Code published into this folder (or favorited, in Favorites).
+    private(set) var presentations: [WebPresentation] = []
     private(set) var isLoading = false
     private(set) var isSyncing = false
     private(set) var errorMessage: String?
@@ -66,6 +68,8 @@ final class FolderContentsViewModel {
     /// document favorited elsewhere, say) arrives here, or just this folder, like before.
     let syncScope: SyncScope
     private let aiClient: AiStreaming?
+    /// The local copy of the published presentations; nil outside an online workspace.
+    private let cards: WebPresentationsRepository?
 
     init(
         folderId: String,
@@ -74,8 +78,10 @@ final class FolderContentsViewModel {
         repository: DocumentsRepository,
         aiClient: AiStreaming? = nil,
         settings: FolderDisplaySettings = FolderDisplaySettings(preferences: nil),
-        syncScope: SyncScope = .workspace
+        syncScope: SyncScope = .workspace,
+        presentations: WebPresentationsRepository? = nil
     ) {
+        self.cards = presentations
         self.folderId = folderId
         // The folder that was opened, so its menu works before the stored copy is read.
         self.folder = folder?.id == folderId ? folder : nil
@@ -103,9 +109,13 @@ final class FolderContentsViewModel {
 
     var hasSelection: Bool { !selectedIds.isEmpty }
     var canSummarize: Bool { aiClient != nil }
-    /// Folders can be selected, but not duplicated nor summarized: with one in the selection,
-    /// only favorite and delete are offered, like the Compose app.
-    var selectionHasFolders: Bool { folders.contains { selectedIds.contains($0.id) } }
+    /// Folders and published presentations can be selected, but not duplicated nor summarized:
+    /// with one in the selection, only favorite, move and delete are offered, like the Compose app.
+    var selectionHasFolders: Bool {
+        folders.contains { selectedIds.contains($0.id) } || presentations.contains { selectedIds.contains($0.id) }
+    }
+
+    private var presentationIds: Set<String> { Set(presentations.map(\.id)) }
 
     func select(_ id: String, _ selected: Bool) {
         if selected {
@@ -137,17 +147,27 @@ final class FolderContentsViewModel {
 
     /// Copies the selected documents and folders, like "Copy" of the Compose selection menu.
     func copySelected() async {
-        let ids = Array(selectedIds)
+        let ids = Array(selectedIds.subtracting(presentationIds))
         clearSelection()
         await perform { try await self.repository.duplicate(ids: ids) }
     }
 
     /// Favorites the selection, or removes it from the favorites when it's all favorites already.
     func favoriteSelected() async {
-        let ids = Array(selectedIds)
+        let published = selectedIds.intersection(presentationIds)
+        let ids = Array(selectedIds.subtracting(published))
         let favorite = !selectionIsFavorite
         clearSelection()
-        await perform { try await self.repository.setFavorite(ids: ids, favorite: favorite) }
+        if !published.isEmpty, let cards {
+            // Kept here first, sent with the presentations' sync (later, when offline).
+            cards.setFavorite(ids: Array(published), favorite: favorite)
+            await loadLocal()
+            await cards.sync()
+        }
+        if !ids.isEmpty {
+            await perform { try await self.repository.setFavorite(ids: ids, favorite: favorite) }
+        }
+        await loadLocal()
     }
 
     /// The selected folders, which the picker mustn't offer as a destination.
@@ -164,11 +184,18 @@ final class FolderContentsViewModel {
         guard !ids.isEmpty else { return }
 
         let movingFolders = Set(folders.map(\.id)).intersection(ids)
+        let movingPresentations = presentationIds.intersection(ids)
         folders.removeAll { ids.contains($0.id) }
         documents.removeAll { ids.contains($0.id) }
+        presentations.removeAll { ids.contains($0.id) }
+
+        if !movingPresentations.isEmpty, let cards {
+            cards.move(ids: Array(movingPresentations), to: folderId)
+            await cards.sync()
+        }
 
         var failure: String?
-        for id in ids {
+        for id in ids.subtracting(movingPresentations) {
             do {
                 if movingFolders.contains(id) {
                     try await repository.moveFolder(id: id, toFolder: folderId)
@@ -187,11 +214,29 @@ final class FolderContentsViewModel {
 
     /// Deletes the selection (folders with everything inside).
     func deleteSelected() async {
-        let ids = selectedIds
+        let published = selectedIds.intersection(presentationIds)
+        let ids = selectedIds.subtracting(published)
         clearSelection()
         folders.removeAll { ids.contains($0.id) }
         documents.removeAll { ids.contains($0.id) }
-        await perform { try await self.repository.deleteItems(ids: Array(ids)) }
+        // Deleting a published presentation unpublishes it: its link stops working.
+        if !published.isEmpty {
+            await unpublish(ids: Array(published))
+        }
+        if !ids.isEmpty {
+            await perform { try await self.repository.deleteItems(ids: Array(ids)) }
+        }
+    }
+
+    /// Takes the presentations' pages down. Needs the network.
+    func unpublish(ids: [String]) async {
+        guard let cards else { return }
+        do {
+            try await cards.unpublish(ids: ids)
+        } catch {
+            actionError = error.localizedDescription
+        }
+        await loadLocal()
     }
 
     /// Dropped image files become one note each in this folder, an untitled document with the
@@ -279,11 +324,13 @@ final class FolderContentsViewModel {
         }
     }
 
-    var isEmpty: Bool { folders.isEmpty && documents.isEmpty }
+    var isEmpty: Bool { folders.isEmpty && documents.isEmpty && presentations.isEmpty }
 
-    /// Folders and documents shown together, sorted as one list in the order chosen in the menu.
+    /// Folders, documents and published presentations shown together, sorted as one list in the
+    /// order chosen in the menu.
     var items: [FolderItem] {
-        (folders.map(FolderItem.folder) + documents.map(FolderItem.document)).sorted(by: settings.order)
+        (folders.map(FolderItem.folder) + documents.map(FolderItem.document) + presentations.map(FolderItem.presentation))
+            .sorted(by: settings.order)
     }
 
     /// The load in progress, so the appearance of the view and the return from a document
@@ -321,6 +368,7 @@ final class FolderContentsViewModel {
                 try await syncing.syncFolder(folderId)
             }
             syncError = nil
+            await cards?.sync()
             await loadLocal()
         } catch is CancellationError {
             return
@@ -342,6 +390,7 @@ final class FolderContentsViewModel {
             }
             folders = contents.folders
             documents = contents.documents
+            presentations = await shownPresentations()
             if !isRoot, !isFavorites, !isTag {
                 setPath(try await repository.folderPath(to: folderId))
             }
@@ -350,6 +399,18 @@ final class FolderContentsViewModel {
             return
         } catch {
             errorMessage = error.userMessage
+        }
+    }
+
+    /// The published presentations this screen shows, from the local copy.
+    private func shownPresentations() async -> [WebPresentation] {
+        guard let cards, !isTag else { return [] }
+        let all = cards.presentations()
+        if isFavorites { return all.filter(\.favorite) }
+        let repository = repository
+        return await FolderPresentations.of(folderId: folderId, in: all) { id in
+            guard let folder = try? await repository.folder(id: id) else { return false }
+            return !folder.deleted
         }
     }
 
@@ -411,12 +472,14 @@ final class FolderContentsViewModel {
         switch dragged.kind {
         case .folder: folders.removeAll { $0.id == dragged.id }
         case .document: documents.removeAll { $0.id == dragged.id }
+        case .presentation: presentations.removeAll { $0.id == dragged.id }
         }
 
         do {
             switch dragged.kind {
             case .folder: try await repository.moveFolder(id: dragged.id, toFolder: folder.id)
             case .document: try await repository.moveDocument(id: dragged.id, toFolder: folder.id)
+            case .presentation: await movePresentation(dragged.id, to: folder.id)
             }
             if let source {
                 lastDrop = DroppedMove(
@@ -452,7 +515,18 @@ final class FolderContentsViewModel {
             let found = documents.first { $0.id == dragged.id }
             let document: WrDocument? = if let found { found } else { try? await repository.document(id: dragged.id) }
             return document.map { ($0.displayTitle, $0.parentId) }
+        case .presentation:
+            let found = presentations.first { $0.id == dragged.id }
+                ?? cards?.presentations().first { $0.id == dragged.id }
+            return found.map { ($0.title, $0.folderId) }
         }
+    }
+
+    /// Moves a published presentation here first, then sends it (later, when offline).
+    private func movePresentation(_ id: String, to folderId: String) async {
+        guard let cards else { return }
+        cards.move(ids: [id], to: folderId)
+        await cards.sync()
     }
 
     /// The drop being undone, so a second tap doesn't move it again.
@@ -469,6 +543,7 @@ final class FolderContentsViewModel {
             switch drop.item.kind {
             case .folder: try await repository.moveFolder(id: drop.item.id, toFolder: drop.previousParentId)
             case .document: try await repository.moveDocument(id: drop.item.id, toFolder: drop.previousParentId)
+            case .presentation: await movePresentation(drop.item.id, to: drop.previousParentId)
             }
             dismiss(drop)
         } catch {
@@ -698,7 +773,7 @@ private struct DocumentsNavigation: View {
             contentsVersion: router.contentsVersion,
             onItemsChange: router.treeChanged,
             transitionNamespace: zoomNamespace,
-            webPresentations: session.webPresentations
+            presentations: session.presentationCards
         )
         // Shown again when the person comes back to it: the last one shown is the one open.
         .onAppear { router.folderShown(id, isFolder: isFolder) }
@@ -707,8 +782,9 @@ private struct DocumentsNavigation: View {
 
 struct FolderContentsView: View {
     @State private var viewModel: FolderContentsViewModel
-    /// The presentations Claude Code published into this folder, drawn after the documents.
-    @State private var presentations: FolderPresentationsModel
+    /// The published presentation whose unpublishing waits for a confirmation.
+    @State private var unpublishing: WebPresentation?
+    @Environment(\.openURL) private var openURL
     @Binding private var path: NavigationPath
     /// New folders use `FolderEditSheet`, to pick an icon; new documents open right away.
     @State private var showsNewFolder = false
@@ -751,22 +827,12 @@ struct FolderContentsView: View {
         contentsVersion: Int = 0,
         onItemsChange: @escaping () -> Void = {},
         transitionNamespace: Namespace.ID? = nil,
-        webPresentations: WebPresentationPublishing? = nil
+        presentations: WebPresentationsRepository? = nil
     ) {
         _viewModel = State(
             initialValue: FolderContentsViewModel(
-                folderId: folderId, folder: folder, tag: tag, repository: repository, aiClient: aiClient, settings: settings
-            )
-        )
-        let isFolder = tag == nil && folderId != FolderContentsViewModel.favoritesId
-        _presentations = State(
-            initialValue: FolderPresentationsModel(
-                folderId: isFolder ? folderId : nil,
-                publisher: webPresentations,
-                folderExists: { id in
-                    guard let folder = try? await repository.folder(id: id) else { return false }
-                    return !folder.deleted
-                }
+                folderId: folderId, folder: folder, tag: tag, repository: repository, aiClient: aiClient, settings: settings,
+                presentations: presentations
             )
         )
         _path = path
@@ -823,21 +889,22 @@ struct FolderContentsView: View {
         }
         // On the scroll view only: applied to the whole screen, the sheets would inherit it and
         // get a pull to refresh of their own.
-        .refreshable {
-            await viewModel.load()
-            await presentations.load()
-        }
-        .task { await presentations.load() }
+        .refreshable { await viewModel.load() }
+        // Published or unpublished from this app (by Claude Code or in a menu).
         .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
-            Task { await presentations.load() }
+            Task { await viewModel.load() }
         }
-        .alert(
-            "Could not unpublish the presentation",
-            isPresented: Binding(get: { presentations.error != nil }, set: { if !$0 { presentations.error = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(presentations.error ?? "")
+        .confirmationDialog(
+            "Unpublish this presentation?",
+            isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
+            titleVisibility: .visible,
+            presenting: unpublishing
+        ) { presentation in
+            Button("Unpublish", role: .destructive) {
+                Task { await viewModel.unpublish(ids: [presentation.id]) }
+            }
+        } message: { presentation in
+            Text("The link of \"\(presentation.title)\" will stop working for everyone who has it.")
         }
         .background(WrColors.background)
         .modifier(folderMenuPresentations)
@@ -1033,52 +1100,21 @@ struct FolderContentsView: View {
             // Folders and documents in sections of their own, each in the order chosen.
             LazyVStack(alignment: .leading, spacing: 8) {
                 listSection("Folders", items: viewModel.items.filter(\.isFolder))
-                listSection("Documents", items: viewModel.items.filter { !$0.isFolder })
-                presentationsSection
+                listSection("Documents", items: viewModel.items.filter { !$0.isFolder && !$0.isPresentation })
+                listSection("Presentations", items: viewModel.items.filter(\.isPresentation))
             }
         case .grid:
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(viewModel.items) { cell($0, style: .grid) }
-                ForEach(presentations.presentations) { presentationCard($0, style: .grid) }
             }
         case .staggeredGrid:
-            VStack(spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(Array(staggeredColumns.enumerated()), id: \.offset) { _, column in
-                        LazyVStack(spacing: 12) {
-                            ForEach(column) { cell($0, style: .staggered) }
-                        }
-                    }
-                }
-                if !presentations.presentations.isEmpty {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(presentations.presentations) { presentationCard($0, style: .staggered) }
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Array(staggeredColumns.enumerated()), id: \.offset) { _, column in
+                    LazyVStack(spacing: 12) {
+                        ForEach(column) { cell($0, style: .staggered) }
                     }
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var presentationsSection: some View {
-        if !presentations.presentations.isEmpty {
-            Section {
-                ForEach(presentations.presentations) { presentationCard($0, style: .row) }
-            } header: {
-                Text("Presentations")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WrColors.textLighter)
-                    .textCase(.uppercase)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-                    .accessibilityAddTraits(.isHeader)
-            }
-        }
-    }
-
-    private func presentationCard(_ presentation: WebPresentation, style: ItemCard.Style) -> some View {
-        PresentationCard(presentation: presentation, style: style) {
-            Task { await presentations.unpublish(presentation) }
         }
     }
 
@@ -1116,7 +1152,7 @@ struct FolderContentsView: View {
     }
 
     private func cell(_ item: FolderItem, style: ItemCard.Style) -> some View {
-        NavigationLink(value: item.route) {
+        opener(of: item) {
             ItemCard(
                 item: item,
                 isDropTarget: dropTargetId == item.id,
@@ -1129,6 +1165,7 @@ struct FolderContentsView: View {
         }
         .buttonStyle(.plain)
         .folderContextMenu(item) { folder in editingFolder = folder }
+        .presentationContextMenu(item, open: openPresentation, unpublish: { unpublishing = $0 })
         .zoomTransitionSource(id: item.id, in: transitionNamespace, enabled: !item.isFolder)
         // Slide a card sideways to select it, like the Compose notes list.
         .slideToSelect { viewModel.toggleSelection(item.id) }
@@ -1188,6 +1225,29 @@ struct FolderContentsView: View {
             Label("Folder options", systemImage: "ellipsis.circle")
         }
         .accessibilityIdentifier("documents.folderMenu")
+    }
+
+    /// A folder or a document pushes its screen; a published presentation opens in the browser
+    /// (or is selected, while selecting).
+    @ViewBuilder
+    private func opener<Label: View>(of item: FolderItem, @ViewBuilder label: () -> Label) -> some View {
+        if case .presentation(let presentation) = item {
+            Button {
+                if viewModel.hasSelection {
+                    viewModel.toggleSelection(presentation.id)
+                } else {
+                    openPresentation(presentation)
+                }
+            } label: {
+                label()
+            }
+        } else if let route = item.route {
+            NavigationLink(value: route) { label() }
+        }
+    }
+
+    private func openPresentation(_ presentation: WebPresentation) {
+        if let url = URL(string: presentation.url) { openURL(url) }
     }
 
     private func folderOf(_ item: FolderItem) -> Folder? {
@@ -1261,12 +1321,20 @@ struct FolderContentsView: View {
 enum FolderItem: Identifiable {
     case folder(Folder)
     case document(WrDocument)
+    /// A presentation Claude Code published: selected, moved and favorited like a document,
+    /// opened in the browser.
+    case presentation(WebPresentation)
 
     var id: String {
         switch self {
         case .folder(let folder): folder.id
         case .document(let document): document.id
+        case .presentation(let presentation): presentation.id
         }
+    }
+
+    var isPresentation: Bool {
+        if case .presentation = self { true } else { false }
     }
 
     /// What is carried while dragging an item around the grid.
@@ -1274,6 +1342,7 @@ enum FolderItem: Identifiable {
         enum Kind: String {
             case folder
             case document
+            case presentation
         }
 
         private static let prefix = "writeopia-item"
@@ -1302,6 +1371,7 @@ enum FolderItem: Identifiable {
         switch self {
         case .folder(let folder): Payload(kind: .folder, id: folder.id)
         case .document(let document): Payload(kind: .document, id: document.id)
+        case .presentation(let presentation): Payload(kind: .presentation, id: presentation.id)
         }
     }
 
@@ -1313,13 +1383,16 @@ enum FolderItem: Identifiable {
         switch self {
         case .folder(let folder): folder.favorite
         case .document(let document): document.isFavorite
+        case .presentation(let presentation): presentation.favorite
         }
     }
 
-    var route: DocumentsRoute {
+    /// Where opening the item goes; nil for a presentation, opened in the browser.
+    var route: DocumentsRoute? {
         switch self {
         case .folder(let folder): .folder(folder)
         case .document(let document): .document(id: document.id, title: document.displayTitle)
+        case .presentation: nil
         }
     }
 }
@@ -1562,6 +1635,9 @@ struct ItemCard: View {
             }
         case .document(let document):
             DocumentIconImage(icon: document.icon)
+        case .presentation:
+            Image(systemName: "play.rectangle.fill")
+                .foregroundStyle(WrColors.accent)
         }
     }
 
@@ -1569,15 +1645,11 @@ struct ItemCard: View {
         switch item {
         case .folder(let folder): folder.displayTitle
         case .document(let document): document.displayTitle
+        case .presentation(let presentation): presentation.title.isEmpty ? String(localized: "Untitled presentation") : presentation.title
         }
     }
 
-    private var isFavorite: Bool {
-        switch item {
-        case .folder(let folder): folder.favorite
-        case .document(let document): document.isFavorite
-        }
-    }
+    private var isFavorite: Bool { item.isFavorite }
 
     /// A document of a synced space with changes made since its last sync.
     var needsSync: Bool {
@@ -1586,7 +1658,11 @@ struct ItemCard: View {
     }
 
     private var preview: String? {
-        if case .document(let document) = item { document.preview } else { nil }
+        switch item {
+        case .document(let document): document.preview
+        case .presentation: String(localized: "Presentation · on the web")
+        case .folder: nil
+        }
     }
 
     private var headerColor: Color? {
@@ -1610,6 +1686,10 @@ struct ItemCard: View {
             if document.lastUpdatedAt > 0 {
                 Text(document.lastUpdatedDate, format: .relative(presentation: .named))
             }
+        case .presentation(let presentation):
+            if presentation.updatedAt > 0 {
+                Text(Date(timeIntervalSince1970: TimeInterval(presentation.updatedAt) / 1000), format: .relative(presentation: .named))
+            }
         }
     }
 }
@@ -1619,6 +1699,7 @@ extension FolderItem {
         switch self {
         case .folder(let folder): folder.title
         case .document(let document): document.title
+        case .presentation(let presentation): presentation.title
         }
     }
 
@@ -1627,6 +1708,7 @@ extension FolderItem {
         switch self {
         case .folder(let folder): folder.createdAt?.millis ?? 0
         case .document(let document): document.createdAt
+        case .presentation(let presentation): presentation.createdAt
         }
     }
 
@@ -1634,6 +1716,7 @@ extension FolderItem {
         switch self {
         case .folder(let folder): folder.lastUpdatedAt?.millis ?? 0
         case .document(let document): document.lastUpdatedAt
+        case .presentation(let presentation): presentation.updatedAt
         }
     }
 }
@@ -1663,7 +1746,7 @@ extension FolderItem {
     /// Rough height of the card in the staggered grid, to balance its columns.
     var estimatedStaggeredHeight: Int {
         switch self {
-        case .folder: 100
+        case .folder, .presentation: 100
         case .document(let document): 100 + min(document.preview.count, 400) / 2
         }
     }
@@ -1812,5 +1895,32 @@ private struct TagHeaderView: View {
         .padding(.horizontal)
         .padding(.top, 12)
         .accessibilityIdentifier("tagHeader")
+    }
+}
+
+extension View {
+    /// Open, copy the link and unpublish, on a published presentation's card.
+    @ViewBuilder
+    func presentationContextMenu(
+        _ item: FolderItem,
+        open: @escaping (WebPresentation) -> Void,
+        unpublish: @escaping (WebPresentation) -> Void
+    ) -> some View {
+        if case .presentation(let presentation) = item {
+            contextMenu {
+                Button("Open in the browser", systemImage: "safari") { open(presentation) }
+                Button("Copy link", systemImage: "link") {
+                    #if os(macOS)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(presentation.url, forType: .string)
+                    #else
+                    UIPasteboard.general.string = presentation.url
+                    #endif
+                }
+                Button("Unpublish", systemImage: "trash", role: .destructive) { unpublish(presentation) }
+            }
+        } else {
+            self
+        }
     }
 }

@@ -5,6 +5,9 @@ import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.header
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -17,6 +20,7 @@ import io.writeopia.api.geteway.module
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
+import java.util.Base64
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,6 +34,10 @@ class WebPresentationsIntegrationTest {
     private val workspaceId = "ws-web-${UUID.randomUUID()}"
     private val documentId = "doc-web-${UUID.randomUUID()}"
     private val base = "/api/docs/workspace/$workspaceId"
+
+    /** Favorites are per person: debug mode reads the user from the token (without checking it). */
+    private val sameUser = listOf("""{"alg":"none"}""", """{"userId":"web-presentations-user"}""")
+        .joinToString(".", postfix = ".sig") { part -> Base64.getUrlEncoder().withoutPadding().encodeToString(part.toByteArray()) }
 
     private val page = "<!doctype html><html><body><section>Slide 1</section></body></html>"
 
@@ -169,5 +177,53 @@ class WebPresentationsIntegrationTest {
 
         client.delete("$base/web-presentation/${inRoot.id}")
         client.delete("$base/web-presentation/${inFolder.id}")
+    }
+
+    @Test
+    fun `a presentation moves and becomes a favorite without sending its page again`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+
+        val published = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "Deck", html = page))
+        }.body<PublishWebPresentationResponse>().presentation!!
+        assertEquals(false, published.favorite)
+
+        val moved = client.put("$base/web-presentation/${published.id}") {
+            header(HttpHeaders.Authorization, "Bearer $sameUser")
+            contentType(ContentType.Application.Json)
+            setBody(UpdateWebPresentationRequest(folderId = "talks", favorite = true))
+        }
+        assertEquals(HttpStatusCode.OK, moved.status)
+        val updated = moved.body<PublishWebPresentationResponse>().presentation!!
+        assertEquals("talks", updated.folderId)
+        assertEquals(true, updated.favorite)
+        assertEquals(published.url, updated.url)
+
+        val listed = client.get("$base/web-presentations") {
+            header(HttpHeaders.Authorization, "Bearer $sameUser")
+        }.body<WebPresentationsResponse>().presentations
+            .single { it.id == published.id }
+        assertEquals("talks", listed.folderId)
+        assertEquals(true, listed.favorite)
+
+        val unfavorite = client.put("$base/web-presentation/${published.id}") {
+            header(HttpHeaders.Authorization, "Bearer $sameUser")
+            contentType(ContentType.Application.Json)
+            setBody(UpdateWebPresentationRequest(favorite = false))
+        }.body<PublishWebPresentationResponse>().presentation!!
+        assertEquals(false, unfavorite.favorite)
+        assertEquals("talks", unfavorite.folderId)
+
+        assertEquals(
+            HttpStatusCode.NotFound,
+            client.put("$base/web-presentation/missing") {
+                contentType(ContentType.Application.Json)
+                setBody(UpdateWebPresentationRequest(favorite = true))
+            }.status
+        )
+
+        client.delete("$base/web-presentation/${published.id}")
     }
 }

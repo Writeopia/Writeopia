@@ -80,6 +80,26 @@ class WebPresentationsService(
     fun listWorkspace(workspaceId: String): List<WebPresentationRow> =
         writeopiaDb.webPresentationsOfWorkspace(workspaceId)
 
+    /** The presentations [userId] marked as favorites in [workspaceId]. */
+    fun favorites(userId: String, workspaceId: String): Set<String> =
+        writeopiaDb.favoritePresentationIds(userId, workspaceId)
+
+    /**
+     * Moves the presentation to [folderId] and/or sets the favorite of [userId], without its page.
+     * Null when the workspace has no such presentation.
+     */
+    fun update(workspaceId: String, presentationId: String, userId: String, folderId: String?, favorite: Boolean?): WebPresentationRow? {
+        val presentation = writeopiaDb.webPresentation(presentationId, workspaceId) ?: return null
+        val folder = folderId?.trim()?.takeIf { it.isNotEmpty() }
+        if (folder != null && folder != presentation.folderId) {
+            writeopiaDb.moveWebPresentation(presentationId, workspaceId, folder)
+        }
+        if (favorite != null) {
+            writeopiaDb.setPresentationFavorite(userId, presentationId, workspaceId, favorite, now())
+        }
+        return presentation.copy(folderId = folder ?: presentation.folderId)
+    }
+
     /** Takes the page down; false when the workspace has no such presentation. */
     suspend fun unpublish(workspaceId: String, presentationId: String): Boolean {
         writeopiaDb.webPresentation(presentationId, workspaceId) ?: return false
