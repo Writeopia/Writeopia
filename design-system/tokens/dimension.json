@@ -191,30 +191,24 @@
       }
     },
     "header": {
-      "default": {
-        "$type": "dimension",
-        "$value": {
-          "value": 48,
-          "unit": "px"
-        }
+      "$type": "dimension",
+      "$value": {
+        "value": 48,
+        "unit": "px"
       }
     },
     "sidebar": {
-      "default": {
-        "$type": "dimension",
-        "$value": {
-          "value": 256,
-          "unit": "px"
-        }
+      "$type": "dimension",
+      "$value": {
+        "value": 256,
+        "unit": "px"
       }
     },
     "inspector": {
-      "default": {
-        "$type": "dimension",
-        "$value": {
-          "value": 288,
-          "unit": "px"
-        }
+      "$type": "dimension",
+      "$value": {
+        "value": 288,
+        "unit": "px"
       }
     },
     "editor": {

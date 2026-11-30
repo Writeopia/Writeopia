@@ -354,7 +354,7 @@
       }
     },
     "accent": {
-      "default": {
+      "base": {
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
@@ -461,7 +461,7 @@
       }
     },
     "ai": {
-      "default": {
+      "base": {
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
@@ -555,7 +555,7 @@
       }
     },
     "danger": {
-      "default": {
+      "base": {
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
@@ -602,7 +602,7 @@
       }
     },
     "success": {
-      "default": {
+      "base": {
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
@@ -634,7 +634,7 @@
       }
     },
     "warning": {
-      "default": {
+      "base": {
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
@@ -666,7 +666,7 @@
       }
     },
     "info": {
-      "default": {
+      "base": {
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",
@@ -698,7 +698,7 @@
       }
     },
     "scrim": {
-      "default": {
+      "base": {
         "$type": "color",
         "$value": {
           "colorSpace": "srgb",

@@ -1,0 +1,53 @@
+{
+  "effect": {
+    "lantern": {
+      "$description": "The light over 'Choose your space'. Per state: glow strength, beam size as a fraction of the screen, and the shade at the bottom.",
+      "rest": {
+        "$type": "io.writeopia.lantern",
+        "$value": {
+          "intensity": 0.7,
+          "beamWidth": 1.2,
+          "beamHeight": 1.3,
+          "shade": 0.09,
+          "shadeDark": 0.3
+        }
+      },
+      "open": {
+        "$type": "io.writeopia.lantern",
+        "$value": {
+          "intensity": 1.0,
+          "beamWidth": 0.9,
+          "beamHeight": 1.6,
+          "shade": 0.16,
+          "shadeDark": 0.3,
+          "followsPointer": true
+        }
+      },
+      "private": {
+        "$type": "io.writeopia.lantern",
+        "$value": {
+          "intensity": 0.16,
+          "beamWidth": 0.45,
+          "beamHeight": 1.4,
+          "shade": 0.45,
+          "shadeDark": 0.45
+        }
+      },
+      "blur": {
+        "$type": "dimension",
+        "$value": {
+          "value": 48,
+          "unit": "px"
+        },
+        "$description": "Figma blur (SwiftUI radius 24)."
+      },
+      "transition": {
+        "$type": "transition",
+        "$value": {
+          "duration": "{motion.duration.slow}",
+          "timingFunction": "{motion.easing.standard}"
+        }
+      }
+    }
+  }
+}

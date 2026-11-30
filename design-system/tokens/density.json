@@ -1,0 +1,79 @@
+{
+  "density": {
+    "$description": "Pointer (Mac, desktop) vs touch (iPhone, iPad, Android). The default value is the pointer one; the touch mode is in $extensions.",
+    "row": {
+      "nav": {
+        "$type": "dimension",
+        "$value": "{size.control.md}",
+        "$extensions": {
+          "io.writeopia.modes": {
+            "touch": {
+              "value": 44,
+              "unit": "px"
+            }
+          }
+        }
+      },
+      "tree": {
+        "$type": "dimension",
+        "$value": {
+          "value": 30,
+          "unit": "px"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "touch": {
+              "value": 44,
+              "unit": "px"
+            }
+          }
+        }
+      }
+    },
+    "tap-target": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$extensions": {
+        "io.writeopia.modes": {
+          "touch": {
+            "value": 44,
+            "unit": "px"
+          }
+        }
+      },
+      "$description": "Apple's minimum to the touch."
+    },
+    "text": {
+      "nav": {
+        "$type": "typography",
+        "$value": "{text.body.medium}",
+        "$extensions": {
+          "io.writeopia.modes": {
+            "touch": "{text.body.large}"
+          }
+        }
+      },
+      "nav-selected": {
+        "$type": "typography",
+        "$value": "{text.label.large}",
+        "$extensions": {
+          "io.writeopia.modes": {
+            "touch": "{text.body.large}"
+          }
+        }
+      },
+      "tree": {
+        "$type": "typography",
+        "$value": "{text.body.small}",
+        "$extensions": {
+          "io.writeopia.modes": {
+            "touch": "{text.body.large}"
+          }
+        }
+      }
+    }
+  }
+}

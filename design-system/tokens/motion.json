@@ -1,0 +1,110 @@
+{
+  "motion": {
+    "$description": "PROPOSED: the v4 code had 13 loose durations; these steps cover every one of them.",
+    "duration": {
+      "instant": {
+        "$type": "duration",
+        "$value": {
+          "value": 120,
+          "unit": "ms"
+        },
+        "$description": "Hover of buttons and rows."
+      },
+      "fast": {
+        "$type": "duration",
+        "$value": {
+          "value": 150,
+          "unit": "ms"
+        },
+        "$description": "Selection, toggles, option cards."
+      },
+      "base": {
+        "$type": "duration",
+        "$value": {
+          "value": 200,
+          "unit": "ms"
+        },
+        "$description": "Card highlight and dimming."
+      },
+      "moderate": {
+        "$type": "duration",
+        "$value": {
+          "value": 270,
+          "unit": "ms"
+        },
+        "$description": "Panels and side tabs."
+      },
+      "slow": {
+        "$type": "duration",
+        "$value": {
+          "value": 350,
+          "unit": "ms"
+        },
+        "$description": "The lantern changing strength."
+      },
+      "ambient": {
+        "$type": "duration",
+        "$value": {
+          "value": 700,
+          "unit": "ms"
+        },
+        "$description": "Repeating pulses (AI writing)."
+      }
+    },
+    "easing": {
+      "standard": {
+        "$type": "cubicBezier",
+        "$value": [
+          0.42,
+          0,
+          0.58,
+          1
+        ],
+        "$description": "Things that change in place."
+      },
+      "enter": {
+        "$type": "cubicBezier",
+        "$value": [
+          0,
+          0,
+          0.58,
+          1
+        ],
+        "$description": "Feedback to the pointer: starts fast, settles."
+      },
+      "exit": {
+        "$type": "cubicBezier",
+        "$value": [
+          0.42,
+          0,
+          1,
+          1
+        ]
+      }
+    },
+    "spring": {
+      "snappy": {
+        "$type": "spring",
+        "$value": {
+          "response": {
+            "value": 270,
+            "unit": "ms"
+          },
+          "dampingFraction": 0.85
+        },
+        "$description": "SwiftUI .snappy: panels that slide."
+      },
+      "bouncy": {
+        "$type": "spring",
+        "$value": {
+          "response": {
+            "value": 350,
+            "unit": "ms"
+          },
+          "dampingFraction": 0.55
+        },
+        "$description": "Swipe actions snapping back."
+      }
+    }
+  }
+}
