@@ -1,4 +1,5 @@
 import Foundation
+import WrModels
 
 /// What became of a call that writes: mirrors `LiveDocuments.Outcome` of the Compose app.
 public enum LiveOutcome: Equatable, Sendable {
@@ -17,6 +18,9 @@ public enum LiveOutcome: Equatable, Sendable {
     /// The text of read_document.
     case read(String)
     case tagged(documentId: String, title: String, added: [LiveTagged], already: [String])
+    /// `replaced`: the presentation was published before, its link stays the same.
+    case presentationPublished(WebPresentation, replaced: Bool)
+    case presentations(documentId: String, [WebPresentation])
     case failed(String)
     /// The person stopped Claude Code, in the middle of this call or a moment before it.
     case stopped
@@ -36,6 +40,18 @@ public protocol LiveDocumentsWriting: AnyObject {
     func addTags(documentId: String?, names: [String]) async -> LiveOutcome
     func search(query: String, limit: Int) async -> LiveOutcome
     func read(documentId: String, offset: Int) async -> LiveOutcome
+    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?, folderId: String?) async -> LiveOutcome
+    func listPresentations(documentId: String?) async -> LiveOutcome
+}
+
+public extension LiveDocumentsWriting {
+    func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?, folderId: String?) async -> LiveOutcome {
+        .failed("This Writeopia app can't publish presentations.")
+    }
+
+    func listPresentations(documentId: String?) async -> LiveOutcome {
+        .failed("This Writeopia app can't publish presentations.")
+    }
 }
 
 /// A tag of the workspace catalogue, as Claude Code sees it.
@@ -167,6 +183,22 @@ public final class McpHandler {
             outcome = await documents.addTags(documentId: argument("document_id"), names: names.compactMap { $0 as? String })
         case Self.setHeaderImage:
             outcome = await documents.setHeaderImage(documentId: argument("document_id"), description: argument("description"))
+        case Self.publishPresentation:
+            guard let title = argument("title"), !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return result(id: id, toolText("The title is required.", isError: true))
+            }
+            guard let html = argument("html"), !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return result(id: id, toolText("The html is required: the whole page of the presentation.", isError: true))
+            }
+            outcome = await documents.publishPresentation(
+                documentId: argument("document_id"),
+                title: title,
+                html: html,
+                presentationId: argument("presentation_id"),
+                folderId: argument("folder_id")
+            )
+        case Self.listPresentations:
+            outcome = await documents.listPresentations(documentId: argument("document_id"))
         case Self.createFolder:
             guard let name = argument("name"), !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return result(id: id, toolText("The name is required.", isError: true))
@@ -206,6 +238,10 @@ public final class McpHandler {
             return result(id: id, toolText(FolderTree.describe(folders, currentFolderId: currentFolderId)))
         case let .documents(folder, documents):
             return result(id: id, toolText(DocumentList.describe(folder: folder, documents: documents)))
+        case let .presentationPublished(presentation, replaced):
+            return result(id: id, toolText(Self.describePublished(presentation, replaced: replaced)))
+        case let .presentations(documentId, presentations):
+            return result(id: id, toolText(Self.describePresentations(documentId: documentId, presentations)))
         case let .failed(reason):
             return result(id: id, toolText(reason, isError: true))
         case .stopped:
@@ -227,6 +263,27 @@ public final class McpHandler {
             : "Tagged \(document) with: " + added.map { $0.created ? "\($0.name) (new)" : $0.name }.joined(separator: ", ") + "."
         if !already.isEmpty { text += " It already had: \(already.joined(separator: ", "))." }
         return text
+    }
+
+    static func describePublished(_ presentation: WebPresentation, replaced: Bool) -> String {
+        if replaced {
+            return "Published the new version of \"\(presentation.title)\" (presentation_id: \(presentation.id)), " +
+                "in the folder \(presentation.folderId): " +
+                "\(presentation.url)\nThe link is the same as before; a browser may show the old version " +
+                "for up to a minute."
+        }
+        return "Published \"\(presentation.title)\" (presentation_id: \(presentation.id)) for the document " +
+            "\(presentation.documentId), in the folder \(presentation.folderId): \(presentation.url)\n" +
+            "Anyone with the link can open it. To change " +
+            "it, call \(publishPresentation) again with this presentation_id: the link stays the same."
+    }
+
+    static func describePresentations(documentId: String, _ presentations: [WebPresentation]) -> String {
+        guard !presentations.isEmpty else {
+            return "The document \(documentId) has no published presentations. Publish one with \(publishPresentation)."
+        }
+        return "Published presentations of the document \(documentId) (\(presentations.count)):\n" +
+            presentations.map { "- \"\($0.title)\" (presentation_id: \($0.id)): \($0.url)" }.joined(separator: "\n")
     }
 
     private func toolText(_ text: String, isError: Bool = false) -> [String: Any] {
@@ -259,6 +316,8 @@ public final class McpHandler {
     public static let addTags = "add_tags"
     public static let search = "search_documents"
     public static let read = "read_document"
+    public static let publishPresentation = "publish_presentation"
+    public static let listPresentations = "list_presentations"
 
     static let finished = "Writeopia left AI mode: the person can edit the documents again."
 
@@ -295,8 +354,29 @@ public final class McpHandler {
         "the person can follow along: \(create) with the title and the first section, then one " +
         "\(append) call per following section, with the document_id \(create) returned. When you " +
         "are done writing, call \(finish): until then the app stays in AI mode and the person " +
-        "can't edit. " +
+        "can't edit. To present a document, write its slides as one web page (HTML with its CSS " +
+        "and JavaScript inside) from what \(currentPlace) returns, and publish it with " +
+        "\(publishPresentation), which answers with a public link; \(listPresentations) shows the " +
+        "ones published before. " +
         markdownGuide
+
+    private static let publishDescription: String =
+        "Publishes a presentation of a document, written as one web page, and returns its " +
+        "public link: the Writeopia cloud keeps the page and anyone with the link can open " +
+        "it in a browser. The page must stand alone: one HTML file with its CSS and " +
+        "JavaScript inside, pictures from https addresses or data: URLs, other scripts " +
+        "and fonts only from https CDNs, at most 3 MB. Make it a slide deck: one slide " +
+        "per screen, scaled to fit any window and phones, moved with the arrow keys, " +
+        "space, clicks and swipes, with the slide number shown. Publishing makes the " +
+        "content public: do it when the person asked for a presentation to share, or " +
+        "after they agreed. The presentation shows as a card in the documents menu of " +
+        "its folder: the folder of the document unless you pass folder_id (from " +
+        "\(listFolders), or make one with \(createFolder)). To change a presentation, call " +
+        "again with its presentation_id: the link stays the same. Needs an online workspace."
+
+    private static let publishFolderDescription: String =
+        "The folder whose documents menu shows the presentation, from \(listFolders) or \(createFolder). " +
+        "Leave it out to use the folder of the document (a presentation published before keeps its folder)."
 
     static var tools: [[String: Any]] {
         [
@@ -476,6 +556,50 @@ public final class McpHandler {
                             "type": "string",
                             "description":
                                 "The folder_id from \(listFolders). Leave it out to use the folder open in Writeopia.",
+                        ],
+                    ],
+                    "additionalProperties": false,
+                ] as [String: Any],
+            ],
+            [
+                "name": publishPresentation,
+                "title": "Publish a presentation of a Writeopia document",
+                "description": publishDescription,
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "title": ["type": "string", "description": "The title of the presentation, plain text."],
+                        "html": ["type": "string", "description": "The whole page, from <!doctype html> to </html>."],
+                        "document_id": [
+                            "type": "string",
+                            "description":
+                                "The document the presentation is about. Leave it out to use the document open in the editor.",
+                        ],
+                        "presentation_id": [
+                            "type": "string",
+                            "description":
+                                "The presentation_id of a presentation published before, to replace its page. Leave it out to publish a new one.",
+                        ],
+                        "folder_id": ["type": "string", "description": publishFolderDescription],
+                    ],
+                    "required": ["title", "html"],
+                    "additionalProperties": false,
+                ] as [String: Any],
+            ],
+            [
+                "name": listPresentations,
+                "title": "List the published presentations of a Writeopia document",
+                "description":
+                    "Lists the presentations of a document published with \(publishPresentation), each with " +
+                    "its presentation_id and public link. Only reads. Call it before publishing, to " +
+                    "update a presentation the person already shared instead of making another link.",
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "document_id": [
+                            "type": "string",
+                            "description":
+                                "The document whose presentations to list. Leave it out to use the document open in the editor.",
                         ],
                     ],
                     "additionalProperties": false,

@@ -86,6 +86,21 @@ object EndPoints {
     fun presentation(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/presentation/$presentationId"
 
+    /** The presentations of a document written as web pages: GET lists them, POST publishes one. */
+    fun documentWebPresentations(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
+        "api/docs/workspace/$workspaceId/document/$documentId/web-presentations"
+
+    /** Every presentation of a workspace written as a web page, for the documents menu. */
+    fun workspaceWebPresentations(workspaceId: String = "{workspaceId}") =
+        "api/docs/workspace/$workspaceId/web-presentations"
+
+    /** One presentation written as a web page: PUT moves it or sets its favorite, DELETE unpublishes it. */
+    fun webPresentation(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
+        "api/docs/workspace/$workspaceId/web-presentation/$presentationId"
+
+    /** Public: sends the browser to the page of a published presentation. */
+    fun publicWebPresentation(presentationId: String = "{presentationId}") = "api/presentation/$presentationId"
+
     // Public, CDN-cacheable latest desktop application version
     fun desktopAppVersion() = "auth/app/version"
 

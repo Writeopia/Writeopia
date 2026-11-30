@@ -2,6 +2,8 @@ package io.writeopia.desktop
 
 import io.writeopia.core.folders.di.DocumentTagsInjector
 import io.writeopia.claudecode.RepositoryLiveTags
+import io.writeopia.claudecode.ApiLivePresentations
+import io.writeopia.core.folders.di.WorkspaceInjection
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.notemenu.data.usecase.NotesNavigationUseCase
@@ -363,6 +365,15 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
                                     AuthCoreInjectionNeo.singleton().provideAuthRepository().getWorkspace()
                                         ?: Workspace.disconnectedWorkspace()
                                 ).id
+                            },
+                        ),
+                        presentations = ApiLivePresentations(
+                            api = WorkspaceInjection.singleton().provideWebPresentationsApi(),
+                            onlineWorkspaceId = {
+                                val auth = AuthCoreInjectionNeo.singleton().provideAuthRepository()
+                                auth.getWorkspace()
+                                    ?.id
+                                    ?.takeIf { id -> id != Workspace.disconnectedWorkspace().id && auth.isLoggedIn() }
                             },
                         ),
                     )

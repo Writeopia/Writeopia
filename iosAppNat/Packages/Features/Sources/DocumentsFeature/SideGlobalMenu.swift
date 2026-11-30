@@ -128,6 +128,7 @@ public struct SideGlobalMenu: View {
 /// folder, then the tree from the root, with the folders expanding in place. `onOpen` runs when
 /// a folder or a document is picked, so the menu can show the documents.
 public struct SidebarFolders: View {
+    @Environment(\.openURL) private var openURL
     private let router: DocumentsRouter
     private let onOpen: () -> Void
     @Environment(AppSession.self) private var session
@@ -188,6 +189,8 @@ public struct SidebarFolders: View {
             Task { await router.open(folder: folder, repository: session.documents) }
         case .document(let document):
             router.open(document: document)
+        case .presentation(let presentation):
+            if let url = URL(string: presentation.url) { openURL(url) }
         }
     }
 
@@ -233,7 +236,11 @@ private struct FolderTreeLevel: View {
     /// Set on the Mac, where each window is a tab: Cmd+click and the right-click menu use it.
     @Environment(\.openInNewTab) private var openInNewTab
     @State private var contents = FolderContents()
+    /// The presentations Claude Code published into this folder.
+    @State private var presentations: [WebPresentation] = []
     @State private var expanded: Set<String> = []
+    /// Counts the loads of this level: only the latest one may show what it read.
+    @State private var loadGeneration = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -266,8 +273,19 @@ private struct FolderTreeLevel: View {
                 }
                 .openInNewTab(.document(document), openInNewTab)
             }
+            ForEach(presentations) { presentation in
+                row(
+                    title: presentation.title,
+                    icon: { Image(systemName: "play.rectangle") }
+                ) {
+                    open(.presentation(presentation))
+                }
+            }
         }
         .task(id: router.treeVersion) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
+            Task { await loadLocal() }
+        }
     }
 
     private var sortedFolders: [Folder] {
@@ -371,13 +389,26 @@ private struct FolderTreeLevel: View {
     }
 
     private func loadLocal() async {
+        loadGeneration += 1
+        let generation = loadGeneration
         guard let loaded = try? await session.documents.folderContents(folderId: parentId) else { return }
+        let found = await FolderPresentations.of(
+            folderId: parentId,
+            in: session.presentationCards?.presentations() ?? [],
+            folderExists: { id in (try? await session.documents.folder(id: id)).flatMap { $0 }.map { !$0.deleted } ?? false }
+        )
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        // A newer load started meanwhile: its result is the one to show.
+        guard generation == loadGeneration else { return }
         contents = loaded
+        presentations = found
     }
 
     /// Shown here right away; the list of the folder reloads to show it on the card too.
     private func changeIcon(ofFolder folderId: String, to icon: IconInfo?) {
         guard let index = contents.folders.firstIndex(where: { $0.id == folderId }) else { return }
+        // A load already on its way read the old icon: its result is dropped.
+        loadGeneration += 1
         contents.folders[index].icon = icon
         let folder = contents.folders[index]
         Task {
@@ -389,6 +420,8 @@ private struct FolderTreeLevel: View {
     /// Shown here right away; the list of the folder reloads to show it on the card too.
     private func changeIcon(of documentId: String, to icon: IconInfo?) {
         if let index = contents.documents.firstIndex(where: { $0.id == documentId }) {
+            // A load already on its way read the old icon: its result is dropped.
+            loadGeneration += 1
             contents.documents[index].icon = icon
         }
         Task {
@@ -401,7 +434,7 @@ private struct FolderTreeLevel: View {
 private extension View {
     /// Cmd+click and the right-click menu open the item in a new tab, where there are tabs.
     func openInNewTab(_ item: FolderItem, _ openInNewTab: ((TabPlace) -> Void)?) -> some View {
-        let open = openInNewTab.map { open in { open(item.tabPlace) } }
+        let open = item.tabPlace.flatMap { place in openInNewTab.map { open in { open(place) } } }
         return openInNewTabOnCommandClick(open)
             .itemContextMenu(item, openInNewTab: open)
     }

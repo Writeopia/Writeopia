@@ -130,6 +130,13 @@ public final class LiveEditors {
         }
     }
 
+    /// Whether the person pressed Stop a moment ago: calls that don't write (and take no ticket)
+    /// are refused too, until the cooldown ends.
+    public var isRecentlyStopped: Bool {
+        guard let stoppedAt else { return false }
+        return ContinuousClock.now - stoppedAt < stopCooldown
+    }
+
     /// Whether the person stopped the call with `ticket`.
     public func isStopped(_ ticket: Int) -> Bool { ticket <= stoppedGeneration }
 

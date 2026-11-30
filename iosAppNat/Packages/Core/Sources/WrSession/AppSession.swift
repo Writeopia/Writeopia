@@ -288,6 +288,22 @@ public final class AppSession {
         return PublishingAPI(client: client, workspaceId: workspace.id)
     }
 
+    /// The presentations Claude Code writes as web pages and publishes; nil outside an online
+    /// workspace, since the backend keeps the pages.
+    public var webPresentations: WebPresentationPublishing? {
+        guard isOnline, let workspace, workspace.id != Workspace.localId else { return nil }
+        return WebPresentationsAPI(client: client, workspaceId: workspace.id)
+    }
+
+    /// The cards of the published presentations in the documents menu: a local copy, synced with
+    /// the backend, so they show offline. Nil outside an online workspace.
+    public var presentationCards: WebPresentationsRepository? {
+        guard spaceType == .online, let workspace, workspace.id != Workspace.localId else { return nil }
+        // Kept in the workspace's own cache, like its documents, never in the private space.
+        guard let store = (documents as? SyncedDocumentsRepository)?.local else { return nil }
+        return WebPresentationsRepository(store: store, api: webPresentations, workspaceId: workspace.id)
+    }
+
     // MARK: - Space
 
     public func chooseOfflineSpace() {

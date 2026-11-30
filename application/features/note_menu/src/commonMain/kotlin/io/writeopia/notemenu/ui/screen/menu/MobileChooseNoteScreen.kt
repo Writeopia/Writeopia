@@ -1,5 +1,6 @@
 package io.writeopia.notemenu.ui.screen.menu
 
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -595,6 +596,7 @@ private fun Content(
     isWideLayout: Boolean,
     sideMenuContent: @Composable () -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     // The notes scroll under the top bar when it fades away and under the system navigation bar:
     // their space is given to the list.
     val (outerPadding, contentTopPadding, contentBottomPadding) = paddingValues.splitForTopBar()
@@ -648,6 +650,12 @@ private fun Content(
                 showCreateNoteWhenEmpty = currentTag == null,
                 isDarkTheme = isDarkTheme,
                 documents = chooseNoteViewModel.documentsState.collectAsState().value,
+                onPresentationClick = { id, url ->
+                    if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
+                },
+                onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
+                presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
+                onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
                 showAddMenuState = chooseNoteViewModel.showAddMenuState,
                 animatedVisibilityScope = animatedVisibilityScope,
                 sharedTransitionScope = sharedTransitionScope,

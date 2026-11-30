@@ -10,6 +10,8 @@ import WrNetwork
 @Observable
 public final class PresentationsViewModel {
     public private(set) var presentations: [Presentation] = []
+    /// The presentations Claude Code wrote as web pages and published, newest first.
+    public private(set) var published: [WebPresentation] = []
     public private(set) var isLoading = false
     public private(set) var isGenerating = false
     public var error: String?
@@ -23,13 +25,19 @@ public final class PresentationsViewModel {
     /// the slides come from the latest text.
     @ObservationIgnored private let beforeGenerate: () async -> Void
     @ObservationIgnored private var generationTask: Task<Presentation?, Never>?
+    /// Where Claude Code's pages are published; nil outside an online workspace.
+    @ObservationIgnored private let webPresentations: WebPresentationPublishing?
+    /// The pages unpublished from here: ids are never reused, so a later list leaves them out.
+    @ObservationIgnored private var unpublished = Set<String>()
 
     public init(
         documentId: String,
         repository: PresentationsRepository,
         generator: PresentationGenerating,
-        beforeGenerate: @escaping () async -> Void = {}
+        beforeGenerate: @escaping () async -> Void = {},
+        webPresentations: WebPresentationPublishing? = nil
     ) {
+        self.webPresentations = webPresentations
         self.documentId = documentId
         self.repository = repository
         self.generator = generator
@@ -37,6 +45,7 @@ public final class PresentationsViewModel {
     }
 
     public func load() async {
+        await loadPublished()
         isLoading = true
         defer { isLoading = false }
         do {
@@ -88,6 +97,28 @@ public final class PresentationsViewModel {
     /// Stops the generation in progress; nothing is kept.
     public func cancel() {
         generationTask?.cancel()
+    }
+
+    /// Quiet on failure: the list of the AI presentations is what the sheet is about.
+    private func loadPublished() async {
+        guard let webPresentations else { return }
+        if let found = try? await webPresentations.presentations(ofDocument: documentId) {
+            // A page unpublished while the list was on its way stays out of it.
+            published = found.filter { !unpublished.contains($0.id) }
+        }
+    }
+
+    /// Takes the page down: its link stops working for everyone.
+    public func unpublish(_ presentation: WebPresentation) async {
+        guard let webPresentations else { return }
+        do {
+            try await webPresentations.unpublish(id: presentation.id)
+            unpublished.insert(presentation.id)
+            published.removeAll { $0.id == presentation.id }
+        } catch {
+            lastActionWasGenerate = false
+            self.error = error.localizedDescription
+        }
     }
 
     public func delete(_ presentation: Presentation) async {

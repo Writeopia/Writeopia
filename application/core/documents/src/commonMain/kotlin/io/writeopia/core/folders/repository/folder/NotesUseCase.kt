@@ -2,6 +2,10 @@
 
 package io.writeopia.core.folders.repository.folder
 
+import kotlinx.coroutines.flow.flowOf
+import io.writeopia.core.presentations.di.WebPresentationsInjector
+import io.writeopia.core.presentations.WebPresentationsRepository
+import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.common.utils.collections.merge
 import io.writeopia.commonui.dtos.MenuItemUi
@@ -29,7 +33,14 @@ class NotesUseCase internal constructor(
     private val documentRepository: DocumentRepository,
     private val notesConfig: ConfigurationRepository,
     private val folderRepository: FolderRepository,
+    /**
+     * The presentations Claude Code published, shown among the documents; null where there are
+     * none. Resolved on first use: the use case is made before the app's injection is ready.
+     */
+    private val webPresentationsProvider: () -> WebPresentationsRepository? = { null },
 ) {
+
+    private val webPresentations: WebPresentationsRepository? by lazy(webPresentationsProvider)
 
     suspend fun createFolder(
         name: String,
@@ -79,6 +90,11 @@ class NotesUseCase internal constructor(
 
             is MenuItemUi.FolderUi -> {
                 folderRepository.moveToFolder(menuItem.documentId, parentId)
+            }
+
+            is MenuItemUi.PresentationUi -> {
+                webPresentations?.move(listOf(menuItem.documentId), parentId, menuItem.workspaceId)
+                return
             }
         }
 
@@ -139,8 +155,9 @@ class NotesUseCase internal constructor(
     ): List<MenuItem> {
         val folders = loadFoldersByIds(ids)
         val documents = loadDocumentsByIds(ids, workspaceId)
+        val presentations = webPresentations?.byIds(ids, workspaceId).orEmpty()
 
-        return (folders + documents)
+        return (folders + documents + presentations)
     }
 
     /**
@@ -157,16 +174,40 @@ class NotesUseCase internal constructor(
         combine(
             listenForFoldersByParentId(parentId, workspaceId),
             listenForDocumentsByParentId(parentId, workspaceId),
+            listenForPresentations(workspaceId),
             notesConfig.listenOrderPreference(userId)
-        ) { folders, documents, orderPreference ->
+        ) { folders, documents, presentations, orderPreference ->
             val order =
                 orderPreference.takeIf { it.isNotEmpty() }?.let(OrderBy.Companion::fromString)
                     ?: OrderBy.UPDATE
 
-            folders.merge(documents).mapValues { (_, menuItems) ->
-                menuItems.sortedWithOrderBy(order)
+            // SQLDelight keys the folders "parentId:workspaceId", Room by the parent alone: both are
+            // brought to the parent id here, so the presentations join the same list.
+            val items: Map<String, List<MenuItem>> = folders.merge(documents)
+                .entries
+                .groupBy({ (key, _) -> parentKey(key) }, { (_, list) -> list })
+                .mapValues { (_, lists) -> lists.flatten() }
+            val byFolder = presentationsByFolder(presentations)
+            (items.keys + byFolder.keys).associateWith { key ->
+                (items[key].orEmpty() + byFolder[key].orEmpty()).sortedWithOrderBy(order)
             }
         }
+
+    private fun listenForPresentations(workspaceId: String): Flow<List<PresentationMenuItem>> =
+        webPresentations?.listen(workspaceId) ?: flowOf(emptyList())
+
+    /**
+     * The presentations by the folder whose menu shows them; the ones whose folder is gone go to
+     * the top level, so they can't get lost.
+     */
+    private suspend fun presentationsByFolder(presentations: List<PresentationMenuItem>): Map<String, List<MenuItem>> {
+        val existing = presentations.map { it.parentId }.toSet()
+            .filter { id -> id == Folder.ROOT_PATH || folderRepository.getFolderById(id)?.deleted == false }
+            .toSet()
+        return presentations.groupBy { presentation ->
+            if (presentation.parentId in existing) presentation.parentId else Folder.ROOT_PATH
+        }
+    }
 
     suspend fun listenForMenuItemsPerFolderId(
         notesNavigation: NotesNavigation,
@@ -190,10 +231,11 @@ class NotesUseCase internal constructor(
 
             is NotesNavigation.Tag -> listenForDocumentsWithTag(notesNavigation.id, userId, workspaceId)
         }.map { menuMap ->
-            menuMap.mapKeys { (key, value) ->
-                key.split(":", limit = 2)[0]
-            }
+            menuMap.mapKeys { (key, _) -> parentKey(key) }
         }
+
+    /** The parent id of a listing key: SQLDelight adds ":workspaceId" to it, Room doesn't. */
+    private fun parentKey(key: String): String = key.split(":", limit = 2)[0]
 
     /**
      * The favorite folders and documents of the whole workspace, wherever they are, keyed by
@@ -208,12 +250,13 @@ class NotesUseCase internal constructor(
             listenForMenuItemsByParentId(Folder.ROOT_PATH, userId, workspaceId),
             folderRepository.listenForFavoriteFolders(workspaceId),
             documentRepository.listenForFavoriteDocuments(workspaceId),
+            listenForPresentations(workspaceId),
             notesConfig.listenOrderPreference(userId)
-        ) { rootItems, folders, documents, orderPreference ->
+        ) { rootItems, folders, documents, presentations, orderPreference ->
             val order =
                 orderPreference.takeIf { it.isNotEmpty() }?.let(OrderBy.Companion::fromString)
                     ?: OrderBy.UPDATE
-            val favorites: List<MenuItem> = folders + documents
+            val favorites: List<MenuItem> = folders + documents + presentations.filter { it.favorite }
 
             rootItems + (NotesNavigation.Favorites.id to favorites.sortedWithOrderBy(order))
         }
@@ -327,11 +370,19 @@ class NotesUseCase internal constructor(
     suspend fun getSoftDeletedFolders(workspaceId: String): List<Folder> =
         folderRepository.getSoftDeletedFolders(workspaceId)
 
+    /** Takes the presentations' pages down (needs the network); the reason when some could not be. */
+    suspend fun unpublishPresentations(ids: Set<String>, workspaceId: String): Result<Unit> =
+        webPresentations?.unpublish(ids, workspaceId) ?: Result.success(Unit)
+
+    /** Sends the presentations' local changes and reads them again from the backend. */
+    suspend fun syncPresentations(workspaceId: String): Boolean = webPresentations?.sync(workspaceId) ?: false
+
     /**
      * Marks the documents and folders among [ids] as favorites. A folder's favorite is part of
      * the folder, sent with it by the next sync. A document's is per user on the backend and
      * travels apart: the change is recorded ([PendingFavorite]) for the caller and the sync to
-     * send, and the document itself is left as it was, since a favorite is not an edit.
+     * send, and the document itself is left as it was, since a favorite is not an edit. The
+     * published presentations among them are kept locally and sent with their next sync.
      */
     suspend fun favoriteDocuments(ids: Set<String>, workspaceId: String) {
         setDocumentsFavorite(ids, workspaceId, favorite = true)
@@ -345,6 +396,9 @@ class NotesUseCase internal constructor(
     }
 
     private suspend fun setDocumentsFavorite(ids: Set<String>, workspaceId: String, favorite: Boolean) {
+        // The presentations among the ids: kept here, sent with their next sync.
+        webPresentations?.setFavorite(ids, favorite, workspaceId)
+
         // Only the documents among the ids: the folders have no record, they travel whole.
         val documentIds = documentRepository.loadDocumentByIds(ids.toList(), workspaceId)
             .map { document -> document.id }
@@ -465,6 +519,11 @@ class NotesUseCase internal constructor(
             is Document -> {
                 documentRepository.moveToFolder(menuItem.id, parentId)
             }
+
+            is PresentationMenuItem -> {
+                webPresentations?.move(listOf(menuItem.id), parentId, menuItem.workspaceId)
+                return
+            }
         }
 
         folderRepository.setLastUpdated(parentId, Clock.System.now().toEpochMilliseconds())
@@ -477,11 +536,13 @@ class NotesUseCase internal constructor(
             documentRepository: DocumentRepository,
             notesConfig: ConfigurationRepository,
             folderRepository: FolderRepository,
+            webPresentations: () -> WebPresentationsRepository? = ::defaultWebPresentations,
         ): NotesUseCase =
             instance ?: NotesUseCase(
                 documentRepository,
                 notesConfig,
                 folderRepository,
+                webPresentations,
             ).also {
                 instance = it
             }
@@ -495,6 +556,10 @@ private fun Document.duplicateWithNewIds(): Document =
             storyStep.copy(id = GenerateId.generate())
         }
     )
+
+/** The app's presentations, or none where the injection isn't set up (tests, previews). */
+private fun defaultWebPresentations(): WebPresentationsRepository? =
+    runCatching { WebPresentationsInjector.provideRepository() }.getOrNull()
 
 fun List<MenuItem>.sortedWithOrderBy(orderBy: OrderBy): List<MenuItem> =
     when (orderBy) {

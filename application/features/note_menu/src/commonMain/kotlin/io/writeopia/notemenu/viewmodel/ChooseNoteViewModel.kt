@@ -8,6 +8,7 @@ import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.files.ExternalFile
 import io.writeopia.sdk.models.sorting.OrderBy
 import io.writeopia.sdk.models.utils.ResultData
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 
@@ -17,7 +18,10 @@ interface ChooseNoteViewModel : FolderController {
     /** The folder shown (the root, a folder or the favorites), where the items can't be moved to. */
     val currentFolderId: String
 
-    /** True while a folder is part of the selection: folders can't be duplicated nor summarized. */
+    /**
+     * True while a folder or a published presentation is part of the selection: they can't be
+     * duplicated nor summarized.
+     */
     val selectionHasFolders: StateFlow<Boolean>
 
     val userName: StateFlow<UserState<String>>
@@ -45,6 +49,14 @@ interface ChooseNoteViewModel : FolderController {
     val folderPath: StateFlow<List<Folder>>
 
     val documentsState: StateFlow<ResultData<NotesUi>>
+
+    /** Why the last unpublish failed; null when nothing to say. */
+    val presentationError: StateFlow<String?> get() = NO_ERROR
+
+    /** Takes a published presentation down: its link stops working for everyone. */
+    fun unpublishPresentation(id: String) {}
+
+    fun clearPresentationError() {}
 
     val menuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>>
 
@@ -219,3 +231,5 @@ fun StateFlow<NotesArrangement>.toNumberDesktop() =
             NotesArrangement.LIST -> 2
         }
     }
+
+private val NO_ERROR: StateFlow<String?> = MutableStateFlow(null)

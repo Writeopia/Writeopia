@@ -8,8 +8,9 @@ struct HTTPRequest: Equatable {
     let headers: [String: String]
     let body: Data
 
-    /// Requests larger than this are refused.
-    static let maxSize = 4 * 1024 * 1024
+    /// Requests larger than this are refused. A presentation is sent whole (up to 3 MB of page,
+    /// escaped in the JSON), like the 8 MB of the Compose server.
+    static let maxSize = 8 * 1024 * 1024
 
     enum Parse: Equatable {
         /// More bytes are needed.

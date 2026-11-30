@@ -128,6 +128,12 @@ object ClaudeCodeBridge {
         }
     }
 
+    /**
+     * Whether the person pressed Stop a moment ago: calls that don't write (and take no ticket)
+     * are refused too, until the cooldown ends.
+     */
+    fun isRecentlyStopped(): Boolean = stoppedAt?.let { it.elapsedNow() < stopCooldown } == true
+
     /** Whether the person stopped the call with [ticket]. */
     fun isStopped(ticket: Long): Boolean = ticket <= stoppedGeneration
 

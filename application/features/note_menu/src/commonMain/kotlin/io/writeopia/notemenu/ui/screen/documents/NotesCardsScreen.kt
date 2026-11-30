@@ -3,6 +3,12 @@ package io.writeopia.notemenu.ui.screen.documents
 import io.writeopia.commonui.tabs.LocalOpenInNewTab
 import io.writeopia.commonui.tabs.OpenInNewTabMenu
 import io.writeopia.commonui.tabs.openInNewTabGestures
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
@@ -166,8 +172,23 @@ fun NotesCardsScreen(
     contentBottomPadding: Dp = 0.dp,
     /** Shown above the notes, full width, and scrolled with them. */
     header: (@Composable () -> Unit)? = null,
+    /** A published presentation was clicked: its id and its public link. */
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
+    /** Why the last unpublish failed, shown until dismissed. */
+    presentationError: String? = null,
+    onDismissPresentationError: () -> Unit = {},
 ) {
     val contentPadding = notesContentPadding(contentTopPadding, contentBottomPadding)
+
+    if (presentationError != null) {
+        AlertDialog(
+            onDismissRequest = onDismissPresentationError,
+            title = { Text("Could not unpublish the presentation") },
+            text = { Text(presentationError) },
+            confirmButton = { TextButton(onClick = onDismissPresentationError) { Text("OK") } }
+        )
+    }
 
     when (documents) {
         is ResultData.Complete -> {
@@ -217,6 +238,8 @@ fun NotesCardsScreen(
                                     showTapToStart = showTapToStart,
                                     contentPadding = contentPadding,
                                     header = header,
+                                    onPresentationClick = onPresentationClick,
+                                    onUnpublishPresentation = onUnpublishPresentation,
                                 )
                             }
 
@@ -239,6 +262,8 @@ fun NotesCardsScreen(
                                     showTapToStart = showTapToStart,
                                     contentPadding = contentPadding,
                                     header = header,
+                                    onPresentationClick = onPresentationClick,
+                                    onUnpublishPresentation = onUnpublishPresentation,
                                 )
                             }
 
@@ -260,6 +285,8 @@ fun NotesCardsScreen(
                                     showTapToStart = showTapToStart,
                                     contentPadding = contentPadding,
                                     header = header,
+                                    onPresentationClick = onPresentationClick,
+                                    onUnpublishPresentation = onUnpublishPresentation,
                                 )
                             }
                         }
@@ -370,6 +397,8 @@ private fun LazyStaggeredGridNotes(
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
 ) {
     val spacing = 6.dp
 
@@ -417,6 +446,18 @@ private fun LazyStaggeredGridNotes(
                         )
                     }
 
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+
                     is MenuItemUi.FolderUi -> {
                         FolderItem(
                             menuItem,
@@ -459,6 +500,8 @@ private fun LazyGridNotes(
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
 ) {
     val spacing = Arrangement.spacedBy(6.dp)
 
@@ -506,6 +549,18 @@ private fun LazyGridNotes(
                         )
                     }
 
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
+                        )
+                    }
+
                     is MenuItemUi.FolderUi -> {
                         FolderItem(
                             menuItem,
@@ -547,6 +602,8 @@ private fun LazyColumnNotes(
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
 ) {
     LazyColumn(
         modifier = modifier,
@@ -585,6 +642,18 @@ private fun LazyColumnNotes(
                             position = i,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem()
+                        )
+                    }
+
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
 
@@ -961,6 +1030,162 @@ private fun DocumentItem(
     }
 }
 
+/**
+ * A presentation Claude Code published, among the documents: selected, dragged into folders and
+ * favorited like a document card, with the same border. A click opens it in the browser (or
+ * selects it, while selecting); the "…" menu copies its link or unpublishes it (its link stops
+ * working for everyone, so it asks first).
+ */
+@Composable
+private fun PresentationItem(
+    presentationUi: MenuItemUi.PresentationUi,
+    selectionListener: (String, Boolean) -> Unit,
+    position: Int,
+    onClick: (String, String) -> Unit,
+    onUnpublish: (String) -> Unit,
+    onDragIconClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    var showMenu by remember { mutableStateOf(false) }
+    var confirmUnpublish by remember { mutableStateOf(false) }
+    val backgroundColor = WriteopiaTheme.colorScheme.cardBg
+
+    SelectableByDrag(Modifier.padding(2.dp)) { isInsideDrag ->
+        if (isInsideDrag != null) {
+            LaunchedEffect(isInsideDrag) {
+                selectionListener(presentationUi.documentId, isInsideDrag)
+            }
+        }
+
+        SwipeBox(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .background(backgroundColor)
+                .cardBorder(presentationUi.selected)
+                .clickable { onClick(presentationUi.documentId, presentationUi.url) }
+                .semantics { testTag = "$PRESENTATION_ITEM_TEST_TAG${presentationUi.title}" },
+            isOnEditState = presentationUi.selected,
+            swipeListener = { state -> selectionListener(presentationUi.documentId, state) },
+            cornersShape = MaterialTheme.shapes.large,
+            defaultColor = backgroundColor,
+            activeColor = backgroundColor
+        ) {
+            DragCardTarget(
+                position = Rank.at(position),
+                dataToDrop = DropInfo(presentationUi, Rank.at(position)),
+                iconTintOnHover = MaterialTheme.colorScheme.onBackground,
+                onIconClick = onDragIconClick,
+                dragOnLongPress = true
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp).padding(end = 44.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = WrIcons.play,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = presentationUi.title.ifBlank { "Untitled presentation" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Presentation · on the web",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (presentationUi.isFavorite) {
+                        Icon(
+                            imageVector = WrIcons.favorites,
+                            contentDescription = "Favorite",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Box {
+                        Icon(
+                            imageVector = WrIcons.moreHoriz,
+                            contentDescription = "Presentation options",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { showMenu = true }
+                                .padding(4.dp)
+                                .size(20.dp)
+                        )
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Open in the browser") },
+                                onClick = {
+                                    showMenu = false
+                                    uriHandler.openUri(presentationUi.url)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Copy link") },
+                                onClick = {
+                                    showMenu = false
+                                    clipboard.setText(AnnotatedString(presentationUi.url))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Unpublish", color = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMenu = false
+                                    confirmUnpublish = true
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmUnpublish) {
+        AlertDialog(
+            onDismissRequest = { confirmUnpublish = false },
+            title = { Text("Unpublish this presentation?") },
+            text = { Text("The link of \"${presentationUi.title}\" will stop working for everyone who has it.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmUnpublish = false
+                        onUnpublish(presentationUi.documentId)
+                    }
+                ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUnpublish = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
 @Composable
 private fun EmptyMessage(message: String, newNote: (() -> Unit)?) {
     Column(
@@ -1044,6 +1269,8 @@ private fun previewDrawers(
 
 /** Documents and folders of the grid share it: a document is never taller than a folder. */
 private val GRID_CARD_HEIGHT = 170.dp
+
+const val PRESENTATION_ITEM_TEST_TAG = "presentationItem_"
 
 /** A picture in a grid card leaves room for the text under it. */
 private val GRID_CARD_IMAGE_MAX_HEIGHT = 50.dp

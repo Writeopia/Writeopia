@@ -253,6 +253,28 @@ CREATE TABLE presentation_step_entity (
   background_color INTEGER
 );
 
+-- Presentations written as web pages (WebPresentationEntity.sq); the page is in the bucket.
+CREATE TABLE web_presentation_entity (
+  id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  folder_id TEXT NOT NULL DEFAULT 'root',
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE TABLE user_presentation_favorite_entity (
+  user_id TEXT NOT NULL,
+  presentation_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, presentation_id)
+);
+
 CREATE INDEX idx_document_workspace_id ON document_entity(workspace_id);
 CREATE INDEX idx_document_parent_id ON document_entity(parent_document_id);
 CREATE INDEX idx_folder_workspace_id ON folder_entity(workspace_id);
@@ -270,6 +292,7 @@ CREATE INDEX idx_sync_event_workspace_id ON sync_event(workspace_id);
 CREATE INDEX idx_ai_usage_user_id ON ai_usage(user_id);
 CREATE INDEX idx_presentation_document_id ON presentation_entity(document_id);
 CREATE INDEX idx_presentation_step_presentation_id ON presentation_step_entity(presentation_id);
+CREATE INDEX idx_web_presentation_workspace_document ON web_presentation_entity(workspace_id, document_id);
 CREATE INDEX idx_ai_usage_created_at ON ai_usage(created_at);
 CREATE INDEX idx_account_deletion_status ON account_deletion(status);
 CREATE INDEX idx_account_deletion_workspace_user_id ON account_deletion_workspace(user_id);

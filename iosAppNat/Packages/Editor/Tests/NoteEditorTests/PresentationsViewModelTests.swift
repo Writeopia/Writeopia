@@ -275,3 +275,55 @@ private func viewModel(ai: FakeAi, repository: MemoryPresentationsRepository = M
         #expect(!localWithoutStore.showsPresentations)
     }
 }
+
+/// The pages Claude Code published, kept in memory like the backend does.
+final class FakeWebPresentations: WebPresentationPublishing {
+    var pages: [WebPresentation] = []
+    var unpublished: [String] = []
+
+    func publish(documentId: String, title: String, html: String, presentationId: String?, folderId: String?) async throws -> WebPresentation {
+        let page = WebPresentation(id: presentationId ?? "wp", documentId: documentId, title: title, url: "https://pages.test/wp", updatedAt: 1)
+        pages.append(page)
+        return page
+    }
+
+    func presentations(ofDocument documentId: String) async throws -> [WebPresentation] {
+        pages.filter { $0.documentId == documentId }
+    }
+
+    func workspacePresentations() async throws -> [WebPresentation] { pages }
+
+    func update(id: String, folderId: String?, favorite: Bool?) async throws -> WebPresentation {
+        guard let page = pages.first(where: { $0.id == id }) else { throw APIError.notFound }
+        return page
+    }
+
+    func unpublish(id: String) async throws {
+        unpublished.append(id)
+        pages.removeAll { $0.id == id }
+    }
+}
+
+@Suite struct PublishedPresentationsTests {
+    @Test func theSheetListsThePagesClaudePublishedAndCanTakeOneDown() async {
+        let backend = FakePresentationsBackend()
+        let web = FakeWebPresentations()
+        web.pages = [WebPresentation(id: "wp1", documentId: "d1", title: "Sky", url: "https://pages.test/wp1", updatedAt: 1)]
+        let viewModel = PresentationsViewModel(documentId: "d1", repository: backend, generator: backend, webPresentations: web)
+
+        await viewModel.load()
+        #expect(viewModel.published.map(\.id) == ["wp1"])
+
+        await viewModel.unpublish(viewModel.published[0])
+        #expect(viewModel.published.isEmpty)
+        #expect(web.unpublished == ["wp1"])
+    }
+
+    @Test func withoutAPublisherNothingIsListed() async {
+        let backend = FakePresentationsBackend()
+        let viewModel = PresentationsViewModel(documentId: "d1", repository: backend, generator: backend)
+
+        await viewModel.load()
+        #expect(viewModel.published.isEmpty)
+    }
+}

@@ -127,6 +127,7 @@ kotlin {
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.mockk)
+                implementation(libs.ktor.client.mock)
                 implementation(compose("org.jetbrains.compose.ui:ui-test-junit4"))
                 implementation(compose.desktop.currentOs)
             }
