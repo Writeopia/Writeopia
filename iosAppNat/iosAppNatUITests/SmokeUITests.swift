@@ -29,8 +29,8 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(edited.waitForExistence(timeout: 3))
         goBack()
 
-        // Create a folder.
-        app.buttons["documents.add"].tap()
+        // Create a folder, from the "…" menu of the navigation bar (iPhone).
+        app.buttons["documents.more"].tap()
         app.buttons["New folder"].tap()
         let title = app.textFields["folderEdit.name"]
         XCTAssertTrue(title.waitForExistence(timeout: 3))
@@ -51,16 +51,17 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Welcome to Writeopia"].waitForExistence(timeout: 5))
         goBack()
 
-        // Search.
-        app.tabBars.buttons["Search"].tap()
+        // Search, from the navigation bar of Home (iPhone).
+        app.buttons["documents.search"].tap()
         let searchField = app.searchFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 3))
         searchField.tap()
         searchField.typeText("device")
         XCTAssertTrue(app.staticTexts["Welcome to Writeopia"].waitForExistence(timeout: 5))
 
-        // Settings > General > color theme.
-        app.tabBars.buttons["Settings"].tap()
+        // Settings > General > color theme. The sidebar is one step back from the search.
+        goBack()
+        app.buttons["sideMenu.settings"].tap()
         app.buttons["General"].tap()
         app.buttons["theme.dark"].tap()
         XCTAssertTrue(app.buttons["theme.dark"].isSelected)

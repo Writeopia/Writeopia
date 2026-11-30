@@ -27,11 +27,7 @@ struct RootView: View {
             case .offlineSetup(.localFolder):
                 LocalFolderSetupView()
             case .ready:
-                #if os(macOS)
-                MacMainView()
-                #else
-                MainTabView()
-                #endif
+                MainView()
             }
         }
         .tint(WrColors.accent)

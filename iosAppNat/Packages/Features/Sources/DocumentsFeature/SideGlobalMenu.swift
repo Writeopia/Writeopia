@@ -141,39 +141,7 @@ public struct SidebarFolders: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: SideMenuStyle.headerSpacing) {
-            #if os(macOS)
             v4Header
-            #else
-            HStack {
-                Text("Folders")
-                    .font(SideMenuStyle.sectionFont)
-                    .foregroundStyle(.secondary)
-                    .textCase(SideMenuStyle.sectionCase)
-                // Shows while a document opens or a folder expands, from the device and then the backend.
-                if session.contentLoad.isLoading {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .padding(.leading, 6)
-                        .accessibilityLabel("Loading document")
-                        .accessibilityIdentifier("sideMenu.loadingDocument")
-                }
-                Spacer()
-                Button {
-                    newFolderTitle = ""
-                    asksNewFolderTitle = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.caption.weight(.bold))
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("New folder")
-                .accessibilityIdentifier("sideMenu.newFolder")
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 4)
-            #endif
 
             FolderTreeLevel(parentId: Folder.rootId, depth: 0, router: router, open: open)
                 .padding(.leading, SideMenuStyle.treeInset)
@@ -185,7 +153,6 @@ public struct SidebarFolders: View {
         }
     }
 
-    #if os(macOS)
     /// "FOLDERS" with the add button, like the section of the v4 sidebar.
     private var v4Header: some View {
         WrSectionLabel("Folders") {
@@ -204,9 +171,12 @@ public struct SidebarFolders: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(WrTheme.Colors.iconSecondary)
                         .frame(width: 24, height: 24)
+                        // To the touch the button takes taps over 44 pt, beyond the label row.
+                        .frame(minWidth: WrShellMetrics.tapTarget, minHeight: WrShellMetrics.tapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.vertical, WrShellMetrics.isTouch ? -10 : 0)
                 .help("New folder")
                 .accessibilityLabel("New folder")
                 .accessibilityIdentifier("sideMenu.newFolder")
@@ -215,7 +185,6 @@ public struct SidebarFolders: View {
         .frame(height: 24)
         .padding(.leading, WrTheme.Space.s100)
     }
-    #endif
 
     private func open(_ item: FolderItem) {
         onOpen()
@@ -239,41 +208,20 @@ public struct SidebarFolders: View {
     }
 }
 
-/// The look of the rows of the tree. On the iPad the tree sits under the rows of the system
-/// sidebar, so its rows match them; the Mac sidebar and the side menu are denser.
+/// The look of the rows of the tree in the v4 sidebar: the Figma sizes on the Mac (30 pt rows,
+/// 13 pt titles), 44 pt rows with the text one step larger to the touch.
 private enum SideMenuStyle {
-    #if os(macOS)
-    // The tree of the v4 sidebar: 30 pt rows, 13 pt titles, a 12 pt chevron.
-    static let rowFont: Font = WrTextStyle.bodySmall.font
-    static let rowHeight: CGFloat = 30
+    static var rowFont: Font { WrShellMetrics.treeText.font }
+    static var rowHeight: CGFloat { WrShellMetrics.treeRowHeight }
     static let rowSpacing: CGFloat = 1
-    static let sectionFont: Font = .caption.weight(.semibold)
-    static let sectionCase: Text.Case? = .uppercase
     static let treeInset: CGFloat = 0
     static let headerSpacing: CGFloat = 2
-    static let chevronWidth: CGFloat = 12
-    static let chevronFont: Font = .system(size: 9, weight: .bold)
+    static var chevronWidth: CGFloat { WrShellMetrics.isTouch ? 20 : 12 }
+    static var chevronFont: Font { .system(size: WrShellMetrics.isTouch ? 11 : 9, weight: .bold) }
     static let depthIndent: CGFloat = 20
     static let leadingPadding: CGFloat = 4
     static let textColor = WrTheme.Colors.textSecondary
     static let iconColor = WrTheme.Colors.iconSecondary
-    #else
-    static let rowFont: Font = .body
-    static let rowHeight: CGFloat = 44
-    static let sectionFont: Font = .body
-    static let sectionCase: Text.Case? = nil
-    /// The column of the chevrons goes in the margin of the sidebar, so the icons of the tree
-    /// line up with the icons of the rows above it.
-    static let treeInset: CGFloat = -24
-    static let rowSpacing: CGFloat = 0
-    static let headerSpacing: CGFloat = 2
-    static let chevronWidth: CGFloat = 20
-    static let chevronFont: Font = .caption2.weight(.bold)
-    static let depthIndent: CGFloat = 14
-    static let leadingPadding: CGFloat = 4
-    static let textColor = WrColors.textLight
-    static let iconColor = Color.secondary
-    #endif
 }
 
 /// The folders and documents inside `parentId`; folders expand in place.
@@ -451,7 +399,8 @@ private struct FolderTreeLevel: View {
     }
 }
 
-/// The hover background of a row of the v4 sidebar tree; nothing on iOS.
+/// The hover background of a row of the v4 sidebar tree; to the touch a plain button dims
+/// while pressed instead.
 private struct SidebarRowHover: ViewModifier {
     @State private var isHovered = false
 
@@ -463,6 +412,7 @@ private struct SidebarRowHover: ViewModifier {
             .onHover { isHovered = $0 }
         #else
         content
+            .padding(.trailing, WrTheme.Space.s100)
         #endif
     }
 }
