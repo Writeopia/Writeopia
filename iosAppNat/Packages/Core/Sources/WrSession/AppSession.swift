@@ -299,7 +299,9 @@ public final class AppSession {
     /// the backend, so they show offline. Nil outside an online workspace.
     public var presentationCards: WebPresentationsRepository? {
         guard spaceType == .online, let workspace, workspace.id != Workspace.localId else { return nil }
-        return WebPresentationsRepository(store: localDocuments, api: webPresentations, workspaceId: workspace.id)
+        // Kept in the workspace's own cache, like its documents, never in the private space.
+        guard let store = (documents as? SyncedDocumentsRepository)?.local else { return nil }
+        return WebPresentationsRepository(store: store, api: webPresentations, workspaceId: workspace.id)
     }
 
     // MARK: - Space

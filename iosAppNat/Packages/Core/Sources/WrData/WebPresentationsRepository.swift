@@ -74,8 +74,12 @@ public final class WebPresentationsRepository {
         }
         // Gone from the backend: unpublished, here or on another device.
         let gone = Set(mine.keys).subtracting(kept.map(\.presentation.id))
-        try? store.deleteWebPresentations(ids: Array(gone))
-        try? store.storeWebPresentations(kept)
+        do {
+            try store.deleteWebPresentations(ids: Array(gone))
+            try store.storeWebPresentations(kept)
+        } catch {
+            return false
+        }
         return true
     }
 

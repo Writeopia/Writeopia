@@ -20,6 +20,8 @@ private final class FakePresentations: LiveDocumentsWriting {
     func listTags() async -> LiveOutcome { .finished }
     func currentPlace(includeContent: Bool) async -> LiveOutcome { .finished }
     func addTags(documentId: String?, names: [String]) async -> LiveOutcome { .finished }
+    func search(query: String, limit: Int) async -> LiveOutcome { .finished }
+    func read(documentId: String, offset: Int) async -> LiveOutcome { .finished }
 
     func publishPresentation(documentId: String?, title: String, html: String, presentationId: String?, folderId: String?) async -> LiveOutcome {
         published.append((documentId, title, html, presentationId, folderId))
@@ -134,6 +136,8 @@ private let page = "<!doctype html><html><body><section>Slide</section></body></
             func listTags() async -> LiveOutcome { .finished }
             func currentPlace(includeContent: Bool) async -> LiveOutcome { .finished }
             func addTags(documentId: String?, names: [String]) async -> LiveOutcome { .finished }
+            func search(query: String, limit: Int) async -> LiveOutcome { .finished }
+            func read(documentId: String, offset: Int) async -> LiveOutcome { .finished }
         }
         let (text, isError) = await call(Plain(), "list_presentations", ["document_id": "d"])
 

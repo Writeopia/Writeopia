@@ -356,6 +356,10 @@ final class FolderContentsViewModel {
 
         await loadLocal()
 
+        // The published presentations are a backend resource of their own: they sync whether or
+        // not the documents can.
+        await refreshPresentations()
+
         guard let syncing = repository as? DocumentSyncing else { return }
         isSyncing = true
         defer { isSyncing = false }
@@ -368,7 +372,6 @@ final class FolderContentsViewModel {
                 try await syncing.syncFolder(folderId)
             }
             syncError = nil
-            await cards?.sync()
             await loadLocal()
         } catch is CancellationError {
             return
@@ -400,6 +403,14 @@ final class FolderContentsViewModel {
         } catch {
             errorMessage = error.userMessage
         }
+    }
+
+    /// Reads the published presentations again from the backend and shows them, e.g. after this
+    /// app published or unpublished one.
+    func refreshPresentations() async {
+        guard let cards else { return }
+        await cards.sync()
+        presentations = await shownPresentations()
     }
 
     /// The published presentations this screen shows, from the local copy.
@@ -894,7 +905,7 @@ struct FolderContentsView: View {
         .refreshable { await viewModel.load() }
         // Published or unpublished from this app (by Claude Code or in a menu).
         .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
-            Task { await viewModel.load() }
+            Task { await viewModel.refreshPresentations() }
         }
         .confirmationDialog(
             "Unpublish this presentation?",
@@ -1166,10 +1177,10 @@ struct FolderContentsView: View {
             )
         }
         .buttonStyle(.plain)
-        .openInNewTabOnCommandClick(openInNewTab.map { open in { open(item.tabPlace) } })
+        .openInNewTabOnCommandClick(item.tabPlace.flatMap { place in openInNewTab.map { open in { open(place) } } })
         .itemContextMenu(
             item,
-            openInNewTab: openInNewTab.map { open in { open(item.tabPlace) } },
+            openInNewTab: item.tabPlace.flatMap { place in openInNewTab.map { open in { open(place) } } },
             onEdit: { folder in editingFolder = folder }
         )
         .presentationContextMenu(item, open: openPresentation, unpublish: { unpublishing = $0 })
@@ -1332,11 +1343,12 @@ enum FolderItem: Identifiable {
     /// opened in the browser.
     case presentation(WebPresentation)
 
-    /// What a new tab opens on to show this item.
-    var tabPlace: TabPlace {
+    /// What a new tab opens on to show this item; nil for a presentation, opened in the browser.
+    var tabPlace: TabPlace? {
         switch self {
         case .folder(let folder): .folder(id: folder.id)
         case .document(let document): .document(id: document.id, title: document.displayTitle)
+        case .presentation: nil
         }
     }
 

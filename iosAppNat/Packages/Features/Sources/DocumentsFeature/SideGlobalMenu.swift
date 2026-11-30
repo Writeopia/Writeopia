@@ -423,7 +423,7 @@ private struct FolderTreeLevel: View {
 private extension View {
     /// Cmd+click and the right-click menu open the item in a new tab, where there are tabs.
     func openInNewTab(_ item: FolderItem, _ openInNewTab: ((TabPlace) -> Void)?) -> some View {
-        let open = openInNewTab.map { open in { open(item.tabPlace) } }
+        let open = item.tabPlace.flatMap { place in openInNewTab.map { open in { open(place) } } }
         return openInNewTabOnCommandClick(open)
             .itemContextMenu(item, openInNewTab: open)
     }
