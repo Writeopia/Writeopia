@@ -3,6 +3,33 @@ import SwiftUI
 // Pieces of the v4 app shell (sidebar and canvas of the Mac window), from the Figma library
 // (page "01 Components · v4") and the frames "v4 · Home" and "v4 · Folder".
 
+// MARK: - Touch metrics
+
+/// Where the shell differs between the pointer of the Mac and the finger on the iPhone and the
+/// iPad: the Figma sizes on the Mac, 44 pt rows and tap targets to the touch (Apple's minimum),
+/// with the body text one step larger so the rows don't look sparse.
+nonisolated public enum WrShellMetrics {
+    /// A row of the sidebar: Search, Home, Favorites, Graph, the switcher.
+    public static var rowHeight: CGFloat { isTouch ? 44 : WrTheme.Size.controlMd }
+    /// A row of the folder tree and of the tags.
+    public static var treeRowHeight: CGFloat { isTouch ? 44 : 30 }
+    /// The smallest square a finger can hit; nothing is added on the Mac.
+    public static var tapTarget: CGFloat { isTouch ? 44 : 0 }
+    /// The text of a nav item, idle and selected.
+    public static var navText: WrTextStyle { isTouch ? .bodyLarge : .bodyMedium }
+    public static var navSelectedText: WrTextStyle { isTouch ? .bodyLarge : .labelLarge }
+    /// The text of a row of the tree and of the tags.
+    public static var treeText: WrTextStyle { isTouch ? .bodyLarge : .bodySmall }
+
+    public static var isTouch: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+}
+
 // MARK: - Icon button
 
 /// `v4/IconButton`: a 32 pt square with an 18 pt icon. `isSelected` gives it the selected
@@ -52,6 +79,9 @@ public struct WrIconButtonLabel: View {
                 in: RoundedRectangle(cornerRadius: WrTheme.Radius.md)
             )
             .contentShape(RoundedRectangle(cornerRadius: WrTheme.Radius.md))
+            // To the touch the square stays 32 pt but takes taps over 44 pt.
+            .frame(minWidth: WrShellMetrics.tapTarget, minHeight: WrShellMetrics.tapTarget)
+            .contentShape(Rectangle())
             .onHover { isHovered = $0 }
     }
 }
@@ -65,8 +95,8 @@ public struct WrNavItem: View {
     private let shortcut: String?
     private let isSelected: Bool
     private let action: () -> Void
-    @State private var isHovered = false
 
+    /// `shortcut` shows on the Mac only: iPad keyboards list the shortcuts when ⌘ is held.
     public init(
         _ title: LocalizedStringKey,
         systemImage: String,
@@ -85,30 +115,59 @@ public struct WrNavItem: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 14, weight: .regular))
+                    .font(.system(size: WrShellMetrics.isTouch ? 16 : 14, weight: .regular))
                     .foregroundStyle(isSelected ? WrTheme.Colors.iconPrimary : WrTheme.Colors.iconSecondary)
                     .frame(width: 18, height: 18)
                 Text(title)
-                    .wrTextStyle(isSelected ? .labelLarge : .bodyMedium)
+                    .wrTextStyle(isSelected ? WrShellMetrics.navSelectedText : WrShellMetrics.navText)
                     .foregroundStyle(isSelected ? WrTheme.Colors.textPrimary : WrTheme.Colors.textSecondary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(macOS)
                 if let shortcut {
                     WrShortcutBadge(shortcut)
                 }
+                #endif
             }
             .padding(.leading, 10)
             .padding(.trailing, WrTheme.Space.s100)
-            .frame(height: WrTheme.Size.controlMd)
-            .background(
-                isSelected ? WrTheme.Colors.bgSelected : (isHovered ? WrTheme.Colors.bgHover : .clear),
-                in: RoundedRectangle(cornerRadius: WrTheme.Radius.md)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: WrTheme.Radius.md))
+            .frame(height: WrShellMetrics.rowHeight)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .buttonStyle(WrRowButtonStyle(isSelected: isSelected))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// The background of a row of the sidebar: selected, under the pointer, or pressed by a finger
+/// (the Mac rows have no pressed look in the design; to the touch it is the only feedback).
+public struct WrRowButtonStyle: ButtonStyle {
+    private let isSelected: Bool
+
+    public init(isSelected: Bool = false) {
+        self.isSelected = isSelected
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        WrRowButtonBody(configuration: configuration, isSelected: isSelected)
+    }
+}
+
+private struct WrRowButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let isSelected: Bool
+    @State private var isHovered = false
+
+    var body: some View {
+        configuration.label
+            .background(background, in: RoundedRectangle(cornerRadius: WrTheme.Radius.md))
+            .contentShape(RoundedRectangle(cornerRadius: WrTheme.Radius.md))
+            .onHover { isHovered = $0 }
+    }
+
+    private var background: Color {
+        if configuration.isPressed, WrShellMetrics.isTouch { return WrTheme.Colors.bgPressed }
+        if isSelected { return WrTheme.Colors.bgSelected }
+        return isHovered ? WrTheme.Colors.bgHover : .clear
     }
 }
 

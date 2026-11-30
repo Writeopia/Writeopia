@@ -91,4 +91,7 @@ public final class DocumentsRouter {
 public extension EnvironmentValues {
     /// Shows the Mac sidebar again; set only while it's hidden, so the canvas offers the button.
     @Entry var showSidebar: (() -> Void)?
+    /// Brings the search to front; set on the iPhone, where it sits one step back in the
+    /// sidebar, so Home offers it in its navigation bar.
+    @Entry var openSearch: (() -> Void)?
 }

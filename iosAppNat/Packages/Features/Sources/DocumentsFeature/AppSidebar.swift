@@ -1,45 +1,59 @@
-#if os(macOS)
 import SwiftUI
 import WrData
 import WrDesign
 import WrModels
 import WrSession
 
-/// The sidebar of the Mac window on the v4 redesign (Figma "v4 · Home"): the button that hides
-/// it, the space or workspace switcher, Search, Home, Favorites and Graph, the folder tree, the
-/// tags, and at the bottom who is using the app and the way to Settings.
-public struct MacSidebar: View {
+/// The sidebar of the v4 redesign (Figma "v4 · Home") on every Apple platform: the space or
+/// workspace switcher, Search, Home, Favorites and Graph, the folder tree, the tags, and at the
+/// bottom who is using the app and the way to Settings.
+///
+/// - Mac: a column of the window, with the button that hides it in its title bar.
+/// - iPad: the same column, under the status bar, with the same button.
+/// - iPhone (and an iPad window as narrow as one): the screen one step behind Home, like the
+///   mailboxes of Mail. `onNavigate` brings the documents, search or settings back to front.
+public struct AppSidebar: View {
     @Binding private var selection: MainDestination
     @Binding private var columnVisibility: NavigationSplitViewVisibility
     private let router: DocumentsRouter
+    private let onNavigate: () -> Void
     @Environment(AppSession.self) private var session
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
 
     public init(
         selection: Binding<MainDestination>,
         columnVisibility: Binding<NavigationSplitViewVisibility>,
-        router: DocumentsRouter
+        router: DocumentsRouter,
+        onNavigate: @escaping () -> Void = {}
     ) {
         _selection = selection
         _columnVisibility = columnVisibility
         self.router = router
+        self.onNavigate = onNavigate
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            titleBar
+            if isColumn {
+                titleBar
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    MacSpaceSwitcher()
+                    SidebarSpaceSwitcher()
+                        .padding(.top, isColumn ? 0 : WrTheme.Space.s100)
                     destinations
                         .padding(.top, WrTheme.Space.s100)
-                    SidebarFolders(router: router) { selection = .documents }
+                    SidebarFolders(router: router) { go(to: .documents) }
                         .padding(.top, 20)
-                    SidebarTags(router: router) { selection = .documents }
+                    SidebarTags(router: router) { go(to: .documents) }
                         .padding(.top, 20)
                 }
+                .padding(.bottom, WrTheme.Space.s200)
             }
             .scrollIndicators(.never)
-            MacSidebarFooter(isSettingsSelected: selection == .settings) { selection = .settings }
+            SidebarFooter(isSettingsSelected: isColumn && selection == .settings) { go(to: .settings) }
         }
         .padding([.horizontal, .bottom], WrTheme.Space.s100)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -49,8 +63,23 @@ public struct MacSidebar: View {
         .environment(\.wrMonochromeIcons, true)
     }
 
-    /// The 44 pt bar the traffic lights sit in, with the button that hides the sidebar at its
-    /// right, where the window toolbar had it.
+    /// Whether the sidebar is a column beside the documents (Mac, iPad) rather than a screen of
+    /// its own (iPhone). Only a column highlights where the documents are and can be hidden.
+    private var isColumn: Bool {
+        #if os(iOS)
+        horizontalSizeClass != .compact
+        #else
+        true
+        #endif
+    }
+
+    private func go(to destination: MainDestination) {
+        selection = destination
+        onNavigate()
+    }
+
+    /// The bar with the button that hides the sidebar at its right: 44 pt, where the traffic
+    /// lights sit on the Mac, where the toolbar had it.
     private var titleBar: some View {
         HStack {
             Spacer()
@@ -64,23 +93,23 @@ public struct MacSidebar: View {
 
     private var destinations: some View {
         VStack(spacing: 2) {
-            WrNavItem("Search", systemImage: "magnifyingglass", shortcut: "⌘K", isSelected: selection == .search) {
-                selection = .search
+            WrNavItem("Search", systemImage: "magnifyingglass", shortcut: "⌘K", isSelected: isColumn && selection == .search) {
+                go(to: .search)
             }
             .accessibilityIdentifier("sideMenu.search")
-            WrNavItem("Home", systemImage: "house", isSelected: isHome) {
-                if selection == .documents { router.reset() }
-                selection = .documents
+            WrNavItem("Home", systemImage: "house", isSelected: isColumn && isHome) {
+                if selection == .documents || !isColumn { router.reset() }
+                go(to: .documents)
             }
             .accessibilityIdentifier("sideMenu.documents")
-            WrNavItem("Favorites", systemImage: "star", isSelected: selection == .documents && router.showsFavorites) {
-                selection = .documents
+            WrNavItem("Favorites", systemImage: "star", isSelected: isColumn && selection == .documents && router.showsFavorites) {
                 router.openFavorites()
+                go(to: .documents)
             }
             .accessibilityIdentifier("sideMenu.favorites")
-            WrNavItem("Graph", systemImage: "point.3.connected.trianglepath.dotted", isSelected: selection == .documents && router.showsGraph) {
-                selection = .documents
+            WrNavItem("Graph", systemImage: "point.3.connected.trianglepath.dotted", isSelected: isColumn && selection == .documents && router.showsGraph) {
                 router.openGraph()
+                go(to: .documents)
             }
             .accessibilityIdentifier("sideMenu.graph")
         }
@@ -95,7 +124,7 @@ public struct MacSidebar: View {
 
 /// The space or workspace the window shows, with what can be switched to: the open space
 /// changes workspace or space, the private space signs in or changes space.
-private struct MacSpaceSwitcher: View {
+private struct SidebarSpaceSwitcher: View {
     @Environment(AppSession.self) private var session
     @State private var isHovered = false
 
@@ -120,7 +149,7 @@ private struct MacSpaceSwitcher: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, WrTheme.Space.s100)
-            .frame(height: WrTheme.Size.controlLg)
+            .frame(height: WrShellMetrics.isTouch ? 44 : WrTheme.Size.controlLg)
             .background(isHovered ? WrTheme.Colors.bgHover : .clear, in: RoundedRectangle(cornerRadius: WrTheme.Radius.md))
             .contentShape(RoundedRectangle(cornerRadius: WrTheme.Radius.md))
         }
@@ -149,7 +178,7 @@ private struct MacSpaceSwitcher: View {
 
 /// The bottom of the sidebar: who is using the app, or that the private space stays on this
 /// device, and the button to Settings.
-private struct MacSidebarFooter: View {
+private struct SidebarFooter: View {
     let isSettingsSelected: Bool
     let openSettings: () -> Void
     @Environment(AppSession.self) private var session
@@ -243,7 +272,6 @@ private struct SidebarTags: View {
 private struct TagRow: View {
     let tag: DocumentTag
     let action: () -> Void
-    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -253,20 +281,16 @@ private struct TagRow: View {
                     .foregroundStyle(WrTheme.Colors.iconSecondary)
                     .frame(width: 14, height: 14)
                 Text(tag.name)
-                    .wrTextStyle(.bodySmall)
+                    .wrTextStyle(WrShellMetrics.treeText)
                     .foregroundStyle(WrTheme.Colors.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.leading, WrTheme.Space.s300)
             .padding(.trailing, WrTheme.Space.s100)
-            .frame(height: 30)
-            .background(isHovered ? WrTheme.Colors.bgHover : .clear, in: RoundedRectangle(cornerRadius: WrTheme.Radius.md))
-            .contentShape(RoundedRectangle(cornerRadius: WrTheme.Radius.md))
+            .frame(height: WrShellMetrics.treeRowHeight)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .buttonStyle(WrRowButtonStyle())
         .accessibilityIdentifier("sideMenu.tag.\(tag.name)")
     }
 }
-#endif
