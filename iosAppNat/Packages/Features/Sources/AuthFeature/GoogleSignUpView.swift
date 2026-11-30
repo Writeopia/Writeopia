@@ -96,6 +96,9 @@ struct GoogleSignUpView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                    WrBrandMark()
+                        .padding(.bottom, WrTheme.Space.s50)
+
                     WrTitleBlock(
                         eyebrow: "Open space",
                         title: "Choose your username",
@@ -126,6 +129,13 @@ struct GoogleSignUpView: View {
                     )
 
                     WrErrorText(viewModel.errorMessage)
+
+                    // A tall sheet (iPad, Mac): the action right under the form, not across a
+                    // gap at the foot of the sheet.
+                    if !pinsAction {
+                        createButton
+                            .padding(.top, WrTheme.Space.s200)
+                    }
                 }
                 .padding(.horizontal, WrTheme.Space.s300)
                 .padding(.top, WrTheme.Space.s200)
@@ -135,19 +145,14 @@ struct GoogleSignUpView: View {
             .scrollDismissesKeyboard(.interactively)
             // The main action stays at the bottom, above the keyboard on the iPhone.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                WrPrimaryButton("Create account", isLoading: viewModel.isLoading) {
-                    isFocused = false
-                    Task {
-                        if await viewModel.create() { onDone() }
-                    }
+                if pinsAction {
+                    createButton
+                        .padding(.horizontal, WrTheme.Space.s300)
+                        .padding(.vertical, WrTheme.Space.s200)
+                        .frame(maxWidth: 520)
+                        .frame(maxWidth: .infinity)
+                        .background(WrTheme.Colors.bgRaised)
                 }
-                .disabled(!viewModel.canCreate)
-                .accessibilityIdentifier("googleSignUp.create")
-                .padding(.horizontal, WrTheme.Space.s300)
-                .padding(.vertical, WrTheme.Space.s200)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
-                .background(WrTheme.Colors.bgRaised)
             }
             .background(WrTheme.Colors.bgRaised.ignoresSafeArea())
             .wrV4()
@@ -166,11 +171,34 @@ struct GoogleSignUpView: View {
                 }
             }
         }
+        // The sheet's own bar buttons in the v4 accent, not the app's older accent color.
+        .tint(WrTheme.Colors.accent)
         .interactiveDismissDisabled(viewModel.isLoading)
         #if os(iOS)
         .presentationDetents([.large])
         #else
         .frame(minWidth: 440, minHeight: 420)
+        #endif
+    }
+
+    private var createButton: some View {
+        WrPrimaryButton("Create account", isLoading: viewModel.isLoading) {
+            isFocused = false
+            Task {
+                if await viewModel.create() { onDone() }
+            }
+        }
+        .disabled(!viewModel.canCreate)
+        .accessibilityIdentifier("googleSignUp.create")
+    }
+
+    /// The iPhone: the action pinned at the bottom, above the keyboard. (The idiom, not the
+    /// size class: a sheet on the iPad can report a compact width.)
+    private var pinsAction: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
         #endif
     }
 }

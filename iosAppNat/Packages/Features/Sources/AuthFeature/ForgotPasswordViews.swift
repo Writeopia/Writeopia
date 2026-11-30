@@ -179,9 +179,13 @@ struct ForgotPasswordNewPasswordView: View {
     }
 
     var body: some View {
+        // Once changed, the screen says so in its own title and the only way on is signing in.
         AuthStepScreen(
-            title: "Choose a new password",
-            subtitle: Text("For \(viewModel.email).")
+            title: viewModel.didResetPassword ? "Password changed" : "Choose a new password",
+            subtitle: viewModel.didResetPassword
+                ? Text("You can now sign in with your new password.")
+                : Text("For \(viewModel.email)."),
+            hasBack: !viewModel.didResetPassword
         ) {
             if viewModel.didResetPassword {
                 done
@@ -224,26 +228,15 @@ struct ForgotPasswordNewPasswordView: View {
         .animation(.default, value: viewModel.didResetPassword)
     }
 
-    /// "Password changed", in place of the form: the way out is signing in again.
+    /// "Password changed", in place of the form: the title and subtitle say it, this only
+    /// marks it done. The way out is signing in again.
     private var done: some View {
-        HStack(alignment: .top, spacing: WrTheme.Space.s150) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 20))
-                .foregroundStyle(WrTheme.Colors.success)
-            VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
-                Text("Password changed")
-                    .wrTextStyle(.labelLarge)
-                    .foregroundStyle(WrTheme.Colors.textPrimary)
-                Text("You can now sign in with your new password.")
-                    .wrTextStyle(.bodySmall)
-                    .foregroundStyle(WrTheme.Colors.textSecondary)
-            }
-        }
-        .padding(WrTheme.Space.s200)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(WrTheme.Colors.successSubtle, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("forgot.done")
+        Image(systemName: "checkmark.circle.fill")
+            .font(.system(size: 44))
+            .foregroundStyle(WrTheme.Colors.success)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(Text("Password changed"))
+            .accessibilityIdentifier("forgot.done")
     }
 
     private func reset() {

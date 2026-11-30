@@ -46,10 +46,10 @@ struct AdaptiveOnboardingScreen<Content: View, Footer: View>: View {
         .navigationBarBackButtonHidden(true)
         #else
         // Regular width: the way back sits by the card, so the bar has nothing to show.
-        .navigationBarBackButtonHidden(!usesBar)
+        .navigationBarBackButtonHidden(!usesBar || !hasBack)
         .toolbar(usesBar ? .automatic : .hidden, for: .navigationBar)
         .toolbar {
-            if usesBar, let back {
+            if usesBar, hasBack, let back {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(action: back.action) {
                         Label(back.title, systemImage: "chevron.backward")
@@ -96,15 +96,18 @@ struct AuthStepScreen<Content: View, Footer: View>: View {
     private let title: LocalizedStringKey
     private let subtitle: Text?
     private let back: (title: LocalizedStringKey, action: () -> Void)?
+    private let hasBack: Bool
     @ViewBuilder private let content: Content
     @ViewBuilder private let footer: Footer
 
     /// `back` nil: a pushed step, going back pops it. Otherwise the action of leaving.
+    /// `hasBack` false: no way back at all (a step that is over, like "Password changed").
     init(
         eyebrow: LocalizedStringKey = "Open space",
         title: LocalizedStringKey,
         subtitle: Text? = nil,
         back: (title: LocalizedStringKey, action: () -> Void)? = nil,
+        hasBack: Bool = true,
         @ViewBuilder content: () -> Content,
         @ViewBuilder footer: () -> Footer
     ) {
@@ -112,12 +115,13 @@ struct AuthStepScreen<Content: View, Footer: View>: View {
         self.title = title
         self.subtitle = subtitle
         self.back = back
+        self.hasBack = hasBack
         self.content = content()
         self.footer = footer()
     }
 
     var body: some View {
-        AdaptiveOnboardingScreen(width: 440, back: back) {
+        AdaptiveOnboardingScreen(width: 440, back: back, hasBack: hasBack) {
             VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
                 WrBrandMark()
                     .padding(.bottom, WrTheme.Space.s50)
