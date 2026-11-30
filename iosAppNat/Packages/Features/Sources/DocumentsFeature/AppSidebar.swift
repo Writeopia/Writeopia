@@ -16,21 +16,21 @@ public struct AppSidebar: View {
     @Binding private var selection: MainDestination
     @Binding private var columnVisibility: NavigationSplitViewVisibility
     private let router: DocumentsRouter
+    private let isColumn: Bool
     private let onNavigate: () -> Void
     @Environment(AppSession.self) private var session
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    #endif
 
     public init(
         selection: Binding<MainDestination>,
         columnVisibility: Binding<NavigationSplitViewVisibility>,
         router: DocumentsRouter,
+        isColumn: Bool = true,
         onNavigate: @escaping () -> Void = {}
     ) {
         _selection = selection
         _columnVisibility = columnVisibility
         self.router = router
+        self.isColumn = isColumn
         self.onNavigate = onNavigate
     }
 
@@ -61,16 +61,6 @@ public struct AppSidebar: View {
         .wrV4()
         // The tree draws every icon in the same gray, whatever color was picked for it.
         .environment(\.wrMonochromeIcons, true)
-    }
-
-    /// Whether the sidebar is a column beside the documents (Mac, iPad) rather than a screen of
-    /// its own (iPhone). Only a column highlights where the documents are and can be hidden.
-    private var isColumn: Bool {
-        #if os(iOS)
-        horizontalSizeClass != .compact
-        #else
-        true
-        #endif
     }
 
     private func go(to destination: MainDestination) {
@@ -177,13 +167,36 @@ private struct SidebarSpaceSwitcher: View {
 }
 
 /// The bottom of the sidebar: who is using the app, or that the private space stays on this
-/// device, and the button to Settings.
+/// device, and the button to Settings. To the touch the whole row opens Settings: the icon alone
+/// is a small target for the only way there.
 private struct SidebarFooter: View {
     let isSettingsSelected: Bool
     let openSettings: () -> Void
     @Environment(AppSession.self) private var session
 
     var body: some View {
+        #if os(macOS)
+        row {
+            WrIconButton("Settings", systemImage: "slider.horizontal.3", isSelected: isSettingsSelected, action: openSettings)
+                .accessibilityIdentifier("sideMenu.settings")
+        }
+        .accessibilityElement(children: .contain)
+        #else
+        Button(action: openSettings) {
+            row {
+                WrIconButtonLabel(systemImage: "slider.horizontal.3", isSelected: isSettingsSelected)
+            }
+        }
+        .buttonStyle(WrRowButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Settings"))
+        .accessibilityValue(Text(name))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("sideMenu.settings")
+        #endif
+    }
+
+    private func row<Trailing: View>(@ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: WrTheme.Space.s100) {
             avatar
             VStack(alignment: .leading, spacing: 0) {
@@ -204,13 +217,11 @@ private struct SidebarFooter: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            WrIconButton("Settings", systemImage: "slider.horizontal.3", isSelected: isSettingsSelected, action: openSettings)
-                .accessibilityIdentifier("sideMenu.settings")
+            trailing()
         }
         .padding(.leading, WrTheme.Space.s100)
         .padding(.trailing, WrTheme.Space.s50)
         .frame(height: WrTheme.Size.controlXl)
-        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder

@@ -193,6 +193,10 @@ struct SearchView: View {
             .onChange(of: searchFocusRequest) { _, _ in focusField() }
             #if os(macOS)
             .onAppear { focusField() }
+            #else
+            // Opened by the search button of Home (iPhone): the screen is new, so the request
+            // arrives already raised and `onChange` never sees it.
+            .onAppear { if searchFocusRequest > 0 { focusField() } }
             #endif
             .task(id: viewModel.trimmedQuery) {
                 await viewModel.search()
