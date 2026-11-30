@@ -1,0 +1,756 @@
+{
+  "color": {
+    "bg": {
+      "app": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#F2F2F2"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#141414"
+            }
+          }
+        }
+      },
+      "canvas": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFFFFF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#1C1C1C"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FAFAFA"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#242424"
+            }
+          }
+        }
+      },
+      "sunken": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#F2F2F2"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#141414"
+            }
+          }
+        }
+      },
+      "raised": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFFFFF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#242424"
+            }
+          }
+        }
+      },
+      "hover": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#F2F2F2"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#2E2E2E"
+            }
+          }
+        }
+      },
+      "pressed": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#E5E5E5"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#383838"
+            }
+          }
+        }
+      },
+      "selected": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#F9F4FF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#391255"
+            }
+          }
+        }
+      },
+      "inverse": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#242424"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#FAFAFA"
+            }
+          }
+        }
+      }
+    },
+    "text": {
+      "primary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#242424"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#FAFAFA"
+            }
+          }
+        }
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#4D4D4D"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#D1D1D1"
+            }
+          }
+        }
+      },
+      "tertiary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#676767"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#ACACAC"
+            }
+          }
+        }
+      },
+      "disabled": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#858585"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#676767"
+            }
+          }
+        }
+      },
+      "on-accent": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFFFFF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#290441"
+            }
+          }
+        }
+      },
+      "link": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#662D91"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#D4AAFC"
+            }
+          }
+        }
+      },
+      "inverse": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFFFFF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#242424"
+            }
+          }
+        }
+      }
+    },
+    "icon": {
+      "primary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#383838"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#F2F2F2"
+            }
+          }
+        }
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#676767"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#ACACAC"
+            }
+          }
+        }
+      },
+      "tertiary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#858585"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#858585"
+            }
+          }
+        }
+      }
+    },
+    "border": {
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#E5E5E5"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#2E2E2E"
+            }
+          }
+        }
+      },
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#D1D1D1"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#383838"
+            }
+          }
+        }
+      },
+      "strong": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#858585"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#676767"
+            }
+          }
+        }
+      },
+      "focus": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#9C6BC8"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#B88BE3"
+            }
+          }
+        }
+      }
+    },
+    "accent": {
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#662D91"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#D4AAFC"
+            }
+          }
+        }
+      },
+      "hover": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#501777"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#E5CDFF"
+            }
+          }
+        }
+      },
+      "pressed": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#391255"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#F1E5FF"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#F9F4FF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#391255"
+            }
+          }
+        }
+      },
+      "subtle-hover": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#F1E5FF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#501777"
+            }
+          }
+        }
+      },
+      "on-subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#662D91"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#E5CDFF"
+            }
+          }
+        }
+      },
+      "border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#D4AAFC"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#814CAD"
+            }
+          }
+        }
+      }
+    },
+    "ai": {
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#B818AF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#FF99F4"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFF3FD"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#370034"
+            }
+          }
+        }
+      },
+      "on-subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#92008B"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#FFC5F7"
+            }
+          }
+        }
+      }
+    },
+    "brand": {
+      "violet": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#662D91"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#B88BE3"
+            }
+          }
+        }
+      },
+      "magenta": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FF55F3"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#FF55F3"
+            }
+          }
+        }
+      },
+      "ink": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#383838"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#FAFAFA"
+            }
+          }
+        }
+      }
+    },
+    "danger": {
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#D92D20"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#FF8170"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFF4F2"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#430000"
+            }
+          }
+        }
+      },
+      "border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFCEC5"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#880200"
+            }
+          }
+        }
+      }
+    },
+    "success": {
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#007B3E"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#68CC88"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#E6FEEC"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#002A11"
+            }
+          }
+        }
+      }
+    },
+    "warning": {
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#895400"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#F4A33D"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#FFF5EB"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#2E1900"
+            }
+          }
+        }
+      }
+    },
+    "info": {
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#2F6FEB"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#7CAAFF"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#F2F7FF"
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#001852"
+            }
+          }
+        }
+      }
+    },
+    "scrim": {
+      "default": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#000000",
+          "alpha": 0.32
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#000000",
+              "alpha": 0.56
+            }
+          }
+        }
+      }
+    },
+    "shadow": {
+      "key": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#140A1F",
+          "alpha": 0.1
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#000000",
+              "alpha": 0.48
+            }
+          }
+        }
+      },
+      "ambient": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "hex": "#140A1F",
+          "alpha": 0.06
+        },
+        "$extensions": {
+          "io.writeopia.modes": {
+            "dark": {
+              "colorSpace": "srgb",
+              "hex": "#000000",
+              "alpha": 0.32
+            }
+          }
+        }
+      }
+    }
+  }
+}
