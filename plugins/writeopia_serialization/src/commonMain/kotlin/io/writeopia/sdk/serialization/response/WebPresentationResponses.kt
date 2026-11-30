@@ -14,6 +14,8 @@ data class WebPresentationApi(
     val sizeBytes: Long,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Whether the person asking marked it as a favorite (favorites are per person). */
+    val favorite: Boolean = false,
 )
 
 @Serializable

@@ -1,68 +1,30 @@
 import Foundation
 import Testing
-import WrData
 import WrModels
 @testable import DocumentsFeature
 
-/// The same cases as `FolderPresentationsTest.kt`.
-private final class FakePublisher: WebPresentationPublishing {
-    var pages: [WebPresentation] = [
-        WebPresentation(id: "inTalks", documentId: "d", title: "inTalks", url: "https://pages.test/a", updatedAt: 1, folderId: "talks"),
-        WebPresentation(id: "atTop", documentId: "d", title: "atTop", url: "https://pages.test/b", updatedAt: 1, folderId: "root"),
-        WebPresentation(id: "orphan", documentId: "d", title: "orphan", url: "https://pages.test/c", updatedAt: 1, folderId: "deleted"),
-    ]
-    var unpublished: [String] = []
-
-    func publish(documentId: String, title: String, html: String, presentationId: String?, folderId: String?) async throws -> WebPresentation {
-        throw WebPresentationError("not used")
-    }
-
-    func presentations(ofDocument documentId: String) async throws -> [WebPresentation] { [] }
-
-    func workspacePresentations() async throws -> [WebPresentation] { pages }
-
-    func unpublish(id: String) async throws {
-        unpublished.append(id)
-        pages.removeAll { $0.id == id }
-    }
-}
-
+/// The same cases as the folder rules of `NotesUseCase.kt`.
 @Suite struct FolderPresentationsTests {
-    private func model(_ folderId: String?, publisher: FakePublisher? = FakePublisher()) -> FolderPresentationsModel {
-        FolderPresentationsModel(folderId: folderId, publisher: publisher, folderExists: { $0 == "talks" })
-    }
+    private let all = [
+        WebPresentation(id: "inTalks", documentId: "d", title: "inTalks", url: "https://slides.test/a", updatedAt: 1, folderId: "talks"),
+        WebPresentation(id: "atTop", documentId: "d", title: "atTop", url: "https://slides.test/b", updatedAt: 1, folderId: "root"),
+        WebPresentation(id: "orphan", documentId: "d", title: "orphan", url: "https://slides.test/c", updatedAt: 1, folderId: "deleted"),
+    ]
 
     @Test func aFolderShowsThePresentationsPublishedIntoIt() async {
-        let talks = model("talks")
-        await talks.load()
-
-        #expect(talks.presentations.map(\.id) == ["inTalks"])
+        let shown = await FolderPresentations.of(folderId: "talks", in: all) { $0 == "talks" }
+        #expect(shown.map(\.id) == ["inTalks"])
     }
 
     @Test func theTopLevelAlsoShowsThePresentationsWhoseFolderIsGone() async {
-        let top = model("root")
-        await top.load()
-
-        #expect(Set(top.presentations.map(\.id)) == ["atTop", "orphan"])
+        let shown = await FolderPresentations.of(folderId: "root", in: all) { $0 == "talks" }
+        #expect(Set(shown.map(\.id)) == ["atTop", "orphan"])
     }
 
-    @Test func unpublishingTakesTheCardAway() async {
-        let publisher = FakePublisher()
-        let talks = model("talks", publisher: publisher)
-        await talks.load()
-
-        await talks.unpublish(talks.presentations[0])
-
-        #expect(talks.presentations.isEmpty)
-        #expect(publisher.unpublished == ["inTalks"])
-    }
-
-    @Test func favoritesTagsAndTheOfflineSpaceShowNone() async {
-        let favorites = model(nil)
-        let offline = model("talks", publisher: nil)
-        await favorites.load()
-        await offline.load()
-
-        #expect(favorites.presentations.isEmpty && offline.presentations.isEmpty)
+    @Test func aPresentationIsAnItemOfTheMenu() {
+        let item = FolderItem.presentation(all[0])
+        #expect(item.isPresentation && !item.isFolder)
+        #expect(item.route == nil)
+        #expect(FolderItem.Payload(item.payload.rawValue) == FolderItem.Payload(kind: .presentation, id: "inTalks"))
     }
 }

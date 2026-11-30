@@ -14,7 +14,7 @@ public protocol StepStore: AnyObject {
 ///
 /// Steps are rows of their own so an edit writes only what changed; the content of a step is
 /// kept as JSON, which carries nested steps, tags, spans and links as they are.
-public final class LocalDocumentsRepository: DocumentsRepository, StepStore, PresentationsStore {
+public final class LocalDocumentsRepository: DocumentsRepository, StepStore, PresentationsStore, WebPresentationStoring {
     private let directory: URL
     /// The workspace the documents belong to.
     public let workspaceId: String
@@ -475,6 +475,64 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
     public func deleteStepTombstones(_ stepIds: [String]) throws {
         for id in stepIds {
             try db.run("DELETE FROM story_step_tombstone WHERE step_id = ?", [.text(id)])
+        }
+    }
+
+    // MARK: - Published presentations (the local copy of their cards)
+
+    public func storedWebPresentations(workspaceId: String) throws -> [StoredWebPresentation] {
+        try db.query(
+            """
+            SELECT id, document_id, folder_id, title, url, favorite, created_at, updated_at, pending_folder, pending_favorite
+            FROM web_presentation WHERE workspace_id = ?
+            """,
+            [.text(workspaceId)]
+        ) { row in
+            guard let id = row.text(0) else { return nil }
+            return StoredWebPresentation(
+                presentation: WebPresentation(
+                    id: id,
+                    documentId: row.text(1) ?? "",
+                    title: row.text(3) ?? "",
+                    url: row.text(4) ?? "",
+                    updatedAt: row.integer(7) ?? 0,
+                    folderId: row.text(2) ?? WebPresentation.rootFolder,
+                    favorite: (row.integer(5) ?? 0) != 0,
+                    createdAt: row.integer(6) ?? 0
+                ),
+                workspaceId: workspaceId,
+                pendingFolder: (row.integer(8) ?? 0) != 0,
+                pendingFavorite: (row.integer(9) ?? 0) != 0
+            )
+        }
+    }
+
+    public func storeWebPresentations(_ presentations: [StoredWebPresentation]) throws {
+        try db.transaction {
+            for stored in presentations {
+                let presentation = stored.presentation
+                try db.run(
+                    """
+                    INSERT OR REPLACE INTO web_presentation
+                    (id, workspace_id, document_id, folder_id, title, url, favorite, created_at, updated_at, pending_folder, pending_favorite)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        .text(presentation.id), .text(stored.workspaceId), .text(presentation.documentId),
+                        .text(presentation.folderId), .text(presentation.title), .text(presentation.url),
+                        .bool(presentation.favorite), .integer(presentation.createdAt), .integer(presentation.updatedAt),
+                        .bool(stored.pendingFolder), .bool(stored.pendingFavorite),
+                    ]
+                )
+            }
+        }
+    }
+
+    public func deleteWebPresentations(ids: [String]) throws {
+        try db.transaction {
+            for id in ids {
+                try db.run("DELETE FROM web_presentation WHERE id = ?", [.text(id)])
+            }
         }
     }
 
@@ -959,6 +1017,21 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
                 PRIMARY KEY (document_id, tag_id)
             );
             CREATE INDEX IF NOT EXISTS document_tag_link_document ON document_tag_link(document_id);
+
+            CREATE TABLE IF NOT EXISTS web_presentation (
+                id TEXT PRIMARY KEY NOT NULL,
+                workspace_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                folder_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                pending_folder INTEGER NOT NULL DEFAULT 0,
+                pending_favorite INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS web_presentation_workspace ON web_presentation(workspace_id);
             """
         )
     }
@@ -1195,7 +1268,7 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
 
     private static let contentTables = [
         "story_step", "story_step_tombstone", "pending_favorite", "document", "folder",
-        "presentation_step", "presentation", "document_tag_link", "document_tag",
+        "presentation_step", "presentation", "document_tag_link", "document_tag", "web_presentation",
     ]
 
     private static let syncMetaKeys = ["step_deletions_synced_at", "workspace_contents_synced_at", "events_synced_at"]

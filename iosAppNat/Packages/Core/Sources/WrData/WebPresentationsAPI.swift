@@ -12,6 +12,9 @@ public protocol WebPresentationPublishing: AnyObject {
     func presentations(ofDocument documentId: String) async throws -> [WebPresentation]
     /// Every presentation of the workspace, for the documents menu.
     func workspacePresentations() async throws -> [WebPresentation]
+    /// Moves the presentation to `folderId` and/or sets the person's `favorite`, without its page.
+    /// Throws `APIError.notFound` when the workspace has no such presentation.
+    func update(id: String, folderId: String?, favorite: Bool?) async throws -> WebPresentation
     /// Takes the page down: its link stops working.
     func unpublish(id: String) async throws
 }
@@ -68,6 +71,21 @@ public final class WebPresentationsAPI: WebPresentationPublishing {
         return response.presentations
     }
 
+    private struct UpdateBody: Encodable {
+        var folderId: String?
+        var favorite: Bool?
+    }
+
+    public func update(id: String, folderId: String?, favorite: Bool?) async throws -> WebPresentation {
+        let response: PublishResponse = try await translated(presentationId: nil) {
+            try await client.send(.put, "\(base)/web-presentation/\(id)", body: UpdateBody(folderId: folderId, favorite: favorite))
+        }
+        guard let presentation = response.presentation else {
+            throw WebPresentationError(response.error ?? "The presentation could not be changed.")
+        }
+        return presentation
+    }
+
     public func workspacePresentations() async throws -> [WebPresentation] {
         let response: ListResponse = try await translated(presentationId: nil) {
             try await client.get("\(base)/web-presentations")
@@ -76,8 +94,12 @@ public final class WebPresentationsAPI: WebPresentationPublishing {
     }
 
     public func unpublish(id: String) async throws {
-        try await translated(presentationId: id) {
-            try await client.perform(.delete, "\(base)/web-presentation/\(id)")
+        do {
+            try await translated(presentationId: nil) {
+                try await client.perform(.delete, "\(base)/web-presentation/\(id)")
+            }
+        } catch APIError.notFound {
+            // Already gone is as good as unpublished.
         }
         NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
     }

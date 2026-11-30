@@ -9,10 +9,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.items
-import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
@@ -176,9 +172,9 @@ fun NotesCardsScreen(
     contentBottomPadding: Dp = 0.dp,
     /** Shown above the notes, full width, and scrolled with them. */
     header: (@Composable () -> Unit)? = null,
-    /** The presentations Claude Code published into this folder, drawn as cards after the documents. */
-    presentations: List<WebPresentation> = emptyList(),
-    onUnpublishPresentation: (WebPresentation) -> Unit = {},
+    /** A published presentation was clicked: its id and its public link. */
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
     /** Why the last unpublish failed, shown until dismissed. */
     presentationError: String? = null,
     onDismissPresentationError: () -> Unit = {},
@@ -197,7 +193,7 @@ fun NotesCardsScreen(
     when (documents) {
         is ResultData.Complete -> {
             sharedTransitionScope.run {
-                val isEmpty = documents.data.documentUiList.isEmpty() && presentations.isEmpty()
+                val isEmpty = documents.data.documentUiList.isEmpty()
                 // An empty screen doesn't scroll: the header and the message start below the bar.
                 val columnModifier = if (isEmpty) {
                     modifier.padding(top = contentTopPadding, bottom = contentBottomPadding)
@@ -242,7 +238,7 @@ fun NotesCardsScreen(
                                     showTapToStart = showTapToStart,
                                     contentPadding = contentPadding,
                                     header = header,
-                                    presentations = presentations,
+                                    onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
                                 )
                             }
@@ -266,7 +262,7 @@ fun NotesCardsScreen(
                                     showTapToStart = showTapToStart,
                                     contentPadding = contentPadding,
                                     header = header,
-                                    presentations = presentations,
+                                    onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
                                 )
                             }
@@ -289,7 +285,7 @@ fun NotesCardsScreen(
                                     showTapToStart = showTapToStart,
                                     contentPadding = contentPadding,
                                     header = header,
-                                    presentations = presentations,
+                                    onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
                                 )
                             }
@@ -401,8 +397,8 @@ private fun LazyStaggeredGridNotes(
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
-    presentations: List<WebPresentation> = emptyList(),
-    onUnpublishPresentation: (WebPresentation) -> Unit = {},
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
 ) {
     val spacing = 6.dp
 
@@ -450,6 +446,18 @@ private fun LazyStaggeredGridNotes(
                         )
                     }
 
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+
                     is MenuItemUi.FolderUi -> {
                         FolderItem(
                             menuItem,
@@ -468,14 +476,6 @@ private fun LazyStaggeredGridNotes(
                         )
                     }
                 }
-            }
-
-            items(presentations, key = { presentation -> "presentation-${presentation.id}" }) { presentation ->
-                PresentationCard(
-                    presentation = presentation,
-                    onUnpublish = onUnpublishPresentation,
-                    modifier = Modifier.animateItem(),
-                )
             }
         }
     )
@@ -500,8 +500,8 @@ private fun LazyGridNotes(
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
-    presentations: List<WebPresentation> = emptyList(),
-    onUnpublishPresentation: (WebPresentation) -> Unit = {},
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
 ) {
     val spacing = Arrangement.spacedBy(6.dp)
 
@@ -549,6 +549,18 @@ private fun LazyGridNotes(
                         )
                     }
 
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
+                        )
+                    }
+
                     is MenuItemUi.FolderUi -> {
                         FolderItem(
                             menuItem,
@@ -567,14 +579,6 @@ private fun LazyGridNotes(
                         )
                     }
                 }
-            }
-
-            items(presentations, key = { presentation -> "presentation-${presentation.id}" }) { presentation ->
-                PresentationCard(
-                    presentation = presentation,
-                    onUnpublish = onUnpublishPresentation,
-                    modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
-                )
             }
         }
     )
@@ -598,8 +602,8 @@ private fun LazyColumnNotes(
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
-    presentations: List<WebPresentation> = emptyList(),
-    onUnpublishPresentation: (WebPresentation) -> Unit = {},
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
 ) {
     LazyColumn(
         modifier = modifier,
@@ -641,6 +645,18 @@ private fun LazyColumnNotes(
                         )
                     }
 
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+
                     is MenuItemUi.FolderUi -> {
                         FolderItem(
                             menuItem,
@@ -658,14 +674,6 @@ private fun LazyColumnNotes(
                         )
                     }
                 }
-            }
-
-            items(presentations, key = { presentation -> "presentation-${presentation.id}" }) { presentation ->
-                PresentationCard(
-                    presentation = presentation,
-                    onUnpublish = onUnpublishPresentation,
-                    modifier = Modifier.animateItem(),
-                )
             }
         }
     )
@@ -1023,99 +1031,137 @@ private fun DocumentItem(
 }
 
 /**
- * A presentation Claude Code wrote as a web page and published: a click opens it in the browser,
- * the "…" menu copies its link or takes it down (after a confirmation: the link stops working for
- * everyone who has it).
+ * A presentation Claude Code published, among the documents: selected, dragged into folders and
+ * favorited like a document card, with the same border. A click opens it in the browser (or
+ * selects it, while selecting); the "…" menu copies its link or unpublishes it (its link stops
+ * working for everyone, so it asks first).
  */
 @Composable
-private fun PresentationCard(
-    presentation: WebPresentation,
-    onUnpublish: (WebPresentation) -> Unit,
+private fun PresentationItem(
+    presentationUi: MenuItemUi.PresentationUi,
+    selectionListener: (String, Boolean) -> Unit,
+    position: Int,
+    onClick: (String, String) -> Unit,
+    onUnpublish: (String) -> Unit,
+    onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
-
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
     var showMenu by remember { mutableStateOf(false) }
     var confirmUnpublish by remember { mutableStateOf(false) }
+    val backgroundColor = WriteopiaTheme.colorScheme.cardBg
 
-    Box(
-        modifier = modifier
-            .padding(2.dp)
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(WriteopiaTheme.colorScheme.cardBg)
-            .clickable { uriHandler.openUri(presentation.url) }
-            .semantics { testTag = "$PRESENTATION_ITEM_TEST_TAG${presentation.title}" }
-            .padding(16.dp)
-    ) {
-        Column(modifier = Modifier.padding(end = 28.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = WrIcons.play,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
+    SelectableByDrag(Modifier.padding(2.dp)) { isInsideDrag ->
+        if (isInsideDrag != null) {
+            LaunchedEffect(isInsideDrag) {
+                selectionListener(presentationUi.documentId, isInsideDrag)
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = presentation.title.ifBlank { "Untitled presentation" },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Presentation · on the web",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
         }
 
-        Box(modifier = Modifier.align(Alignment.TopEnd)) {
-            Icon(
-                imageVector = WrIcons.moreHoriz,
-                contentDescription = "Presentation options",
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { showMenu = true }
-                    .padding(4.dp)
-                    .size(20.dp)
-            )
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Open in the browser") },
-                    onClick = {
-                        showMenu = false
-                        uriHandler.openUri(presentation.url)
+        SwipeBox(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .background(backgroundColor)
+                .cardBorder(presentationUi.selected)
+                .clickable { onClick(presentationUi.documentId, presentationUi.url) }
+                .semantics { testTag = "$PRESENTATION_ITEM_TEST_TAG${presentationUi.title}" },
+            isOnEditState = presentationUi.selected,
+            swipeListener = { state -> selectionListener(presentationUi.documentId, state) },
+            cornersShape = MaterialTheme.shapes.large,
+            defaultColor = backgroundColor,
+            activeColor = backgroundColor
+        ) {
+            DragCardTarget(
+                position = Rank.at(position),
+                dataToDrop = DropInfo(presentationUi, Rank.at(position)),
+                iconTintOnHover = MaterialTheme.colorScheme.onBackground,
+                onIconClick = onDragIconClick,
+                dragOnLongPress = true
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp).padding(end = 44.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = WrIcons.play,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Copy link") },
-                    onClick = {
-                        showMenu = false
-                        clipboard.setText(AnnotatedString(presentation.url))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = presentationUi.title.ifBlank { "Untitled presentation" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Presentation · on the web",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (presentationUi.isFavorite) {
+                        Icon(
+                            imageVector = WrIcons.favorites,
+                            contentDescription = "Favorite",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Unpublish", color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        showMenu = false
-                        confirmUnpublish = true
+                    Box {
+                        Icon(
+                            imageVector = WrIcons.moreHoriz,
+                            contentDescription = "Presentation options",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { showMenu = true }
+                                .padding(4.dp)
+                                .size(20.dp)
+                        )
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Open in the browser") },
+                                onClick = {
+                                    showMenu = false
+                                    uriHandler.openUri(presentationUi.url)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Copy link") },
+                                onClick = {
+                                    showMenu = false
+                                    clipboard.setText(AnnotatedString(presentationUi.url))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Unpublish", color = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMenu = false
+                                    confirmUnpublish = true
+                                }
+                            )
+                        }
                     }
-                )
+                }
             }
         }
     }
@@ -1124,12 +1170,12 @@ private fun PresentationCard(
         AlertDialog(
             onDismissRequest = { confirmUnpublish = false },
             title = { Text("Unpublish this presentation?") },
-            text = { Text("The link of \"${presentation.title}\" will stop working for everyone who has it.") },
+            text = { Text("The link of \"${presentationUi.title}\" will stop working for everyone who has it.") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         confirmUnpublish = false
-                        onUnpublish(presentation)
+                        onUnpublish(presentationUi.documentId)
                     }
                 ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
             },

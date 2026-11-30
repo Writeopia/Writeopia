@@ -267,6 +267,14 @@ CREATE TABLE web_presentation_entity (
   updated_at BIGINT NOT NULL
 );
 
+CREATE TABLE user_presentation_favorite_entity (
+  user_id TEXT NOT NULL,
+  presentation_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, presentation_id)
+);
+
 CREATE INDEX idx_document_workspace_id ON document_entity(workspace_id);
 CREATE INDEX idx_document_parent_id ON document_entity(parent_document_id);
 CREATE INDEX idx_folder_workspace_id ON folder_entity(workspace_id);

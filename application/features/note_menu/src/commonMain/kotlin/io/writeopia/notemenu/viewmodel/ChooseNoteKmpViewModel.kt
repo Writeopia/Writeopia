@@ -2,6 +2,8 @@
 
 package io.writeopia.notemenu.viewmodel
 
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.collectLatest
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -48,8 +50,8 @@ import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
-import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationsApi
+import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.sdk.preview.PreviewParser
 import io.writeopia.ui.keyboard.KeyboardEvent
 import kotlinx.coroutines.Dispatchers
@@ -104,8 +106,8 @@ internal class ChooseNoteKmpViewModel(
     private val supportedImageFiles: Set<String> = setOf("jpg", "jpeg", "png"),
     /** Picks the AI of the summaries: the one the user selected, local or cloud. */
     private val aiClients: AiClients? = null,
-    /** The presentations Claude Code published; null where the app can't read them. */
-    private val webPresentationsApi: WebPresentationsApi? = null,
+    /** Says when this app published or unpublished a presentation, to read them again. */
+    private val presentationChanges: Flow<Unit> = WebPresentationsApi.changes,
     private val documentsSummarizer: DocumentsSummarizer = DocumentsSummarizer(
         notesUseCase = notesUseCase,
         authRepository = authRepository,
@@ -117,37 +119,31 @@ internal class ChooseNoteKmpViewModel(
 
     override val currentFolderId: String get() = notesNavigation.id
 
-    private val folderPresentations: FolderPresentations? by lazy {
-        val folderId = when (notesNavigation) {
-            NotesNavigation.Root -> Folder.ROOT_PATH
-            is NotesNavigation.Folder -> notesNavigation.id
-            NotesNavigation.Favorites, is NotesNavigation.Tag -> null
+    private val _presentationError = MutableStateFlow<String?>(null)
+    override val presentationError: StateFlow<String?> = _presentationError.asStateFlow()
+
+    override fun unpublishPresentation(id: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            notesUseCase.unpublishPresentations(setOf(id), getWorkspaceId()).onFailure { error ->
+                _presentationError.value = error.message
+            }
         }
-        webPresentationsApi?.let { api ->
-            FolderPresentations(
-                scope = viewModelScope,
-                api = api,
-                authRepository = authRepository,
-                folderId = folderId,
-                folderExists = { id -> notesUseCase.getFolderById(id)?.takeIf { !it.deleted } != null },
-            ).also { it.start() }
-        }
-    }
-
-    override val publishedPresentations: StateFlow<List<WebPresentation>> by lazy {
-        folderPresentations?.presentations ?: MutableStateFlow(emptyList())
-    }
-
-    override val presentationError: StateFlow<String?> by lazy {
-        folderPresentations?.error ?: MutableStateFlow(null)
-    }
-
-    override fun unpublishPresentation(presentation: WebPresentation) {
-        folderPresentations?.unpublish(presentation)
     }
 
     override fun clearPresentationError() {
-        folderPresentations?.clearError()
+        _presentationError.value = null
+    }
+
+    init {
+        // The local copy of the published presentations follows the backend: when the screen
+        // opens and whenever this app publishes or unpublishes one. Offline, the copy stays.
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(authRepository.listenForWorkspace(), presentationChanges.onStart { emit(Unit) }) { workspace, _ ->
+                workspace
+            }.collectLatest { workspace ->
+                if (workspace.id != Workspace.disconnectedWorkspace().id) notesUseCase.syncPresentations(workspace.id)
+            }
+        }
     }
 
     override val hasSelectedNotes: StateFlow<Boolean> by lazy {
@@ -160,7 +156,7 @@ internal class ChooseNoteKmpViewModel(
         combine(selectedNotes, menuItemsState) { selectedIds, items ->
             (items as? ResultData.Complete<List<MenuItem>>)
                 ?.data
-                ?.any { item -> item is Folder && selectedIds.contains(item.id) }
+                ?.any { item -> (item is Folder || item is PresentationMenuItem) && selectedIds.contains(item.id) }
                 ?: false
         }.stateIn(viewModelScope, SharingStarted.Lazily, false)
     }
@@ -504,9 +500,17 @@ internal class ChooseNoteKmpViewModel(
 
             val documentIds = menuItems.filterIsInstance<Document>().map { it.id }
             val folderIds = menuItems.filterIsInstance<Folder>().map { it.id }
+            val presentationIds = menuItems.filterIsInstance<PresentationMenuItem>().map { it.id }.toSet()
+
+            // Deleting a published presentation unpublishes it: its link stops working.
+            if (presentationIds.isNotEmpty()) {
+                notesUseCase.unpublishPresentations(presentationIds, workspaceId).onFailure { error ->
+                    _presentationError.value = error.message
+                }
+            }
 
             // Soft delete locally first (optimistic delete - items disappear from UI)
-            notesUseCase.deleteNotes(selected, workspaceId)
+            notesUseCase.deleteNotes(selected - presentationIds, workspaceId)
             clearSelection()
             askToDelete.value = false
 
@@ -516,7 +520,7 @@ internal class ChooseNoteKmpViewModel(
             // If backend sync succeeded, hard delete locally
             // If sync failed, items remain soft-deleted and will be retried during EventSync
             if (syncSuccess) {
-                notesUseCase.hardDeleteNotes(selected, workspaceId)
+                notesUseCase.hardDeleteNotes(selected - presentationIds, workspaceId)
             }
         }
     }
@@ -620,6 +624,7 @@ internal class ChooseNoteKmpViewModel(
                 notesUseCase.favoriteDocuments(selectedIds, workspaceId)
             }
             sendPendingFavorites()
+            if (workspaceId != Workspace.disconnectedWorkspace().id) notesUseCase.syncPresentations(workspaceId)
         }
     }
 

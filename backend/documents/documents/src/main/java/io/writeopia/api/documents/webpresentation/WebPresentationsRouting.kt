@@ -13,6 +13,8 @@ import io.ktor.server.routing.Routing
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.api.core.auth.utils.requirePremiumUserId
 import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.app.endpoints.EndPoints
@@ -140,10 +142,36 @@ fun Routing.webPresentationsRoute(
         val workspaceId = call.pathParameters["workspaceId"].orEmpty()
 
         runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val favorites = service.favorites(userId, workspaceId)
             call.respond(
                 HttpStatusCode.OK,
-                WebPresentationsResponse(service.listWorkspace(workspaceId).map { it.toApi() })
+                WebPresentationsResponse(service.listWorkspace(workspaceId).map { it.toApi(it.id in favorites) })
             )
+        }
+    }
+
+    put("/${EndPoints.webPresentation()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@put
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<UpdateWebPresentationRequest>()
+            } catch (e: Exception) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            val updated = service.update(workspaceId, presentationId, userId, request.folderId, request.favorite)
+            if (updated == null) {
+                call.respond(
+                    HttpStatusCode.NotFound,
+                    PublishWebPresentationResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            } else {
+                val favorite = presentationId in service.favorites(userId, workspaceId)
+                call.respond(HttpStatusCode.OK, PublishWebPresentationResponse(presentation = updated.toApi(favorite)))
+            }
         }
     }
 

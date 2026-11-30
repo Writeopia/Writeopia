@@ -26,6 +26,6 @@ import WrNetwork
         let json = #"{"id":"p1","documentId":"d1","title":"Sky","url":"https://pages.test/p1","sizeBytes":12,"createdAt":1,"updatedAt":2}"#
         let presentation = try JSONDecoder().decode(WebPresentation.self, from: Data(json.utf8))
 
-        #expect(presentation == WebPresentation(id: "p1", documentId: "d1", title: "Sky", url: "https://pages.test/p1", updatedAt: 2))
+        #expect(presentation == WebPresentation(id: "p1", documentId: "d1", title: "Sky", url: "https://pages.test/p1", updatedAt: 2, createdAt: 1))
     }
 }

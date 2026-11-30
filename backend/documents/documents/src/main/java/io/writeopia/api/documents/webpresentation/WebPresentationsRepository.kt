@@ -33,7 +33,32 @@ internal fun WriteopiaDbBackend.webPresentationsOfWorkspace(workspaceId: String)
     webPresentationEntityQueries.selectByWorkspaceId(workspaceId).executeAsList().map { it.toRow() }
 
 internal fun WriteopiaDbBackend.deleteWebPresentation(id: String, workspaceId: String) {
-    webPresentationEntityQueries.deleteById(id, workspaceId)
+    transaction {
+        userPresentationFavoriteEntityQueries.deleteByPresentation(id)
+        webPresentationEntityQueries.deleteById(id, workspaceId)
+    }
+}
+
+internal fun WriteopiaDbBackend.moveWebPresentation(id: String, workspaceId: String, folderId: String) {
+    webPresentationEntityQueries.updateFolder(folderId, id, workspaceId)
+}
+
+/** The presentations [userId] marked as favorites in [workspaceId]. */
+internal fun WriteopiaDbBackend.favoritePresentationIds(userId: String, workspaceId: String): Set<String> =
+    userPresentationFavoriteEntityQueries.selectByUserAndWorkspace(userId, workspaceId).executeAsList().toSet()
+
+internal fun WriteopiaDbBackend.setPresentationFavorite(
+    userId: String,
+    presentationId: String,
+    workspaceId: String,
+    favorite: Boolean,
+    now: Long,
+) {
+    if (favorite) {
+        userPresentationFavoriteEntityQueries.insert(userId, presentationId, workspaceId, now)
+    } else {
+        userPresentationFavoriteEntityQueries.delete(userId, presentationId)
+    }
 }
 
 data class WebPresentationRow(
@@ -48,7 +73,7 @@ data class WebPresentationRow(
     val createdAt: Long,
     val updatedAt: Long,
 ) {
-    fun toApi() = WebPresentationApi(
+    fun toApi(favorite: Boolean = false) = WebPresentationApi(
         id = id,
         documentId = documentId,
         folderId = folderId,
@@ -57,6 +82,7 @@ data class WebPresentationRow(
         sizeBytes = sizeBytes,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        favorite = favorite,
     )
 }
 

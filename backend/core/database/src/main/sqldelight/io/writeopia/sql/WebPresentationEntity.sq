@@ -45,6 +45,11 @@ ON CONFLICT(id) DO
 UPDATE SET folder_id=excluded.folder_id, user_id=excluded.user_id, title=excluded.title, url=excluded.url,
 size_bytes=excluded.size_bytes, updated_at=excluded.updated_at;
 
+updateFolder:
+UPDATE web_presentation_entity
+SET folder_id = ?
+WHERE id = ? AND workspace_id = ?;
+
 deleteById:
 DELETE
 FROM web_presentation_entity

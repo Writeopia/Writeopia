@@ -12,5 +12,11 @@ data class FolderMove(
     val folderTitle: String?,
     val items: List<MovedItem>,
 ) {
-    data class MovedItem(val id: String, val isFolder: Boolean, val previousParentId: String)
+    data class MovedItem(
+        val id: String,
+        val isFolder: Boolean,
+        val previousParentId: String,
+        /** A published presentation: its move is sent with the presentations' sync. */
+        val isPresentation: Boolean = false,
+    )
 }

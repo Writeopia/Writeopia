@@ -295,6 +295,13 @@ public final class AppSession {
         return WebPresentationsAPI(client: client, workspaceId: workspace.id)
     }
 
+    /// The cards of the published presentations in the documents menu: a local copy, synced with
+    /// the backend, so they show offline. Nil outside an online workspace.
+    public var presentationCards: WebPresentationsRepository? {
+        guard spaceType == .online, let workspace, workspace.id != Workspace.localId else { return nil }
+        return WebPresentationsRepository(store: localDocuments, api: webPresentations, workspaceId: workspace.id)
+    }
+
     // MARK: - Space
 
     public func chooseOfflineSpace() {

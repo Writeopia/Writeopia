@@ -4,6 +4,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -32,13 +34,19 @@ data class WebPresentation(
     val updatedAt: Long,
     /** The folder whose documents menu shows it, [ROOT_FOLDER] for the top level. */
     val folderId: String = ROOT_FOLDER,
+    /** Whether the person marked it as a favorite (favorites are per person). */
+    val favorite: Boolean = false,
+    val createdAt: Long = updatedAt,
 ) {
     companion object {
         const val ROOT_FOLDER = "root"
     }
 }
 
-class WebPresentationException(message: String) : Exception(message)
+open class WebPresentationException(message: String) : Exception(message)
+
+/** The workspace has no such presentation (unpublished, maybe on another device). */
+class WebPresentationNotFound(message: String) : WebPresentationException(message)
 
 /**
  * The presentations written as web pages (by Claude Code) of an online workspace: the backend
@@ -104,6 +112,35 @@ class WebPresentationsApi(
         json.decodeFromString<WebPresentationsResponse>(text).presentations.map { it.toModel() }
     }
 
+    /** Moves the presentation to [folderId] and/or sets the person's [favorite], without its page. */
+    suspend fun update(
+        workspaceId: String,
+        presentationId: String,
+        folderId: String? = null,
+        favorite: Boolean? = null,
+    ): ResultData<WebPresentation> = request {
+        val response = client.put("$baseUrl/${EndPoints.webPresentation(workspaceId, presentationId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    UpdateWebPresentationRequest.serializer(),
+                    UpdateWebPresentationRequest(folderId = folderId, favorite = favorite)
+                )
+            )
+        }
+        val text = response.bodyAsText()
+        if (response.status == HttpStatusCode.NotFound) throw WebPresentationNotFound("No presentation $presentationId.")
+        val presentation = try {
+            json.decodeFromString<PublishWebPresentationResponse>(text).presentation
+        } catch (e: SerializationException) {
+            null
+        }
+        if (!response.status.isSuccess() || presentation == null) {
+            throw WebPresentationException(errorMessage(response.status, text))
+        }
+        presentation.toModel()
+    }
+
     /** Every presentation of the workspace, for the documents menu. */
     suspend fun workspacePresentations(workspaceId: String): ResultData<List<WebPresentation>> = request {
         val response = client.get("$baseUrl/${EndPoints.workspaceWebPresentations(workspaceId)}")
@@ -115,7 +152,10 @@ class WebPresentationsApi(
     /** Takes the page down: its link stops working. */
     suspend fun unpublish(workspaceId: String, presentationId: String): ResultData<Unit> = request {
         val response = client.delete("$baseUrl/${EndPoints.webPresentation(workspaceId, presentationId)}")
-        if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, response.bodyAsText()))
+        // Already gone is as good as unpublished.
+        if (!response.status.isSuccess() && response.status != HttpStatusCode.NotFound) {
+            throw WebPresentationException(errorMessage(response.status, response.bodyAsText()))
+        }
         changes.tryEmit(Unit)
     }
 
@@ -152,4 +192,6 @@ private fun WebPresentationApi.toModel() = WebPresentation(
     url = url,
     updatedAt = updatedAt,
     folderId = folderId,
+    favorite = favorite,
+    createdAt = createdAt,
 )
