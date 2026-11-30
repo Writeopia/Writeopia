@@ -145,6 +145,17 @@ private struct SpaceChoiceLayout: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        #if os(iOS)
+        // There is no navigation bar here: a band of material under the status bar keeps the
+        // scrolled title from running under the time.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
+        }
+        // While the dark room is held, the status bar's dark text would vanish on it.
+        .statusBarHidden(hovered == .privateSpace)
+        #endif
         .background {
             ZStack {
                 WrTheme.Colors.bgApp

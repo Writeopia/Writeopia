@@ -118,32 +118,18 @@ struct LoginView: View {
     }
 
     var body: some View {
-        WrOnboardingScreen(width: 440, back: backToSpaces) {
+        AdaptiveOnboardingScreen(width: 440, back: ("Choose space", session.switchSpace)) {
             if viewModel.isGoogleLoading && Self.showsGoogleWaiting {
                 googleWaiting
             } else {
                 form
             }
         }
-        .scrollDismissesKeyboard(.interactively)
         .animation(.default, value: viewModel.errorMessage)
         .animation(.default, value: viewModel.isGoogleLoading)
         .sheet(item: $viewModel.googleSignUp) { signUp in
             GoogleSignUpView(viewModel: signUp) { viewModel.googleSignUp = nil }
         }
-        #if os(iOS)
-        // The Mac shows the way back inside the screen (`backToSpaces`); a toolbar button there
-        // would be a second one in the title bar.
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button {
-                    session.switchSpace()
-                } label: {
-                    Label("Choose space", systemImage: "chevron.backward")
-                }
-            }
-        }
-        #endif
     }
 
     /// The Mac opens Google in the browser, so the window says to go there. iOS shows Google's
@@ -241,16 +227,6 @@ struct LoginView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, WrTheme.Space.s100)
             }
-    }
-
-    /// A Mac window has no navigation bar for the way back, so the screen shows it; on iOS the
-    /// toolbar has it.
-    private var backToSpaces: (title: LocalizedStringKey, action: () -> Void)? {
-        #if os(macOS)
-        return ("Choose space", session.switchSpace)
-        #else
-        return nil
-        #endif
     }
 
     private func logIn() {

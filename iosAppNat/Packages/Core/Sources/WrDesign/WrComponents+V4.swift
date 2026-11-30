@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // Components of the v4 redesign. Each one matches a component of the Figma library (page
 // "01 Components · v4") with the same name without the `Wr` prefix: `WrPill` is `v4/Pill`.
@@ -653,9 +656,10 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                 .padding(WrTheme.Space.s300)
                 // At least the window's height, so the card sits in the middle.
                 .frame(minHeight: proxy.size.height)
+                .background { KeyboardDismissArea() }
             }
+            .keyboardDismissing()
         }
-        .scrollDismissesKeyboard(.interactively)
         .background(WrTheme.Colors.bgApp)
     }
 
@@ -677,19 +681,22 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
 
     /// The phone: the step is the screen. 20 pt margins like the system's readable width.
     private var compact: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if let back {
-                    WrBackButton(back.title, action: back.action)
-                        .padding(.bottom, WrTheme.Space.s200)
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let back {
+                        WrBackButton(back.title, action: back.action)
+                            .padding(.bottom, WrTheme.Space.s200)
+                    }
+                    content
                 }
-                content
+                .padding(.horizontal, Self.compactMargin)
+                .padding(.vertical, WrTheme.Space.s300)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .background { KeyboardDismissArea() }
             }
-            .padding(.horizontal, Self.compactMargin)
-            .padding(.vertical, WrTheme.Space.s300)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .keyboardDismissing()
         }
-        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if hasFooter {
                 VStack(spacing: WrTheme.Space.s100) {
@@ -706,6 +713,44 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     }
 
     private static var compactMargin: CGFloat { WrTheme.Space.s200 + WrTheme.Space.s50 }
+}
+
+/// The empty part of an onboarding step: a tap there puts the keyboard away, like tapping
+/// outside a form in the system's own screens. It sits behind the fields, which keep their taps.
+private struct KeyboardDismissArea: View {
+    var body: some View {
+        #if os(iOS)
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture { WrKeyboard.dismiss() }
+        #else
+        Color.clear
+        #endif
+    }
+}
+
+private extension View {
+    /// The keyboard goes away as soon as the step is dragged, even when it is short enough not
+    /// to scroll (it still bounces, so the drag registers).
+    @ViewBuilder
+    func keyboardDismissing() -> some View {
+        #if os(iOS)
+        scrollDismissesKeyboard(.immediately)
+            .scrollBounceBehavior(.always, axes: .vertical)
+        #else
+        self
+        #endif
+    }
+}
+
+/// Puts the keyboard away, whichever field has it.
+public enum WrKeyboard {
+    @MainActor
+    public static func dismiss() {
+        #if canImport(UIKit)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+    }
 }
 
 public extension WrOnboardingScreen where Footer == EmptyView {
@@ -1063,6 +1108,10 @@ public struct WrSpaceCard: View {
     private let isDimmed: Bool
     private let isCompact: Bool
     private let actionIdentifier: String
+    #if os(iOS)
+    /// When the finger went down on the card, to tell a tap from a hold.
+    @State private var pressedAt: Date?
+    #endif
     private let onHover: (Bool) -> Void
     private let action: () -> Void
 
@@ -1104,13 +1153,14 @@ public struct WrSpaceCard: View {
 
     public var body: some View {
         #if os(iOS)
-        // Touch: the whole card is a button. Holding it down does what the pointer does on the
-        // Mac (highlight it, dim the other, light or darken the room), lifting the finger
-        // enters, and scrolling away cancels, like any button.
-        Button(action: action) {
+        // Touch: the whole card is a button. A tap enters. Holding it down does what the pointer
+        // does on the Mac (highlight it, dim the other, light or darken the room) for as long as
+        // the finger stays; lifting it after a hold only ends the preview, and scrolling away
+        // cancels, like any button. VoiceOver's activation has no press, so it enters.
+        Button(action: tapped) {
             card
         }
-        .buttonStyle(SpaceCardPressStyle(onPress: onHover))
+        .buttonStyle(SpaceCardPressStyle(onPress: pressChanged))
         .onHover(perform: onHover)
         .accessibilityLabel(Text(actionTitle))
         .accessibilityHint(Text(description))
@@ -1188,6 +1238,23 @@ public struct WrSpaceCard: View {
         .animation(.easeInOut(duration: 0.2), value: isHighlighted)
         .animation(.easeInOut(duration: 0.2), value: isDimmed)
     }
+
+    #if os(iOS)
+    /// Longer than this, a press is a hold (the preview), not a tap.
+    private static let holdDuration: TimeInterval = 0.4
+
+    private func pressChanged(_ isPressed: Bool) {
+        if isPressed { pressedAt = .now }
+        onHover(isPressed)
+    }
+
+    private func tapped() {
+        let held = pressedAt.map { Date.now.timeIntervalSince($0) } ?? 0
+        pressedAt = nil
+        guard held < Self.holdDuration else { return }
+        action()
+    }
+    #endif
 
     /// The action at the foot of the card. Inside the card's own button on iOS it is only drawn
     /// (a button in a button would take the touch from the card).

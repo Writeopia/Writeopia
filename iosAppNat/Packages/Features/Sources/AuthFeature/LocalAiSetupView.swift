@@ -11,7 +11,20 @@ public struct LocalAiSetupView: View {
     public init() {}
 
     public var body: some View {
-        WrOnboardingScreen(width: WrTheme.Size.dialogMd, back: ("Choose space", session.retreatOfflineSetup), footerSpacing: WrTheme.Space.s300) {
+        // The iPhone's way back is in a navigation bar (see `AdaptiveOnboardingScreen`).
+        #if os(iOS)
+        NavigationStack { screen }
+        #else
+        screen
+        #endif
+    }
+
+    private var screen: some View {
+        AdaptiveOnboardingScreen(
+            width: WrTheme.Size.dialogMd,
+            back: ("Choose space", session.retreatOfflineSetup),
+            footerSpacing: WrTheme.Space.s300
+        ) {
             VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
                 WrTitleBlock(eyebrow: Self.eyebrow, title: "Set up AI", subtitle: Self.subtitle)
 

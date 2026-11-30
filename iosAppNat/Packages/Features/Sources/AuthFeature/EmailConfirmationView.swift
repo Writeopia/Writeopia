@@ -89,7 +89,7 @@ public struct EmailConfirmationView: View {
             AuthStepScreen(
                 title: "Confirm your email",
                 subtitle: Text("Enter the code we sent to \(viewModel.email)."),
-                back: macBack
+                back: ("Back to sign in", viewModel.cancel)
             ) {
                 AuthField("Confirmation code") {
                     WrTextField("Confirmation code", text: $viewModel.code, systemImage: "number", kind: .code)
@@ -118,27 +118,7 @@ public struct EmailConfirmationView: View {
             }
             .defaultFocus($isFocused, true)
             .animation(.default, value: viewModel.errorMessage)
-            #if os(iOS)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        viewModel.cancel()
-                    } label: {
-                        Label("Back to sign in", systemImage: "chevron.backward")
-                    }
-                }
-            }
-            #endif
         }
-    }
-
-    /// Not a pushed screen: the way back is to the sign in, in the window on the Mac.
-    private var macBack: (title: LocalizedStringKey, action: () -> Void)? {
-        #if os(macOS)
-        return ("Back to sign in", viewModel.cancel)
-        #else
-        return nil
-        #endif
     }
 
     private func confirm() {

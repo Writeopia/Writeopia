@@ -1,12 +1,96 @@
 import SwiftUI
 import WrDesign
 
+/// The way back of an onboarding screen, the same on every platform: where the width is
+/// regular (Mac, iPad) it is the v4 "← title" above the card, next to it; on the iPhone it is
+/// the navigation bar's own back button. `back` nil means the screen was pushed and goes back
+/// by popping; otherwise it is the action of leaving (back to the spaces, to the sign in).
+///
+/// Needs a `NavigationStack` around it on iOS for the iPhone's bar.
+struct AdaptiveOnboardingScreen<Content: View, Footer: View>: View {
+    private let width: CGFloat
+    private let back: (title: LocalizedStringKey, action: () -> Void)?
+    private let hasBack: Bool
+    private let footerSpacing: CGFloat
+    @ViewBuilder private let content: Content
+    @ViewBuilder private let footer: Footer
+    @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    init(
+        width: CGFloat,
+        back: (title: LocalizedStringKey, action: () -> Void)?,
+        hasBack: Bool = true,
+        footerSpacing: CGFloat = WrTheme.Space.s200,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder footer: () -> Footer
+    ) {
+        self.width = width
+        self.back = back
+        self.hasBack = hasBack
+        self.footerSpacing = footerSpacing
+        self.content = content()
+        self.footer = footer()
+    }
+
+    var body: some View {
+        WrOnboardingScreen(width: width, back: inScreenBack, footerSpacing: footerSpacing) {
+            content
+        } footer: {
+            footer
+        }
+        .toolbarTitleDisplayMode(.inline)
+        #if os(macOS)
+        .navigationBarBackButtonHidden(true)
+        #else
+        // Regular width: the way back sits by the card, so the bar has nothing to show.
+        .navigationBarBackButtonHidden(!usesBar)
+        .toolbar(usesBar ? .automatic : .hidden, for: .navigationBar)
+        .toolbar {
+            if usesBar, let back {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(action: back.action) {
+                        Label(back.title, systemImage: "chevron.backward")
+                    }
+                    // Like the system's back button of the pushed steps, not the accent.
+                    .tint(WrTheme.Colors.textPrimary)
+                }
+            }
+        }
+        #endif
+    }
+
+    /// The iPhone: the navigation bar has the way back.
+    private var usesBar: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
+    private var inScreenBack: (title: LocalizedStringKey, action: () -> Void)? {
+        guard hasBack, !usesBar else { return nil }
+        return back ?? ("Back", { dismiss() })
+    }
+}
+
+extension AdaptiveOnboardingScreen where Footer == EmptyView {
+    init(
+        width: CGFloat,
+        back: (title: LocalizedStringKey, action: () -> Void)?,
+        hasBack: Bool = true,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(width: width, back: back, hasBack: hasBack, content: content, footer: { EmptyView() })
+    }
+}
+
 /// One step of the open space's side routes (password recovery, sign up, email confirmation),
 /// on the v4 look of "Welcome back": the mark, an eyebrow, a title and a subtitle, then the
 /// fields. The main action goes in `footer`, so on the iPhone it stays above the keyboard.
-///
-/// Pushed inside the auth `NavigationStack`: on iOS the navigation bar keeps its back button
-/// (and the swipe back); a Mac window has no bar for it, so the screen shows it instead.
 struct AuthStepScreen<Content: View, Footer: View>: View {
     private let eyebrow: LocalizedStringKey
     private let title: LocalizedStringKey
@@ -14,9 +98,8 @@ struct AuthStepScreen<Content: View, Footer: View>: View {
     private let back: (title: LocalizedStringKey, action: () -> Void)?
     @ViewBuilder private let content: Content
     @ViewBuilder private let footer: Footer
-    @Environment(\.dismiss) private var dismiss
 
-    /// `back` replaces the way back of the navigation stack, e.g. for a step that isn't pushed.
+    /// `back` nil: a pushed step, going back pops it. Otherwise the action of leaving.
     init(
         eyebrow: LocalizedStringKey = "Open space",
         title: LocalizedStringKey,
@@ -34,7 +117,7 @@ struct AuthStepScreen<Content: View, Footer: View>: View {
     }
 
     var body: some View {
-        WrOnboardingScreen(width: 440, back: macBack) {
+        AdaptiveOnboardingScreen(width: 440, back: back) {
             VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
                 WrBrandMark()
                     .padding(.bottom, WrTheme.Space.s50)
@@ -55,18 +138,6 @@ struct AuthStepScreen<Content: View, Footer: View>: View {
         } footer: {
             footer
         }
-        .toolbarTitleDisplayMode(.inline)
-        #if os(macOS)
-        .navigationBarBackButtonHidden(true)
-        #endif
-    }
-
-    private var macBack: (title: LocalizedStringKey, action: () -> Void)? {
-        #if os(macOS)
-        return back ?? ("Back", { dismiss() })
-        #else
-        return back
-        #endif
     }
 }
 
