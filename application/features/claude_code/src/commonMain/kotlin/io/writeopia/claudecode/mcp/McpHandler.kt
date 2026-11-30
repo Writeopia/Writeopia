@@ -106,6 +106,8 @@ class McpHandler(
 
             LIST_FOLDERS -> documents.listFolders()
 
+            LIST_DOCUMENTS -> documents.listDocuments(argument("folder_id"))
+
             FINISH -> documents.finish()
 
             SET_HEADER_IMAGE -> documents.setHeaderImage(argument("document_id"), argument("description"))
@@ -159,6 +161,8 @@ class McpHandler(
                 )
 
                 is LiveDocuments.Outcome.Folders -> toolText(FolderTree.describe(outcome.folders, outcome.currentFolderId))
+
+                is LiveDocuments.Outcome.Documents -> toolText(DocumentList.describe(outcome.folder, outcome.documents))
 
                 is LiveDocuments.Outcome.Failed -> toolText(outcome.reason, isError = true)
 
@@ -218,6 +222,7 @@ class McpHandler(
         const val APPEND = "append_to_document"
         const val CREATE_FOLDER = "create_folder"
         const val LIST_FOLDERS = "list_folders"
+        const val LIST_DOCUMENTS = "list_documents"
         const val FINISH = "finish_writing"
         const val SET_HEADER_IMAGE = "set_header_image"
         const val LIST_TAGS = "list_tags"
@@ -240,7 +245,9 @@ class McpHandler(
         const val MARKDOWN_GUIDE =
             "Markdown, one block per line: `#` to `####` headings, `- item` bullets, `- [ ] task` and " +
                 "`- [x] done` checkboxes, `> text` highlighted blocks, ``` fenced code, `---` dividers, " +
-                "`![alt](https://...)` images on a line of their own, `\$\$latex\$\$` equations. Inside a " +
+                "`![alt](https://...)` images on a line of their own, `[title](writeopia://document/<document_id>)` " +
+                "on a line of its own for a link to another document (ids from $LIST_DOCUMENTS), " +
+                "`\$\$latex\$\$` equations. Inside a " +
                 "line: **bold**, *italic*, ==highlight==, [text](https://...) links. Blank lines only " +
                 "separate blocks. Numbered lists and tables are not supported: write bullets instead."
 
@@ -249,7 +256,7 @@ class McpHandler(
                 "appear in the editor as it is written. Tools only add: they never change nor delete " +
                 "what is already there. Call $CURRENT_PLACE first to see where the person is and what " +
                 "the open document holds, and again when a call says something changed. To organize " +
-                "documents, see the folders with $LIST_FOLDERS (reuse " +
+                "documents, see the folders with $LIST_FOLDERS and the documents of one with $LIST_DOCUMENTS (reuse " +
                 "one that fits before making a new one), make folders with $CREATE_FOLDER, and pass a " +
                 "folder_id to $CREATE. For anything longer than a few paragraphs, write in parts so " +
                 "the person can follow along: $CREATE with the title and the first section, then one " +
@@ -452,6 +459,29 @@ class McpHandler(
                 putJsonObject("inputSchema") {
                     put("type", "object")
                     putJsonObject("properties") {}
+                    put("additionalProperties", false)
+                }
+            }
+            addJsonObject {
+                put("name", LIST_DOCUMENTS)
+                put("title", "List the documents of a Writeopia folder")
+                put(
+                    "description",
+                    "Lists the documents right inside a folder (not in its subfolders), each with its " +
+                        "document_id. Only reads. Use the ids to link to the documents, or to write in " +
+                        "them with $APPEND."
+                )
+                putJsonObject("inputSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("folder_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The folder_id from $LIST_FOLDERS. Leave it out to use the folder open in Writeopia."
+                            )
+                        }
+                    }
                     put("additionalProperties", false)
                 }
             }

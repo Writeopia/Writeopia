@@ -273,6 +273,7 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
                         appVersion = "desktop",
                         folders = RepositoryLiveFolders(
                             folderRepository = FoldersInjector.singleton().provideFoldersRepository(),
+                            documentRepository = SqlDelightDaoInjector.singleton().provideDocumentRepository(),
                             workspaceId = {
                                 (
                                     AuthCoreInjectionNeo.singleton().provideAuthRepository().getWorkspace()
