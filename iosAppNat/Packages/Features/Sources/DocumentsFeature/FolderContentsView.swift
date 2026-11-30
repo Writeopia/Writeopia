@@ -1681,11 +1681,24 @@ extension FolderContentsView {
             if viewModel.canCreateItems {
                 WrIconButton("New folder", systemImage: "folder.badge.plus") { showsNewFolder = true }
                     .accessibilityIdentifier("documents.newFolder")
-                WrButton("New document", systemImage: "plus", kind: .primary) { createDocument() }
-                    // The breadcrumb gives way first in a narrow canvas (a portrait iPad).
-                    .fixedSize()
-                    .padding(.leading, WrTheme.Space.s100)
-                    .accessibilityIdentifier("documents.newDocument")
+                Group {
+                    if isNarrowCanvas {
+                        // A portrait iPad beside the sidebar: the button keeps only its "+",
+                        // so the breadcrumb has room.
+                        Button(action: createDocument) {
+                            Image(systemName: "plus")
+                                .imageScale(.small)
+                        }
+                        .buttonStyle(WrButtonStyle(kind: .primary))
+                        .help("New document")
+                        .accessibilityLabel(Text("New document"))
+                    } else {
+                        WrButton("New document", systemImage: "plus", kind: .primary) { createDocument() }
+                    }
+                }
+                .fixedSize()
+                .padding(.leading, WrTheme.Space.s100)
+                .accessibilityIdentifier("documents.newDocument")
             }
         }
         .padding(.leading, headerLeadingPadding)
@@ -1877,10 +1890,13 @@ extension FolderContentsView {
 
     /// The side margin of the canvas content: 48 pt on the Mac and the iPad, the 16 pt of the
     /// system lists on the iPhone.
-    /// A narrow canvas beside the sidebar (a portrait iPad) keeps 24 pt, so two columns fit.
+    /// A canvas beside the sidebar that is narrower than a Mac window ever gets (a portrait iPad).
+    var isNarrowCanvas: Bool { !isCompact && contentWidth > 0 && contentWidth < 640 }
+
+    /// A narrow canvas keeps 24 pt, so two columns of cards fit.
     private var canvasMargin: CGFloat {
         if isCompact { return WrTheme.Space.s200 }
-        return contentWidth > 0 && contentWidth < 640 ? WrTheme.Space.s300 : WrTheme.Space.s600
+        return isNarrowCanvas ? WrTheme.Space.s300 : WrTheme.Space.s600
     }
 
     /// The iPhone has no sidebar beside the canvas to drag from.
@@ -1889,7 +1905,8 @@ extension FolderContentsView {
     }
 
     /// The narrowest document card: two columns on any iPhone, like the cards before v4.
-    private var minDocumentWidth: CGFloat { isCompact ? 150 : 220 }
+    /// In a narrow canvas 200 pt, so two columns fit beside a 320 pt sidebar.
+    private var minDocumentWidth: CGFloat { isCompact ? 150 : (isNarrowCanvas ? 200 : 220) }
 
     /// "Recent" on Home sorted by the last edit, like the design; "Documents" otherwise.
     private var documentsSectionTitle: LocalizedStringKey {
