@@ -108,7 +108,7 @@ struct NoteMenuSheet: View {
 
                 if viewModel.showsPresentations {
                     Section("Presentations") {
-                        WrSheetRow("Presentations", systemImage: "play.rectangle") {
+                        WrSheetRow("Create presentation", systemImage: "play.rectangle") {
                             dismiss()
                             onPresentationsClick()
                         }

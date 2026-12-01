@@ -1,25 +1,18 @@
-@file:OptIn(ExperimentalTime::class)
-
 package io.writeopia.editor.features.presentation.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,38 +23,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import io.writeopia.core.presentations.api.WebPresentation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
-import io.writeopia.sdk.models.presentation.Presentation
-import io.writeopia.theme.WriteopiaTheme
-import kotlin.time.ExperimentalTime
 
 /**
- * The presentations of the document, like the sheet of the Mac app: the ones made before, each
- * opening in its own window, and a button that asks the AI for a new one.
+ * The Presentation dialog of the editor, like the sheet of the Mac app: the AI writes a deck of the
+ * document and publishes it as a web page, which then lives in the documents menu. Only the deck
+ * just made is shown here, with its link.
  */
 @Composable
 fun PresentationsDialog(
     controller: PresentationsController,
-    onOpen: (Presentation) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val presentations by controller.presentations.collectAsState()
-    val isLoading by controller.isLoading.collectAsState()
     val isGenerating by controller.isGenerating.collectAsState()
     val error by controller.error.collectAsState()
-    val published by controller.published.collectAsState()
+    val created by controller.created.collectAsState()
+    val stage by controller.stage.collectAsState()
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -70,43 +57,25 @@ fun PresentationsDialog(
         ) {
             Column(modifier = Modifier.padding(24.dp).fillMaxWidth()) {
                 Text(
-                    text = "Presentations",
+                    text = "Presentation",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                when {
-                    isLoading && presentations.isEmpty() -> Box(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                    }
+                Text(
+                    text = "The AI writes a slide deck of this document and publishes it as a web page. " +
+                        "It shows in the documents menu, in the folder of this document, and anyone with " +
+                        "the link can open it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-                    presentations.isEmpty() -> Text(
-                        text = "No presentations yet. Create one and the AI writes the slides from this document.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    else -> LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        items(presentations, key = { it.id }) { presentation ->
-                            PresentationRow(
-                                presentation = presentation,
-                                onOpen = { onOpen(presentation) },
-                                onDelete = { controller.delete(presentation) }
-                            )
-                            HorizontalDivider(color = WriteopiaTheme.colorScheme.dividerColor)
-                        }
-                    }
-                }
-
-                if (published.isNotEmpty()) {
+                created?.let { page ->
                     Spacer(modifier = Modifier.height(16.dp))
-                    PublishedSection(published = published, onUnpublish = controller::unpublish)
+                    CreatedPresentation(page)
                 }
 
                 if (error != null) {
@@ -125,7 +94,7 @@ fun PresentationsDialog(
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "The AI is writing the slides…",
+                            text = stage ?: "Working…",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.weight(1f)
@@ -135,10 +104,7 @@ fun PresentationsDialog(
                         Row(
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.medium)
-                                .clickable {
-                                    controller.clearError()
-                                    controller.generate()
-                                }
+                                .clickable(onClick = controller::generate)
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -150,7 +116,7 @@ fun PresentationsDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Create new presentation",
+                                text = "Create presentation",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
@@ -165,82 +131,20 @@ fun PresentationsDialog(
     }
 }
 
-/**
- * The presentations Claude Code wrote as web pages and published: anyone with the link opens
- * them, so each can be opened, its link copied, or taken down.
- */
+/** The deck just published: its title and link open it in the browser, and the link can be copied. */
 @Composable
-private fun PublishedSection(published: List<WebPresentation>, onUnpublish: (WebPresentation) -> Unit) {
+private fun CreatedPresentation(presentation: WebPresentation) {
     val uriHandler = LocalUriHandler.current
 
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
 
-    Text(
-        text = "Published on the web",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground
-    )
-    Text(
-        text = "Made by Claude Code. Anyone with the link can open them.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-
-    Column(modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-        published.forEach { presentation ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable { uriHandler.openUri(presentation.url) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = presentation.title.ifBlank { "Untitled" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = presentation.url,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                TextButton(onClick = { clipboard.setText(AnnotatedString(presentation.url)) }) {
-                    Text("Copy link")
-                }
-                Icon(
-                    imageVector = WrIcons.delete,
-                    contentDescription = "Unpublish presentation",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable { onUnpublish(presentation) }
-                        .padding(6.dp)
-                        .size(18.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PresentationRow(presentation: Presentation, onOpen: () -> Unit, onDelete: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .clickable { uriHandler.openUri(presentation.url) }
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -255,23 +159,19 @@ private fun PresentationRow(presentation: Presentation, onOpen: () -> Unit, onDe
                 text = presentation.title.ifBlank { "Untitled" },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${presentation.slides.size} slides",
+                text = presentation.url,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        Icon(
-            imageVector = WrIcons.delete,
-            contentDescription = "Delete presentation",
-            tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(onClick = onDelete)
-                .padding(6.dp)
-                .size(18.dp)
-        )
+        TextButton(onClick = { clipboard.setText(AnnotatedString(presentation.url)) }) {
+            Text("Copy link")
+        }
     }
 }

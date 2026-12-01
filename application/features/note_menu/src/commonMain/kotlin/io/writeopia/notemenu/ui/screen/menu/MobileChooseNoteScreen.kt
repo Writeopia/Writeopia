@@ -1,5 +1,6 @@
 package io.writeopia.notemenu.ui.screen.menu
 
+import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -104,6 +105,9 @@ internal fun MobileChooseNoteScreen(
         chooseNoteViewModel.syncFolderWithCloud()
 //        chooseNoteViewModel.requestDocuments(false)
     })
+
+    // The edit screen of a presentation, over the menu while one is open.
+    chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
 
     val hasSelectedNotes by chooseNoteViewModel.hasSelectedNotes.collectAsState()
     val selectionHasFolders by chooseNoteViewModel.selectionHasFolders.collectAsState()
@@ -654,6 +658,7 @@ private fun Content(
                     if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
                 },
                 onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
+                onEditPresentation = chooseNoteViewModel::editPresentation,
                 presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                 onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
                 showAddMenuState = chooseNoteViewModel.showAddMenuState,

@@ -78,6 +78,11 @@ enum class StoryTypes(val type: StoryType) {
         fun fromName(stringValue: String): StoryTypes =
             entries.first { it.type.name == stringValue }
 
-        fun fromNumber(number: Int): StoryTypes = entries.first { it.type.number == number }
+        /**
+         * The type with this number. A number no type has (a type since removed, like the old
+         * headings 12 to 15, or one from a newer client) reads as [TEXT], so its text still shows:
+         * one such step must not make a whole document, or a whole sync, fail to load.
+         */
+        fun fromNumber(number: Int): StoryTypes = entries.firstOrNull { it.type.number == number } ?: TEXT
     }
 }

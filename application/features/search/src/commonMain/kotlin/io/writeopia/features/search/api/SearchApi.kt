@@ -7,20 +7,18 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.writeopia.sdk.models.document.Document
-import io.writeopia.sdk.models.presentation.Presentation
 import io.writeopia.sdk.serialization.extensions.toModel
 import io.writeopia.sdk.serialization.response.SearchResponse
 import kotlinx.coroutines.CancellationException
 
-/** What the backend finds in a workspace; the presentations come without their slides. */
+/** What the backend finds in a workspace. */
 data class SearchResults(
     val documents: List<Document> = emptyList(),
-    val presentations: List<Presentation> = emptyList()
 )
 
 class SearchApi(private val client: HttpClient, private val baseUrl: String) {
 
-    /** The documents and the presentations of the workspace, in one request. */
+    /** The documents of the workspace with the words of [query] in their title or text. */
     suspend fun searchApi(query: String, workspaceId: String): SearchResults = try {
         val request = client.get("$baseUrl/api/docs/workspace/$workspaceId/document/search") {
             url {
@@ -31,10 +29,7 @@ class SearchApi(private val client: HttpClient, private val baseUrl: String) {
 
         if (request.status.isSuccess()) {
             val response = request.body<SearchResponse>()
-            SearchResults(
-                documents = response.documents.map { it.toModel() },
-                presentations = response.presentations.map { it.toModel(workspaceId) }
-            )
+            SearchResults(documents = response.documents.map { it.toModel() })
         } else {
             SearchResults()
         }

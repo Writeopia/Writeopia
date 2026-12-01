@@ -43,6 +43,12 @@ object GcpBucketWebPresentationStorage : WebPresentationStorage {
         }
     }
 
+    override suspend fun read(workspaceId: String, presentationId: String): ByteArray? =
+        withContext(Dispatchers.IO) {
+            storage.get(BlobId.of(BucketConfig.presentationsBucketName(), objectName(workspaceId, presentationId)))
+                ?.getContent()
+        }
+
     override suspend fun deleteWorkspace(workspaceId: String) {
         withContext(Dispatchers.IO) {
             storage.list(BucketConfig.presentationsBucketName(), Storage.BlobListOption.prefix("$FOLDER/$workspaceId/"))

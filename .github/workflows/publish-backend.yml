@@ -50,6 +50,11 @@ jobs:
             context: './backend/micro/ai'
             image: writeopia-ai
             ghcr: false
+          - service: renderer
+            gradle_module: ':backend:micro:renderer:buildFatJar'
+            context: './backend/micro/renderer'
+            image: writeopia-renderer
+            ghcr: false
     steps:
       - name: Check out code
         uses: actions/checkout@v7

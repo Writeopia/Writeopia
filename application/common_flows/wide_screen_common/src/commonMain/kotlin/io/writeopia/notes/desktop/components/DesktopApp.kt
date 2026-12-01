@@ -63,7 +63,6 @@ import io.writeopia.model.isDarkTheme
 import io.writeopia.navigation.Navigation
 import io.writeopia.navigation.notes.navigateToFolder
 import io.writeopia.navigation.notes.navigateToNoteMobile
-import io.writeopia.navigation.notes.navigateToNoteWithPresentation
 import io.writeopia.navigation.notes.navigateToNoteWithSearch
 import io.writeopia.notemenu.data.usecase.NotesNavigationUseCase
 import io.writeopia.notemenu.di.NotesMenuInjection
@@ -537,9 +536,6 @@ fun DesktopApp(
                                         onDismissRequest = globalShellViewModel::hideSearch,
                                         documentClick = { id, title -> nav()?.navigateToNoteMobile(id, title) },
                                         onFolderClick = { navigation -> nav()?.navigateToFolder(navigation) },
-                                        presentationClick = { documentId, presentationId, title ->
-                                            nav()?.navigateToNoteWithPresentation(documentId, presentationId, title)
-                                        },
                                         documentContentClick = { documentId, title, query ->
                                             nav()?.navigateToNoteWithSearch(documentId, title, query)
                                         }

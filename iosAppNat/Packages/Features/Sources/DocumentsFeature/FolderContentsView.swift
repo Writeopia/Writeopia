@@ -751,7 +751,6 @@ private struct DocumentsNavigation: View {
                             publishing: session.publishing,
                             imageUploader: session.imageUploader,
                             isPremium: session.user?.isPremium ?? false,
-                            presentations: session.presentationsSource,
                             webPresentations: session.webPresentations,
                             writingAgent: session.writingAgent,
                             imageGenerator: session.writingAgent,
@@ -784,7 +783,9 @@ private struct DocumentsNavigation: View {
             contentsVersion: router.contentsVersion,
             onItemsChange: router.treeChanged,
             transitionNamespace: zoomNamespace,
-            presentations: session.presentationCards
+            presentations: session.presentationCards,
+            presentationEditor: session.webPresentations as? WebPresentationEditing,
+            aiTasks: session.aiTasks
         )
         // Shown again when the person comes back to it: the last one shown is the one open.
         .onAppear { router.folderShown(id, isFolder: isFolder) }
@@ -795,6 +796,12 @@ struct FolderContentsView: View {
     @State private var viewModel: FolderContentsViewModel
     /// The published presentation whose unpublishing waits for a confirmation.
     @State private var unpublishing: WebPresentation?
+    /// The presentation whose texts are being edited ("Edit" in the menu of its card).
+    @State private var editingPresentation: WebPresentation?
+    /// Edits the texts of the presentations; nil outside an online workspace.
+    private let presentationEditor: WebPresentationEditing?
+    /// The AI work running in the background, for the indicator of the toolbar.
+    private let aiTasks: AiTasks
     @Environment(\.openURL) private var openURL
     @Binding private var path: [DocumentsRoute]
     /// Set on the Mac, where each window is a tab: Cmd+click and the right-click menu use it.
@@ -840,8 +847,12 @@ struct FolderContentsView: View {
         contentsVersion: Int = 0,
         onItemsChange: @escaping () -> Void = {},
         transitionNamespace: Namespace.ID? = nil,
-        presentations: WebPresentationsRepository? = nil
+        presentations: WebPresentationsRepository? = nil,
+        presentationEditor: WebPresentationEditing? = nil,
+        aiTasks: AiTasks = AiTasks()
     ) {
+        self.presentationEditor = presentationEditor
+        self.aiTasks = aiTasks
         _viewModel = State(
             initialValue: FolderContentsViewModel(
                 folderId: folderId, folder: folder, tag: tag, repository: repository, aiClient: aiClient, settings: settings,
@@ -904,7 +915,7 @@ struct FolderContentsView: View {
         // get a pull to refresh of their own.
         .refreshable { await viewModel.load() }
         // Kept in a modifier of its own: one chain this long is more than the CI's Xcode type-checks in time.
-        .modifier(PresentationUnpublishing(viewModel: viewModel, unpublishing: $unpublishing))
+        .modifier(presentationSheets)
         .background(WrColors.background)
         .modifier(folderMenuPresentations)
         // A folder of the list, edited from the "more" button of its card, like the edition
@@ -1015,6 +1026,9 @@ struct FolderContentsView: View {
             ToolbarItem(placement: .primaryAction) {
                 folderMenu
             }
+        }
+        ToolbarItem(placement: .wrTrailing) {
+            AiTasksIndicator(tasks: aiTasks)
         }
         ToolbarItem(placement: .wrTrailing) {
             if viewModel.isSyncing {
@@ -1167,7 +1181,8 @@ struct FolderContentsView: View {
                 style: style,
                 showsSyncState: viewModel.showsSyncState,
                 onFolderIconPick: item.isFolder ? { icon in changeIcon(of: item.id, to: icon) } : nil,
-                onFolderEdit: folderOf(item).map { folder in { editingFolder = folder } }
+                onFolderEdit: folderOf(item).map { folder in { editingFolder = folder } },
+                presentationActions: presentationActions
             )
         }
         .buttonStyle(.plain)
@@ -1177,7 +1192,7 @@ struct FolderContentsView: View {
             openInNewTab: item.tabPlace.flatMap { place in openInNewTab.map { open in { open(place) } } },
             onEdit: { folder in editingFolder = folder }
         )
-        .presentationContextMenu(item, open: openPresentation, unpublish: { unpublishing = $0 })
+        .presentationContextMenu(item, actions: presentationActions)
         .zoomTransitionSource(id: item.id, in: transitionNamespace, enabled: !item.isFolder)
         // Slide a card sideways to select it, like the Compose notes list.
         .slideToSelect { viewModel.toggleSelection(item.id) }
@@ -1256,6 +1271,26 @@ struct FolderContentsView: View {
         } else if let route = item.route {
             NavigationLink(value: route) { label() }
         }
+    }
+
+    /// Unpublishing and editing the presentations, outside of `body` so it type-checks in time.
+    private var presentationSheets: PresentationUnpublishing {
+        PresentationUnpublishing(
+            viewModel: viewModel,
+            unpublishing: $unpublishing,
+            editing: $editingPresentation,
+            editor: presentationEditor,
+            aiTasks: aiTasks
+        )
+    }
+
+    /// The actions of the presentation cards of this folder.
+    private var presentationActions: PresentationActions {
+        PresentationActions(
+            open: openPresentation,
+            edit: presentationEditor.map { _ in { presentation in editingPresentation = presentation } },
+            unpublish: { unpublishing = $0 }
+        )
     }
 
     private func openPresentation(_ presentation: WebPresentation) {
@@ -1439,6 +1474,9 @@ struct ItemCard: View {
     /// With it, a folder card shows the "more" button at its top right that opens the edition
     /// sheet of the folder, like the one of `FolderItem` in the Compose app.
     var onFolderEdit: (() -> Void)?
+    /// With it, a presentation card shows the "more" button at its top right with its actions
+    /// (open, copy link, edit, unpublish), like the menu of a presentation card in the Compose app.
+    var presentationActions: PresentationActions?
 
     var body: some View {
         Group {
@@ -1564,6 +1602,32 @@ struct ItemCard: View {
             favoriteStar
             syncIndicator
             editButton
+            presentationMenu
+        }
+    }
+
+    /// The actions of a presentation, behind its "more" button. Hidden while the card is selected.
+    @ViewBuilder
+    private var presentationMenu: some View {
+        if case .presentation(let presentation) = item, let presentationActions {
+            Menu {
+                PresentationActionButtons(presentation: presentation, actions: presentationActions)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(WrColors.textLighter)
+                    .frame(width: 28, height: 24)
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .opacity(isSelected ? 0 : 1)
+            .disabled(isSelected)
+            .help("Presentation options")
+            .accessibilityLabel("Presentation options")
+            .accessibilityIdentifier("presentationCard.more")
         }
     }
 
@@ -1947,27 +2011,42 @@ private struct TagHeaderView: View {
     }
 }
 
+/// What can be done with a published presentation from its card: its "more" menu and its
+/// context menu show the same actions. `edit` is nil where the texts can't be edited (offline).
+struct PresentationActions {
+    var open: (WebPresentation) -> Void
+    var edit: ((WebPresentation) -> Void)?
+    var unpublish: (WebPresentation) -> Void
+}
+
+/// Open, copy the link, edit and unpublish, in the order of the Compose app's menu.
+struct PresentationActionButtons: View {
+    let presentation: WebPresentation
+    let actions: PresentationActions
+
+    var body: some View {
+        Button("Open in the browser", systemImage: "safari") { actions.open(presentation) }
+        Button("Copy link", systemImage: "link") {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(presentation.url, forType: .string)
+            #else
+            UIPasteboard.general.string = presentation.url
+            #endif
+        }
+        if let edit = actions.edit {
+            Button("Edit", systemImage: "pencil") { edit(presentation) }
+        }
+        Button("Unpublish", systemImage: "trash", role: .destructive) { actions.unpublish(presentation) }
+    }
+}
+
 extension View {
-    /// Open, copy the link and unpublish, on a published presentation's card.
+    /// The actions of a published presentation, on the right-click / long press of its card.
     @ViewBuilder
-    func presentationContextMenu(
-        _ item: FolderItem,
-        open: @escaping (WebPresentation) -> Void,
-        unpublish: @escaping (WebPresentation) -> Void
-    ) -> some View {
+    func presentationContextMenu(_ item: FolderItem, actions: PresentationActions) -> some View {
         if case .presentation(let presentation) = item {
-            contextMenu {
-                Button("Open in the browser", systemImage: "safari") { open(presentation) }
-                Button("Copy link", systemImage: "link") {
-                    #if os(macOS)
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(presentation.url, forType: .string)
-                    #else
-                    UIPasteboard.general.string = presentation.url
-                    #endif
-                }
-                Button("Unpublish", systemImage: "trash", role: .destructive) { unpublish(presentation) }
-            }
+            contextMenu { PresentationActionButtons(presentation: presentation, actions: actions) }
         } else {
             self
         }
@@ -1979,6 +2058,10 @@ extension View {
 private struct PresentationUnpublishing: ViewModifier {
     let viewModel: FolderContentsViewModel
     @Binding var unpublishing: WebPresentation?
+    /// The presentation whose texts are being edited, with the API that edits them.
+    @Binding var editing: WebPresentation?
+    let editor: WebPresentationEditing?
+    let aiTasks: AiTasks
 
     func body(content: Content) -> some View {
         content
@@ -1996,6 +2079,11 @@ private struct PresentationUnpublishing: ViewModifier {
                 }
             } message: { presentation in
                 Text("The link of \"\(presentation.title)\" will stop working for everyone who has it.")
+            }
+            .sheet(item: $editing) { presentation in
+                if let editor {
+                    PresentationEditView(presentation: presentation, api: editor, aiTasks: aiTasks)
+                }
             }
     }
 }

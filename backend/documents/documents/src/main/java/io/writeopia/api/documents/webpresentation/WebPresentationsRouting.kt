@@ -17,6 +17,16 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
+import io.writeopia.api.documents.webpresentation.generation.SlideChanges
+import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
+import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
+import io.writeopia.api.documents.webpresentation.generation.HttpPageRenderer
+import io.writeopia.sdk.serialization.response.WebPresentationApi
+import io.writeopia.sdk.serialization.response.WebPresentationJobApi
+import io.writeopia.api.documents.documents.repository.getDocumentWithContentById
+import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.api.core.auth.utils.requirePremiumUserId
 import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.app.endpoints.EndPoints
@@ -38,6 +48,7 @@ fun Routing.webPresentationsRoute(
     writeopiaDb: WriteopiaDbBackend,
     storage: WebPresentationStorage,
     debug: Boolean = false,
+    genAiService: GenAiService? = null,
 ) {
     val service = WebPresentationsService(
         writeopiaDb,
@@ -143,6 +154,155 @@ fun Routing.webPresentationsRoute(
         }
     }
 
+    // The Presentation button of the editor: the cloud AI makes the page in the background
+    // (WebPresentationGenerator); the app follows the job until the page is published.
+    val jobs = genAiService?.takeIf { it.isAvailable() }?.let { genAi ->
+        val renderer = HttpPageRenderer.fromEnvironment(debug)
+        // Every call's tokens are recorded, so the cost shows with the other AI features.
+        val ai = { userId: String ->
+            GenAiPresentationAi(genAi) { usage -> writeopiaDb.recordPresentationUsage(userId, usage, System.currentTimeMillis()) }
+        }
+        val document: suspend (String, String) -> io.writeopia.sdk.models.document.Document? =
+            { id, workspace -> writeopiaDb.getDocumentWithContentById(id, workspace) }
+        WebPresentationJobs(
+            db = writeopiaDb,
+            generator = { userId ->
+                WebPresentationGenerator(service = service, document = document, ai = ai(userId), renderer = renderer)
+            },
+            slideEditor = { userId ->
+                WebPresentationSlideEditor(
+                    db = writeopiaDb,
+                    storage = storage,
+                    service = service,
+                    document = document,
+                    ai = ai(userId),
+                    renderer = renderer,
+                )
+            },
+        )
+    }
+
+    post("/${EndPoints.generateWebPresentation()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val documentId = call.pathParameters["documentId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<GenerateWebPresentationRequest>()
+            } catch (e: Exception) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            if (jobs == null) {
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    PublishWebPresentationResponse(error = "The cloud AI is not available right now.")
+                )
+                return@runIfMember
+            }
+            // Told at once, rather than after the job starts.
+            if (writeopiaDb.getDocumentWithContentById(documentId, workspaceId) == null) {
+                call.respond(
+                    HttpStatusCode.NotFound,
+                    PublishWebPresentationResponse(error = "The document was not found on the server. Sync it and try again.")
+                )
+                return@runIfMember
+            }
+
+            when (val started = jobs.start(workspaceId, documentId, userId, request.folderId)) {
+                is WebPresentationJobs.Start.Started ->
+                    call.respond(HttpStatusCode.Accepted, started.job.toApi(presentation = null))
+
+                WebPresentationJobs.Start.LimitReached -> call.respond(
+                    HttpStatusCode.TooManyRequests,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.LIMIT_REACHED)
+                )
+
+                WebPresentationJobs.Start.Busy -> call.respond(
+                    HttpStatusCode.Conflict,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.BUSY)
+                )
+            }
+        }
+    }
+
+    // "Update" on the edit screen with slides added or removed: the cloud AI changes the page in the
+    // background, and the backend checks it has exactly those slides (WebPresentationSlideEditor).
+    post("/${EndPoints.webPresentationSlides()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<EditWebPresentationSlidesRequest>()
+            } catch (e: Exception) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            if (jobs == null) {
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    PublishWebPresentationResponse(error = "The cloud AI is not available right now.")
+                )
+                return@runIfMember
+            }
+            val notFound = suspend {
+                call.respond(
+                    HttpStatusCode.NotFound,
+                    PublishWebPresentationResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            }
+            val presentation = writeopiaDb.webPresentation(presentationId, workspaceId)
+            val content = service.content(workspaceId, presentationId)
+            if (presentation == null || content !is WebPresentationsService.Content.Found) {
+                notFound()
+                return@runIfMember
+            }
+            // Told at once, rather than after the job starts.
+            val refusal = content.content?.let { original ->
+                (SlideChanges.plan(original, request.slides) as? SlideChanges.Planned.Refused)?.message
+            } ?: "This presentation can't be edited in the app.".takeIf { content.content == null }
+            if (refusal != null) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = refusal))
+                return@runIfMember
+            }
+
+            when (val started = jobs.startSlideChange(presentation, userId, request.slides)) {
+                is WebPresentationJobs.Start.Started ->
+                    call.respond(HttpStatusCode.Accepted, started.job.toApi(presentation = null))
+
+                WebPresentationJobs.Start.LimitReached -> call.respond(
+                    HttpStatusCode.TooManyRequests,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.EDIT_LIMIT_REACHED)
+                )
+
+                WebPresentationJobs.Start.Busy -> call.respond(
+                    HttpStatusCode.Conflict,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.BUSY)
+                )
+            }
+        }
+    }
+
+    get("/${EndPoints.webPresentationJob()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val jobId = call.pathParameters["jobId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val job = jobs?.job(jobId, workspaceId)
+            if (job == null) {
+                call.respond(HttpStatusCode.NotFound, PublishWebPresentationResponse(error = "No such presentation job."))
+                return@runIfMember
+            }
+            val presentation = job.presentationId?.let { id -> writeopiaDb.webPresentation(id, workspaceId) }
+                ?.let { row -> row.toApi(row.id in service.favorites(userId, workspaceId)) }
+            call.respond(HttpStatusCode.OK, job.toApi(presentation))
+        }
+    }
+
     get("/${EndPoints.documentWebPresentations()}") {
         val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
         val workspaceId = call.pathParameters["workspaceId"].orEmpty()
@@ -167,6 +327,72 @@ fun Routing.webPresentationsRoute(
                 HttpStatusCode.OK,
                 WebPresentationsResponse(service.listWorkspace(workspaceId).map { it.toApi(it.id in favorites) })
             )
+        }
+    }
+
+    get("/${EndPoints.webPresentationContent()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            when (val result = service.content(workspaceId, presentationId)) {
+                is WebPresentationsService.Content.Found -> call.respond(
+                    HttpStatusCode.OK,
+                    WebPresentationContentResponse(editable = result.content != null, content = result.content)
+                )
+
+                else -> call.respond(
+                    HttpStatusCode.NotFound,
+                    WebPresentationContentResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            }
+        }
+    }
+
+    put("/${EndPoints.webPresentationContent()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@put
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<UpdateWebPresentationContentRequest>()
+            } catch (e: Exception) {
+                call.respond(HttpStatusCode.BadRequest, WebPresentationContentResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            val result = try {
+                service.updateContent(workspaceId, presentationId, userId, request.content)
+            } catch (e: Exception) {
+                logger.error("Updating the texts of presentation $presentationId failed", e)
+                call.respond(
+                    HttpStatusCode.InternalServerError,
+                    WebPresentationContentResponse(error = "The presentation could not be updated. Please try again.")
+                )
+                return@runIfMember
+            }
+            when (result) {
+                is WebPresentationsService.Content.Updated -> {
+                    val favorite = presentationId in service.favorites(userId, workspaceId)
+                    call.respond(
+                        HttpStatusCode.OK,
+                        WebPresentationContentResponse(
+                            editable = true,
+                            content = result.content,
+                            presentation = result.presentation.toApi(favorite),
+                        )
+                    )
+                }
+
+                is WebPresentationsService.Content.Invalid ->
+                    call.respond(HttpStatusCode.BadRequest, WebPresentationContentResponse(editable = true, error = result.message))
+
+                else -> call.respond(
+                    HttpStatusCode.NotFound,
+                    WebPresentationContentResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            }
         }
     }
 
@@ -213,3 +439,11 @@ fun Routing.webPresentationsRoute(
 /** Scripts, links and forms work; the page gets an origin of its own (no cookies, no storage of ours). */
 private const val SANDBOX =
     "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads"
+
+private fun WebPresentationJob.toApi(presentation: WebPresentationApi?) = WebPresentationJobApi(
+    id = id,
+    documentId = documentId,
+    status = status,
+    presentation = presentation,
+    error = error,
+)

@@ -12,7 +12,6 @@ import WrSession
 final class SearchViewModel {
     var query = ""
     private(set) var results: [WrDocument] = []
-    private(set) var presentations: [Presentation] = []
     private(set) var isSearching = false
     private(set) var errorMessage: String?
     private(set) var lastSearchedQuery = ""
@@ -23,7 +22,7 @@ final class SearchViewModel {
         self.repository = repository
     }
 
-    var hasResults: Bool { !results.isEmpty || !presentations.isEmpty }
+    var hasResults: Bool { !results.isEmpty }
 
     var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -52,7 +51,6 @@ final class SearchViewModel {
         let current = trimmedQuery
         guard !current.isEmpty else {
             results = []
-            presentations = []
             errorMessage = nil
             lastSearchedQuery = ""
             return
@@ -71,7 +69,6 @@ final class SearchViewModel {
             let found = try await repository.searchAll(query: current)
             guard !Task.isCancelled else { return }
             results = found.documents
-            presentations = found.presentations
             lastSearchedQuery = current
             errorMessage = nil
         } catch is CancellationError {
@@ -100,13 +97,11 @@ public struct SearchRootView: View {
             publishing: session.publishing,
             imageUploader: session.imageUploader,
             isPremium: session.user?.isPremium ?? false,
-            presentations: session.presentationsSource,
             webPresentations: session.webPresentations,
             writingAgent: session.writingAgent,
             headerImages: session.headerImages,
             equations: session.equations,
-            loadActivity: session.contentLoad,
-            loadPresentation: { id in await session.presentation(id: id) }
+            loadActivity: session.contentLoad
         )
             .id("\(session.workspace?.id ?? "")-\(session.documentsVersion)")
     }
@@ -120,16 +115,11 @@ struct SearchView: View {
     private let publishing: DocumentPublishing?
     private let imageUploader: ImageUploading?
     private let isPremium: Bool
-    private let presentations: PresentationsSource?
     private let webPresentations: WebPresentationPublishing?
     private let writingAgent: WritingAgentAPI?
     private let headerImages: HeaderImagesAPI?
     private let equations: EquationAPI?
     private let loadActivity: ContentLoadActivity?
-    private let loadPresentation: (String) async -> Presentation?
-    /// The presentation shown full screen (the phones; the Mac opens a window).
-    @State private var presentationShown: Presentation?
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.searchFocusRequest) private var searchFocusRequest
     @FocusState private var isSearchFocused: Bool
 
@@ -139,52 +129,29 @@ struct SearchView: View {
         publishing: DocumentPublishing?,
         imageUploader: ImageUploading?,
         isPremium: Bool,
-        presentations: PresentationsSource? = nil,
         webPresentations: WebPresentationPublishing? = nil,
         writingAgent: WritingAgentAPI? = nil,
         headerImages: HeaderImagesAPI? = nil,
         equations: EquationAPI? = nil,
-        loadActivity: ContentLoadActivity? = nil,
-        loadPresentation: @escaping (String) async -> Presentation? = { _ in nil }
+        loadActivity: ContentLoadActivity? = nil
     ) {
         self.repository = repository
         self.aiClient = aiClient
         self.publishing = publishing
         self.imageUploader = imageUploader
         self.isPremium = isPremium
-        self.presentations = presentations
         self.webPresentations = webPresentations
         self.writingAgent = writingAgent
         self.headerImages = headerImages
         self.equations = equations
         self.loadActivity = loadActivity
-        self.loadPresentation = loadPresentation
         _viewModel = State(initialValue: SearchViewModel(repository: repository))
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if !viewModel.presentations.isEmpty {
-                    if !viewModel.results.isEmpty {
-                        Section("Documents") {
-                            documentRows
-                        }
-                    }
-                    Section("Presentations") {
-                        ForEach(viewModel.presentations) { presentation in
-                            Button {
-                                openPresentation(presentation)
-                            } label: {
-                                PresentationSearchRow(presentation: presentation)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("search.presentation.\(presentation.id)")
-                        }
-                    }
-                } else {
-                    documentRows
-                }
+                documentRows
             }
             .overlay { overlay }
             .navigationTitle("Search")
@@ -212,7 +179,6 @@ struct SearchView: View {
                         publishing: publishing,
                         imageUploader: imageUploader,
                         isPremium: isPremium,
-                        presentations: presentations,
                         webPresentations: webPresentations,
                         writingAgent: writingAgent,
                         imageGenerator: writingAgent,
@@ -235,19 +201,6 @@ struct SearchView: View {
                 }
             }
         }
-        #if os(iOS)
-        .fullScreenCover(item: $presentationShown) { presentation in
-            NavigationStack {
-                PresentationView(presentation: presentation)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { presentationShown = nil }
-                                .accessibilityIdentifier("presentation.done")
-                        }
-                    }
-            }
-        }
-        #endif
     }
 
     /// A document found by its words opens with those words highlighted; one found by its
@@ -273,25 +226,13 @@ struct SearchView: View {
         DispatchQueue.main.async { isSearchFocused = true }
     }
 
-    /// A presentation opens in its own window on the Mac, and over the whole screen on the phones,
-    /// like from the editor. The search only has its title, so the slides are loaded first.
-    private func openPresentation(_ presentation: Presentation) {
-        #if os(macOS)
-        openWindow(value: PresentationWindowRef(presentationId: presentation.id))
-        #else
-        Task {
-            presentationShown = await loadPresentation(presentation.id)
-        }
-        #endif
-    }
-
     @ViewBuilder
     private var overlay: some View {
         if viewModel.trimmedQuery.isEmpty {
             ContentUnavailableView(
                 "Search your documents",
                 systemImage: "magnifyingglass",
-                description: Text("Find documents by their title or content, and presentations by their title.")
+                description: Text("Find documents by their title or content.")
             )
         } else if viewModel.isSearching && !viewModel.hasResults {
             ProgressView()
@@ -371,33 +312,5 @@ struct SearchDocumentRow: View {
             attributed[bounds].foregroundColor = WrColors.textLight
         }
         return attributed
-    }
-}
-
-/// A presentation found by the search: its title and when it was made.
-struct PresentationSearchRow: View {
-    let presentation: Presentation
-
-    var body: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(presentation.title.isEmpty ? "Untitled" : presentation.title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(WrColors.textLight)
-                    .lineLimit(1)
-                if presentation.createdAt > 0 {
-                    Text(
-                        Date(timeIntervalSince1970: TimeInterval(presentation.createdAt) / 1000),
-                        format: .relative(presentation: .named)
-                    )
-                    .font(.caption)
-                    .foregroundStyle(WrColors.textLighter)
-                }
-            }
-        } icon: {
-            Image(systemName: "play.rectangle")
-                .foregroundStyle(WrColors.textLighter)
-        }
-        .contentShape(Rectangle())
     }
 }

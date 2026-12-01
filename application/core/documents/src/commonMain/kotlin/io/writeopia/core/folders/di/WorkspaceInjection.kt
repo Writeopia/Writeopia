@@ -1,6 +1,5 @@
 package io.writeopia.core.folders.di
 
-import io.writeopia.core.presentations.api.PresentationsApi
 import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.auth.core.data.WorkspaceApi
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
@@ -106,11 +105,6 @@ class WorkspaceInjection private constructor(
     )
 
     fun provideWebPresentationsApi(): WebPresentationsApi = WebPresentationsApi(
-        clientProvider = { connectionInjector().httpClient() },
-        baseUrl = connectionInjector().baseUrl()
-    )
-
-    fun providePresentationsApi(): PresentationsApi = PresentationsApi(
         clientProvider = { connectionInjector().httpClient() },
         baseUrl = connectionInjector().baseUrl()
     )

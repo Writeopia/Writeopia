@@ -1,0 +1,3 @@
+-- The slides of the app are gone: presentations are web pages now (webPresentationEntity).
+DROP TABLE IF EXISTS presentationStepEntity;
+DROP TABLE IF EXISTS presentationEntity;

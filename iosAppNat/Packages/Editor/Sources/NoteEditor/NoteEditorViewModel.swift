@@ -101,8 +101,8 @@ public final class NoteEditorViewModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var pushTask: Task<Void, Never>?
     public private(set) var isSyncing = false
-    /// The presentations of the document; nil when the AI in use can't make them (only the cloud
-    /// AI and Ollama do).
+    /// The presentation button: the cloud AI publishes a deck of the document as a web page; nil
+    /// outside an online workspace.
     public private(set) var presentations: PresentationsViewModel?
     /// The writing agent, which suggests actions while the user writes; nil outside an online
     /// workspace, since only the backend answers it. The text it generates comes from the AI the
@@ -128,7 +128,7 @@ public final class NoteEditorViewModel {
     static let fontKey = "wr.editor.font"
 
     /// `aiClient` and `publishing` are nil in the private space, where there's no backend.
-    /// `presentations` says who makes the presentations of the document; nil hides the feature.
+    /// `webPresentations` publishes the presentations of the document; nil hides the feature.
     public init(
         documentId: String,
         repository: DocumentsRepository,
@@ -136,7 +136,6 @@ public final class NoteEditorViewModel {
         publishing: DocumentPublishing? = nil,
         imageUploader: ImageUploading? = nil,
         isPremium: Bool = false,
-        presentations: PresentationsSource? = nil,
         webPresentations: WebPresentationPublishing? = nil,
         writingAgent: WritingAgentServing? = nil,
         imageGenerator: AiImageGenerating? = nil,
@@ -178,32 +177,14 @@ public final class NoteEditorViewModel {
                 onApproved: { [weak writeopiaManager] url in writeopiaManager?.setHeaderImage(url) }
             )
         }
-        switch presentations {
-        case .cloud(let api):
-            // The backend reads the document it has: the pending edits go first.
+        // The cloud AI writes the presentations and the backend publishes them; the backend
+        // reads the document it has, so the pending edits go first.
+        if let generator = webPresentations as? WebPresentationGenerating {
             self.presentations = PresentationsViewModel(
                 documentId: documentId,
-                repository: api,
-                generator: api,
-                beforeGenerate: { [weak self] in await self?.flush() },
-                webPresentations: webPresentations
+                generator: generator,
+                beforeGenerate: { [weak self] in await self?.flush() }
             )
-        case .local:
-            if let aiClient, let store = repository as? PresentationsStore {
-                self.presentations = PresentationsViewModel(
-                    documentId: documentId,
-                    repository: store,
-                    generator: LocalPresentationGenerator(
-                        aiClient: aiClient,
-                        store: store,
-                        documentTitle: { [weak self] in self?.writeopiaManager.title ?? "" },
-                        documentMarkdown: { [weak self] in self?.exportMarkdown() ?? "" }
-                    ),
-                    webPresentations: webPresentations
-                )
-            }
-        case nil:
-            break
         }
 
         if let writingAgent {
@@ -246,6 +227,9 @@ public final class NoteEditorViewModel {
     }
 
     public var showsPresentations: Bool { presentations != nil }
+
+    /// Presentations are published on the backend, which takes them from premium accounts only.
+    public var presentationsNeedPremium: Bool { presentations != nil && !isPremium }
 
     /// The document moved to another folder (by the writing agent), so what's saved next keeps
     /// the new folder.

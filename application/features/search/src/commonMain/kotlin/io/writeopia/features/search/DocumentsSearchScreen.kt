@@ -25,7 +25,6 @@ fun DocumentsSearchScreen(
     onSearchType: (String) -> Unit,
     documentClick: (String, String) -> Unit,
     onFolderClick: (NotesNavigation) -> Unit,
-    presentationClick: (documentId: String, presentationId: String, title: String) -> Unit,
     documentContentClick: (documentId: String, title: String, query: String) -> Unit = { id, title, _ ->
         documentClick(id, title)
     },
@@ -39,7 +38,6 @@ fun DocumentsSearchScreen(
         searchResults,
         documentClick,
         onFolderClick,
-        presentationClick,
         documentContentClick = documentContentClick,
         searchInput = {
             SearchInput(

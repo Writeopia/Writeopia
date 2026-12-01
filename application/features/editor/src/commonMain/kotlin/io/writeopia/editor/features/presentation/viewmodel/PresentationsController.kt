@@ -1,28 +1,22 @@
 package io.writeopia.editor.features.presentation.viewmodel
 
-import io.writeopia.ai.AiClients
 import io.writeopia.ai.task.AiTaskManager
 import io.writeopia.ai.task.AiTaskStatus
 import io.writeopia.ai.task.AiTaskType
 import io.writeopia.auth.core.manager.AuthRepository
-import io.writeopia.core.presentations.PresentationException
-import io.writeopia.core.presentations.PresentationGenerator
-import io.writeopia.core.presentations.PresentationsRepository
-import io.writeopia.core.presentations.PresentationsStore
 import io.writeopia.core.presentations.api.WebPresentation
+import io.writeopia.core.presentations.api.WebPresentationDocumentNotFound
+import io.writeopia.core.presentations.api.WebPresentationException
 import io.writeopia.core.presentations.api.WebPresentationsApi
-import io.writeopia.model.AiProvider
 import io.writeopia.sdk.models.id.GenerateId
-import io.writeopia.sdk.models.presentation.Presentation
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
+import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,34 +24,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Who makes and keeps the presentations of the document, resolved like the Mac app does: it
- * follows the AI the user picked, the backend or the local AI (Ollama), each falling back to the
- * other when it isn't ready.
- */
-sealed interface PresentationsSource {
-    /** The backend generates, parses and keeps the presentations. */
-    data class Cloud(val repository: PresentationsRepository, val generator: PresentationGenerator) : PresentationsSource
-
-    /** The local AI writes the Markdown and the app parses and keeps the slides. */
-    data class Local(val store: PresentationsStore, val generator: PresentationGenerator) : PresentationsSource
-
-    /** An online workspace without a premium account: the backend would refuse. */
-    data object NeedsPremium : PresentationsSource
-}
-
-/**
- * The presentations of a document: the ones made before and the making of a new one. The app
- * only shows what the source gives back, like the Mac app.
+ * The Presentation button of the editor: the cloud AI writes a slide deck of the document as a
+ * web page and the backend publishes it. The deck then lives in the documents menu, as a card in
+ * the folder of the document; the editor only makes it, it doesn't list the decks made before.
  *
- * @param selectedProvider the AI the user picked, see [AiClients.selectedProvider]. The cloud by
- * default, which is all the phones and the web have.
- * @param providerChanges tells when the user picks another provider, so the source follows.
- * @param localStore the presentations the local AI made, read by [openPresentation] even when the
- * local AI isn't the source anymore.
+ * Online workspaces only (the backend writes and publishes the page); a free account is shown the
+ * premium notice instead.
+ *
  * @param aiTaskManager runs the generation as an AI task, so it keeps going after the editor is
  * closed and shows like the other AI tasks: the indicator on the desktop, a notification on Android.
  */
@@ -65,52 +41,47 @@ class PresentationsController(
     private val scope: CoroutineScope,
     private val documentId: () -> String,
     private val authRepository: AuthRepository,
-    private val cloud: ((workspaceId: String) -> PresentationsSource.Cloud)?,
-    private val local: (suspend (userId: String) -> PresentationsSource.Local?)?,
-    private val selectedProvider: suspend (userId: String) -> AiProvider = { AiProvider.CLOUD },
-    private val providerChanges: Flow<AiProvider> = AiClients.providerChanges,
-    private val localStore: PresentationsRepository? = null,
-    /** The presentations Claude Code wrote as web pages and published, online premium workspaces only. */
-    private val webPresentations: WebPresentationsApi? = null,
+    private val api: WebPresentationsApi,
     private val aiTaskManager: AiTaskManager = AiTaskManager.singleton(),
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /**
+     * The backend makes the presentation from its copy of the document. The editor sends the
+     * edits with a short debounce, so this waits for the last ones to go first.
+     */
+    private val beforeGenerate: suspend () -> Unit = { delay(SYNC_SETTLE_MS) },
+    /** A document just made may not be on the backend yet: it is asked again once after this. */
+    private val notSyncedRetryMs: Long = NOT_SYNCED_RETRY_MS,
 ) {
-    private val _source = MutableStateFlow<PresentationsSource?>(null)
     private val _isAvailable = MutableStateFlow(false)
+    private val _needsPremium = MutableStateFlow(false)
     private val _showDialog = MutableStateFlow(false)
     private val _premiumRequested = MutableStateFlow(false)
-    private val _presentations = MutableStateFlow<List<Presentation>>(emptyList())
-    private val _isLoading = MutableStateFlow(false)
     private val _isGenerating = MutableStateFlow(false)
     private val _error = MutableStateFlow<String?>(null)
-    private val _generated = MutableStateFlow<Presentation?>(null)
-    private val _published = MutableStateFlow<List<WebPresentation>>(emptyList())
+    private val _created = MutableStateFlow<WebPresentation?>(null)
+    private val _publishedPage = MutableStateFlow<WebPresentation?>(null)
+    private val _stage = MutableStateFlow<String?>(null)
     private var generationTaskId: String? = null
-    private var publishedLoad: Job? = null
 
-    /** The pages unpublished from here: their ids are never reused, so a later list leaves them out. */
-    private val unpublished = MutableStateFlow<Set<String>>(emptySet())
-    private var workspaceId = ""
-
-    /** True when the button of the side menu should show. */
+    /** True when the button should show: in an online workspace. */
     val isAvailable: StateFlow<Boolean> = _isAvailable.asStateFlow()
     val showDialog: StateFlow<Boolean> = _showDialog.asStateFlow()
     val premiumRequested: StateFlow<Boolean> = _premiumRequested.asStateFlow()
-    val presentations: StateFlow<List<Presentation>> = _presentations.asStateFlow()
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    /**
-     * The presentation to open: the one just made, or the one asked for by [openPresentation].
-     * Cleared by [consumeGenerated].
-     */
-    val generated: StateFlow<Presentation?> = _generated.asStateFlow()
+    /** The presentation made last from this editor, shown in the dialog with its link. */
+    val created: StateFlow<WebPresentation?> = _created.asStateFlow()
+
+    /** What the dialog says while the AI works ([WebPresentationsApi.stageText]); null when idle. */
+    val stage: StateFlow<String?> = _stage.asStateFlow()
+
+    /** The page just published, to open in the browser. Cleared by [consumePublishedPage]. */
+    val publishedPage: StateFlow<WebPresentation?> = _publishedPage.asStateFlow()
 
     init {
         refresh()
-        // The source follows the workspace: a switch between the open and the private space
-        // changes who makes the presentations.
+        // Follows the workspace: the private space can't publish.
         scope.launch(dispatcher) {
             authRepository.listenForWorkspace()
                 .map { it.id }
@@ -118,47 +89,28 @@ class PresentationsController(
                 .drop(1)
                 .collect { refresh() }
         }
-        // And the AI the user picks in the settings
-        scope.launch(dispatcher) {
-            providerChanges.collect { refresh() }
-        }
     }
 
-    /** Resolves the source again, e.g. after the workspace or the local model changed. */
+    /** Reads again whether the workspace is online and the account premium. */
     fun refresh() {
         scope.launch(dispatcher) {
-            val source = resolveSource()
-            _source.value = source
-            _isAvailable.value = source != null
-        }
-    }
-
-    private suspend fun resolveSource(): PresentationsSource? {
-        val workspace = authRepository.getWorkspace()
-        val user = authRepository.getUser()
-        workspaceId = workspace?.id ?: Workspace.disconnectedWorkspace().id
-        val online = workspace != null && workspace.id != Workspace.disconnectedWorkspace().id
-
-        val cloudSource = when {
-            !online || cloud == null -> null
-            user.tier == Tier.PREMIUM -> cloud.invoke(workspace.id)
-            else -> PresentationsSource.NeedsPremium
-        }
-        val localSource = local?.invoke(user.id)
-
-        return when (selectedProvider(user.id)) {
-            AiProvider.LOCAL -> localSource ?: cloudSource
-            AiProvider.CLOUD -> cloudSource ?: localSource
+            val workspace = authRepository.getWorkspace()
+            val online = workspace != null && workspace.id != Workspace.disconnectedWorkspace().id
+            _isAvailable.value = online
+            _needsPremium.value = online && authRepository.getUser().tier != Tier.PREMIUM
         }
     }
 
     fun openDialog() {
-        if (_source.value == PresentationsSource.NeedsPremium) {
+        if (_needsPremium.value) {
             _premiumRequested.value = true
             return
         }
+        if (!_isGenerating.value) {
+            _created.value = null
+            _error.value = null
+        }
         _showDialog.value = true
-        load()
     }
 
     fun hideDialog() {
@@ -173,96 +125,55 @@ class PresentationsController(
         _error.value = null
     }
 
-    fun consumeGenerated() {
-        _generated.value = null
+    fun consumePublishedPage() {
+        _publishedPage.value = null
     }
-
-    private fun repository(): PresentationsRepository? =
-        when (val source = _source.value) {
-            is PresentationsSource.Cloud -> source.repository
-            is PresentationsSource.Local -> source.store
-            else -> null
-        }
-
-    private fun generator(): PresentationGenerator? =
-        when (val source = _source.value) {
-            is PresentationsSource.Cloud -> source.generator
-            is PresentationsSource.Local -> source.generator
-            else -> null
-        }
 
     /**
-     * Opens a presentation by its id, e.g. one picked in the search. It is looked for in the
-     * backend first, when the workspace is online with a premium account, then on the device.
+     * Has the cloud AI write a deck of the document and publish it. The page ends up in [created]
+     * and [publishedPage], and as a card in the documents menu (the API says it changed).
      */
-    fun openPresentation(presentationId: String) {
-        scope.launch(dispatcher) {
-            val workspace = authRepository.getWorkspace()
-            val user = authRepository.getUser()
-            val workspaceId = workspace?.id ?: Workspace.disconnectedWorkspace().id
-            val online = workspace != null && workspace.id != Workspace.disconnectedWorkspace().id
-
-            val repositories = listOfNotNull(
-                cloud?.takeIf { online && user.tier == Tier.PREMIUM }?.invoke(workspaceId)?.repository,
-                localStore
-            )
-
-            val presentation = repositories.firstNotNullOfOrNull { repository ->
-                (repository.presentation(presentationId, workspaceId) as? ResultData.Complete)?.data
-            }
-
-            if (presentation != null) {
-                _generated.value = presentation
-            } else {
-                _error.value = "The presentation was not found."
-            }
-        }
-    }
-
-    /** The presentations of the document published as web pages (by Claude Code), newest first. */
-    val published: StateFlow<List<WebPresentation>> = _published.asStateFlow()
-
-    fun load() {
-        loadPublished()
-        val repository = repository() ?: return
-        scope.launch(dispatcher) {
-            _isLoading.value = true
-            when (val result = repository.presentations(documentId(), workspaceId)) {
-                is ResultData.Complete -> _presentations.value = result.data
-                is ResultData.Error -> _error.value = result.exception.message()
-                else -> {}
-            }
-            _isLoading.value = false
-        }
-    }
-
-    /** Makes a new presentation of the document; it ends up in [generated] and in the list. */
     fun generate() {
-        val generator = generator() ?: return
         // Claimed atomically: two clicks can't start two generations.
         if (!_isGenerating.compareAndSet(expect = false, update = true)) return
+        _error.value = null
+        _created.value = null
+        _stage.value = WebPresentationsApi.stageText(WebPresentationJobStatus.QUEUED)
 
         val documentId = documentId()
-        val workspaceId = workspaceId
         val taskId = "presentation-$documentId-${GenerateId.generate()}"
         generationTaskId = taskId
 
         aiTaskManager.enqueueTask(
             id = taskId,
             type = AiTaskType.PRESENTATION,
-            description = "Creating a presentation"
+            description = "Creating a presentation",
+            // The backend makes it: no reason to hold up the other AI tasks for minutes.
+            exclusive = false
         ) {
-            when (val result = generator.generatePresentation(documentId, workspaceId)) {
+            val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
+            val onStage: (String) -> Unit = { status -> _stage.value = WebPresentationsApi.stageText(status) }
+            beforeGenerate()
+            val result = api.generate(workspaceId, documentId, onStage = onStage).let { first ->
+                if ((first as? ResultData.Error)?.exception is WebPresentationDocumentNotFound) {
+                    delay(notSyncedRetryMs)
+                    api.generate(workspaceId, documentId, onStage = onStage)
+                } else {
+                    first
+                }
+            }
+            when (result) {
                 is ResultData.Complete -> {
-                    _generated.value = result.data
-                    load()
+                    _created.value = result.data
+                    _publishedPage.value = result.data
                     Result.success(Unit)
                 }
 
                 is ResultData.Error -> {
-                    val message = result.exception.message()
+                    val message = result.exception?.message?.takeIf { it.isNotBlank() }
+                        ?: "Something went wrong. Please try again."
                     _error.value = message
-                    Result.failure(PresentationException(message))
+                    Result.failure(WebPresentationException(message))
                 }
 
                 else -> Result.success(Unit)
@@ -278,63 +189,21 @@ class PresentationsController(
                 }
             }
             _isGenerating.value = false
+            _stage.value = null
         }
     }
 
-    /** Stops the generation in progress; nothing is kept. */
+    /**
+     * Stops the generation in progress. A page the backend already started writing may still be
+     * published: it shows in the documents menu at the next sync.
+     */
     fun cancel() {
         generationTaskId?.let(aiTaskManager::cancelTask)
         generationTaskId = null
     }
 
-    fun delete(presentation: Presentation) {
-        val repository = repository() ?: return
-        scope.launch(dispatcher) {
-            when (val result = repository.deletePresentation(presentation.id, workspaceId)) {
-                is ResultData.Complete -> _presentations.value = _presentations.value.filter { it.id != presentation.id }
-                is ResultData.Error -> _error.value = result.exception.message()
-                else -> {}
-            }
-        }
+    private companion object {
+        const val SYNC_SETTLE_MS = 1_500L
+        const val NOT_SYNCED_RETRY_MS = 4_000L
     }
-
-    private fun loadPublished() {
-        val api = webPresentations ?: return
-        // The latest load wins: an older one still waiting for the backend is dropped.
-        publishedLoad?.cancel()
-        publishedLoad = scope.launch(dispatcher) {
-            val workspace = authRepository.getWorkspace()
-            val online = workspace != null && workspace.id != Workspace.disconnectedWorkspace().id
-            if (!online || authRepository.getUser().tier != Tier.PREMIUM) {
-                _published.value = emptyList()
-                return@launch
-            }
-            // Quiet on failure: the list of the AI presentations is what the dialog is about.
-            val result = api.presentations(workspace.id, documentId()) as? ResultData.Complete ?: return@launch
-            // Dropped when the workspace changed meanwhile, or when a newer load took over.
-            if (!isActive || authRepository.getWorkspace()?.id != workspace.id) return@launch
-            // A page unpublished while the list was on its way stays out of it.
-            _published.value = result.data.filter { it.id !in unpublished.value }
-        }
-    }
-
-    /** Takes the page down: its link stops working for everyone. */
-    fun unpublish(presentation: WebPresentation) {
-        val api = webPresentations ?: return
-        scope.launch(dispatcher) {
-            val workspaceId = authRepository.getWorkspace()?.id
-                ?.takeIf { id -> id != Workspace.disconnectedWorkspace().id }
-                ?: return@launch
-            when (val result = api.unpublish(workspaceId, presentation.id)) {
-                is ResultData.Complete -> {
-                    unpublished.update { ids -> ids + presentation.id }
-                    _published.value = _published.value.filter { it.id != presentation.id }
-                }
-                is ResultData.Error -> _error.value = result.exception.message()
-                else -> {}
-            }
-        }
-    }
-
-    private fun Exception?.message(): String = this?.message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Please try again."
 }

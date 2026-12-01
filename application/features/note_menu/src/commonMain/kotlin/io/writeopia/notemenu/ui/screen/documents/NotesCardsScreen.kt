@@ -175,6 +175,7 @@ fun NotesCardsScreen(
     /** A published presentation was clicked: its id and its public link. */
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** Why the last unpublish failed, shown until dismissed. */
     presentationError: String? = null,
     onDismissPresentationError: () -> Unit = {},
@@ -240,6 +241,7 @@ fun NotesCardsScreen(
                                     header = header,
                                     onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
+                                    onEditPresentation = onEditPresentation,
                                 )
                             }
 
@@ -264,6 +266,7 @@ fun NotesCardsScreen(
                                     header = header,
                                     onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
+                                    onEditPresentation = onEditPresentation,
                                 )
                             }
 
@@ -287,6 +290,7 @@ fun NotesCardsScreen(
                                     header = header,
                                     onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
+                                    onEditPresentation = onEditPresentation,
                                 )
                             }
                         }
@@ -399,6 +403,7 @@ private fun LazyStaggeredGridNotes(
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
 ) {
     val spacing = 6.dp
 
@@ -453,6 +458,7 @@ private fun LazyStaggeredGridNotes(
                             position = i,
                             onClick = onPresentationClick,
                             onUnpublish = onUnpublishPresentation,
+                            onEdit = onEditPresentation,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem(),
                         )
@@ -502,6 +508,7 @@ private fun LazyGridNotes(
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
 ) {
     val spacing = Arrangement.spacedBy(6.dp)
 
@@ -556,6 +563,7 @@ private fun LazyGridNotes(
                             position = i,
                             onClick = onPresentationClick,
                             onUnpublish = onUnpublishPresentation,
+                            onEdit = onEditPresentation,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
                         )
@@ -604,6 +612,7 @@ private fun LazyColumnNotes(
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
         modifier = modifier,
@@ -652,6 +661,7 @@ private fun LazyColumnNotes(
                             position = i,
                             onClick = onPresentationClick,
                             onUnpublish = onUnpublishPresentation,
+                            onEdit = onEditPresentation,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem(),
                         )
@@ -1043,6 +1053,7 @@ private fun PresentationItem(
     position: Int,
     onClick: (String, String) -> Unit,
     onUnpublish: (String) -> Unit,
+    onEdit: (String, String) -> Unit,
     onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1138,6 +1149,13 @@ private fun PresentationItem(
                                 .size(20.dp)
                         )
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Edit") },
+                                onClick = {
+                                    showMenu = false
+                                    onEdit(presentationUi.documentId, presentationUi.title)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Open in the browser") },
                                 onClick = {

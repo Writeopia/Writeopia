@@ -23,4 +23,7 @@ interface WebPresentationStorage {
      * backend then serves it. Null for a storage whose URL already serves the page.
      */
     suspend fun page(presentationId: String): ByteArray? = null
+
+    /** The page as it is stored, to change its texts; null when it is gone. */
+    suspend fun read(workspaceId: String, presentationId: String): ByteArray? = page(presentationId)
 }

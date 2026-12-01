@@ -62,12 +62,8 @@ fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
         this.storyStepEntityQueries.deleteByDocumentIds(documentIds)
     }
     this.documentEntityQueries.hardDeleteByWorkspaceId(workspaceId)
-    val presentationIds = this.presentationEntityQueries.selectIdsByWorkspaceId(workspaceId).executeAsList()
-    if (presentationIds.isNotEmpty()) {
-        this.presentationStepEntityQueries.deleteByPresentationIds(presentationIds)
-    }
-    this.presentationEntityQueries.deleteByWorkspaceId(workspaceId)
     this.webPresentationEntityQueries.deleteByWorkspaceId(workspaceId)
+    this.webPresentationJobEntityQueries.deleteByWorkspaceId(workspaceId)
     this.userPresentationFavoriteEntityQueries.deleteByWorkspace(workspaceId)
     this.folderEntityQueries.deleteByWorkspace(workspaceId)
     this.documentTagLinkEntityQueries.deleteByWorkspace(workspaceId)
