@@ -20,9 +20,14 @@ struct PresentationsSheet: View {
         NavigationStack {
             WrSheetList {
                 Section("Presentations") {
-                    if viewModel.presentations.isEmpty, !viewModel.isLoading {
-                        Text("No presentations yet. Create one and the AI writes the slides from this document.")
-                            .foregroundStyle(.secondary)
+                    if viewModel.presentations.isEmpty, viewModel.published.isEmpty, !viewModel.isLoading {
+                        if viewModel.publishesOnWeb {
+                            Text("No presentations yet. Create one and the AI writes the slides from this document and publishes them as a web page, with a link anyone can open.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("No presentations yet. Create one and the AI writes the slides from this document.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     ForEach(viewModel.presentations) { presentation in
                         row(presentation)
@@ -37,7 +42,7 @@ struct PresentationsSheet: View {
                     } header: {
                         Text("Published on the web")
                     } footer: {
-                        Text("Made by Claude Code. Anyone with the link can open them.")
+                        Text("Anyone with the link can open them. They show in the documents menu too.")
                     }
                 }
 
@@ -146,7 +151,7 @@ struct PresentationsSheet: View {
         }
     }
 
-    /// A page Claude Code published: the title opens it in the browser, then its link can be
+    /// A page published on the web (by the cloud AI or Claude Code): the title opens it in the browser, then its link can be
     /// copied or the page taken down.
     private func publishedRow(_ presentation: WebPresentation) -> some View {
         HStack(spacing: 12) {
@@ -214,10 +219,15 @@ struct PresentationsSheet: View {
         return "\(slides) · \(date.formatted(date: .abbreviated, time: .shortened))"
     }
 
-    /// The generation goes on if the sheet closes meanwhile: the view model outlives it.
+    /// The generation goes on if the sheet closes meanwhile: the view model outlives it. A web
+    /// page opens in the browser and stays listed here, with its link.
     private func generate() {
         Task {
-            if let presentation = await viewModel.generate() {
+            if viewModel.publishesOnWeb {
+                if let page = await viewModel.generateWebPage(), let url = URL(string: page.url) {
+                    openURL(url)
+                }
+            } else if let presentation = await viewModel.generate() {
                 open(presentation)
             }
         }

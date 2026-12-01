@@ -17,6 +17,7 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
+import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
@@ -50,8 +51,8 @@ open class WebPresentationException(message: String) : Exception(message)
 class WebPresentationNotFound(message: String) : WebPresentationException(message)
 
 /**
- * The presentations written as web pages (by Claude Code) of an online workspace: the backend
- * puts each page in a public bucket and answers with its link.
+ * The presentations written as web pages (by Claude Code, or by the cloud AI from the editor) of
+ * an online workspace: the backend puts each page in a public bucket and answers with its link.
  */
 class WebPresentationsApi(
     private val clientProvider: () -> HttpClient,
@@ -106,6 +107,51 @@ class WebPresentationsApi(
             presentation.toModel().also { changes.tryEmit(Unit) }
         } else {
             throw WebPresentationException(body?.error ?: errorMessage(response.status, text))
+        }
+    }
+
+    /**
+     * The cloud AI writes a presentation of the document as a web page and the backend publishes
+     * it, in the folder of the document unless [folderId] says otherwise. The document must be on
+     * the backend (synced).
+     */
+    suspend fun generate(
+        workspaceId: String,
+        documentId: String,
+        folderId: String? = null,
+    ): ResultData<WebPresentation> = request {
+        if (workspaceId == Workspace.disconnectedWorkspace().id) {
+            throw WebPresentationException("The offline workspace can't publish presentations.")
+        }
+        val response = client.post("$baseUrl/${EndPoints.generateWebPresentation(workspaceId, documentId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    GenerateWebPresentationRequest.serializer(),
+                    GenerateWebPresentationRequest(folderId = folderId)
+                )
+            )
+        }
+        val text = response.bodyAsText()
+        val body = try {
+            json.decodeFromString<PublishWebPresentationResponse>(text)
+        } catch (e: SerializationException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+        val presentation = body?.presentation
+        if (response.status.isSuccess() && presentation != null) {
+            presentation.toModel().also { changes.tryEmit(Unit) }
+        } else {
+            val message = when (response.status) {
+                // The status says more than a body the gateway may have written.
+                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> errorMessage(response.status, text)
+                HttpStatusCode.ServiceUnavailable -> body?.error ?: "The cloud AI is not available right now."
+                HttpStatusCode.GatewayTimeout -> "The AI took too long to write the slides. Please try again."
+                else -> body?.error ?: errorMessage(response.status, text)
+            }
+            throw WebPresentationException(message)
         }
     }
 

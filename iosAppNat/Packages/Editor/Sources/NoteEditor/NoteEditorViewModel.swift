@@ -186,7 +186,9 @@ public final class NoteEditorViewModel {
                 repository: api,
                 generator: api,
                 beforeGenerate: { [weak self] in await self?.flush() },
-                webPresentations: webPresentations
+                webPresentations: webPresentations,
+                // The cloud makes web pages, published with a link and a card in the menu.
+                webGenerator: webPresentations as? WebPresentationGenerating
             )
         case .local:
             if let aiClient, let store = repository as? PresentationsStore {

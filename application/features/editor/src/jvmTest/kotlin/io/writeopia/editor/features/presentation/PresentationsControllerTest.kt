@@ -420,4 +420,115 @@ class PresentationsControllerTest {
         assertTrue(controller.published.value.isEmpty())
         assertTrue(requests.isEmpty())
     }
+
+    /** The backend's generate route: answers with a published page, or with [failure]. */
+    private fun generatingApi(requests: MutableList<String>, failure: String? = null) = WebPresentationsApi(
+        HttpClient(
+            MockEngine { request ->
+                requests.add("${request.method.value} ${request.url.encodedPath}")
+                when {
+                    request.method == HttpMethod.Get -> respond(
+                        """{"presentations":[]}""",
+                        HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "application/json")
+                    )
+
+                    failure != null -> respond(
+                        """{"error":"$failure"}""",
+                        HttpStatusCode.NotFound,
+                        headersOf(HttpHeaders.ContentType, "application/json")
+                    )
+
+                    else -> respond(
+                        """{"presentation":{"id":"wp2","documentId":"d1","folderId":"f1","title":"Sky",""" +
+                            """"url":"https://pages.test/wp2","sizeBytes":1,"createdAt":5,"updatedAt":5}}""",
+                        HttpStatusCode.Created,
+                        headersOf(HttpHeaders.ContentType, "application/json")
+                    )
+                }
+            }
+        ),
+        "https://api.test"
+    )
+
+    @Test
+    fun `with the cloud AI a new presentation is a published web page`() = runTest(UnconfinedTestDispatcher()) {
+        val requests = mutableListOf<String>()
+        val cloud = FakePresentations(answer = presentation("w1"))
+        val controller = PresentationsController(
+            scope = this,
+            documentId = { "d1" },
+            authRepository = auth(online, Tier.PREMIUM),
+            cloud = { PresentationsSource.Cloud(cloud, cloud) },
+            local = null,
+            providerChanges = emptyFlow(),
+            aiTaskManager = aiTasks(),
+            webPresentations = generatingApi(requests),
+            dispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        assertTrue(controller.publishesOnWeb.value)
+
+        controller.generate()
+
+        // The client answers on a thread of its own: wait for it.
+        val page = controller.publishedPage.first { it != null }!!
+        assertEquals("https://pages.test/wp2", page.url)
+        assertEquals("f1", page.folderId)
+        assertEquals(listOf("wp2"), controller.published.value.map { it.id })
+        assertTrue(requests.contains("POST /api/docs/workspace/w1/document/d1/web-presentations/generate"))
+        // No slides of the app are made.
+        assertTrue(cloud.generatedFor.isEmpty())
+        assertNull(controller.generated.value)
+        controller.isGenerating.first { !it }
+
+        controller.consumePublishedPage()
+        assertNull(controller.publishedPage.value)
+    }
+
+    @Test
+    fun `a page the cloud AI could not make shows the reason`() = runTest(UnconfinedTestDispatcher()) {
+        val cloud = FakePresentations()
+        val controller = PresentationsController(
+            scope = this,
+            documentId = { "d1" },
+            authRepository = auth(online, Tier.PREMIUM),
+            cloud = { PresentationsSource.Cloud(cloud, cloud) },
+            local = null,
+            providerChanges = emptyFlow(),
+            aiTaskManager = aiTasks(),
+            webPresentations = generatingApi(mutableListOf(), failure = "Sync it and try again."),
+            dispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        controller.generate()
+
+        assertEquals("Sync it and try again.", controller.error.first { it != null })
+        controller.isGenerating.first { !it }
+        assertTrue(controller.published.value.isEmpty())
+        assertNull(controller.publishedPage.value)
+    }
+
+    @Test
+    fun `the local AI still makes slides of the app`() = runTest(UnconfinedTestDispatcher()) {
+        val requests = mutableListOf<String>()
+        val local = FakePresentations(answer = presentation(Workspace.disconnectedWorkspace().id))
+        val controller = PresentationsController(
+            scope = this,
+            documentId = { "d1" },
+            authRepository = auth(Workspace.disconnectedWorkspace(), Tier.FREE),
+            cloud = null,
+            local = { PresentationsSource.Local(local, local) },
+            providerChanges = emptyFlow(),
+            aiTaskManager = aiTasks(),
+            webPresentations = generatingApi(requests),
+            dispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        assertFalse(controller.publishesOnWeb.value)
+
+        controller.generate()
+
+        assertEquals(listOf("d1"), local.generatedFor)
+        assertEquals("Sky", controller.generated.value?.title)
+        assertTrue(requests.isEmpty())
+    }
 }

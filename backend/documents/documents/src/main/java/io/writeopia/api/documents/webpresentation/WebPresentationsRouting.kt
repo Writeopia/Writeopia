@@ -17,6 +17,9 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.api.documents.documents.repository.getDocumentWithContentById
+import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.api.core.auth.utils.requirePremiumUserId
 import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.app.endpoints.EndPoints
@@ -38,6 +41,7 @@ fun Routing.webPresentationsRoute(
     writeopiaDb: WriteopiaDbBackend,
     storage: WebPresentationStorage,
     debug: Boolean = false,
+    genAiService: GenAiService? = null,
 ) {
     val service = WebPresentationsService(
         writeopiaDb,
@@ -139,6 +143,67 @@ fun Routing.webPresentationsRoute(
                     HttpStatusCode.NotFound,
                     PublishWebPresentationResponse(error = "No presentation with the id ${request.presentationId} in this workspace.")
                 )
+            }
+        }
+    }
+
+    // The presentation button of the editor: the cloud AI writes the deck, which is published at once.
+    post("/${EndPoints.generateWebPresentation()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val documentId = call.pathParameters["documentId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<GenerateWebPresentationRequest>()
+            } catch (e: Exception) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            if (genAiService == null || !genAiService.isAvailable()) {
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    PublishWebPresentationResponse(error = "The cloud AI is not available right now.")
+                )
+                return@runIfMember
+            }
+
+            val generator = WebPresentationGenerator(
+                service = service,
+                document = { id, workspace -> writeopiaDb.getDocumentWithContentById(id, workspace) },
+                generate = { prompt, model -> genAiService.generate(prompt, model) },
+            )
+            val result = try {
+                generator.generate(workspaceId, documentId, userId, request.folderId, request.model)
+            } catch (e: Exception) {
+                logger.error("Generating a web presentation of document $documentId failed", e)
+                WebPresentationGenerator.Result.Error(e.message.orEmpty())
+            }
+
+            when (result) {
+                is WebPresentationGenerator.Result.Published -> call.respond(
+                    HttpStatusCode.Created,
+                    PublishWebPresentationResponse(presentation = result.presentation.toApi())
+                )
+
+                is WebPresentationGenerator.Result.NotFound -> call.respond(
+                    HttpStatusCode.NotFound,
+                    PublishWebPresentationResponse(error = result.message)
+                )
+
+                is WebPresentationGenerator.Result.Invalid -> call.respond(
+                    HttpStatusCode.BadRequest,
+                    PublishWebPresentationResponse(error = result.message)
+                )
+
+                is WebPresentationGenerator.Result.Error -> {
+                    // The detail (the AI's message) stays in the logs.
+                    logger.error("Web presentation of document $documentId failed: ${result.message}")
+                    call.respond(
+                        HttpStatusCode.InternalServerError,
+                        PublishWebPresentationResponse(error = "The AI could not make the presentation. Please try again.")
+                    )
+                }
             }
         }
     }

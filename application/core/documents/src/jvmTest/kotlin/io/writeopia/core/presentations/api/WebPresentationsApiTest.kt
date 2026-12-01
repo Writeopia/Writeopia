@@ -77,6 +77,58 @@ class WebPresentationsApiTest {
     }
 
     @Test
+    fun `asks the cloud AI for a presentation and returns the published page`() = runTest {
+        val api = api { respond("""{"presentation":$presentationJson}""", HttpStatusCode.Created, jsonHeaders) }
+
+        val result = api.generate("w1", "d1")
+
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/api/docs/workspace/w1/document/d1/web-presentations/generate", request.url.encodedPath)
+        assertEquals("p1", assertIs<ResultData.Complete<WebPresentation>>(result).data.id)
+    }
+
+    @Test
+    fun `a document not synced yet is told to sync`() = runTest {
+        val api = api {
+            respond(
+                """{"error":"The document was not found on the server. Sync it and try again."}""",
+                HttpStatusCode.NotFound,
+                jsonHeaders
+            )
+        }
+
+        val result = api.generate("w1", "d1")
+
+        assertEquals(
+            "The document was not found on the server. Sync it and try again.",
+            assertIs<ResultData.Error<*>>(result).exception?.message
+        )
+    }
+
+    @Test
+    fun `a gateway timeout says the AI took too long`() = runTest {
+        val api = api { respond("upstream request timeout", HttpStatusCode.GatewayTimeout) }
+
+        val result = api.generate("w1", "d1")
+
+        assertEquals(
+            "The AI took too long to write the slides. Please try again.",
+            assertIs<ResultData.Error<*>>(result).exception?.message
+        )
+    }
+
+    @Test
+    fun `the offline workspace generates nothing`() = runTest {
+        val api = api { respond("", HttpStatusCode.OK) }
+
+        val result = api.generate(io.writeopia.sdk.models.workspace.Workspace.disconnectedWorkspace().id, "d1")
+
+        assertIs<ResultData.Error<*>>(result)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
     fun `lists and unpublishes`() = runTest {
         val api = api { request ->
             if (request.method == HttpMethod.Get) {

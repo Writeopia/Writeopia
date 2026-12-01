@@ -85,12 +85,23 @@ class PresentationsController(
     private val _error = MutableStateFlow<String?>(null)
     private val _generated = MutableStateFlow<Presentation?>(null)
     private val _published = MutableStateFlow<List<WebPresentation>>(emptyList())
+    private val _publishedPage = MutableStateFlow<WebPresentation?>(null)
+    private val _publishesOnWeb = MutableStateFlow(false)
     private var generationTaskId: String? = null
     private var publishedLoad: Job? = null
 
     /** The pages unpublished from here: their ids are never reused, so a later list leaves them out. */
     private val unpublished = MutableStateFlow<Set<String>>(emptySet())
     private var workspaceId = ""
+
+    /**
+     * True when "Create new presentation" publishes a web page: the cloud AI writes it and the
+     * backend publishes it (a card in the documents menu). The local AI makes slides in the app.
+     */
+    val publishesOnWeb: StateFlow<Boolean> get() = _publishesOnWeb.asStateFlow()
+
+    /** The page just published by [generate], to open in the browser. Cleared by [consumePublishedPage]. */
+    val publishedPage: StateFlow<WebPresentation?> = _publishedPage.asStateFlow()
 
     /** True when the button of the side menu should show. */
     val isAvailable: StateFlow<Boolean> = _isAvailable.asStateFlow()
@@ -130,6 +141,7 @@ class PresentationsController(
             val source = resolveSource()
             _source.value = source
             _isAvailable.value = source != null
+            _publishesOnWeb.value = source is PresentationsSource.Cloud && webPresentations != null
         }
     }
 
@@ -175,6 +187,10 @@ class PresentationsController(
 
     fun consumeGenerated() {
         _generated.value = null
+    }
+
+    fun consumePublishedPage() {
+        _publishedPage.value = null
     }
 
     private fun repository(): PresentationsRepository? =
@@ -236,9 +252,16 @@ class PresentationsController(
         }
     }
 
-    /** Makes a new presentation of the document; it ends up in [generated] and in the list. */
+    /**
+     * Makes a new presentation of the document. With the cloud AI it is a web page, published and
+     * shown in [published] and [publishedPage] (and as a card in the documents menu); with the
+     * local AI, slides of the app, in [generated] and in the list.
+     */
     fun generate() {
-        val generator = generator() ?: return
+        val source = _source.value
+        val web = webPresentations.takeIf { source is PresentationsSource.Cloud }
+        val generator = generator()
+        if (web == null && generator == null) return
         // Claimed atomically: two clicks can't start two generations.
         if (!_isGenerating.compareAndSet(expect = false, update = true)) return
 
@@ -252,20 +275,24 @@ class PresentationsController(
             type = AiTaskType.PRESENTATION,
             description = "Creating a presentation"
         ) {
-            when (val result = generator.generatePresentation(documentId, workspaceId)) {
-                is ResultData.Complete -> {
-                    _generated.value = result.data
-                    load()
-                    Result.success(Unit)
-                }
+            if (web != null) {
+                publishWithAi(web, workspaceId, documentId)
+            } else {
+                when (val result = generator!!.generatePresentation(documentId, workspaceId)) {
+                    is ResultData.Complete -> {
+                        _generated.value = result.data
+                        load()
+                        Result.success(Unit)
+                    }
 
-                is ResultData.Error -> {
-                    val message = result.exception.message()
-                    _error.value = message
-                    Result.failure(PresentationException(message))
-                }
+                    is ResultData.Error -> {
+                        val message = result.exception.message()
+                        _error.value = message
+                        Result.failure(PresentationException(message))
+                    }
 
-                else -> Result.success(Unit)
+                    else -> Result.success(Unit)
+                }
             }
         }
 
@@ -281,7 +308,31 @@ class PresentationsController(
         }
     }
 
-    /** Stops the generation in progress; nothing is kept. */
+    private suspend fun publishWithAi(api: WebPresentationsApi, workspaceId: String, documentId: String): Result<Unit> =
+        when (val result = api.generate(workspaceId, documentId)) {
+            is ResultData.Complete -> {
+                val page = result.data
+                // Shown at once, newest first, even before the list is read again.
+                if (authRepository.getWorkspace()?.id == workspaceId && documentId() == documentId) {
+                    _published.update { pages -> listOf(page) + pages.filter { it.id != page.id } }
+                }
+                _publishedPage.value = page
+                Result.success(Unit)
+            }
+
+            is ResultData.Error -> {
+                val message = result.exception.message()
+                _error.value = message
+                Result.failure(PresentationException(message))
+            }
+
+            else -> Result.success(Unit)
+        }
+
+    /**
+     * Stops the generation in progress. A web page the backend already started writing may
+     * still be published: it shows in the documents menu at the next sync.
+     */
     fun cancel() {
         generationTaskId?.let(aiTaskManager::cancelTask)
         generationTaskId = null

@@ -19,10 +19,17 @@ public protocol WebPresentationPublishing: AnyObject {
     func unpublish(id: String) async throws
 }
 
+/// The presentation button of the editor with the cloud AI: the backend has the AI write a deck of
+/// the document as a web page and publishes it, in the folder of the document.
+public protocol WebPresentationGenerating: AnyObject {
+    /// The published page. The document must be on the backend (synced).
+    func generatePresentation(documentId: String) async throws -> WebPresentation
+}
+
 /// The presentations written as web pages of an online workspace: the backend puts each page in a
 /// public bucket and answers with its link. Mirrors `WebPresentationsApi.kt`: the errors read the
 /// same, since Claude Code is told them.
-public final class WebPresentationsAPI: WebPresentationPublishing {
+public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentationGenerating {
     private let client: APIClient
     private let workspaceId: String
 
@@ -62,6 +69,45 @@ public final class WebPresentationsAPI: WebPresentationPublishing {
         }
         NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
         return presentation
+    }
+
+    private struct GenerateBody: Encodable {
+        var folderId: String?
+    }
+
+    public func generatePresentation(documentId: String) async throws -> WebPresentation {
+        let response: PublishResponse
+        do {
+            response = try await client.send(
+                .post,
+                "\(base)/document/\(documentId)/web-presentations/generate",
+                body: GenerateBody(folderId: nil)
+            )
+        } catch let error as APIError {
+            throw Self.translateGeneration(error)
+        }
+        guard let presentation = response.presentation else {
+            throw WebPresentationError(response.error ?? "The AI could not make the presentation. Please try again.")
+        }
+        NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
+        return presentation
+    }
+
+    /// The texts of the backend (`WebPresentationsRouting.kt`), which `APIClient` doesn't read
+    /// back for these statuses, and those of `WebPresentationsApi.generate` in the Compose apps.
+    static func translateGeneration(_ error: APIError) -> Error {
+        switch error {
+        case .notFound:
+            WebPresentationError("The document was not found on the server. Sync it and try again.")
+        case .unexpectedStatus(503):
+            WebPresentationError("The cloud AI is not available right now.")
+        case .unexpectedStatus(504):
+            WebPresentationError("The AI took too long to write the slides. Please try again.")
+        case .unexpectedStatus(500):
+            WebPresentationError("The AI could not make the presentation. Please try again.")
+        default:
+            translate(error, presentationId: nil)
+        }
     }
 
     public func presentations(ofDocument documentId: String) async throws -> [WebPresentation] {

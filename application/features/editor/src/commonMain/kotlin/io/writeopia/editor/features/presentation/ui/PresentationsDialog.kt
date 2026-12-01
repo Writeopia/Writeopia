@@ -48,7 +48,8 @@ import kotlin.time.ExperimentalTime
 
 /**
  * The presentations of the document, like the sheet of the Mac app: the ones made before, each
- * opening in its own window, and a button that asks the AI for a new one.
+ * opening in its own window or in the browser, and a button that asks the AI for a new one (a
+ * published web page with the cloud AI, slides of the app with the local AI).
  */
 @Composable
 fun PresentationsDialog(
@@ -62,6 +63,7 @@ fun PresentationsDialog(
     val isGenerating by controller.isGenerating.collectAsState()
     val error by controller.error.collectAsState()
     val published by controller.published.collectAsState()
+    val publishesOnWeb by controller.publishesOnWeb.collectAsState()
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -86,11 +88,18 @@ fun PresentationsDialog(
                         CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
                     }
 
-                    presentations.isEmpty() -> Text(
-                        text = "No presentations yet. Create one and the AI writes the slides from this document.",
+                    presentations.isEmpty() && published.isEmpty() -> Text(
+                        text = if (publishesOnWeb) {
+                            "No presentations yet. Create one and the AI writes the slides from this document " +
+                                "and publishes them as a web page, with a link anyone can open."
+                        } else {
+                            "No presentations yet. Create one and the AI writes the slides from this document."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    presentations.isEmpty() -> {}
 
                     else -> LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         items(presentations, key = { it.id }) { presentation ->
@@ -105,7 +114,7 @@ fun PresentationsDialog(
                 }
 
                 if (published.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    if (presentations.isNotEmpty()) Spacer(modifier = Modifier.height(16.dp))
                     PublishedSection(published = published, onUnpublish = controller::unpublish)
                 }
 
@@ -166,8 +175,8 @@ fun PresentationsDialog(
 }
 
 /**
- * The presentations Claude Code wrote as web pages and published: anyone with the link opens
- * them, so each can be opened, its link copied, or taken down.
+ * The presentations written as web pages (by the cloud AI or Claude Code) and published: anyone
+ * with the link opens them, so each can be opened, its link copied, or taken down.
  */
 @Composable
 private fun PublishedSection(published: List<WebPresentation>, onUnpublish: (WebPresentation) -> Unit) {
@@ -183,7 +192,7 @@ private fun PublishedSection(published: List<WebPresentation>, onUnpublish: (Web
         color = MaterialTheme.colorScheme.onBackground
     )
     Text(
-        text = "Made by Claude Code. Anyone with the link can open them.",
+        text = "Anyone with the link can open them. They show in the documents menu too.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

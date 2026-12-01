@@ -18,6 +18,16 @@ import WrNetwork
         #expect(message(.notFound, presentationId: "p9") == "No presentation with the id p9 in this workspace.")
     }
 
+    @Test func theErrorsOfGeneratingReadLikeTheBackend() {
+        func generating(_ error: APIError) -> String { WebPresentationsAPI.translateGeneration(error).localizedDescription }
+
+        #expect(generating(.notFound) == "The document was not found on the server. Sync it and try again.")
+        #expect(generating(.unexpectedStatus(503)) == "The cloud AI is not available right now.")
+        #expect(generating(.unexpectedStatus(504)) == "The AI took too long to write the slides. Please try again.")
+        #expect(generating(.unexpectedStatus(500)) == "The AI could not make the presentation. Please try again.")
+        #expect(generating(.forbidden(nil)) == "Publishing presentations needs a premium account in an online workspace.")
+    }
+
     @Test func otherErrorsStayAsTheyAre() {
         #expect(WebPresentationsAPI.translate(.offline, presentationId: nil) as? APIError == .offline)
     }

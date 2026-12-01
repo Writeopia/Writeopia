@@ -88,8 +88,8 @@ fun Routing.documentsRoute(
     embeddingService: DocumentEmbeddingService? = null,
     webPresentationStorage: WebPresentationStorage = WebPresentationStorages.of(debug),
 ) {
-    // Presentations written as web pages by Claude Code, published to their own bucket.
-    webPresentationsRoute(writeopiaDb, webPresentationStorage, debug)
+    // Presentations written as web pages (by Claude Code or the cloud AI), published to their own bucket.
+    webPresentationsRoute(writeopiaDb, webPresentationStorage, debug, genAiService)
 
     // Public site endpoint - no authentication required
     get("/api/site/{documentId}") {

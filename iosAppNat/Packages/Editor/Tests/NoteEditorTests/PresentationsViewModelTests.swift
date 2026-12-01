@@ -327,3 +327,63 @@ final class FakeWebPresentations: WebPresentationPublishing {
         #expect(viewModel.published.isEmpty)
     }
 }
+
+/// The backend's generate route: has the AI write a page and publishes it.
+final class FakeWebGenerator: WebPresentationGenerating {
+    var error: Error?
+    private(set) var generatedFor: [String] = []
+
+    func generatePresentation(documentId: String) async throws -> WebPresentation {
+        generatedFor.append(documentId)
+        if let error { throw error }
+        return WebPresentation(id: "wp2", documentId: documentId, title: "Sky", url: "https://pages.test/wp2", updatedAt: 5)
+    }
+}
+
+@Suite struct WebPresentationGenerationTests {
+    @Test func withTheCloudANewPresentationIsAPublishedPage() async {
+        let backend = FakePresentationsBackend()
+        let web = FakeWebPresentations()
+        let generator = FakeWebGenerator()
+        var flushed = false
+        let viewModel = PresentationsViewModel(
+            documentId: "d1",
+            repository: backend,
+            generator: backend,
+            beforeGenerate: { flushed = true },
+            webPresentations: web,
+            webGenerator: generator
+        )
+        #expect(viewModel.publishesOnWeb)
+
+        let page = await viewModel.generateWebPage()
+
+        #expect(page?.url == "https://pages.test/wp2")
+        #expect(viewModel.published.map(\.id) == ["wp2"])
+        #expect(generator.generatedFor == ["d1"])
+        #expect(flushed)
+        // No slides of the app are made.
+        #expect(backend.generatedFor.isEmpty)
+        #expect(!viewModel.isGenerating)
+    }
+
+    @Test func aFailureShowsTheReason() async {
+        let backend = FakePresentationsBackend()
+        let generator = FakeWebGenerator()
+        generator.error = WebPresentationError("The document was not found on the server. Sync it and try again.")
+        let viewModel = PresentationsViewModel(documentId: "d1", repository: backend, generator: backend, webGenerator: generator)
+
+        #expect(await viewModel.generateWebPage() == nil)
+        #expect(viewModel.error == "The document was not found on the server. Sync it and try again.")
+        #expect(viewModel.lastActionWasGenerate)
+        #expect(viewModel.published.isEmpty)
+    }
+
+    @Test func withoutAGeneratorTheSlidesStayInTheApp() async {
+        let backend = FakePresentationsBackend()
+        let viewModel = PresentationsViewModel(documentId: "d1", repository: backend, generator: backend, webPresentations: FakeWebPresentations())
+
+        #expect(!viewModel.publishesOnWeb)
+        #expect(await viewModel.generateWebPage() == nil)
+    }
+}

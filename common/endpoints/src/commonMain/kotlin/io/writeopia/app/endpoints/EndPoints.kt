@@ -90,6 +90,10 @@ object EndPoints {
     fun documentWebPresentations(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
         "api/docs/workspace/$workspaceId/document/$documentId/web-presentations"
 
+    /** POST: the cloud AI writes a presentation of the document as a web page and publishes it. */
+    fun generateWebPresentation(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
+        "api/docs/workspace/$workspaceId/document/$documentId/web-presentations/generate"
+
     /** Every presentation of a workspace written as a web page, for the documents menu. */
     fun workspaceWebPresentations(workspaceId: String = "{workspaceId}") =
         "api/docs/workspace/$workspaceId/web-presentations"

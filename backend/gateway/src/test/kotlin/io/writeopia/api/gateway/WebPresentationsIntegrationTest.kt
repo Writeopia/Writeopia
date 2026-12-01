@@ -18,6 +18,7 @@ import io.ktor.server.testing.testApplication
 import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
+import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
 import java.util.Base64
@@ -68,6 +69,25 @@ class WebPresentationsIntegrationTest {
 
         assertEquals(HttpStatusCode.OK, client.delete("$base/web-presentation/${presentation.id}").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/presentation/${presentation.id}").status)
+        assertTrue(
+            client.get("$base/document/$documentId/web-presentations").body<WebPresentationsResponse>()
+                .presentations.isEmpty()
+        )
+    }
+
+    @Test
+    fun `generating a presentation needs the cloud AI`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+
+        val response = client.post("$base/document/$documentId/web-presentations/generate") {
+            contentType(ContentType.Application.Json)
+            setBody(GenerateWebPresentationRequest())
+        }
+
+        // Without WRITEOPIA_USE_CLOUD_AI there's no GenAI service; with it but unconfigured, GenAI is unavailable.
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+        assertNotNull(response.body<PublishWebPresentationResponse>().error)
         assertTrue(
             client.get("$base/document/$documentId/web-presentations").body<WebPresentationsResponse>()
                 .presentations.isEmpty()
