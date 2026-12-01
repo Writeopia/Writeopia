@@ -54,6 +54,7 @@ public struct NoteEditorView: View {
     @Environment(\.dismiss) private var dismiss
     /// Landscape: no navigation bar nor bottom menu, the side options instead.
     @Environment(\.isWideLayout) private var isWideLayout
+    @Environment(\.toolbarTabs) private var toolbarTabs
     @Environment(\.openEditors) private var openEditors
     /// Selection waiting for a URL. Kept here because the alert takes the focus from the text.
     @State private var sideTab: EditorSideOptions.SideTab?
@@ -562,13 +563,17 @@ public struct NoteEditorView: View {
             .navigationTitle(viewModel.hasLoaded ? viewModel.title : fallbackTitle)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    TitleView(
-                        title: viewModel.hasLoaded ? viewModel.title : fallbackTitle,
-                        isLocked: viewModel.isLocked,
-                        isFavorite: viewModel.isFavorite,
-                        isPublished: viewModel.isPublished
-                    )
+                if let toolbarTabs {
+                    ToolbarTabsItem(toolbarTabs)
+                } else {
+                    ToolbarItem(placement: .principal) {
+                        TitleView(
+                            title: viewModel.hasLoaded ? viewModel.title : fallbackTitle,
+                            isLocked: viewModel.isLocked,
+                            isFavorite: viewModel.isFavorite,
+                            isPublished: viewModel.isPublished
+                        )
+                    }
                 }
                 if viewModel.hasLoaded {
                     ToolbarItem(placement: .primaryAction) {

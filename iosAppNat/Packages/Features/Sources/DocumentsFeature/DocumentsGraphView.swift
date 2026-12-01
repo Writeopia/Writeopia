@@ -19,6 +19,7 @@ enum GraphItemDetails: Equatable {
 struct DocumentsGraphView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.toolbarTabs) private var toolbarTabs
     let onOpenDocument: (WrDocument) -> Void
     let onOpenFolder: (Folder) -> Void
     let onOpenTag: (DocumentTag) -> Void
@@ -101,6 +102,9 @@ struct DocumentsGraphView: View {
             }
         }
         .navigationTitle("Documents graph")
+        .toolbar {
+            if let toolbarTabs { ToolbarTabsItem(toolbarTabs) }
+        }
         .task { await load() }
         .onChange(of: grouping) {
             details = nil

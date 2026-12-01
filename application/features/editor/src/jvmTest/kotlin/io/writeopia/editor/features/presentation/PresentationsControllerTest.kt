@@ -22,6 +22,7 @@ import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -142,6 +143,21 @@ class PresentationsControllerTest {
         assertNull(controller.publishedPage.value)
         // Still shown in the dialog, with its link.
         assertEquals("wp2", controller.created.value?.id)
+    }
+
+    @Test
+    fun `the AI tasks list tells the stage the generation is at`() = runTest(UnconfinedTestDispatcher()) {
+        val aiTasks = aiTasks()
+        val descriptions = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            aiTasks.tasks.collect { tasks -> tasks.forEach { descriptions.add(it.description) } }
+        }
+        val controller = controller(online, Tier.PREMIUM, aiTaskManager = aiTasks)
+
+        controller.generate()
+        controller.publishedPage.first { it != null }
+
+        assertTrue("Creating a presentation: Writing the page…" in descriptions, descriptions.toString())
     }
 
     @Test
