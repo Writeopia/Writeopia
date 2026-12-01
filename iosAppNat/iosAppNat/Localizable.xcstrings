@@ -7027,6 +7027,9 @@
         }
       }
     },
+    "Close Other Tabs" : {
+
+    },
     "Close search" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7091,6 +7094,9 @@
           }
         }
       }
+    },
+    "Close Tab" : {
+
     },
     "Cloud AI" : {
       "extractionState" : "manual",
@@ -12163,6 +12169,9 @@
         }
       }
     },
+    "Documents graph" : {
+
+    },
     "Done" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -16257,6 +16266,9 @@
           }
         }
       }
+    },
+    "Home" : {
+
     },
     "I agree to the [Terms of Service](writeopia://legal/terms) and the [Privacy Policy](writeopia://legal/privacy)" : {
       "extractionState" : "manual",
@@ -25879,6 +25891,12 @@
         }
       }
     },
+    "Show Next Tab" : {
+
+    },
+    "Show Previous Tab" : {
+
+    },
     "Show the suggestions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32904,7 +32922,6 @@
       }
     },
     "Untitled" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
