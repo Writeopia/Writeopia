@@ -137,7 +137,8 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Build debug
-        run: ./gradlew assembleDebug test
+        # The renderer's tests drive a real Chromium: they run in the backend job.
+        run: ./gradlew assembleDebug test -x :backend:micro:renderer:test
       - name: Upload test reports
         uses: actions/upload-artifact@v7
         if: always()
@@ -233,6 +234,7 @@ jobs:
           :backend:editor:api_editor_socket:test
           :backend:micro:auth:test
           :backend:micro:media:test
+          :backend:micro:renderer:test
       - name: Upload test reports
         uses: actions/upload-artifact@v7
         if: always()

@@ -34,8 +34,6 @@ struct WriteopiaNativeApp: App {
                 NewTabCommand()
             }
         }
-        // Presentations play in a window of their own.
-        PresentationWindowScene(session: session)
         #else
         WindowGroup {
             RootView()

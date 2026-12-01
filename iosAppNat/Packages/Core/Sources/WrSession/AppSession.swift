@@ -53,6 +53,8 @@ public final class AppSession {
     public private(set) var documentsVersion = 0
     /// Whether a document is opening or a folder expanding, for the spinner by the folders of the side menu.
     public let contentLoad = ContentLoadActivity()
+    /// The AI work running in the background (slides of a presentation being changed…), for the AI tasks indicator.
+    public let aiTasks = AiTasks()
     public var colorTheme: ColorTheme {
         didSet { preferences.set(colorTheme.rawValue, for: .colorTheme) }
     }
@@ -201,58 +203,6 @@ public final class AppSession {
             if appleIntelligenceReady { return (.appleIntelligence, appleIntelligence) }
             return cloudReady ? (.cloud, aiAPI) : nil
         }
-    }
-
-    /// Where the presentations of the documents come from: the backend in an online workspace, or
-    /// the Mac itself with Ollama. Nil in the private space and, on the Mac, with Apple
-    /// Intelligence, too small for a whole document.
-    public var presentationsSource: PresentationsSource? {
-        let cloud: PresentationsSource? = {
-            guard isOnline, let workspace, workspace.id != Workspace.localId else { return nil }
-            // What the backend sends is kept on the device too, for the search and offline.
-            return .cloud(PresentationsAPI(client: client, workspaceId: workspace.id, store: documents as? PresentationsStore))
-        }()
-        #if os(macOS)
-        // The Mac follows the AI in use: the cloud, or Ollama on the machine itself.
-        switch resolvedAi?.provider {
-        case .cloud: return cloud
-        case .ollama: return .local
-        case .appleIntelligence, nil: return nil
-        }
-        #else
-        // The phones only use the cloud, whatever AI the editor runs with: the backend makes the
-        // presentation in any online workspace.
-        return cloud
-        #endif
-    }
-
-    /// Reads the presentations `presentationsSource` makes, e.g. for the presentation window.
-    public var presentationsRepository: PresentationsRepository? {
-        switch presentationsSource {
-        case .cloud(let api): api
-        case .local: documents as? PresentationsRepository
-        case nil: nil
-        }
-    }
-
-    public var supportsPresentations: Bool { presentationsSource != nil }
-
-    /// A presentation with its slides, from the backend or the device, e.g. one picked in the
-    /// search. Nil when neither has it.
-    public func presentation(id: String) async -> Presentation? {
-        var repositories: [PresentationsRepository] = []
-        if isOnline, let workspace, workspace.id != Workspace.localId {
-            repositories.append(PresentationsAPI(client: client, workspaceId: workspace.id, store: documents as? PresentationsStore))
-        }
-        if let local = documents as? PresentationsRepository {
-            repositories.append(local)
-        }
-        for repository in repositories {
-            if let presentation = try? await repository.presentation(id: id) {
-                return presentation
-            }
-        }
-        return nil
     }
 
     /// Image uploads; nil outside the open space, where images stay on the device.

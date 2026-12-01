@@ -19,13 +19,8 @@ import io.writeopia.genai.repository.GenAiRepository
 import io.writeopia.core.folders.api.DocumentsApi
 import io.writeopia.core.folders.sync.ContentLoadActivity
 import io.writeopia.core.folders.sync.DocumentSyncService
-import io.writeopia.core.presentations.PresentationsStore
-import io.writeopia.core.presentations.api.PresentationsApi
 import io.writeopia.core.presentations.api.WebPresentationsApi
-import io.writeopia.editor.features.presentation.repository.CloudPresentationsSaver
-import io.writeopia.editor.features.presentation.repository.LocalPresentationGenerator
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
-import io.writeopia.editor.features.presentation.viewmodel.PresentationsSource
 import io.writeopia.common.utils.file.SaveImage
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.common.utils.toList
@@ -151,8 +146,6 @@ class NoteEditorKmpViewModel(
         authRepository = authRepository,
         providerStore = UiConfigurationAiProviderStore(uiConfigurationRepository),
     ),
-    presentationsApi: PresentationsApi? = null,
-    presentationsStore: PresentationsStore? = null,
     webPresentationsApi: WebPresentationsApi? = null,
     private val writingAgentApi: WritingAgentApi? = null,
     private val writingAgentStartsCollapsed: Boolean = false,
@@ -166,44 +159,18 @@ class NoteEditorKmpViewModel(
     BackstackHandler by writeopiaManager {
 
     /**
-     * The presentations of the document, made by the AI the user picked: the backend in an online
-     * workspace, or the local AI, like the Mac app. The phones only have the backend.
+     * The Presentation button: the cloud AI writes a deck of the document as a web page, which
+     * then lives in the documents menu. Online workspaces only.
      */
-    override val presentations: PresentationsController? =
-        if (presentationsApi != null || presentationsStore != null) {
-            PresentationsController(
-                scope = viewModelScope,
-                documentId = { writeopiaManager.documentInfo.value.id },
-                authRepository = authRepository,
-                selectedProvider = aiClients::selectedProvider,
-                localStore = presentationsStore,
-                webPresentations = webPresentationsApi,
-                // What the cloud sends is kept on the device too, for the search and offline.
-                cloud = presentationsApi?.let { api -> cloudSource(api, presentationsStore) },
-                local = if (presentationsStore != null && localAiRepository != null) {
-                    { userId ->
-                        if (localAiRepository.getSelectedModel(userId) == null) {
-                            null
-                        } else {
-                            PresentationsSource.Local(
-                                store = presentationsStore,
-                                generator = LocalPresentationGenerator(
-                                    localAiRepository = localAiRepository,
-                                    store = presentationsStore,
-                                    userId = { userId },
-                                    documentTitle = { writeopiaManager.getDocument().title },
-                                    documentMarkdown = { documentToMarkdown.parse(writeopiaManager.getDocument().content) }
-                                )
-                            )
-                        }
-                    }
-                } else {
-                    null
-                }
-            )
-        } else {
-            null
-        }
+    override val presentations: PresentationsController? = webPresentationsApi?.let { api ->
+        PresentationsController(
+            scope = viewModelScope,
+            documentId = { writeopiaManager.documentInfo.value.id },
+            authRepository = authRepository,
+            api = api,
+            aiTaskManager = aiTaskManager,
+        )
+    }
 
     /**
      * The writing agent, which only asks the backend with a session in an online workspace. The
@@ -1789,18 +1756,4 @@ class NoteEditorKmpViewModel(
         if (!isEditable.value) return
         writeopiaManager.addSpreadsheet(columnCount)
     }
-}
-
-/** The cloud source; what it sends is also kept in [store], when the device has one. */
-private fun cloudSource(
-    api: PresentationsApi,
-    store: PresentationsStore?
-): (String) -> PresentationsSource.Cloud {
-    val source = if (store != null) {
-        val saver = CloudPresentationsSaver(api, store)
-        PresentationsSource.Cloud(saver, saver)
-    } else {
-        PresentationsSource.Cloud(api, api)
-    }
-    return { _ -> source }
 }

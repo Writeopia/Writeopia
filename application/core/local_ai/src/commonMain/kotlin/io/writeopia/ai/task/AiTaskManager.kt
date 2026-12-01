@@ -187,6 +187,13 @@ class AiTaskManager(
         }
     }
 
+    /** Changes what the list says about a task, for one that tells its steps as it goes. */
+    fun updateTaskDescription(taskId: String, description: String) {
+        _tasks.update { currentTasks ->
+            currentTasks.map { task -> if (task.id == taskId) task.copy(description = description) else task }
+        }
+    }
+
     /**
      * Removes a task from the list by its ID.
      */

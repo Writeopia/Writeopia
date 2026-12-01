@@ -51,6 +51,7 @@ import io.writeopia.common.utils.icons.all.Palette
 import io.writeopia.common.utils.icons.all.PencilLine
 import io.writeopia.common.utils.icons.all.Play
 import io.writeopia.common.utils.icons.all.Plus
+import io.writeopia.common.utils.icons.all.Minus
 import io.writeopia.common.utils.icons.all.Redo2
 import io.writeopia.common.utils.icons.all.Rows3
 import io.writeopia.common.utils.icons.all.Save
@@ -129,6 +130,8 @@ object WrIcons {
     val addCircle: ImageVector = CirclePlus
 
     val add: ImageVector = Plus
+
+    val remove: ImageVector = Minus
 
     val target: ImageVector = Crosshair
 
