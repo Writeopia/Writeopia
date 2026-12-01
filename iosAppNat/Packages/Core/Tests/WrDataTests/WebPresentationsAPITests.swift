@@ -26,6 +26,7 @@ import WrNetwork
         #expect(generating(.unexpectedStatus(504)) == "The AI took too long to write the slides. Please try again.")
         #expect(generating(.unexpectedStatus(500)) == "The AI could not make the presentation. Please try again.")
         #expect(generating(.forbidden(nil)) == "Publishing presentations needs a premium account in an online workspace.")
+        #expect(generating(.quotaExceeded) == "You reached today's limit of presentations. Try again tomorrow.")
     }
 
     @Test func otherErrorsStayAsTheyAre() {

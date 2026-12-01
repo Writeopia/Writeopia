@@ -78,21 +78,20 @@ object EndPoints {
     // Public, CDN-cacheable configuration for auto-configuring Local AI (Ollama / llmman)
     fun aiLocalConfig() = "api/ai/local-config"
 
-    /** The presentations of a document: GET lists them, POST generates a new one. */
-    fun documentPresentations(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
-        "api/docs/workspace/$workspaceId/document/$documentId/presentations"
-
-    /** One presentation: GET reads it, DELETE removes it. */
-    fun presentation(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
-        "api/docs/workspace/$workspaceId/presentation/$presentationId"
-
     /** The presentations of a document written as web pages: GET lists them, POST publishes one. */
     fun documentWebPresentations(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
         "api/docs/workspace/$workspaceId/document/$documentId/web-presentations"
 
-    /** POST: the cloud AI writes a presentation of the document as a web page and publishes it. */
+    /**
+     * POST: the cloud AI writes a presentation of the document as a web page and publishes it, in
+     * the background: answers 202 with a `WebPresentationJobApi` to follow at [webPresentationJob].
+     */
     fun generateWebPresentation(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
         "api/docs/workspace/$workspaceId/document/$documentId/web-presentations/generate"
+
+    /** GET: how a presentation the cloud AI is making goes (see `WebPresentationJobApi`). */
+    fun webPresentationJob(workspaceId: String = "{workspaceId}", jobId: String = "{jobId}") =
+        "api/docs/workspace/$workspaceId/web-presentation-job/$jobId"
 
     /** Every presentation of a workspace written as a web page, for the documents menu. */
     fun workspaceWebPresentations(workspaceId: String = "{workspaceId}") =

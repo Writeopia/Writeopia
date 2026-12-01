@@ -1,0 +1,82 @@
+-- The presentations the cloud AI is making (WebPresentationJobs in the documents service): the
+-- making runs in the background and the apps follow it by its id. A job is kept for a day.
+CREATE TABLE web_presentation_job_entity (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  -- queued, planning, writing, checking, fixing, publishing, done, failed
+  status TEXT NOT NULL,
+  -- The published presentation, once done.
+  presentation_id TEXT,
+  -- What went wrong, once failed: shown to the person as it is.
+  error TEXT,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE INDEX idx_web_presentation_job_user_document ON web_presentation_job_entity(user_id, document_id);
+CREATE INDEX idx_web_presentation_job_user_created ON web_presentation_job_entity(user_id, created_at);
+
+insert:
+INSERT INTO web_presentation_job_entity(id, workspace_id, document_id, user_id, status, presentation_id, error, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?);
+
+selectById:
+SELECT *
+FROM web_presentation_job_entity
+WHERE id = ? AND workspace_id = ?;
+
+-- The job of a person for a document that hasn't ended yet, the newest first.
+selectActive:
+SELECT *
+FROM web_presentation_job_entity
+WHERE user_id = ? AND document_id = ? AND workspace_id = ? AND status NOT IN ('done', 'failed')
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- Every job of a person for a document that hasn't ended: two started at the same moment both
+-- show here, and the oldest is kept.
+selectAllActive:
+SELECT *
+FROM web_presentation_job_entity
+WHERE user_id = ? AND document_id = ? AND workspace_id = ? AND status NOT IN ('done', 'failed')
+ORDER BY created_at ASC, id ASC;
+
+-- The jobs a person started since a time, for the daily limit.
+countSince:
+SELECT COUNT(*)
+FROM web_presentation_job_entity
+WHERE user_id = ? AND created_at >= ?;
+
+deleteById:
+DELETE
+FROM web_presentation_job_entity
+WHERE id = ?;
+
+-- A stage of a job still going: a job already ended stays as it is.
+updateStatus:
+UPDATE web_presentation_job_entity
+SET status = ?, updated_at = ?
+WHERE id = ? AND status NOT IN ('done', 'failed');
+
+-- Also after the job was reported stalled: the presentation was published after all.
+finish:
+UPDATE web_presentation_job_entity
+SET status = 'done', presentation_id = ?, updated_at = ?
+WHERE id = ?;
+
+fail:
+UPDATE web_presentation_job_entity
+SET status = 'failed', error = ?, updated_at = ?
+WHERE id = ? AND status NOT IN ('done', 'failed');
+
+deleteOlderThan:
+DELETE
+FROM web_presentation_job_entity
+WHERE created_at < ?;
+
+deleteByWorkspaceId:
+DELETE
+FROM web_presentation_job_entity
+WHERE workspace_id = ?;

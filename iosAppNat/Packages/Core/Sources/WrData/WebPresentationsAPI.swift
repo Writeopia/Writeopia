@@ -20,10 +20,55 @@ public protocol WebPresentationPublishing: AnyObject {
 }
 
 /// The presentation button of the editor with the cloud AI: the backend has the AI write a deck of
-/// the document as a web page and publishes it, in the folder of the document.
+/// the document as a web page and publishes it, in the folder of the document. It works in the
+/// background (a job), and `onStage` is told each stage it goes through (`WebPresentationJob.Status`).
 public protocol WebPresentationGenerating: AnyObject {
     /// The published page. The document must be on the backend (synced).
-    func generatePresentation(documentId: String) async throws -> WebPresentation
+    func generatePresentation(documentId: String, onStage: @escaping (String) -> Void) async throws -> WebPresentation
+}
+
+public extension WebPresentationGenerating {
+    func generatePresentation(documentId: String) async throws -> WebPresentation {
+        try await generatePresentation(documentId: documentId, onStage: { _ in })
+    }
+}
+
+/// The making of a presentation by the cloud AI, as the backend reports it (`WebPresentationJobApi`
+/// in Kotlin): `presentation` is set once it is `done`, `error` once it `failed`.
+public struct WebPresentationJob: Decodable, Equatable, Sendable {
+    public var id: String
+    public var documentId: String
+    public var status: String
+    public var presentation: WebPresentation?
+    public var error: String?
+
+    /// The stages, in order; `done` and `failed` are final. A status the app doesn't know is a
+    /// stage still in progress.
+    public enum Status {
+        public static let queued = "queued"
+        public static let planning = "planning"
+        public static let writing = "writing"
+        public static let checking = "checking"
+        public static let fixing = "fixing"
+        public static let publishing = "publishing"
+        public static let done = "done"
+        public static let failed = "failed"
+    }
+
+    public var isFinal: Bool { status == Status.done || status == Status.failed }
+
+    /// What the editor shows while the job runs; the same texts as the Compose app.
+    public static func stageText(_ status: String) -> String {
+        switch status {
+        case Status.queued: "Starting…"
+        case Status.planning: "Planning the presentation…"
+        case Status.writing: "Writing the page…"
+        case Status.checking: "Checking how it looks…"
+        case Status.fixing: "Fixing what didn't look right…"
+        case Status.publishing: "Publishing…"
+        default: "Working…"
+        }
+    }
 }
 
 /// The presentations written as web pages of an online workspace: the backend puts each page in a
@@ -32,11 +77,28 @@ public protocol WebPresentationGenerating: AnyObject {
 public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentationGenerating {
     private let client: APIClient
     private let workspaceId: String
+    /// Waits between two reads of a job; replaced in tests so they don't wait.
+    private let sleep: (Duration) async throws -> Void
+    /// The time, to give up on a job that takes too long; replaced in tests.
+    private let now: () -> Date
 
-    public init(client: APIClient, workspaceId: String) {
+    public init(
+        client: APIClient,
+        workspaceId: String,
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        now: @escaping () -> Date = Date.init
+    ) {
         self.client = client
         self.workspaceId = workspaceId
+        self.sleep = sleep
+        self.now = now
     }
+
+    /// How often a job is read, and for how long before giving up on it.
+    static let pollInterval: Duration = .seconds(2)
+    static let pollLimit: TimeInterval = 6 * 60
+    /// Reads of a job that may fail in a row (offline, a 5xx) before giving up.
+    static let pollFailuresAllowed = 3
 
     private var base: String { "api/docs/workspace/\(workspaceId)" }
 
@@ -75,10 +137,13 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
         var folderId: String?
     }
 
-    public func generatePresentation(documentId: String) async throws -> WebPresentation {
-        let response: PublishResponse
+    /// Starts the job, then reads it every `pollInterval` until it is done or failed. Cancelling
+    /// the task stops the reading; the job goes on on the backend, and its page shows in the
+    /// documents menu if it finishes.
+    public func generatePresentation(documentId: String, onStage: @escaping (String) -> Void) async throws -> WebPresentation {
+        var job: WebPresentationJob
         do {
-            response = try await client.send(
+            job = try await client.send(
                 .post,
                 "\(base)/document/\(documentId)/web-presentations/generate",
                 body: GenerateBody(folderId: nil)
@@ -86,11 +151,47 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
         } catch let error as APIError {
             throw Self.translateGeneration(error)
         }
-        guard let presentation = response.presentation else {
-            throw WebPresentationError(response.error ?? "The AI could not make the presentation. Please try again.")
+
+        let started = now()
+        var failures = 0
+        onStage(job.status)
+        while !job.isFinal {
+            if now().timeIntervalSince(started) >= Self.pollLimit {
+                throw WebPresentationError("The presentation is taking too long. It will show in the documents menu if it finishes.")
+            }
+            try await sleep(Self.pollInterval)
+            try Task.checkCancellation()
+            do {
+                let read: WebPresentationJob = try await client.get("\(base)/web-presentation-job/\(job.id)")
+                failures = 0
+                if read.status != job.status { onStage(read.status) }
+                job = read
+            } catch APIError.notFound {
+                throw WebPresentationError("The presentation could not be found. Please try again.")
+            } catch let error as APIError where !Self.isTransient(error) {
+                throw Self.translate(error, presentationId: nil)
+            } catch {
+                if error is CancellationError || Task.isCancelled { throw CancellationError() }
+                failures += 1
+                // The same text as the Compose apps.
+                if failures >= Self.pollFailuresAllowed { throw WebPresentationError("The connection was lost. Please try again.") }
+            }
+        }
+
+        guard job.status == WebPresentationJob.Status.done, let presentation = job.presentation else {
+            throw WebPresentationError(job.error ?? "The AI could not make the presentation. Please try again.")
         }
         NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
         return presentation
+    }
+
+    /// A read of a job that may work the next time: offline, a 5xx, a body that didn't decode.
+    static func isTransient(_ error: APIError) -> Bool {
+        switch error {
+        case .offline, .decoding: true
+        case .unexpectedStatus(let status): status >= 500
+        default: false
+        }
     }
 
     /// The texts of the backend (`WebPresentationsRouting.kt`), which `APIClient` doesn't read
@@ -105,6 +206,9 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
             WebPresentationError("The AI took too long to write the slides. Please try again.")
         case .unexpectedStatus(500):
             WebPresentationError("The AI could not make the presentation. Please try again.")
+        case .quotaExceeded:
+            // The backend's daily limit of presentations (429).
+            WebPresentationError("You reached today's limit of presentations. Try again tomorrow.")
         default:
             translate(error, presentationId: nil)
         }

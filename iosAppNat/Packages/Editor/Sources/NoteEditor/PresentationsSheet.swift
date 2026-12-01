@@ -3,101 +3,40 @@ import WrData
 import WrDesign
 import WrModels
 
-/// The presentations of the document, opened from the menus: the ones generated before, and a
-/// button that asks the AI for a new one.
+/// The presentation of the document, opened from the menus: the cloud AI writes a slide deck and
+/// publishes it as a web page, which then lives in the documents menu.
 struct PresentationsSheet: View {
     let viewModel: PresentationsViewModel
-    /// Shows a presentation: a window on the Mac, full screen on the phones.
-    let onOpen: (Presentation) -> Void
     @Environment(\.dismiss) private var dismiss
-    /// The presentation whose deletion waits for a confirmation.
-    @State private var deleting: Presentation?
-    /// The published page whose unpublishing waits for a confirmation.
-    @State private var unpublishing: WebPresentation?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
             WrSheetList {
-                Section("Presentations") {
-                    if viewModel.presentations.isEmpty, viewModel.published.isEmpty, !viewModel.isLoading {
-                        if viewModel.publishesOnWeb {
-                            Text("No presentations yet. Create one and the AI writes the slides from this document and publishes them as a web page, with a link anyone can open.")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text("No presentations yet. Create one and the AI writes the slides from this document.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    ForEach(viewModel.presentations) { presentation in
-                        row(presentation)
-                    }
+                Section {
+                    Text("The AI writes a slide deck of this document and publishes it as a web page. It shows in the documents menu, in the folder of this document, and anyone with the link can open it.")
+                        .foregroundStyle(.secondary)
                 }
 
-                if !viewModel.published.isEmpty {
+                if let created = viewModel.created {
                     Section {
-                        ForEach(viewModel.published) { presentation in
-                            publishedRow(presentation)
-                        }
-                    } header: {
-                        Text("Published on the web")
-                    } footer: {
-                        Text("Anyone with the link can open them. They show in the documents menu too.")
+                        createdRow(created)
                     }
                 }
 
                 Section {
-                    if viewModel.isGenerating {
-                        HStack(spacing: 12) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("The AI is writing the slides…")
-                            Spacer()
-                            Button("Cancel") { viewModel.cancel() }
-                                .accessibilityIdentifier("presentations.cancel")
-                        }
-                    } else {
-                        WrSheetRow("Create new presentation", systemImage: "sparkles", tint: WrColors.accent) {
-                            generate()
-                        }
-                        .accessibilityIdentifier("presentations.create")
-                    }
+                    generateRow
                 }
             }
-            .navigationTitle("Presentations")
+            .navigationTitle("Presentation")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .task { await viewModel.load() }
-            .confirmationDialog(
-                "Delete this presentation?",
-                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                titleVisibility: .visible,
-                presenting: deleting
-            ) { presentation in
-                Button("Delete presentation", role: .destructive) {
-                    Task { await viewModel.delete(presentation) }
-                }
-            } message: { presentation in
-                Text("\"\(presentation.title)\" will be removed from this device. This can't be undone.")
-            }
-            .confirmationDialog(
-                "Unpublish this presentation?",
-                isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
-                titleVisibility: .visible,
-                presenting: unpublishing
-            ) { presentation in
-                Button("Unpublish", role: .destructive) {
-                    Task { await viewModel.unpublish(presentation) }
-                }
-            } message: { presentation in
-                Text("The link of \"\(presentation.title)\" will stop working for everyone who has it.")
-            }
             .alert(
-                viewModel.isGenerating || viewModel.lastActionWasGenerate ? "Could not create the presentation" : "Could not load the presentations",
+                "Could not create the presentation",
                 isPresented: Binding(get: { viewModel.error != nil }, set: { if !$0 { viewModel.error = nil } })
             ) {
                 Button("OK", role: .cancel) {}
@@ -109,54 +48,30 @@ struct PresentationsSheet: View {
         .tint(WrColors.accent)
     }
 
-    /// A presentation: its title and date open it, the trash at the end deletes it.
-    private func row(_ presentation: Presentation) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                open(presentation)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "play.rectangle")
-                        .frame(width: 22)
-                    Text(verbatim: presentation.title)
-                    Spacer()
-                    Text(subtitle(of: presentation))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .foregroundStyle(WrColors.textLight)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+    @ViewBuilder
+    private var generateRow: some View {
+        if viewModel.isGenerating {
+            HStack(spacing: 12) {
+                ProgressView()
+                    .controlSize(.small)
+                Text(verbatim: viewModel.stage ?? WebPresentationJob.stageText(WebPresentationJob.Status.queued))
+                Spacer()
+                Button("Cancel") { viewModel.cancel() }
+                    .accessibilityIdentifier("presentations.cancel")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("presentations.item")
-
-            Button {
-                deleting = presentation
-            } label: {
-                Image(systemName: "trash")
-                    .foregroundStyle(.red)
-                    .frame(width: 22)
-                    .contentShape(Rectangle())
+        } else {
+            WrSheetRow("Create presentation", systemImage: "sparkles", tint: WrColors.accent) {
+                generate()
             }
-            .buttonStyle(.plain)
-            .help("Delete presentation")
-            .accessibilityLabel("Delete presentation")
-            .accessibilityIdentifier("presentations.delete")
-        }
-        .contextMenu {
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                deleting = presentation
-            }
+            .accessibilityIdentifier("presentations.create")
         }
     }
 
-    /// A page published on the web (by the cloud AI or Claude Code): the title opens it in the browser, then its link can be
-    /// copied or the page taken down.
-    private func publishedRow(_ presentation: WebPresentation) -> some View {
+    /// The page just published: the title opens it in the browser, the link can be copied.
+    private func createdRow(_ presentation: WebPresentation) -> some View {
         HStack(spacing: 12) {
             Button {
-                if let url = URL(string: presentation.url) { openURL(url) }
+                open(presentation)
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "globe")
@@ -188,19 +103,6 @@ struct PresentationsSheet: View {
             .buttonStyle(.plain)
             .help("Copy link")
             .accessibilityLabel("Copy link")
-
-            Button {
-                unpublishing = presentation
-            } label: {
-                Image(systemName: "trash")
-                    .foregroundStyle(.red)
-                    .frame(width: 22)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Unpublish presentation")
-            .accessibilityLabel("Unpublish presentation")
-            .accessibilityIdentifier("presentations.unpublish")
         }
     }
 
@@ -213,28 +115,17 @@ struct PresentationsSheet: View {
         #endif
     }
 
-    private func subtitle(of presentation: Presentation) -> String {
-        let date = Date(timeIntervalSince1970: TimeInterval(presentation.createdAt) / 1000)
-        let slides = String(localized: "\(presentation.slides.count) slides")
-        return "\(slides) · \(date.formatted(date: .abbreviated, time: .shortened))"
+    private func open(_ presentation: WebPresentation) {
+        if let url = URL(string: presentation.url) { openURL(url) }
     }
 
-    /// The generation goes on if the sheet closes meanwhile: the view model outlives it. A web
-    /// page opens in the browser and stays listed here, with its link.
+    /// The generation goes on if the sheet closes meanwhile: the view model outlives it. The page
+    /// opens in the browser and stays here, with its link.
     private func generate() {
         Task {
-            if viewModel.publishesOnWeb {
-                if let page = await viewModel.generateWebPage(), let url = URL(string: page.url) {
-                    openURL(url)
-                }
-            } else if let presentation = await viewModel.generate() {
-                open(presentation)
+            if let page = await viewModel.generate() {
+                open(page)
             }
         }
-    }
-
-    private func open(_ presentation: Presentation) {
-        dismiss()
-        onOpen(presentation)
     }
 }

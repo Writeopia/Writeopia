@@ -751,7 +751,6 @@ private struct DocumentsNavigation: View {
                             publishing: session.publishing,
                             imageUploader: session.imageUploader,
                             isPremium: session.user?.isPremium ?? false,
-                            presentations: session.presentationsSource,
                             webPresentations: session.webPresentations,
                             writingAgent: session.writingAgent,
                             imageGenerator: session.writingAgent,

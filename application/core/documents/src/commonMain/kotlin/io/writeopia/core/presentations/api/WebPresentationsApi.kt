@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTime::class)
+
 package io.writeopia.core.presentations.api
 
 import io.ktor.client.HttpClient
@@ -21,7 +23,12 @@ import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
+import io.writeopia.sdk.serialization.response.WebPresentationJobApi
+import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.SerializationException
@@ -47,6 +54,9 @@ data class WebPresentation(
 
 open class WebPresentationException(message: String) : Exception(message)
 
+/** The backend doesn't have the document (yet): a new document may still be on its way. */
+class WebPresentationDocumentNotFound(message: String) : WebPresentationException(message)
+
 /** The workspace has no such presentation (unpublished, maybe on another device). */
 class WebPresentationNotFound(message: String) : WebPresentationException(message)
 
@@ -58,6 +68,10 @@ class WebPresentationsApi(
     private val clientProvider: () -> HttpClient,
     private val baseUrl: String,
     private val json: Json = writeopiaJson,
+    private val pollIntervalMs: Long = 2_000,
+    private val pollLimitMs: Long = 6 * 60 * 1000L,
+    private val sleep: suspend (Long) -> Unit = { delay(it) },
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     constructor(client: HttpClient, baseUrl: String) : this({ client }, baseUrl)
 
@@ -111,14 +125,16 @@ class WebPresentationsApi(
     }
 
     /**
-     * The cloud AI writes a presentation of the document as a web page and the backend publishes
+     * The cloud AI makes a presentation of the document as a web page and the backend publishes
      * it, in the folder of the document unless [folderId] says otherwise. The document must be on
-     * the backend (synced).
+     * the backend (synced). The making runs in the background on the backend: this starts it and
+     * follows it, telling each stage to [onStage] (see [stageText]), until the page is published.
      */
     suspend fun generate(
         workspaceId: String,
         documentId: String,
         folderId: String? = null,
+        onStage: (String) -> Unit = {},
     ): ResultData<WebPresentation> = request {
         if (workspaceId == Workspace.disconnectedWorkspace().id) {
             throw WebPresentationException("The offline workspace can't publish presentations.")
@@ -133,27 +149,91 @@ class WebPresentationsApi(
             )
         }
         val text = response.bodyAsText()
-        val body = try {
-            json.decodeFromString<PublishWebPresentationResponse>(text)
+        if (!response.status.isSuccess()) {
+            val body = decodeOrNull<PublishWebPresentationResponse>(text)
+            val message = when (response.status) {
+                // The status says more than a body the gateway may have written.
+                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> errorMessage(response.status, text)
+                HttpStatusCode.ServiceUnavailable -> body?.error ?: "The cloud AI is not available right now."
+                else -> body?.error ?: errorMessage(response.status, text)
+            }
+            if (response.status == HttpStatusCode.NotFound) throw WebPresentationDocumentNotFound(message)
+            throw WebPresentationException(message)
+        }
+        val started = decodeOrNull<WebPresentationJobApi>(text)
+            ?: throw WebPresentationException("Something went wrong. Please try again.")
+
+        follow(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
+    }
+
+    /** Reads the job every [pollIntervalMs] until it ends, for at most [pollLimitMs]. */
+    private suspend fun follow(workspaceId: String, started: WebPresentationJobApi, onStage: (String) -> Unit): WebPresentation {
+        var job = started
+        var lastStage: String? = null
+        var failures = 0
+        val deadline = now() + pollLimitMs
+        while (true) {
+            if (job.status != lastStage) {
+                lastStage = job.status
+                onStage(job.status)
+            }
+            when (job.status) {
+                WebPresentationJobStatus.DONE ->
+                    return job.presentation?.toModel() ?: throw WebPresentationException("Something went wrong. Please try again.")
+
+                WebPresentationJobStatus.FAILED ->
+                    throw WebPresentationException(job.error ?: "The AI could not make the presentation. Please try again.")
+            }
+            if (now() >= deadline) {
+                throw WebPresentationException(
+                    "The presentation is taking too long. It will show in the documents menu if it finishes."
+                )
+            }
+            sleep(pollIntervalMs)
+
+            val read = try {
+                val response = client.get("$baseUrl/${EndPoints.webPresentationJob(workspaceId, job.id)}")
+                when {
+                    response.status == HttpStatusCode.NotFound ->
+                        throw WebPresentationException("The presentation could not be found. Please try again.")
+
+                    response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden ->
+                        throw WebPresentationException(errorMessage(response.status, ""))
+
+                    response.status.isSuccess() -> decodeOrNull<WebPresentationJobApi>(response.bodyAsText())
+                    // Like the Mac app: a 4xx won't get better by asking again, a 5xx may.
+                    response.status.value in 400..499 ->
+                        throw WebPresentationException(errorMessage(response.status, response.bodyAsText()))
+
+                    else -> null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: WebPresentationException) {
+                throw e
+            } catch (e: Exception) {
+                // Offline for a moment: tried again.
+                null
+            }
+
+            if (read == null) {
+                failures++
+                if (failures >= MAX_POLL_FAILURES) throw WebPresentationException("The connection was lost. Please try again.")
+            } else {
+                failures = 0
+                job = read
+            }
+        }
+    }
+
+    private inline fun <reified T> decodeOrNull(text: String): T? =
+        try {
+            json.decodeFromString<T>(text)
         } catch (e: SerializationException) {
             null
         } catch (e: IllegalArgumentException) {
             null
         }
-        val presentation = body?.presentation
-        if (response.status.isSuccess() && presentation != null) {
-            presentation.toModel().also { changes.tryEmit(Unit) }
-        } else {
-            val message = when (response.status) {
-                // The status says more than a body the gateway may have written.
-                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> errorMessage(response.status, text)
-                HttpStatusCode.ServiceUnavailable -> body?.error ?: "The cloud AI is not available right now."
-                HttpStatusCode.GatewayTimeout -> "The AI took too long to write the slides. Please try again."
-                else -> body?.error ?: errorMessage(response.status, text)
-            }
-            throw WebPresentationException(message)
-        }
-    }
 
     suspend fun presentations(workspaceId: String, documentId: String): ResultData<List<WebPresentation>> = request {
         val response = client.get("$baseUrl/${EndPoints.documentWebPresentations(workspaceId, documentId)}")
@@ -210,6 +290,20 @@ class WebPresentationsApi(
     }
 
     companion object {
+        private const val MAX_POLL_FAILURES = 3
+
+        /** What the dialog says while a job is at [status]; the same table as the Mac app. */
+        fun stageText(status: String): String =
+            when (status) {
+                WebPresentationJobStatus.QUEUED -> "Starting…"
+                WebPresentationJobStatus.PLANNING -> "Planning the presentation…"
+                WebPresentationJobStatus.WRITING -> "Writing the page…"
+                WebPresentationJobStatus.CHECKING -> "Checking how it looks…"
+                WebPresentationJobStatus.FIXING -> "Fixing what didn't look right…"
+                WebPresentationJobStatus.PUBLISHING -> "Publishing…"
+                else -> "Working…"
+            }
+
         /**
          * Says a presentation was published or unpublished from this app (by Claude Code or in a
          * menu), so the screens that show them read them again.

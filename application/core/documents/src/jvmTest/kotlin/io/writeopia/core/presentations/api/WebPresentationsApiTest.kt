@@ -76,46 +76,147 @@ class WebPresentationsApiTest {
         )
     }
 
+    /** The generate route with its job: the POST answers [post], each GET the next of [jobs]. */
+    private fun generatingApi(
+        post: Pair<String, HttpStatusCode>,
+        vararg jobs: Pair<String, HttpStatusCode>
+    ): Pair<WebPresentationsApi, MutableList<Long>> {
+        val sleeps = mutableListOf<Long>()
+        var clock = 0L
+        val queue = ArrayDeque(jobs.toList())
+        val api = WebPresentationsApi(
+            clientProvider = {
+                HttpClient(
+                    MockEngine { request ->
+                        requests.add(request)
+                        val (body, status) = if (request.method ==
+                            HttpMethod.Post
+                        ) {
+                            post
+                        } else {
+                            queue.removeFirstOrNull() ?: ("" to HttpStatusCode.InternalServerError)
+                        }
+                        respond(body, status, jsonHeaders)
+                    }
+                )
+            },
+            baseUrl = "https://api.example.com",
+            sleep = {
+                sleeps += it
+                clock += it
+            },
+            now = { clock },
+        )
+        return api to sleeps
+    }
+
+    private fun job(status: String, extra: String = "") =
+        """{"id":"j1","documentId":"d1","status":"$status"$extra}"""
+
     @Test
-    fun `asks the cloud AI for a presentation and returns the published page`() = runTest {
-        val api = api { respond("""{"presentation":$presentationJson}""", HttpStatusCode.Created, jsonHeaders) }
+    fun `starts the job and follows it until the page is published`() = runTest {
+        val (api, sleeps) = generatingApi(
+            job("queued") to HttpStatusCode.Accepted,
+            job("planning") to HttpStatusCode.OK,
+            job("writing") to HttpStatusCode.OK,
+            job("writing") to HttpStatusCode.OK,
+            job("done", ""","presentation":$presentationJson""") to HttpStatusCode.OK,
+        )
+        val stages = mutableListOf<String>()
 
-        val result = api.generate("w1", "d1")
+        val result = api.generate("w1", "d1") { stages += it }
 
-        val request = requests.single()
-        assertEquals(HttpMethod.Post, request.method)
-        assertEquals("/api/docs/workspace/w1/document/d1/web-presentations/generate", request.url.encodedPath)
         assertEquals("p1", assertIs<ResultData.Complete<WebPresentation>>(result).data.id)
+        assertEquals(listOf("queued", "planning", "writing", "done"), stages)
+        assertEquals(
+            listOf("/api/docs/workspace/w1/document/d1/web-presentations/generate") +
+                List(4) { "/api/docs/workspace/w1/web-presentation-job/j1" },
+            requests.map { it.url.encodedPath }
+        )
+        assertEquals(List(4) { 2_000L }, sleeps)
+    }
+
+    @Test
+    fun `a failed job comes back with its reason`() = runTest {
+        val (api, _) = generatingApi(
+            job("queued") to HttpStatusCode.Accepted,
+            job("failed", ""","error":"The AI could not make a presentation that works. Please try again."""") to HttpStatusCode.OK,
+        )
+
+        assertEquals(
+            "The AI could not make a presentation that works. Please try again.",
+            assertIs<ResultData.Error<*>>(api.generate("w1", "d1")).exception?.message
+        )
+    }
+
+    @Test
+    fun `a read that fails once is tried again, three in a row give up`() = runTest {
+        val (once, _) = generatingApi(
+            job("queued") to HttpStatusCode.Accepted,
+            "" to HttpStatusCode.BadGateway,
+            job("done", ""","presentation":$presentationJson""") to HttpStatusCode.OK,
+        )
+        assertIs<ResultData.Complete<WebPresentation>>(once.generate("w1", "d1"))
+
+        val (lost, _) = generatingApi(
+            job("queued") to HttpStatusCode.Accepted,
+            "" to HttpStatusCode.BadGateway,
+            "" to HttpStatusCode.ServiceUnavailable,
+            "" to HttpStatusCode.GatewayTimeout,
+        )
+        assertEquals(
+            "The connection was lost. Please try again.",
+            assertIs<ResultData.Error<*>>(lost.generate("w1", "d1")).exception?.message
+        )
+    }
+
+    @Test
+    fun `a 4xx while following the job ends it at once, like the Mac app`() = runTest {
+        val (api, _) = generatingApi(job("queued") to HttpStatusCode.Accepted, "bad" to HttpStatusCode.BadRequest)
+
+        assertEquals("bad", assertIs<ResultData.Error<*>>(api.generate("w1", "d1")).exception?.message)
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun `the daily limit says so`() = runTest {
+        val (api, _) = generatingApi(
+            """{"error":"You reached today's limit of presentations. Try again tomorrow."}""" to HttpStatusCode.TooManyRequests
+        )
+
+        assertEquals(
+            "You reached today's limit of presentations. Try again tomorrow.",
+            assertIs<ResultData.Error<*>>(api.generate("w1", "d1")).exception?.message
+        )
+    }
+
+    @Test
+    fun `a job gone from the backend, and one that takes too long, end with an error`() = runTest {
+        val (gone, _) = generatingApi(job("queued") to HttpStatusCode.Accepted, "" to HttpStatusCode.NotFound)
+        assertEquals(
+            "The presentation could not be found. Please try again.",
+            assertIs<ResultData.Error<*>>(gone.generate("w1", "d1")).exception?.message
+        )
+
+        val (slow, sleeps) = generatingApi(job("queued") to HttpStatusCode.Accepted, *Array(200) { job("writing") to HttpStatusCode.OK })
+        assertEquals(
+            "The presentation is taking too long. It will show in the documents menu if it finishes.",
+            assertIs<ResultData.Error<*>>(slow.generate("w1", "d1")).exception?.message
+        )
+        assertEquals(6 * 60 * 1000L, sleeps.sum())
     }
 
     @Test
     fun `a document not synced yet is told to sync`() = runTest {
-        val api = api {
-            respond(
-                """{"error":"The document was not found on the server. Sync it and try again."}""",
-                HttpStatusCode.NotFound,
-                jsonHeaders
-            )
-        }
-
-        val result = api.generate("w1", "d1")
+        val (api, _) = generatingApi(
+            """{"error":"The document was not found on the server. Sync it and try again."}""" to HttpStatusCode.NotFound
+        )
 
         assertEquals(
             "The document was not found on the server. Sync it and try again.",
-            assertIs<ResultData.Error<*>>(result).exception?.message
+            assertIs<ResultData.Error<*>>(api.generate("w1", "d1")).exception?.message
         )
-    }
-
-    @Test
-    fun `a gateway timeout says the AI took too long`() = runTest {
-        val api = api { respond("upstream request timeout", HttpStatusCode.GatewayTimeout) }
-
-        val result = api.generate("w1", "d1")
-
-        assertEquals(
-            "The AI took too long to write the slides. Please try again.",
-            assertIs<ResultData.Error<*>>(result).exception?.message
-        )
+        assertEquals(1, requests.size)
     }
 
     @Test
@@ -126,6 +227,13 @@ class WebPresentationsApiTest {
 
         assertIs<ResultData.Error<*>>(result)
         assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `the stages read like the Mac app`() {
+        assertEquals("Planning the presentation…", WebPresentationsApi.stageText("planning"))
+        assertEquals("Fixing what didn't look right…", WebPresentationsApi.stageText("fixing"))
+        assertEquals("Working…", WebPresentationsApi.stageText("something new"))
     }
 
     @Test

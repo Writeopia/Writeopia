@@ -95,6 +95,14 @@ class WebPresentationsIntegrationTest {
     }
 
     @Test
+    fun `an unknown presentation job is not found`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+
+        assertEquals(HttpStatusCode.NotFound, client.get("$base/web-presentation-job/missing").status)
+    }
+
+    @Test
     fun `publishing again keeps the id and the link`() = testApplication {
         application { module(db, debugMode = true) }
         val client = defaultClient()
