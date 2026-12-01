@@ -4,7 +4,7 @@ import io.writeopia.api.genai.model.AiGenerateResponse
 import io.writeopia.api.genai.model.TokenUsage
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.api.genai.service.GenerationOptions
-import io.writeopia.api.documents.webpresentation.generation.SlideChange
+import io.writeopia.sdk.serialization.request.EditedSlideApi
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import io.writeopia.sql.WriteopiaDbBackend
@@ -111,10 +111,10 @@ class WebPresentationJobs(
     }
 
     /**
-     * Starts adding a slide to [presentation] or removing one. One change of a presentation runs at
-     * a time, whoever started it: another one is answered [Start.Busy].
+     * Starts changing the slides of [presentation] to [slides] (the edit screen's "Update"). One
+     * change of a presentation runs at a time, whoever started it: another one is answered [Start.Busy].
      */
-    fun startSlideChange(presentation: WebPresentationRow, userId: String, change: SlideChange): Start {
+    fun startSlideChange(presentation: WebPresentationRow, userId: String, slides: List<EditedSlideApi>): Start {
         val editor = slideEditor ?: throw IllegalStateException("No slide editor")
         val workspaceId = presentation.workspaceId
         if (runningChanges(presentation.id, workspaceId).isNotEmpty()) return Start.Busy
@@ -146,7 +146,7 @@ class WebPresentationJobs(
         val job = scope.launch {
             permits.withPermit {
                 run(id, workspaceId, "the slides of presentation ${presentation.id}") { onStage ->
-                    editor(userId).edit(workspaceId, presentation.id, userId, change, onStage)
+                    editor(userId).edit(workspaceId, presentation.id, userId, slides, onStage)
                 }
             }
         }

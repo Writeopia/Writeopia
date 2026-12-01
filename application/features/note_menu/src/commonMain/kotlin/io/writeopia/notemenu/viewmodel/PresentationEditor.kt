@@ -4,7 +4,9 @@ import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.data.WebPresentationContentApi
-import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
+import io.writeopia.sdk.serialization.data.WebPresentationFieldApi
+import io.writeopia.sdk.serialization.data.WebPresentationSlideApi
+import io.writeopia.sdk.serialization.request.EditedSlideApi
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The edit screen of a presentation: its texts, slide by slide, and how the update goes. */
+/** The edit screen of a presentation: its slides as the person is leaving them, and how the update goes. */
 data class PresentationEditState(
     val presentationId: String,
     val title: String,
@@ -24,31 +26,30 @@ data class PresentationEditState(
     /** Null until loaded; empty when the page has no texts to edit (made by Claude Code). */
     val slides: List<EditableSlide>? = null,
     val original: List<EditableSlide>? = null,
-    val isUpdating: Boolean = false,
+    /** While "Update" runs: what it is doing, shown in a dialog. */
+    val progress: String? = null,
     val error: String? = null,
     /** The presentation as republished by the last update, to open it. */
     val updated: WebPresentation? = null,
     val askDiscard: Boolean = false,
-    /** The dialog asking what the new slide says, open after a "+"; it goes after this slide (-1: first). */
+    /** The box to describe a new slide, open after a "+": the slide goes after this one (-1: first). */
     val addingAfter: Int? = null,
-    /** The slide whose removal waits for a confirmation, after a "−". */
-    val removing: Int? = null,
-    /** While the AI adds or removes a slide: what it is doing (see `WebPresentationsApi.stageText`). */
-    val slideChange: SlideChangeProgress? = null,
 ) {
-    val isEditable: Boolean get() = !slides.isNullOrEmpty()
+    val isEditable: Boolean get() = !original.isNullOrEmpty()
     val hasChanges: Boolean get() = slides != null && slides != original
+    val isUpdating: Boolean get() = progress != null
 
-    /** Nothing can be typed or sent while texts are sent or slides change. */
-    val isBusy: Boolean get() = isUpdating || slideChange != null
+    /** Slides added or removed: the AI changes the page. Otherwise only texts, put in without the AI. */
+    val changesSlides: Boolean get() = slides?.map { it.id } != original?.map { it.id }
 }
 
-/** A slide being added or removed by the AI: [adding] or removing, and the [stage] it is at. */
-data class SlideChangeProgress(val adding: Boolean, val stage: String) {
-    val text: String get() = (if (adding) "Adding the slide. " else "Removing the slide. ") + stage
+/**
+ * One slide of the edit screen. A slide of the presentation has its [fields]; a slide the person
+ * added has none yet, only its [instruction] (how it should look), and the AI writes it on "Update".
+ */
+data class EditableSlide(val id: String, val fields: List<EditableField>, val instruction: String? = null) {
+    val isNew: Boolean get() = instruction != null
 }
-
-data class EditableSlide(val id: String, val fields: List<EditableField>)
 
 data class EditableField(val key: String, val text: String) {
     /** `title` → "Title", `point1` → "Point 1", `sub_title` → "Sub title". */
@@ -60,9 +61,10 @@ data class EditableField(val key: String, val text: String) {
 }
 
 /**
- * Edits the texts of a presentation the cloud AI made: they are read from the page's content
- * block, changed here, and sent back; the backend puts them in the page and republishes it at the
- * same link. The design of the page never changes.
+ * Edits a presentation the cloud AI made: its texts, and its slides (added with a description of
+ * how they should look, or removed). Everything stays on the screen until "Update", which sends it
+ * all at once: texts alone go into the page without the AI; with slides added or removed the AI
+ * changes the page, and the backend checks it before republishing it at the same link.
  */
 class PresentationEditor(
     private val scope: CoroutineScope,
@@ -76,10 +78,12 @@ class PresentationEditor(
     val state: StateFlow<PresentationEditState?> = _state.asStateFlow()
 
     private var loading: Job? = null
-    private var changingSlides: Job? = null
+    private var updating: Job? = null
+    private var newSlides = 0
 
     fun open(presentationId: String, title: String) {
         loading?.cancel()
+        updating?.cancel()
         _state.value = PresentationEditState(presentationId = presentationId, title = title)
         loading = scope.launch(dispatcher) {
             when (val result = api.content(workspaceId(), presentationId)) {
@@ -89,7 +93,13 @@ class PresentationEditor(
                 }
 
                 is ResultData.Error -> updateIfOpen(presentationId) {
-                    it.copy(isLoading = false, slides = emptyList(), error = result.exception?.message ?: FAILED_LOAD)
+                    it.copy(
+                        isLoading = false,
+                        slides = emptyList(),
+                        original = emptyList(),
+                        error =
+                            result.exception?.message ?: FAILED_LOAD
+                    )
                 }
 
                 else -> {}
@@ -98,131 +108,91 @@ class PresentationEditor(
     }
 
     fun setText(slideIndex: Int, fieldIndex: Int, text: String) {
-        _state.update { state ->
-            val slides = state?.slides ?: return@update state
-            if (state.isBusy) return@update state
-            state.copy(
-                slides = slides.mapIndexed { i, slide ->
-                    if (i != slideIndex) {
-                        slide
-                    } else {
-                        slide.copy(fields = slide.fields.mapIndexed { j, field -> if (j == fieldIndex) field.copy(text = text) else field })
-                    }
-                },
-                updated = null,
-            )
+        changeSlide(slideIndex) { slide ->
+            slide.copy(fields = slide.fields.mapIndexed { j, field -> if (j == fieldIndex) field.copy(text = text) else field })
         }
     }
 
-    /** Sends the texts; nothing happens without changes or while an update is on its way. */
+    /** How the new slide at [slideIndex] should look. */
+    fun setInstruction(slideIndex: Int, instruction: String) {
+        changeSlide(slideIndex) { slide -> if (slide.isNew) slide.copy(instruction = instruction.take(MAX_INSTRUCTION_LENGTH)) else slide }
+    }
+
+    /** The "+" after the slide [afterIndex] (-1: before the first): opens the box to describe the new slide. */
+    fun askAddSlide(afterIndex: Int) {
+        _state.update { state -> if (state == null || state.isUpdating) state else state.copy(addingAfter = afterIndex) }
+    }
+
+    fun cancelAddSlide() {
+        _state.update { it?.copy(addingAfter = null) }
+    }
+
+    /** "Add slide" in the box: a new slide joins the list where the "+" was; the AI writes it on "Update". */
+    fun addSlide(instruction: String) {
+        _state.update { state ->
+            val slides = state?.slides ?: return@update state
+            val after = state.addingAfter ?: return@update state
+            if (state.isUpdating || slides.size >= MAX_SLIDES) return@update state
+            val slide = EditableSlide(id = "$NEW_PREFIX${++newSlides}", fields = emptyList(), instruction = instruction.trim())
+            val at = (after + 1).coerceIn(0, slides.size)
+            state.copy(slides = slides.take(at) + slide + slides.drop(at), addingAfter = null, updated = null)
+        }
+    }
+
+    /** The "−": the slide leaves the list; the AI takes it out of the page on "Update". The last one stays. */
+    fun removeSlide(index: Int) {
+        _state.update { state ->
+            val slides = state?.slides ?: return@update state
+            if (state.isUpdating || slides.size <= 1 || index !in slides.indices) return@update state
+            val adding = state.addingAfter?.let { after -> if (after >= index) after - 1 else after }
+            state.copy(slides = slides.filterIndexed { i, _ -> i != index }, addingAfter = adding, updated = null)
+        }
+    }
+
+    /** Sends every change at once; nothing happens without changes or while an update is on its way. */
     fun update() {
         val state = _state.value ?: return
         val slides = state.slides ?: return
-        if (!state.hasChanges || state.isBusy) return
-        _state.value = state.copy(isUpdating = true, error = null, updated = null)
-
-        scope.launch(dispatcher) {
-            when (val result = api.updateContent(workspaceId(), state.presentationId, slides.toApi())) {
-                is ResultData.Complete -> updateIfOpen(state.presentationId) {
-                    // What was sent is the new original; edits made meanwhile stay as changes.
-                    it.copy(isUpdating = false, original = slides, updated = result.data)
-                }
-
-                is ResultData.Error -> updateIfOpen(state.presentationId) {
-                    it.copy(isUpdating = false, error = result.exception?.message ?: FAILED_UPDATE)
-                }
-
-                else -> {}
-            }
-        }
-    }
-
-    /** The "+" after the slide [afterIndex] (-1: before the first): asks what the new slide says. */
-    fun askAddSlide(afterIndex: Int) {
-        _state.update { state -> if (state == null || state.isBusy) state else state.copy(addingAfter = afterIndex, removing = null) }
-    }
-
-    /** The "−" of the slide [index]: asks for a confirmation. */
-    fun askRemoveSlide(index: Int) {
-        _state.update { state ->
-            if (state == null || state.isBusy || (state.slides?.size ?: 0) <= 1) state else state.copy(removing = index, addingAfter = null)
-        }
-    }
-
-    fun cancelSlideChange() {
-        _state.update { it?.copy(addingAfter = null, removing = null) }
-    }
-
-    /**
-     * The AI adds a slide where [askAddSlide] said, saying [instruction] (blank: the AI chooses).
-     * Texts typed and not sent are sent first, since the AI changes the page they are in.
-     */
-    fun addSlide(instruction: String) {
-        val state = _state.value ?: return
-        val after = state.addingAfter ?: return
-        val slides = state.slides ?: return
-        val afterId = if (after < 0) null else slides.getOrNull(after)?.id ?: return
-        changeSlides(
-            EditWebPresentationSlidesRequest(EditWebPresentationSlidesRequest.ADD, afterId, instruction.trim()),
-            adding = true
-        )
-    }
-
-    /** The AI removes the slide [askRemoveSlide] asked about. */
-    fun removeSlide() {
-        val state = _state.value ?: return
-        val slide = state.removing?.let { state.slides?.getOrNull(it) } ?: return
-        changeSlides(EditWebPresentationSlidesRequest(EditWebPresentationSlidesRequest.REMOVE, slide.id), adding = false)
-    }
-
-    private fun changeSlides(request: EditWebPresentationSlidesRequest, adding: Boolean) {
-        val state = _state.value ?: return
-        val slides = state.slides ?: return
-        if (state.isBusy) return
+        if (!state.hasChanges || state.isUpdating) return
         val id = state.presentationId
+        val withAi = state.changesSlides
         _state.value = state.copy(
-            addingAfter = null,
-            removing = null,
+            progress = if (withAi) WebPresentationsApi.stageText(WebPresentationJobStatus.QUEUED) else UPDATING_TEXTS,
             error = null,
             updated = null,
-            slideChange = SlideChangeProgress(adding, WebPresentationsApi.stageText(WebPresentationJobStatus.QUEUED)),
+            addingAfter = null,
         )
 
-        changingSlides = scope.launch(dispatcher) {
+        updating = scope.launch(dispatcher) {
             val workspace = workspaceId()
-            if (state.hasChanges) {
-                val sent = api.updateContent(workspace, id, slides.toApi())
-                if (sent is ResultData.Error) {
-                    updateIfOpen(id) { it.copy(slideChange = null, error = sent.exception?.message ?: FAILED_UPDATE) }
-                    return@launch
+            if (!withAi) {
+                when (val result = api.updateContent(workspace, id, slides.toApi())) {
+                    // What was sent is the new original; edits made meanwhile stay as changes.
+                    is ResultData.Complete -> updateIfOpen(id) { it.copy(progress = null, original = slides, updated = result.data) }
+                    is ResultData.Error -> updateIfOpen(id) { it.copy(progress = null, error = result.exception?.message ?: FAILED_UPDATE) }
+                    else -> {}
                 }
-                updateIfOpen(id) { it.copy(original = slides) }
+                return@launch
             }
 
-            val result = api.editSlides(workspace, id, request) { status ->
-                updateIfOpen(id) { it.copy(slideChange = it.slideChange?.copy(stage = WebPresentationsApi.stageText(status))) }
+            val result = api.editSlides(workspace, id, slides.toEdited()) { status ->
+                updateIfOpen(id) { it.copy(progress = WebPresentationsApi.stageText(status)) }
             }
             when (result) {
                 is ResultData.Complete -> {
-                    // The page changed: its texts are read again, as the AI left them.
+                    // The page changed: its slides and texts are read again, as the AI left them.
                     when (val content = api.content(workspace, id)) {
                         is ResultData.Complete -> {
                             val edited = content.data?.toEditable().orEmpty()
-                            updateIfOpen(id) {
-                                it.copy(slideChange = null, slides = edited, original = edited, updated = result.data)
-                            }
+                            updateIfOpen(id) { it.copy(progress = null, slides = edited, original = edited, updated = result.data) }
                         }
 
-                        else -> updateIfOpen(id) {
-                            it.copy(slideChange = null, slides = emptyList(), original = emptyList(), error = FAILED_LOAD)
-                        }
+                        else -> updateIfOpen(id) { it.copy(progress = null, updated = result.data, error = FAILED_RELOAD) }
                     }
                 }
 
-                is ResultData.Error -> updateIfOpen(id) {
-                    it.copy(slideChange = null, error = result.exception?.message ?: FAILED_SLIDES)
-                }
-
+                // The changes stay on the screen, to try again.
+                is ResultData.Error -> updateIfOpen(id) { it.copy(progress = null, error = result.exception?.message ?: FAILED_UPDATE) }
                 else -> {}
             }
         }
@@ -236,8 +206,8 @@ class PresentationEditor(
             return
         }
         loading?.cancel()
-        // The backend goes on with a slide change; the next opening shows it once it is done.
-        changingSlides?.cancel()
+        // The backend goes on with a change of the slides; the next opening shows it once it is done.
+        updating?.cancel()
         _state.value = null
     }
 
@@ -249,6 +219,14 @@ class PresentationEditor(
         _state.update { it?.copy(error = null) }
     }
 
+    private fun changeSlide(index: Int, change: (EditableSlide) -> EditableSlide) {
+        _state.update { state ->
+            val slides = state?.slides ?: return@update state
+            if (state.isUpdating) return@update state
+            state.copy(slides = slides.mapIndexed { i, slide -> if (i == index) change(slide) else slide }, updated = null)
+        }
+    }
+
     private fun updateIfOpen(presentationId: String, change: (PresentationEditState) -> PresentationEditState) {
         _state.update { state -> if (state?.presentationId == presentationId) change(state) else state }
     }
@@ -256,7 +234,14 @@ class PresentationEditor(
     companion object {
         const val FAILED_LOAD = "The texts of the presentation could not be read. Please try again."
         const val FAILED_UPDATE = "The presentation could not be updated. Please try again."
-        const val FAILED_SLIDES = "The slides could not be changed. Please try again."
+        const val FAILED_RELOAD = "The presentation was updated, but its texts could not be read again. Open it again to edit."
+        const val UPDATING_TEXTS = "Updating the texts…"
+
+        /** The backend's limits (`SlideChanges.MAX_INSTRUCTION_LENGTH`, `PresentationContent.MAX_SLIDES`). */
+        const val MAX_INSTRUCTION_LENGTH = 1_000
+        const val MAX_SLIDES = 40
+
+        private const val NEW_PREFIX = "new-"
     }
 }
 
@@ -264,10 +249,14 @@ private fun WebPresentationContentApi.toEditable() =
     slides.map { slide -> EditableSlide(slide.id, slide.fields.map { EditableField(it.key, it.text) }) }
 
 private fun List<EditableSlide>.toApi() = WebPresentationContentApi(
-    map { slide ->
-        io.writeopia.sdk.serialization.data.WebPresentationSlideApi(
-            slide.id,
-            slide.fields.map { io.writeopia.sdk.serialization.data.WebPresentationFieldApi(it.key, it.text) }
-        )
-    }
+    map { slide -> WebPresentationSlideApi(slide.id, slide.fields.map { WebPresentationFieldApi(it.key, it.text) }) }
 )
+
+/** The slides as the backend takes them: kept ones by id with their texts, new ones by how they should look. */
+private fun List<EditableSlide>.toEdited() = map { slide ->
+    if (slide.isNew) {
+        EditedSlideApi(instruction = slide.instruction)
+    } else {
+        EditedSlideApi(slide.id, slide.fields.map { WebPresentationFieldApi(it.key, it.text) })
+    }
+}

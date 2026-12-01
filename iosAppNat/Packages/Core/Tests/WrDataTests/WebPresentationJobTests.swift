@@ -166,7 +166,7 @@ private func job(_ status: String, presentation: Bool = false, error: String? = 
     }
 }
 
-/// The + and − of the edit screen: the same job, started at the slides path.
+/// "Update" with slides added or removed: the same job, started at the slides path with the whole list.
 @Suite struct WebPresentationSlidesTests {
     private func api(_ transport: ScriptedTransport) -> WebPresentationsAPI {
         let clock = FakeClock()
@@ -174,7 +174,9 @@ private func job(_ status: String, presentation: Bool = false, error: String? = 
         return WebPresentationsAPI(client: client, workspaceId: "w1", sleep: { try await clock.sleep($0) }, now: { clock.time })
     }
 
-    @Test func addsASlideAndFollowsTheJob() async throws {
+    private let kept = EditedSlide.kept(WebPresentationSlide(id: "s1", fields: [WebPresentationField(key: "title", text: "Book club")]))
+
+    @Test func sendsTheWholeListAndFollowsTheJob() async throws {
         let transport = ScriptedTransport([
             .json(202, job("queued")),
             .json(200, job("checking")),
@@ -182,22 +184,30 @@ private func job(_ status: String, presentation: Bool = false, error: String? = 
         ])
         var stages: [String] = []
 
-        let page = try await api(transport).editSlides(id: "p1", action: .add, slideId: "s1", instruction: "who comes") { stages.append($0) }
+        let page = try await api(transport).editSlides(id: "p1", slides: [.new(instruction: "who comes"), kept]) { stages.append($0) }
 
         #expect(page.id == "p1")
         #expect(stages == ["queued", "checking", "done"])
         let start = transport.requests[0]
         #expect(start.httpMethod == "POST")
         #expect(start.url?.path() == "/api/docs/workspace/w1/web-presentation/p1/slides")
-        let body = try JSONSerialization.jsonObject(with: start.httpBody ?? Data()) as? [String: String]
-        #expect(body == ["action": "add", "slideId": "s1", "instruction": "who comes"])
+        // Like the Compose app: a new slide is only its instruction, a kept one its id and texts.
+        let body = try JSONSerialization.jsonObject(with: start.httpBody ?? Data()) as? [String: Any]
+        let slides = try #require(body?["slides"] as? [[String: Any]])
+        #expect(slides.count == 2)
+        #expect(slides[0].keys.sorted() == ["instruction"])
+        #expect(slides[0]["instruction"] as? String == "who comes")
+        #expect(slides[1].keys.sorted() == ["fields", "id"])
+        #expect(slides[1]["id"] as? String == "s1")
+        let fields = try #require(slides[1]["fields"] as? [[String: String]])
+        #expect(fields == [["key": "title", "text": "Book club"]])
     }
 
     @Test func theRefusalsReadLikeTheComposeApp() async {
         func refusal(_ status: Int, _ body: String = "{}") async -> String? {
             do {
                 _ = try await api(ScriptedTransport([.json(status, body)])).editSlides(
-                    id: "p1", action: .remove, slideId: "s2", instruction: nil, onStage: { _ in }
+                    id: "p1", slides: [kept], onStage: { _ in }
                 )
                 return nil
             } catch {
@@ -217,7 +227,7 @@ private func job(_ status: String, presentation: Bool = false, error: String? = 
         let transport = ScriptedTransport([.json(202, job("failed", error: "The AI could not remove the slide. Please try again."))])
 
         await #expect(throws: WebPresentationError.self) {
-            _ = try await api(transport).editSlides(id: "p1", action: .remove, slideId: "s2", instruction: nil, onStage: { _ in })
+            _ = try await api(transport).editSlides(id: "p1", slides: [kept], onStage: { _ in })
         }
     }
 }

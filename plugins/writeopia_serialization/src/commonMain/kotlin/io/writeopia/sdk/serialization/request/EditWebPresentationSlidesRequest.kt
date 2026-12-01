@@ -1,24 +1,27 @@
 package io.writeopia.sdk.serialization.request
 
+import io.writeopia.sdk.serialization.data.WebPresentationFieldApi
 import kotlinx.serialization.Serializable
 
 /**
- * A slide to add to a presentation or remove from it (`POST .../web-presentation/{id}/slides`).
- * The cloud AI rewrites the page, since only it knows how the page lays out its slides; the backend
- * then checks that nothing but that slide changed.
+ * Every change the person made on the edit screen, sent at once with "Update"
+ * (`POST .../web-presentation/{id}/slides`): [slides] is the presentation as it should end up,
+ * in order. A slide of the presentation keeps its [EditedSlideApi.id] and all its fields (texts
+ * maybe changed); a new slide has no id and says how it should look in its
+ * [EditedSlideApi.instruction]; a slide left out is removed. The slides kept stay in their order.
  *
- * [action]: [ADD] or [REMOVE]. [slideId]: for [REMOVE], the slide (its id in the content); for
- * [ADD], the slide the new one goes after, null to put it first. [instruction]: for [ADD], what the
- * new slide should say; blank lets the AI choose from the document and the slides around it.
+ * The cloud AI rewrites the page, since only it knows how the page lays out its slides; the backend
+ * then checks that the page has exactly these slides and texts.
  */
 @Serializable
 data class EditWebPresentationSlidesRequest(
-    val action: String,
-    val slideId: String? = null,
+    val slides: List<EditedSlideApi>,
+)
+
+/** A slide kept ([id] and its [fields]) or a new one (no [id]; [instruction], blank: the AI chooses). */
+@Serializable
+data class EditedSlideApi(
+    val id: String? = null,
+    val fields: List<WebPresentationFieldApi> = emptyList(),
     val instruction: String? = null,
-) {
-    companion object {
-        const val ADD = "add"
-        const val REMOVE = "remove"
-    }
-}
+)

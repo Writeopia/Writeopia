@@ -18,7 +18,6 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
-import io.writeopia.api.documents.webpresentation.generation.SlideChange
 import io.writeopia.api.documents.webpresentation.generation.SlideChanges
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
@@ -228,8 +227,8 @@ fun Routing.webPresentationsRoute(
         }
     }
 
-    // The + and − of the edit screen: the cloud AI adds or removes a slide in the background, and
-    // the backend checks that nothing else changed (WebPresentationSlideEditor).
+    // "Update" on the edit screen with slides added or removed: the cloud AI changes the page in the
+    // background, and the backend checks it has exactly those slides (WebPresentationSlideEditor).
     post("/${EndPoints.webPresentationSlides()}") {
         val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
         val workspaceId = call.pathParameters["workspaceId"].orEmpty()
@@ -239,16 +238,6 @@ fun Routing.webPresentationsRoute(
             val request = try {
                 call.receive<EditWebPresentationSlidesRequest>()
             } catch (e: Exception) {
-                null
-            }
-            val change = when (request?.action) {
-                EditWebPresentationSlidesRequest.ADD ->
-                    SlideChange.Add(request.slideId?.takeIf { it.isNotBlank() }, request.instruction.orEmpty().trim())
-
-                EditWebPresentationSlidesRequest.REMOVE -> request.slideId?.takeIf { it.isNotBlank() }?.let(SlideChange::Remove)
-                else -> null
-            }
-            if (change == null) {
                 call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
                 return@runIfMember
             }
@@ -272,14 +261,15 @@ fun Routing.webPresentationsRoute(
                 return@runIfMember
             }
             // Told at once, rather than after the job starts.
-            val refusal = content.content?.let { SlideChanges.refusal(it, change) }
-                ?: "This presentation can't be edited in the app.".takeIf { content.content == null }
+            val refusal = content.content?.let { original ->
+                (SlideChanges.plan(original, request.slides) as? SlideChanges.Planned.Refused)?.message
+            } ?: "This presentation can't be edited in the app.".takeIf { content.content == null }
             if (refusal != null) {
                 call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = refusal))
                 return@runIfMember
             }
 
-            when (val started = jobs.startSlideChange(presentation, userId, change)) {
+            when (val started = jobs.startSlideChange(presentation, userId, request.slides)) {
                 is WebPresentationJobs.Start.Started ->
                     call.respond(HttpStatusCode.Accepted, started.job.toApi(presentation = null))
 

@@ -9,6 +9,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
+import io.writeopia.sdk.serialization.request.EditedSlideApi
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -296,20 +297,22 @@ class WebPresentationsApi(
     }
 
     /**
-     * The cloud AI adds a slide to the presentation or removes one ([request]), and the backend
-     * republishes it at the same link once it checked that nothing else changed. It runs in the
-     * background on the backend: this starts it and follows it, telling each stage to [onStage].
-     * The texts must be read again afterwards ([content]).
+     * Every change of the edit screen at once: [slides] is the presentation as it should end up
+     * (kept slides with their texts, new ones with how they should look, removed ones left out).
+     * The cloud AI changes the page and the backend republishes it at the same link once it
+     * checked the page has exactly these slides. It runs in the background on the backend: this
+     * starts it and follows it, telling each stage to [onStage]. The texts must be read again
+     * afterwards ([content]).
      */
     suspend fun editSlides(
         workspaceId: String,
         presentationId: String,
-        request: EditWebPresentationSlidesRequest,
+        slides: List<EditedSlideApi>,
         onStage: (String) -> Unit = {},
     ): ResultData<WebPresentation> = request {
         val response = client.post("$baseUrl/${EndPoints.webPresentationSlides(workspaceId, presentationId)}") {
             contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(EditWebPresentationSlidesRequest.serializer(), request))
+            setBody(json.encodeToString(EditWebPresentationSlidesRequest.serializer(), EditWebPresentationSlidesRequest(slides)))
         }
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {

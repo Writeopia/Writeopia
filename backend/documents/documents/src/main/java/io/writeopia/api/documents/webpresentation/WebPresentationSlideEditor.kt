@@ -6,7 +6,8 @@ import io.writeopia.api.documents.webpresentation.generation.PageChecks
 import io.writeopia.api.documents.webpresentation.generation.PageProblem
 import io.writeopia.api.documents.webpresentation.generation.PageRenderer
 import io.writeopia.api.documents.webpresentation.generation.PresentationContent
-import io.writeopia.api.documents.webpresentation.generation.SlideChange
+import io.writeopia.api.documents.webpresentation.generation.PlannedSlide
+import io.writeopia.api.documents.webpresentation.generation.SlidePlan
 import io.writeopia.api.documents.webpresentation.generation.SlideChanges
 import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.backend.models.render.RenderRequest
@@ -15,21 +16,24 @@ import io.writeopia.connection.logger
 import io.writeopia.sdk.export.DocumentToMarkdown
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.serialization.data.WebPresentationContentApi
+import io.writeopia.sdk.serialization.request.EditedSlideApi
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.CancellationException
 import java.util.Base64
 
 /**
- * Adds a slide to a presentation the cloud AI made, or removes one. Only the AI knows how its page
- * lays out the slides (the markup, the count, the dots, the positions), so it rewrites the page;
- * the code then checks that exactly that slide changed:
- * 1. Editor: the whole page with the change made (HTML).
- * 2. Checks without the AI: the page ([PageChecks.static]), and its content block against the
- *    original ([SlideChanges.problems]: the other slides keep their ids, keys and texts, in order).
- * 3. Renderer: the slide count is one more or one less than the original's, every text shows, and
- *    the slides around the change are pictured.
- * 4. Reviewer (adding only): the new slide next to its neighbours.
+ * Makes the changes of the edit screen sent with "Update": slides added (each with how it should
+ * look), slides removed, and texts changed. The texts go into the page without the AI (its content
+ * block); only the AI knows how the page lays out its slides (the markup, the count, the dots, the
+ * positions), so it rewrites the page for the slides, all changes at once; the code then checks
+ * that the page has exactly the planned slides:
+ * 1. Editor: the whole page with the slides changed (HTML).
+ * 2. Checks without the AI: the page ([PageChecks.static]), and its content block against the plan
+ *    ([SlideChanges.problems]: the kept slides keep their ids, keys and texts, in order).
+ * 3. Renderer: the slide count is the original's plus the new minus the removed, every text shows,
+ *    and the slides around the changes are pictured.
+ * 4. Reviewer (when slides were added): the new slides next to one that was there.
  * 5. Repair: the problems go back to the AI, then 2 to 4 again, at most [maxRepairs] times.
  * The page is published at the same link only if nobody changed the presentation meanwhile.
  */
@@ -51,40 +55,46 @@ class WebPresentationSlideEditor(
         val score: Int get() = review?.score ?: 5
     }
 
+    /** [requested]: the slides as the person left them (see `EditWebPresentationSlidesRequest`). */
     suspend fun edit(
         workspaceId: String,
         presentationId: String,
         userId: String,
-        change: SlideChange,
+        requested: List<EditedSlideApi>,
         onStage: suspend (String) -> Unit = {},
     ): WebPresentationGenerator.Result {
         val start = now()
         val row = db.webPresentation(presentationId, workspaceId) ?: return NOT_FOUND
         val original = storage.read(workspaceId, presentationId)?.decodeToString() ?: return NOT_FOUND
-        val content = PresentationContent.extract(original)
+        val originalContent = PresentationContent.extract(original)
             ?: return WebPresentationGenerator.Result.Invalid("This presentation can't be edited in the app.")
-        SlideChanges.refusal(content, change)?.let { return WebPresentationGenerator.Result.Invalid(it) }
+        val plan = when (val planned = SlideChanges.plan(originalContent, requested)) {
+            is SlideChanges.Planned.Ok -> planned.plan
+            is SlideChanges.Planned.Refused -> return WebPresentationGenerator.Result.Invalid(planned.message)
+        }
+        // The texts first, without the AI: it then works on the page as the person wants it.
+        val content = plan.withTexts(originalContent)
+        val base = PresentationContent.replace(original, content)
 
-        val newId = SlideChanges.newSlideId(content)
         val markdown = document(row.documentId, workspaceId)
             ?.let { DocumentToMarkdown.parse(it.content).trim().take(MAX_DOCUMENT_LENGTH) }
             ?.takeIf { it.isNotBlank() }
         var calls = 0
 
         onStage(WebPresentationJobStatus.WRITING)
-        // How many slides the page shows now, so the change is seen to add or remove exactly one.
-        val originalCount = render(RenderRequest(html = original, steps = 0))?.count
+        // How many slides the page shows now, so the change is seen to add and remove exactly those.
+        val expectedCount = render(RenderRequest(html = original, steps = 0))?.count
+            ?.let { it - plan.removed.size + plan.added.size }
 
         calls++
-        var html = write(DeckPrompts.slideEditor(original, content, change, newId, markdown))
+        var html = write(DeckPrompts.slideEditor(base, content, plan, markdown))
             ?: return WebPresentationGenerator.Result.Error(FAILED, "The editor answered no page")
 
         val attempts = mutableListOf<Attempt>()
         var repairs = 0
         while (true) {
             onStage(WebPresentationJobStatus.CHECKING)
-            val review = calls < maxAiCalls
-            val attempt = check(html, content, change, newId, originalCount, review)
+            val attempt = check(html, originalContent, plan, expectedCount, mayReview = calls < maxAiCalls)
             if (attempt.review != null) calls++
             attempts += attempt
             if (attempt.hardProblems.isEmpty() && (attempt.review == null || attempt.review.ok)) break
@@ -93,7 +103,7 @@ class WebPresentationSlideEditor(
             val problems = attempt.problems.map { it.text } + attempt.review?.problems.orEmpty()
             onStage(WebPresentationJobStatus.FIXING)
             calls++
-            html = write(DeckPrompts.slideRepair(html, content, change, newId, problems)) ?: break
+            html = write(DeckPrompts.slideRepair(html, content, plan, problems)) ?: break
             repairs++
         }
 
@@ -102,17 +112,14 @@ class WebPresentationSlideEditor(
             .maxWithOrNull(compareBy({ it.value.score }, { it.index }))
             ?.value
             ?: return WebPresentationGenerator.Result.Error(
-                when (change) {
-                    is SlideChange.Add -> "The AI could not add the slide. Please try again."
-                    is SlideChange.Remove -> "The AI could not remove the slide. Please try again."
-                },
+                "The AI could not change the slides. Please try again.",
                 "Every page had hard problems: " + attempts.last().hardProblems.joinToString(" | ") { it.text }
             )
 
         onStage(WebPresentationJobStatus.PUBLISHING)
         logger.info(
-            "Slides of presentation $presentationId changed (${change::class.simpleName}): ${attempts.size} page(s), " +
-                "$repairs repair(s), $calls AI call(s), ${now() - start} ms"
+            "Slides of presentation $presentationId changed (+${plan.added.size} -${plan.removed.size}): " +
+                "${attempts.size} page(s), $repairs repair(s), $calls AI call(s), ${now() - start} ms"
         )
         return when (val published = service.replacePage(workspaceId, presentationId, userId, best.html, basedOn = original)) {
             is WebPresentationsService.Result.Published -> WebPresentationGenerator.Result.Published(published.presentation)
@@ -131,41 +138,34 @@ class WebPresentationSlideEditor(
     private suspend fun check(
         html: String,
         original: WebPresentationContentApi,
-        change: SlideChange,
-        newId: String,
-        originalCount: Int?,
+        plan: SlidePlan,
+        expectedCount: Int?,
         mayReview: Boolean,
     ): Attempt {
         val problems = PageChecks.static(html).toMutableList()
         val edited = PresentationContent.extract(html)
         if (edited != null) {
-            problems += SlideChanges.problems(original, change, newId, edited).map { PageProblem(it, hard = true) }
+            problems += SlideChanges.problems(plan, edited).map { PageProblem(it, hard = true) }
         }
         if (problems.any { it.hard } || renderer == null || edited == null) return Attempt(html, problems, review = null)
 
-        // The slide before the change, the changed place, and the slide after it.
-        val position = edited.slides.indexOfFirst { it.id == newId }.takeIf { change is SlideChange.Add && it >= 0 }
-            ?: SlideChanges.position(original, change).coerceAtMost(edited.slides.size - 1)
-        val from = (position - 1).coerceAtLeast(0)
-        val render = render(RenderRequest(html = html, steps = 3, from = from))
+        // From the slide before the first change, as many slides as the renderer pictures.
+        val from = ((plan.changedPositions(original).minOrNull() ?: 0) - 1).coerceAtLeast(0)
+        val render = render(RenderRequest(html = html, steps = RenderRequest.MAX_STEPS, from = from))
             ?: return Attempt(html, problems, review = null).also {
                 logger.error("The renderer failed; the changed page is published without being rendered")
             }
         problems += PageChecks.rendered(render, edited)
 
-        val expectedCount = originalCount?.let { if (change is SlideChange.Add) it + 1 else it - 1 }
         if (expectedCount != null && render.count != null && render.count != expectedCount) {
             problems += PageProblem(
-                "window.writeopiaDeck.count is ${render.count}; with the change it must be $expectedCount (it was $originalCount).",
+                "window.writeopiaDeck.count is ${render.count}; with the changes it must be $expectedCount " +
+                    "(the number of slides of the content block).",
                 hard = true
             )
         }
 
-        val review = if (change is SlideChange.Add && mayReview && problems.none { it.hard }) {
-            review(change, render, position)
-        } else {
-            null
-        }
+        val review = if (plan.added.isNotEmpty() && mayReview && problems.none { it.hard }) review(plan, render) else null
         return Attempt(html, problems, review)
     }
 
@@ -181,13 +181,17 @@ class WebPresentationSlideEditor(
         }
     }
 
-    /** The reviewer's verdict on the new slide (shown first) and its neighbours. */
-    private suspend fun review(change: SlideChange.Add, render: RenderResponse, position: Int): DeckReview? {
-        val steps = render.shots.filter { it.step >= 0 }
-        val slide = steps.firstOrNull { it.step == position } ?: return null
-        val shots = listOf(slide) + steps.filter { it.step != position }
-        val pngs = shots.map { Base64.getDecoder().decode(it.png) }
-        val answer = ai.withImages(DeckPrompts.slideReviewer(change, shots.size - 1, render.errors), pngs)
+    /** The reviewer's verdict on the new slides pictured (at most [MAX_REVIEWED]) and one slide that was there. */
+    private suspend fun review(plan: SlidePlan, render: RenderResponse): DeckReview? {
+        val shots = render.shots.filter { it.step >= 0 }.associateBy { it.step }
+        val newPositions = plan.slides.withIndex().filter { it.value is PlannedSlide.New }
+        val pictured = newPositions.filter { it.index in shots }.take(MAX_REVIEWED)
+        if (pictured.isEmpty()) return null
+        val kept = plan.slides.withIndex().firstOrNull { it.value is PlannedSlide.Kept && it.index in shots }
+        val pngs = (pictured.map { shots.getValue(it.index) } + listOfNotNull(kept?.let { shots.getValue(it.index) }))
+            .map { Base64.getDecoder().decode(it.png) }
+        val prompt = DeckPrompts.slideReviewer(pictured.map { it.value as PlannedSlide.New }, if (kept != null) 1 else 0, render.errors)
+        val answer = ai.withImages(prompt, pngs)
         return answer.response?.let(DeckPrompts::parseReview)
             .also { if (it == null) logger.warn("Slide review unusable: ${answer.error ?: answer.response?.take(200)}") }
     }
@@ -199,6 +203,7 @@ class WebPresentationSlideEditor(
         private const val FAILED = "The AI could not change the presentation. Please try again."
         private const val WRITE_THINKING = 2048
         private const val WRITE_MAX_TOKENS = 32_000
+        private const val MAX_REVIEWED = 3
 
         private val NOT_FOUND = WebPresentationGenerator.Result.NotFound("The presentation is no longer published.")
     }

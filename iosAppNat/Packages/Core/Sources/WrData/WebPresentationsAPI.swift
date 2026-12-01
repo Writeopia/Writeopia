@@ -28,23 +28,45 @@ public protocol WebPresentationEditing: AnyObject {
     /// Sends new texts (the same slides and fields, in the same order) and answers the
     /// presentation republished at the same link.
     func updateContent(id: String, content: WebPresentationContent) async throws -> WebPresentation
-    /// The cloud AI adds a slide (`action` `add`, after `slideId`, first when nil, saying
-    /// `instruction`, blank to let it choose) or removes one (`remove`, `slideId`); the backend
-    /// checks that nothing else changed and republishes the page at the same link. It runs in the
-    /// background (a job); `onStage` is told each stage. The texts must be read again afterwards.
+    /// Every change of the edit screen at once: `slides` is the presentation as it should end up
+    /// (kept slides with their texts, new ones with how they should look, removed ones left out).
+    /// The cloud AI changes the page and the backend republishes it at the same link once it
+    /// checked the page has exactly these slides. It runs in the background (a job); `onStage` is
+    /// told each stage. The texts must be read again afterwards.
     func editSlides(
         id: String,
-        action: SlideEditAction,
-        slideId: String?,
-        instruction: String?,
+        slides: [EditedSlide],
         onStage: @escaping (String) -> Void
     ) async throws -> WebPresentation
 }
 
-/// What the + and − of the edit screen ask the AI to do (`EditWebPresentationSlidesRequest` in Kotlin).
-public enum SlideEditAction: String, Encodable, Sendable {
-    case add
-    case remove
+/// One slide of the presentation as the person left it (`EditedSlideApi` in Kotlin): a kept slide
+/// (`id` and all its `fields`) or a new one (no `id`; `instruction`, blank: the AI chooses).
+public struct EditedSlide: Encodable, Equatable, Sendable {
+    public var id: String?
+    public var fields: [WebPresentationField]
+    public var instruction: String?
+
+    public static func kept(_ slide: WebPresentationSlide) -> EditedSlide {
+        EditedSlide(id: slide.id, fields: slide.fields, instruction: nil)
+    }
+
+    public static func new(instruction: String) -> EditedSlide {
+        EditedSlide(id: nil, fields: [], instruction: instruction)
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, fields, instruction }
+
+    // Like the Compose app: a kept slide sends its id and fields, a new one only its instruction.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if let id {
+            try container.encode(id, forKey: .id)
+            try container.encode(fields, forKey: .fields)
+        } else {
+            try container.encode(instruction ?? "", forKey: .instruction)
+        }
+    }
 }
 
 /// The presentation button of the editor with the cloud AI: the backend has the AI write a deck of
@@ -221,16 +243,12 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
     }
 
     private struct SlidesBody: Encodable {
-        var action: SlideEditAction
-        var slideId: String?
-        var instruction: String?
+        var slides: [EditedSlide]
     }
 
     public func editSlides(
         id: String,
-        action: SlideEditAction,
-        slideId: String?,
-        instruction: String?,
+        slides: [EditedSlide],
         onStage: @escaping (String) -> Void
     ) async throws -> WebPresentation {
         let job: WebPresentationJob
@@ -238,7 +256,7 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
             job = try await client.send(
                 .post,
                 "\(base)/web-presentation/\(id)/slides",
-                body: SlidesBody(action: action, slideId: slideId, instruction: instruction)
+                body: SlidesBody(slides: slides)
             )
         } catch let error as APIError {
             throw Self.translateSlides(error)

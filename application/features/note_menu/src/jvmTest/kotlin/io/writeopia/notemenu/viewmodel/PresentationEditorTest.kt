@@ -149,10 +149,9 @@ class PresentationEditorTest {
     }
 
     @Test
-    fun `a slide is added by the AI after the texts typed are sent, and the new texts are read`() = runTest(UnconfinedTestDispatcher()) {
-        val after = """{"slides":[{"id":"s1","fields":[{"key":"title","text":"Start a book club"}]},""" +
-            """{"id":"s3","fields":[{"key":"title","text":"Who comes"}]},""" +
-            """{"id":"s2","fields":[{"key":"point1","text":"Every Friday at 15:00!"}]}]}"""
+    fun `slides added and removed stay on the screen until Update, which sends everything at once`() = runTest(UnconfinedTestDispatcher()) {
+        val after = """{"slides":[{"id":"s3","fields":[{"key":"title","text":"Who comes"}]},""" +
+            """{"id":"s1","fields":[{"key":"title","text":"Start a book club"}]}]}"""
         val done = """{"id":"j1","documentId":"d1","status":"done","presentation":$presentation}"""
         val editor = PresentationEditor(
             this,
@@ -164,20 +163,34 @@ class PresentationEditorTest {
         editor.state.first { it?.isLoading == false }
         editor.setText(0, 0, "Start a book club")
 
-        editor.askAddSlide(0)
-        assertEquals(0, editor.state.value!!.addingAfter)
-        editor.addSlide("  who comes ")
+        editor.askAddSlide(-1)
+        assertEquals(-1, editor.state.value!!.addingAfter)
+        editor.addSlide("  who comes, as a big list ")
+        editor.removeSlide(2)
+
+        // Nothing sent yet: the new slide waits in the list, the removed one is gone from it.
+        val pending = editor.state.value!!
+        assertTrue(sent.isEmpty())
+        assertNull(pending.addingAfter)
+        assertEquals(listOf(true, false), pending.slides!!.map { it.isNew })
+        assertEquals("who comes, as a big list", pending.slides!![0].instruction)
+        assertTrue(pending.changesSlides)
+
+        editor.update()
 
         val state = editor.state.first { it?.updated != null }!!
-        assertNull(state.slideChange)
-        assertEquals(listOf("s1", "s3", "s2"), state.slides!!.map { it.id })
+        assertNull(state.progress)
+        assertEquals(listOf("s3", "s1"), state.slides!!.map { it.id })
         assertFalse(state.hasChanges)
-        assertTrue(sent[0].startsWith("PUT ") && sent[0].contains("Start a book club"))
-        assertEquals("""POST {"action":"add","slideId":"s1","instruction":"who comes"}""", sent[1])
+        assertEquals(
+            """POST {"slides":[{"instruction":"who comes, as a big list"},""" +
+                """{"id":"s1","fields":[{"key":"title","text":"Start a book club"}]}]}""",
+            sent.single()
+        )
     }
 
     @Test
-    fun `a slide is removed after a confirmation, and a refusal is shown`() = runTest(UnconfinedTestDispatcher()) {
+    fun `a refused update keeps the changes on the screen, and the last slide stays`() = runTest(UnconfinedTestDispatcher()) {
         val busy = """{"error":"The slides of this presentation are being changed. Wait until that is done."}"""
         val editor = PresentationEditor(
             this,
@@ -188,14 +201,15 @@ class PresentationEditorTest {
         editor.open("p1", "Club")
         editor.state.first { it?.isLoading == false }
 
-        editor.askRemoveSlide(1)
-        assertEquals(1, editor.state.value!!.removing)
-        editor.removeSlide()
+        editor.removeSlide(1)
+        editor.removeSlide(0)
+        assertEquals(listOf("s1"), editor.state.value!!.slides!!.map { it.id })
+        editor.update()
 
         val state = editor.state.first { it?.error != null }!!
         assertEquals("The slides of this presentation are being changed. Wait until that is done.", state.error)
-        assertNull(state.removing)
-        assertEquals("""POST {"action":"remove","slideId":"s2"}""", sent.single())
+        assertTrue(state.hasChanges)
+        assertEquals("""POST {"slides":[{"id":"s1","fields":[{"key":"title","text":"Create your fight club!"}]}]}""", sent.single())
     }
 
     @Test

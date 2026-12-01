@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,81 +61,68 @@ fun PresentationEditHost(editor: PresentationEditor) {
     val current = state ?: return
 
     Dialog(
-        onDismissRequest = { editor.close() },
+        onDismissRequest = { if (!current.isUpdating) editor.close() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             PresentationEditScreen(
                 state = current,
-                onTextChange = editor::setText,
-                onUpdate = editor::update,
-                onClose = { editor.close() },
-                onAddSlide = editor::askAddSlide,
-                onRemoveSlide = editor::askRemoveSlide,
+                actions = PresentationEditActions(
+                    onTextChange = editor::setText,
+                    onInstructionChange = editor::setInstruction,
+                    onUpdate = editor::update,
+                    onClose = { editor.close() },
+                    onAskAddSlide = editor::askAddSlide,
+                    onAddSlide = editor::addSlide,
+                    onCancelAddSlide = editor::cancelAddSlide,
+                    onRemoveSlide = editor::removeSlide,
+                ),
+            )
+        }
+
+        // Inside the dialog: shown from outside, they would open behind its window.
+        current.progress?.let { progress -> UpdatingDialog(progress) }
+
+        if (current.askDiscard) {
+            AlertDialog(
+                onDismissRequest = editor::keepEditing,
+                title = { Text("Discard your changes?") },
+                confirmButton = {
+                    TextButton(onClick = { editor.close(discard = true) }) {
+                        Text("Discard", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = editor::keepEditing) { Text("Keep editing") } },
             )
         }
     }
-
-    current.addingAfter?.let { after -> AddSlideDialog(after, onAdd = editor::addSlide, onCancel = editor::cancelSlideChange) }
-
-    current.removing?.let { index ->
-        AlertDialog(
-            onDismissRequest = editor::cancelSlideChange,
-            title = { Text("Remove slide ${index + 1}?") },
-            text = { Text("The AI takes the slide out of the page and republishes it at the same link.") },
-            confirmButton = {
-                TextButton(onClick = editor::removeSlide) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = editor::cancelSlideChange) { Text("Cancel") } },
-        )
-    }
-
-    if (current.askDiscard) {
-        AlertDialog(
-            onDismissRequest = editor::keepEditing,
-            title = { Text("Discard your changes?") },
-            confirmButton = {
-                TextButton(onClick = { editor.close(discard = true) }) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = editor::keepEditing) { Text("Keep editing") } },
-        )
-    }
 }
 
+/** What the edit screen can ask of its editor. */
+class PresentationEditActions(
+    val onTextChange: (slide: Int, field: Int, text: String) -> Unit = { _, _, _ -> },
+    val onInstructionChange: (slide: Int, instruction: String) -> Unit = { _, _ -> },
+    val onUpdate: () -> Unit = {},
+    val onClose: () -> Unit = {},
+    val onAskAddSlide: (afterIndex: Int) -> Unit = {},
+    val onAddSlide: (instruction: String) -> Unit = {},
+    val onCancelAddSlide: () -> Unit = {},
+    val onRemoveSlide: (index: Int) -> Unit = {},
+)
+
 /**
- * The texts of a presentation, one card per slide, each text in a field; "Update" puts them in
- * the page. Only the texts change: the design of the page stays as the AI made it.
+ * The slides of a presentation, one card per slide, each text in a field. "+" adds a slide (with
+ * how it should look) and "−" removes one, only on the screen; "Update" sends every change at once.
  */
 @Composable
 fun PresentationEditScreen(
     state: PresentationEditState,
-    onTextChange: (slide: Int, field: Int, text: String) -> Unit,
-    onUpdate: () -> Unit,
-    onClose: () -> Unit,
-    onAddSlide: (afterIndex: Int) -> Unit = {},
-    onRemoveSlide: (index: Int) -> Unit = {},
+    actions: PresentationEditActions,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        TopBar(state, onUpdate, onClose)
+        TopBar(state, actions.onUpdate, actions.onClose)
         HorizontalDivider()
-
-        state.slideChange?.let { progress ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = progress.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-        }
 
         state.updated?.let { presentation -> UpdatedBanner(presentation.url) }
         state.error?.let { error ->
@@ -152,13 +142,7 @@ fun PresentationEditScreen(
                     "Presentation button of the editor can."
             )
 
-            else -> SlideList(
-                slides = state.slides.orEmpty(),
-                enabled = !state.isBusy,
-                onTextChange = onTextChange,
-                onAddSlide = onAddSlide,
-                onRemoveSlide = onRemoveSlide,
-            )
+            else -> SlideList(state, actions)
         }
     }
 }
@@ -192,14 +176,34 @@ private fun TopBar(state: PresentationEditState, onUpdate: () -> Unit, onClose: 
             )
         }
         if (state.isEditable) {
-            Button(onClick = onUpdate, enabled = state.hasChanges && !state.isBusy) {
-                if (state.isUpdating) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Updating…")
-                } else {
-                    Text("Update")
-                }
+            Button(onClick = onUpdate, enabled = state.hasChanges && !state.isUpdating) { Text("Update") }
+        }
+    }
+}
+
+/** While "Update" runs: it can't be dismissed, and says what is happening. */
+@Composable
+private fun UpdatingDialog(progress: String) {
+    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        Card(shape = RoundedCornerShape(16.dp)) {
+            Column(
+                modifier = Modifier.padding(28.dp).widthIn(min = 260.dp, max = 360.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Updating the presentation",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = progress,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -213,7 +217,7 @@ private fun UpdatedBanner(url: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Updated. The page shows the new texts within a minute.",
+            text = "Updated. The page shows the changes within a minute.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
@@ -242,71 +246,124 @@ private fun Message(loading: Boolean, text: String) {
 }
 
 @Composable
-private fun SlideList(
-    slides: List<EditableSlide>,
-    enabled: Boolean,
-    onTextChange: (slide: Int, field: Int, text: String) -> Unit,
-    onAddSlide: (afterIndex: Int) -> Unit,
-    onRemoveSlide: (index: Int) -> Unit,
-) {
+private fun SlideList(state: PresentationEditState, actions: PresentationEditActions) {
+    val slides = state.slides.orEmpty()
+    val enabled = !state.isUpdating
+
+    /** The "+" after [index], or the box to describe the new slide when it was pressed. */
+    @Composable
+    fun AddPlace(index: Int) {
+        if (state.addingAfter == index) {
+            NewSlideBox(index, onAdd = actions.onAddSlide, onCancel = actions.onCancelAddSlide)
+        } else {
+            AddSlideButton(enabled) { actions.onAskAddSlide(index) }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "add-first") { AddSlideButton(enabled) { onAddSlide(-1) } }
+            item(key = "add-first") { AddPlace(-1) }
             itemsIndexed(slides, key = { _, slide -> slide.id }) { slideIndex, slide ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Slide ${slideIndex + 1}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                // A presentation keeps at least one slide.
-                                if (slides.size > 1) {
-                                    IconButton(
-                                        onClick = { onRemoveSlide(slideIndex) },
-                                        enabled = enabled,
-                                        modifier = Modifier.size(32.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = WrIcons.remove,
-                                            contentDescription = "Remove slide ${slideIndex + 1}",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            slide.fields.forEachIndexed { fieldIndex, field ->
-                                OutlinedTextField(
-                                    value = field.text,
-                                    onValueChange = { text -> onTextChange(slideIndex, fieldIndex, text) },
-                                    label = { Text(field.label) },
-                                    enabled = enabled,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    }
-                    AddSlideButton(enabled) { onAddSlide(slideIndex) }
+                    SlideCard(
+                        number = slideIndex + 1,
+                        slide = slide,
+                        enabled = enabled,
+                        // A presentation keeps at least one slide.
+                        canRemove = slides.size > 1,
+                        onRemove = { actions.onRemoveSlide(slideIndex) },
+                        onTextChange = { field, text -> actions.onTextChange(slideIndex, field, text) },
+                        onInstructionChange = { text -> actions.onInstructionChange(slideIndex, text) },
+                    )
+                    AddPlace(slideIndex)
                 }
             }
         }
     }
 }
 
-/** The "+" between two slides: the AI adds one there. */
+/** One slide: "Slide N" with its "−", then its texts, or, for a new slide, how it should look. */
+@Composable
+private fun SlideCard(
+    number: Int,
+    slide: EditableSlide,
+    enabled: Boolean,
+    canRemove: Boolean,
+    onRemove: () -> Unit,
+    onTextChange: (field: Int, text: String) -> Unit,
+    onInstructionChange: (String) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (slide.isNew) "Slide $number · new" else "Slide $number",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (canRemove) {
+                    IconButton(onClick = onRemove, enabled = enabled, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = WrIcons.remove,
+                            contentDescription = "Remove slide $number",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            if (slide.isNew) {
+                InstructionField(slide.instruction.orEmpty(), enabled, onInstructionChange)
+                Text(
+                    text = "The AI writes this slide when you press Update.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                slide.fields.forEachIndexed { fieldIndex, field ->
+                    OutlinedTextField(
+                        value = field.text,
+                        onValueChange = { text -> onTextChange(fieldIndex, text) },
+                        label = { Text(field.label) },
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** How a new slide should look: three lines tall at first, growing with the text. */
+@Composable
+private fun InstructionField(
+    value: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { if (it.length <= PresentationEditor.MAX_INSTRUCTION_LENGTH) onChange(it) },
+        label = { Text("How should the slide look?") },
+        placeholder = { Text("What it shows and how. Leave empty to let the AI choose.") },
+        minLines = 3,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** The "+" between two slides. */
 @Composable
 private fun AddSlideButton(enabled: Boolean, onClick: () -> Unit) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -318,32 +375,34 @@ private fun AddSlideButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Asks what the new slide says; empty lets the AI choose from the document and the slides around it. */
+/**
+ * Where the "+" was pressed: how the new slide should look. "Add slide" puts it in the list; the
+ * AI writes it only when the person presses "Update".
+ */
 @Composable
-private fun AddSlideDialog(afterIndex: Int, onAdd: (String) -> Unit, onCancel: () -> Unit) {
+private fun NewSlideBox(afterIndex: Int, onAdd: (String) -> Unit, onCancel: () -> Unit) {
     var instruction by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(if (afterIndex < 0) "Add a first slide" else "Add a slide after slide ${afterIndex + 1}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Say what the new slide should show. The AI writes it in the style of the others.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedTextField(
-                    value = instruction,
-                    onValueChange = { if (it.length <= MAX_INSTRUCTION_LENGTH) instruction = it },
-                    placeholder = { Text("Leave empty to let the AI choose") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = { onAdd(instruction) }) { Text("Add slide") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
-    )
-}
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-/** The backend's limit (`SlideChanges.MAX_INSTRUCTION_LENGTH`). */
-private const val MAX_INSTRUCTION_LENGTH = 1_000
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = if (afterIndex < 0) "New first slide" else "New slide after slide ${afterIndex + 1}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            InstructionField(instruction, enabled = true, onChange = { instruction = it }, modifier = Modifier.focusRequester(focus))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onCancel) { Text("Cancel") }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = { onAdd(instruction) }) { Text("Add slide") }
+            }
+        }
+    }
+}

@@ -4,9 +4,38 @@ import WrData
 import WrModels
 import WrNetwork
 
-/// The texts of a presentation made by the cloud AI, edited in the app: the slides with their
-/// fields, and the update that republishes the page at the same link. Mirrors the presentation
-/// editor of the Compose app (same texts).
+/// One slide of the edit screen. A slide of the presentation has its `fields`; a slide the person
+/// added has none yet, only its `instruction` (how it should look), and the AI writes it on
+/// "Update". Mirrors `EditableSlide` of the Compose app.
+struct EditableSlide: Identifiable, Equatable {
+    let id: String
+    var fields: [WebPresentationField]
+    var instruction: String?
+
+    var isNew: Bool { instruction != nil }
+
+    init(id: String, fields: [WebPresentationField], instruction: String? = nil) {
+        self.id = id
+        self.fields = fields
+        self.instruction = instruction
+    }
+
+    init(_ slide: WebPresentationSlide) {
+        self.init(id: slide.id, fields: slide.fields)
+    }
+
+    /// As the backend takes it: a kept slide by id with its texts, a new one by how it should look.
+    var edited: EditedSlide {
+        if let instruction { return .new(instruction: instruction) }
+        return .kept(WebPresentationSlide(id: id, fields: fields))
+    }
+}
+
+/// Edits a presentation made by the cloud AI: its texts, and its slides (added with a description
+/// of how they should look, or removed). Everything stays on the screen until "Update", which
+/// sends it all at once: texts alone go into the page without the AI; with slides added or removed
+/// the AI changes the page, and the backend checks it before republishing it at the same link.
+/// Mirrors the presentation editor of the Compose app (same texts).
 @Observable
 final class PresentationEditViewModel {
     enum Phase: Equatable {
@@ -20,39 +49,32 @@ final class PresentationEditViewModel {
 
     static let notEditableMessage =
         "This presentation can't be edited in the app. Only presentations made with the Presentation button of the editor can."
-    static let updatedMessage = "Updated. The page shows the new texts within a minute."
+    static let updatedMessage = "Updated. The page shows the changes within a minute."
     static let updateFailedMessage = "The presentation could not be updated. Please try again."
-    static let slidesFailedMessage = "The slides could not be changed. Please try again."
     static let loadFailedMessage = "The texts of the presentation could not be read. Please try again."
-    /// The backend's limit (`SlideChanges.MAX_INSTRUCTION_LENGTH`).
+    static let reloadFailedMessage =
+        "The presentation was updated, but its texts could not be read again. Open it again to edit."
+    static let updatingTexts = "Updating the texts…"
+    /// The backend's limits (`SlideChanges.MAX_INSTRUCTION_LENGTH`, `PresentationContent.MAX_SLIDES`).
     static let maxInstructionLength = 1_000
-
-    /// A slide the AI is adding or removing, and the stage it is at.
-    struct SlideChangeProgress: Equatable {
-        var adding: Bool
-        var stage: String
-
-        var text: String { (adding ? "Adding the slide. " : "Removing the slide. ") + stage }
-    }
+    static let maxSlides = 40
 
     let presentation: WebPresentation
     private(set) var phase: Phase = .loading
-    /// The texts as they are being edited.
-    var slides: [WebPresentationSlide] = []
-    /// The texts as the backend has them, for the "changed" check.
-    private(set) var original: [WebPresentationSlide] = []
-    private(set) var isSending = false
+    /// The slides as the person is leaving them.
+    var slides: [EditableSlide] = []
+    /// The slides as the backend has them, for the "changed" check.
+    private(set) var original: [EditableSlide] = []
+    /// While "Update" runs: what it is doing, shown in a modal.
+    private(set) var progress: String?
     var error: String?
     /// The presentation as republished by the last update; nil until one succeeds.
     private(set) var updated: WebPresentation?
-    /// The dialog asking what the new slide says, open after a "+": it goes after this slide (-1: first).
+    /// The box to describe a new slide, open after a "+": the slide goes after this one (-1: first).
     var addingAfter: Int?
-    /// The slide whose removal waits for a confirmation, after a "−".
-    var removing: Int?
-    /// While the AI adds or removes a slide.
-    private(set) var slideChange: SlideChangeProgress?
 
     @ObservationIgnored private let api: WebPresentationEditing
+    @ObservationIgnored private var newSlides = 0
 
     init(presentation: WebPresentation, api: WebPresentationEditing) {
         self.presentation = presentation
@@ -61,13 +83,15 @@ final class PresentationEditViewModel {
 
     var hasChanges: Bool { slides != original }
 
-    /// Nothing can be typed or sent while texts are sent or slides change.
-    var isBusy: Bool { isSending || slideChange != nil }
+    var isBusy: Bool { progress != nil }
 
     var canUpdate: Bool { phase == .editing && hasChanges && !isBusy }
 
     /// A presentation keeps at least one slide.
     var canRemoveSlides: Bool { slides.count > 1 && !isBusy }
+
+    /// Slides added or removed: the AI changes the page. Otherwise only texts, put in without the AI.
+    var changesSlides: Bool { slides.map(\.id) != original.map(\.id) }
 
     /// The link to open after an update: the republished one, else the one shown.
     var url: URL? { URL(string: (updated ?? presentation).url) }
@@ -77,9 +101,7 @@ final class PresentationEditViewModel {
         error = nil
         do {
             if let content = try await api.content(id: presentation.id) {
-                slides = content.slides
-                original = content.slides
-                phase = .editing
+                show(content)
             } else {
                 phase = .notEditable
             }
@@ -89,111 +111,89 @@ final class PresentationEditViewModel {
         }
     }
 
-    /// Sends the texts, only when something changed. True when the page was updated.
-    @discardableResult
-    func update() async -> Bool {
-        guard canUpdate else { return false }
-        isSending = true
-        error = nil
-        defer { isSending = false }
-        let sent = slides
-        do {
-            updated = try await api.updateContent(id: presentation.id, content: WebPresentationContent(slides: sent))
-            original = sent
-            return true
-        } catch {
-            self.error = Self.message(of: error)
-            return false
-        }
+    private func show(_ content: WebPresentationContent) {
+        slides = content.slides.map(EditableSlide.init)
+        original = slides
+        phase = slides.isEmpty ? .notEditable : .editing
     }
 
-    /// The "+" after the slide `afterIndex` (-1: before the first): asks what the new slide says.
+    /// The "+" after the slide `afterIndex` (-1: before the first): opens the box to describe the new slide.
     func askAddSlide(after afterIndex: Int) {
         guard !isBusy else { return }
-        removing = nil
         addingAfter = afterIndex
     }
 
-    /// The "−" of the slide `index`: asks for a confirmation.
-    func askRemoveSlide(_ index: Int) {
-        guard canRemoveSlides else { return }
+    func cancelAddSlide() {
         addingAfter = nil
-        removing = index
     }
 
-    func cancelSlideChange() {
+    /// "Add slide" in the box: a new slide joins the list where the "+" was; the AI writes it on "Update".
+    func addSlide(instruction: String) {
+        guard let after = addingAfter, !isBusy, slides.count < Self.maxSlides else { return }
+        newSlides += 1
+        let text = String(instruction.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxInstructionLength))
+        let at = min(max(after + 1, 0), slides.count)
+        slides.insert(EditableSlide(id: "new-\(newSlides)", fields: [], instruction: text), at: at)
         addingAfter = nil
-        removing = nil
+        updated = nil
     }
 
-    /// The AI adds a slide where `askAddSlide` said, saying `instruction` (blank: the AI chooses).
-    /// Texts typed and not sent are sent first, since the AI changes the page they are in.
-    func addSlide(instruction: String) async {
-        guard let after = addingAfter else { return }
-        let afterId: String?
-        if after < 0 {
-            afterId = nil
-        } else {
-            guard slides.indices.contains(after) else { return }
-            afterId = slides[after].id
-        }
-        let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        await changeSlides(action: .add, slideId: afterId, instruction: text)
+    /// The "−": the slide leaves the list; the AI takes it out of the page on "Update". The last one stays.
+    func removeSlide(_ index: Int) {
+        guard canRemoveSlides, slides.indices.contains(index) else { return }
+        slides.remove(at: index)
+        if let after = addingAfter, after >= index { addingAfter = after - 1 }
+        updated = nil
     }
 
-    /// The AI removes the slide `askRemoveSlide` asked about.
-    func removeSlide() async {
-        guard let index = removing, slides.indices.contains(index) else { return }
-        await changeSlides(action: .remove, slideId: slides[index].id, instruction: nil)
-    }
-
-    private func changeSlides(action: SlideEditAction, slideId: String?, instruction: String?) async {
-        guard !isBusy else { return }
-        addingAfter = nil
-        removing = nil
+    /// Sends every change at once. True when the page was updated.
+    @discardableResult
+    func update() async -> Bool {
+        guard canUpdate else { return false }
+        let sent = slides
+        let withAi = changesSlides
         error = nil
         updated = nil
-        let adding = action == .add
-        slideChange = SlideChangeProgress(adding: adding, stage: WebPresentationJob.stageText(WebPresentationJob.Status.queued))
-        defer { slideChange = nil }
+        addingAfter = nil
+        progress = withAi ? WebPresentationJob.stageText(WebPresentationJob.Status.queued) : Self.updatingTexts
+        defer { progress = nil }
 
-        if hasChanges {
-            let sent = slides
+        guard withAi else {
             do {
-                _ = try await api.updateContent(id: presentation.id, content: WebPresentationContent(slides: sent))
+                let content = WebPresentationContent(slides: sent.map { WebPresentationSlide(id: $0.id, fields: $0.fields) })
+                updated = try await api.updateContent(id: presentation.id, content: content)
+                // What was sent is the new original; edits made meanwhile stay as changes.
                 original = sent
+                return true
             } catch {
                 self.error = Self.message(of: error)
-                return
+                return false
             }
         }
 
         let republished: WebPresentation
         do {
-            republished = try await api.editSlides(
-                id: presentation.id,
-                action: action,
-                slideId: slideId,
-                instruction: instruction
-            ) { [weak self] status in
-                self?.slideChange?.stage = WebPresentationJob.stageText(status)
+            republished = try await api.editSlides(id: presentation.id, slides: sent.map(\.edited)) { [weak self] status in
+                self?.progress = WebPresentationJob.stageText(status)
             }
         } catch {
-            self.error = Self.message(of: error, fallback: Self.slidesFailedMessage)
-            return
+            // The changes stay on the screen, to try again.
+            self.error = Self.message(of: error)
+            return false
         }
 
-        // The page changed: its texts are read again, as the AI left them.
+        // The page changed: its slides and texts are read again, as the AI left them.
+        updated = republished
         do {
-            let content = try await api.content(id: presentation.id)
-            slides = content?.slides ?? []
-            original = slides
-            phase = slides.isEmpty ? .notEditable : .editing
-            updated = republished
+            if let content = try await api.content(id: presentation.id) {
+                show(content)
+            } else {
+                error = Self.reloadFailedMessage
+            }
         } catch {
-            self.error = Self.loadFailedMessage
-            phase = .failed
+            self.error = Self.reloadFailedMessage
         }
+        return true
     }
 
     /// Clears the confirmation of the last update once the person edits again.

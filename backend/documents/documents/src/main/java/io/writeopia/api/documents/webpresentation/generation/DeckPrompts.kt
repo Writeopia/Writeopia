@@ -1,6 +1,7 @@
 package io.writeopia.api.documents.webpresentation.generation
 
 import io.writeopia.sdk.serialization.data.WebPresentationContentApi
+import io.writeopia.sdk.serialization.data.WebPresentationSlideApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -141,15 +142,16 @@ object DeckPrompts {
         """.trimMargin()
 
     /**
-     * Asks for [change] to be made to [html], and nothing else. [newId]: the id of a new slide.
-     * [markdown]: the document the presentation was made from, when it is still there.
+     * Asks for the slides of [html] to become those of [plan], and nothing else. [content]: the
+     * content block of [html] (the texts already as the person left them). [markdown]: the document
+     * the presentation was made from, when it is still there.
      */
-    fun slideEditor(html: String, content: WebPresentationContentApi, change: SlideChange, newId: String, markdown: String?): String =
+    fun slideEditor(html: String, content: WebPresentationContentApi, plan: SlidePlan, markdown: String?): String =
         """
-        |You change an existing presentation, written as one web page (below). Make ONLY this change:
-        |${describe(content, change, newId)}
+        |You change an existing presentation, written as one web page (below). Make ONLY these changes to its slides:
+        |${describe(content, plan)}
         |
-        |Everything else stays exactly as it is: the design, the CSS, the scripts, the other slides, and their entries in the content block (same ids, keys and texts, same order). Change only what the change needs: the markup of that slide, its entry in the content block, and whatever depends on the number of slides or their order (window.writeopiaDeck.count, progress dots, slide numbers, positions in a layout). The new slide looks like the others: reuse their classes, layout and animations.
+        |Everything else stays exactly as it is: the design, the CSS, the scripts, and the slides that are kept, with their entries in the content block (same ids, keys and texts: the texts in the page are already the ones wanted). Change only what the changes need: the markup of the new and removed slides, their entries in the content block, and whatever depends on the number of slides or their order (window.writeopiaDeck.count, progress dots, slide numbers, positions in a layout). New slides look like the others: reuse their classes, layout and animations.
         |
         |The rules of the page still apply:
         |${rules(EDIT_LANGUAGE, EDIT_SLIDES)}
@@ -161,64 +163,68 @@ object DeckPrompts {
         """.trimMargin()
 
     /** The page changed by [slideEditor] had [problems]; asks for them to be fixed. */
-    fun slideRepair(html: String, content: WebPresentationContentApi, change: SlideChange, newId: String, problems: List<String>): String =
+    fun slideRepair(html: String, content: WebPresentationContentApi, plan: SlidePlan, problems: List<String>): String =
         """
-        |A presentation page was changed to make this change, and nothing else:
-        |${describe(content, change, newId)}
+        |A presentation page was changed to make these changes to its slides, and nothing else:
+        |${describe(content, plan)}
         |
         |The changed page below was checked in a headless browser and has these problems:
         |${problems.joinToString("\n") { "- $it" }}
         |
-        |Fix all of them and keep everything that already works. The slides the change wasn't about must keep their ids, keys and texts exactly as in the original content below. The rules still apply:
+        |Fix all of them and keep everything that already works. The slides that are kept must have their ids, keys and texts exactly as in the content block given below. The rules still apply:
         |${rules(EDIT_LANGUAGE, EDIT_SLIDES)}
         |
         |Answer with the whole corrected HTML only, from <!doctype html> to </html>. No Markdown fences, no explanations.
         |
-        |The original content block:
+        |The content block before the changes (the kept slides must keep these texts):
         |${PresentationContent.encode(content)}
         |
         |The page:
         |$html
         """.trimMargin()
 
-    /** The pictures: the new slide first, then [neighbours] slides next to it. */
-    fun slideReviewer(change: SlideChange.Add, neighbours: Int, errors: List<String>): String =
+    /** The pictures: the [added] slides in their order, then [neighbours] slides that were already there. */
+    fun slideReviewer(added: List<PlannedSlide.New>, neighbours: Int, errors: List<String>): String =
         """
-        |A slide was just added to a web presentation. The pictures are screenshots of it in a 1280x720 window: the first shows the new slide${if (neighbours > 0) ", the others the slides next to it, to compare with" else ""}.
-        |The person asked for: ${change.instruction.trim().ifEmpty { "a slide that fits there (the AI chose what it says)" }}
+        |Slides were just added to a web presentation. The pictures are screenshots of it in a 1280x720 window: ${
+            added.withIndex().joinToString("; ") { (i, slide) -> "picture ${i + 1} is a new slide, for which the person asked: ${slide.instruction.ifEmpty { "a slide that fits there (the AI chose what it says)" }}" }
+        }${if (neighbours > 0) "; the last ${if (neighbours == 1) "picture is a slide" else "$neighbours pictures are slides"} that were already there, to compare with" else ""}.
         |
         |Script errors seen: ${if (errors.isEmpty()) "none" else errors.joinToString("; ")}
         |
         |Judge only what the pictures can show:
-        |- Does the new slide show what was asked?
+        |- Does each new slide show what was asked?
         |- Is all its text readable: size, contrast, nothing cut off, overlapping or outside the window?
-        |- Does it look like it belongs to the same presentation as the slides next to it?
+        |- Does it look like it belongs to the same presentation as the others?
         |
         |Answer with JSON only: {"ok": true or false, "score": 0 to 10, "problems": ["a specific problem and how to fix it", "…"]}
         |ok is false only for problems a viewer would notice. At most 6 problems.
         """.trimMargin()
 
-    private fun describe(content: WebPresentationContentApi, change: SlideChange, newId: String): String {
-        val count = content.slides.size
-        fun name(id: String): String {
-            val index = content.slides.indexOfFirst { it.id == id }
-            val title = content.slides.getOrNull(index)?.fields?.firstOrNull()?.text?.take(80)?.quoted()
-            return "\"$id\" (slide ${index + 1} of $count${title?.let { ", which says \"$it\"" } ?: ""})"
-        }
-        return when (change) {
-            is SlideChange.Add -> {
-                val place = change.afterSlideId?.let { "right after the slide ${name(it)}" } ?: "at the beginning, before every other slide"
-                val what = change.instruction.trim().takeIf { it.isNotEmpty() }
-                    ?.let { "What it should say, in the person's words: \"${it.quoted()}\"" }
-                    ?: "Choose what it says: something that fits there, from the document and the slides around it."
-                "Add one new slide $place. Its id in the content block is \"$newId\", and its elements are marked data-wr=\"$newId.<key>\". " +
-                    "$what Write its texts in the language of the other slides. Afterwards the presentation has ${count + 1} slides, and window.writeopiaDeck.count is ${count + 1}."
-            }
+    /** The slides the page must end with, in order, and those it loses. */
+    private fun describe(content: WebPresentationContentApi, plan: SlidePlan): String {
+        fun says(slide: WebPresentationSlideApi) = slide.fields.firstOrNull()?.text?.take(80)?.quoted()?.let { " (it says \"$it\")" } ?: ""
+        val byId = content.slides.associateBy { it.id }
+        val list = plan.slides.withIndex().joinToString("\n") { (i, slide) ->
+            when (slide) {
+                is PlannedSlide.Kept -> {
+                    val was = content.slides.indexOfFirst { it.id == slide.id } + 1
+                    "${i + 1}. \"${slide.id}\": kept, slide $was of the page now${says(byId.getValue(slide.id))}."
+                }
 
-            is SlideChange.Remove ->
-                "Remove the slide ${name(change.slideId)}: its markup, its entry in the content block and anything that only exists for it. " +
-                    "Afterwards the presentation has ${count - 1} slides, and window.writeopiaDeck.count is ${count - 1}."
+                is PlannedSlide.New -> "${i + 1}. \"${slide.id}\": NEW. Its elements are marked data-wr=\"${slide.id}.<key>\". " +
+                    (
+                        slide.instruction.takeIf { it.isNotEmpty() }?.let { "How it should look and what it shows, in the person's words: \"${it.quoted()}\"" }
+                            ?: "Choose what it shows: something that fits there, from the document and the slides around it."
+                        ) + " Write its texts in the language of the other slides."
+            }
         }
+        val removed = plan.removed.takeIf { it.isNotEmpty() }?.let { slides ->
+            "\nRemove these slides, with their markup, their entries in the content block and anything that only exists for them: " +
+                slides.joinToString("; ") { "\"${it.id}\"${says(it)}" } + "."
+        } ?: ""
+        return "Afterwards the presentation has exactly these ${plan.slides.size} slides, in this order, " +
+            "and window.writeopiaDeck.count is ${plan.slides.size}:\n$list$removed"
     }
 
     /** [steps]: the items shown in the pictures after the opening view, in order. */

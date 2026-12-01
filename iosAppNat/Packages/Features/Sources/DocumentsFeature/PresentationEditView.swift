@@ -3,9 +3,9 @@ import WrData
 import WrDesign
 import WrModels
 
-/// The texts of a presentation made by the cloud AI, one card per slide, opened with "Edit" in
-/// the menu of its card. "Update" republishes the page at the same link: only the texts change,
-/// never its design.
+/// The slides of a presentation made by the cloud AI, one card per slide, opened with "Edit" in
+/// the menu of its card. "+" adds a slide (with how it should look) and "−" removes one, only on
+/// the screen; "Update" sends every change at once and republishes the page at the same link.
 struct PresentationEditView: View {
     @State private var viewModel: PresentationEditViewModel
     @Environment(\.dismiss) private var dismiss
@@ -26,7 +26,7 @@ struct PresentationEditView: View {
         }
         .task { await viewModel.load() }
         .interactiveDismissDisabled(viewModel.hasChanges || viewModel.isBusy)
-        .modifier(SlideChangeDialogs(viewModel: viewModel))
+        .overlay { UpdatingOverlay(progress: viewModel.progress) }
         .confirmationDialog("Discard your changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) {}
@@ -56,9 +56,8 @@ struct PresentationEditView: View {
     private var slidesList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
-                SlideChangeProgressRow(progress: viewModel.slideChange)
                 PresentationEditStatus(viewModel: viewModel) { url in openURL(url) }
-                AddSlideButton(enabled: !viewModel.isBusy) { viewModel.askAddSlide(after: -1) }
+                AddSlidePlace(viewModel: viewModel, after: -1)
                 ForEach($viewModel.slides) { $slide in
                     slideCard($slide)
                 }
@@ -67,7 +66,7 @@ struct PresentationEditView: View {
         }
     }
 
-    private func slideCard(_ slide: Binding<WebPresentationSlide>) -> some View {
+    private func slideCard(_ slide: Binding<EditableSlide>) -> some View {
         let index = viewModel.slides.firstIndex { $0.id == slide.wrappedValue.id } ?? 0
         return VStack(spacing: 8) {
             PresentationSlideCard(
@@ -75,10 +74,10 @@ struct PresentationEditView: View {
                 slide: slide,
                 enabled: !viewModel.isBusy,
                 canRemove: viewModel.slides.count > 1,
-                onRemove: { viewModel.askRemoveSlide(index) },
+                onRemove: { viewModel.removeSlide(index) },
                 onChange: viewModel.textChanged
             )
-            AddSlideButton(enabled: !viewModel.isBusy) { viewModel.askAddSlide(after: index) }
+            AddSlidePlace(viewModel: viewModel, after: index)
         }
     }
 
@@ -95,9 +94,10 @@ struct PresentationEditView: View {
             Button(viewModel.hasChanges ? "Cancel" : "Done") {
                 if viewModel.hasChanges { confirmsDiscard = true } else { dismiss() }
             }
+            .disabled(viewModel.isBusy)
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(viewModel.isSending ? "Updating…" : "Update") {
+            Button("Update") {
                 Task { await viewModel.update() }
             }
             .disabled(!viewModel.canUpdate)
@@ -130,24 +130,34 @@ private struct PresentationEditStatus: View {
     }
 }
 
-/// While the AI adds or removes a slide: what it is doing.
-private struct SlideChangeProgressRow: View {
-    let progress: PresentationEditViewModel.SlideChangeProgress?
+/// While "Update" runs: a modal over the screen that can't be dismissed, saying what is happening.
+private struct UpdatingOverlay: View {
+    let progress: String?
 
     var body: some View {
         if let progress {
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text(progress.text)
-                    .font(.callout)
-                    .foregroundStyle(WrColors.textLight)
+            ZStack {
+                Color.black.opacity(0.25).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    Text("Updating the presentation")
+                        .font(.headline)
+                    ProgressView()
+                        .controlSize(.large)
+                    Text(progress)
+                        .font(.callout)
+                        .foregroundStyle(WrColors.textLight)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(28)
+                .frame(minWidth: 260, maxWidth: 360)
+                .background(WrColors.surface, in: RoundedRectangle(cornerRadius: 16))
             }
-            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isModal)
         }
     }
 }
 
-/// The "+" between two slides: the AI adds one there.
+/// The "+" between two slides.
 private struct AddSlideButton: View {
     let enabled: Bool
     let action: () -> Void
@@ -163,63 +173,79 @@ private struct AddSlideButton: View {
     }
 }
 
-/// The dialog of the "+" (what the new slide says) and the confirmation of the "−".
-private struct SlideChangeDialogs: ViewModifier {
-    @Bindable var viewModel: PresentationEditViewModel
-    @State private var instruction = ""
+/// The "+" after the slide `after` (-1: before the first), or, once pressed, the box in its place
+/// to say how the new slide should look.
+private struct AddSlidePlace: View {
+    let viewModel: PresentationEditViewModel
+    let after: Int
 
-    private var addTitle: String {
-        guard let after = viewModel.addingAfter else { return "" }
-        return after < 0 ? "Add a first slide" : "Add a slide after slide \(after + 1)"
-    }
-
-    private var removeTitle: String {
-        viewModel.removing.map { "Remove slide \($0 + 1)?" } ?? ""
-    }
-
-    private var isAdding: Binding<Bool> {
-        Binding(get: { viewModel.addingAfter != nil }, set: { if !$0 { viewModel.addingAfter = nil } })
-    }
-
-    private var isRemoving: Binding<Bool> {
-        Binding(get: { viewModel.removing != nil }, set: { if !$0 { viewModel.removing = nil } })
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .alert(addTitle, isPresented: isAdding) {
-                TextField("Leave empty to let the AI choose", text: $instruction, axis: .vertical)
-                    .lineLimit(3...6)
-                    .onChange(of: instruction) {
-                        if instruction.count > PresentationEditViewModel.maxInstructionLength {
-                            instruction = String(instruction.prefix(PresentationEditViewModel.maxInstructionLength))
-                        }
-                    }
-                Button("Add slide") {
-                    let text = instruction
-                    instruction = ""
-                    Task { await viewModel.addSlide(instruction: text) }
-                }
-                Button("Cancel", role: .cancel) {
-                    instruction = ""
-                    viewModel.cancelSlideChange()
-                }
-            } message: {
-                Text("Say what the new slide should show. The AI writes it in the style of the others.")
-            }
-            .alert(removeTitle, isPresented: isRemoving) {
-                Button("Remove", role: .destructive) { Task { await viewModel.removeSlide() } }
-                Button("Cancel", role: .cancel) { viewModel.cancelSlideChange() }
-            } message: {
-                Text("The AI takes the slide out of the page and republishes it at the same link.")
-            }
+    var body: some View {
+        if viewModel.addingAfter == after {
+            NewSlideBox(viewModel: viewModel, after: after)
+        } else {
+            AddSlideButton(enabled: !viewModel.isBusy) { viewModel.askAddSlide(after: after) }
+        }
     }
 }
 
-/// One slide: "Slide N" with its "−", and a multi-line field per text.
+/// How a new slide should look: three lines tall at first, growing with the text.
+private struct InstructionField: View {
+    @Binding var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("How should the slide look?")
+                .font(.caption)
+                .foregroundStyle(WrColors.textLighter)
+            TextField("What it shows and how. Leave empty to let the AI choose.", text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(3...)
+                .padding(8)
+                .background(WrColors.background, in: RoundedRectangle(cornerRadius: 8))
+                .onChange(of: text) {
+                    if text.count > PresentationEditViewModel.maxInstructionLength {
+                        text = String(text.prefix(PresentationEditViewModel.maxInstructionLength))
+                    }
+                }
+        }
+    }
+}
+
+/// Where the "+" was pressed: how the new slide should look. "Add slide" puts it in the list; the
+/// AI writes it only when the person presses "Update".
+private struct NewSlideBox: View {
+    let viewModel: PresentationEditViewModel
+    let after: Int
+    @State private var instruction = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(after < 0 ? "New first slide" : "New slide after slide \(after + 1)")
+                .font(.headline)
+                .foregroundStyle(WrColors.textLight)
+            InstructionField(text: $instruction)
+                .focused($focused)
+            HStack {
+                Spacer()
+                Button("Cancel") { viewModel.cancelAddSlide() }
+                    .buttonStyle(.borderless)
+                Button("Add slide") { viewModel.addSlide(instruction: instruction) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("presentationEdit.addSlide")
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(WrColors.surface, in: RoundedRectangle(cornerRadius: 14))
+        .onAppear { focused = true }
+    }
+}
+
+/// One slide: "Slide N" with its "−", then its texts, or, for a new slide, how it should look.
 private struct PresentationSlideCard: View {
     let number: Int
-    @Binding var slide: WebPresentationSlide
+    @Binding var slide: EditableSlide
     let enabled: Bool
     let canRemove: Bool
     let onRemove: () -> Void
@@ -227,37 +253,76 @@ private struct PresentationSlideCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Slide \(number)")
-                    .font(.headline)
-                    .foregroundStyle(WrColors.textLight)
-                Spacer()
-                if canRemove {
-                    Button(action: onRemove) {
-                        Image(systemName: "minus.circle")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(!enabled)
-                    .accessibilityLabel("Remove slide \(number)")
-                }
-            }
-            ForEach($slide.fields) { $field in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(field.label)
-                        .font(.caption)
-                        .foregroundStyle(WrColors.textLighter)
-                    TextField(field.label, text: $field.text, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .lineLimit(1...8)
-                        .padding(8)
-                        .background(WrColors.background, in: RoundedRectangle(cornerRadius: 8))
-                        .disabled(!enabled)
-                        .onChange(of: field.text) { onChange() }
+            header
+            if slide.isNew {
+                NewSlideFields(instruction: instructionBinding, enabled: enabled)
+            } else {
+                ForEach($slide.fields) { $field in
+                    SlideFieldEditor(field: $field, enabled: enabled, onChange: onChange)
                 }
             }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(WrColors.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var instructionBinding: Binding<String> {
+        Binding(get: { slide.instruction ?? "" }, set: { slide.instruction = $0; onChange() })
+    }
+
+    private var header: some View {
+        HStack {
+            Text(slide.isNew ? "Slide \(number) · new" : "Slide \(number)")
+                .font(.headline)
+                .foregroundStyle(WrColors.textLight)
+            Spacer()
+            if canRemove {
+                Button(action: onRemove) {
+                    Image(systemName: "minus.circle")
+                }
+                .buttonStyle(.borderless)
+                .disabled(!enabled)
+                .accessibilityLabel("Remove slide \(number)")
+            }
+        }
+    }
+}
+
+/// The body of a new slide's card: how it should look, and when it gets written.
+private struct NewSlideFields: View {
+    @Binding var instruction: String
+    let enabled: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            InstructionField(text: $instruction)
+                .disabled(!enabled)
+            Text("The AI writes this slide when you press Update.")
+                .font(.caption)
+                .foregroundStyle(WrColors.textLighter)
+        }
+    }
+}
+
+/// One text of a slide, in a field that grows with it.
+private struct SlideFieldEditor: View {
+    @Binding var field: WebPresentationField
+    let enabled: Bool
+    let onChange: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(field.label)
+                .font(.caption)
+                .foregroundStyle(WrColors.textLighter)
+            TextField(field.label, text: $field.text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1...8)
+                .padding(8)
+                .background(WrColors.background, in: RoundedRectangle(cornerRadius: 8))
+                .disabled(!enabled)
+                .onChange(of: field.text) { onChange() }
+        }
     }
 }

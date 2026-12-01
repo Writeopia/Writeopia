@@ -24,14 +24,16 @@ final class FakePresentationEditing: WebPresentationEditing {
         return content
     }
 
+    /// The lists of slides sent with `editSlides`.
+    private(set) var sentSlides: [[EditedSlide]] = []
+
     func editSlides(
         id: String,
-        action: SlideEditAction,
-        slideId: String?,
-        instruction: String?,
+        slides: [EditedSlide],
         onStage: @escaping (String) -> Void
     ) async throws -> WebPresentation {
-        calls.append("\(action.rawValue) \(slideId ?? "-") \(instruction ?? "-")")
+        calls.append("slides")
+        sentSlides.append(slides)
         if let slidesError { throw slidesError }
         onStage(WebPresentationJob.Status.checking)
         if let contentAfterSlides { content = contentAfterSlides }
@@ -119,56 +121,78 @@ final class FakePresentationEditing: WebPresentationEditing {
         #expect(viewModel.updated == nil)
     }
 
-    @Test func aSlideIsAddedAfterTheTypedTextsAreSentAndTheNewTextsAreRead() async {
+    @Test func slidesAddedAndRemovedWaitForUpdateWhichSendsEverythingAtOnce() async {
         let api = FakePresentationEditing(content: content)
-        var after = content
-        after.slides.insert(WebPresentationSlide(id: "s3", fields: [WebPresentationField(key: "title", text: "Who comes")]), at: 1)
-        after.slides[0].fields[0].text = "Start a book club"
-        api.contentAfterSlides = after
+        api.contentAfterSlides = WebPresentationContent(slides: [
+            WebPresentationSlide(id: "s3", fields: [WebPresentationField(key: "title", text: "Who comes")]),
+            WebPresentationSlide(id: "s1", fields: [
+                WebPresentationField(key: "title", text: "Start a book club"),
+                WebPresentationField(key: "point1", text: "Every Friday at 15:00!"),
+            ]),
+        ])
         let viewModel = PresentationEditViewModel(presentation: presentation, api: api)
         await viewModel.load()
         viewModel.slides[0].fields[0].text = "Start a book club"
 
-        viewModel.askAddSlide(after: 0)
-        #expect(viewModel.addingAfter == 0)
-        await viewModel.addSlide(instruction: "  who comes ")
+        viewModel.askAddSlide(after: -1)
+        #expect(viewModel.addingAfter == -1)
+        viewModel.addSlide(instruction: "  who comes, as a big list ")
+        viewModel.removeSlide(2)
 
-        #expect(api.calls == ["texts", "add s1 who comes"])
-        #expect(api.sent.single?.slides[0].fields[0].text == "Start a book club")
-        #expect(viewModel.slides.map(\.id) == ["s1", "s3", "s2"])
-        #expect(!viewModel.hasChanges)
-        #expect(viewModel.slideChange == nil)
+        // Nothing sent yet: the new slide waits in the list, the removed one is gone from it.
+        #expect(api.calls.isEmpty)
         #expect(viewModel.addingAfter == nil)
+        #expect(viewModel.slides.map(\.isNew) == [true, false])
+        #expect(viewModel.slides[0].instruction == "who comes, as a big list")
+        #expect(viewModel.changesSlides)
+
+        #expect(await viewModel.update())
+
+        #expect(api.calls == ["slides"])
+        #expect(api.sentSlides.single == [
+            .new(instruction: "who comes, as a big list"),
+            .kept(WebPresentationSlide(id: "s1", fields: [
+                WebPresentationField(key: "title", text: "Start a book club"),
+                WebPresentationField(key: "point1", text: "Every Friday at 15:00!"),
+            ])),
+        ])
+        #expect(viewModel.slides.map(\.id) == ["s3", "s1"])
+        #expect(!viewModel.hasChanges)
+        #expect(viewModel.progress == nil)
         #expect(viewModel.updated?.updatedAt == 10)
         #expect(viewModel.error == nil)
     }
 
-    @Test func aSlideIsRemovedAfterAConfirmationAndARefusalIsShown() async {
+    @Test func aRefusedUpdateKeepsTheChangesAndTheLastSlideStays() async {
         let api = FakePresentationEditing(content: content)
         api.slidesError = WebPresentationError("The slides of this presentation are being changed. Wait until that is done.")
         let viewModel = PresentationEditViewModel(presentation: presentation, api: api)
         await viewModel.load()
 
-        viewModel.askRemoveSlide(1)
-        #expect(viewModel.removing == 1)
-        await viewModel.removeSlide()
+        viewModel.removeSlide(1)
+        viewModel.removeSlide(0)
+        #expect(viewModel.slides.map(\.id) == ["s1"])
+        #expect(!viewModel.canRemoveSlides)
 
-        #expect(api.calls == ["remove s2 -"])
+        #expect(await viewModel.update() == false)
+
+        #expect(api.sentSlides.single == [.kept(content.slides[0])])
         #expect(viewModel.error == "The slides of this presentation are being changed. Wait until that is done.")
-        #expect(viewModel.removing == nil)
-        #expect(viewModel.slideChange == nil)
-        #expect(viewModel.slides == content.slides)
+        #expect(viewModel.hasChanges)
+        #expect(viewModel.progress == nil)
     }
 
-    @Test func theLastSlideCantBeRemoved() async {
-        let single = WebPresentationContent(slides: [content.slides[0]])
-        let viewModel = PresentationEditViewModel(presentation: presentation, api: FakePresentationEditing(content: single))
+    @Test func onlyTextsChangedAreSentWithoutTheAI() async {
+        let api = FakePresentationEditing(content: content)
+        let viewModel = PresentationEditViewModel(presentation: presentation, api: api)
         await viewModel.load()
+        viewModel.slides[1].fields[0].text = "New rules"
 
-        viewModel.askRemoveSlide(0)
+        #expect(!viewModel.changesSlides)
+        #expect(await viewModel.update())
 
-        #expect(viewModel.removing == nil)
-        #expect(!viewModel.canRemoveSlides)
+        #expect(api.calls == ["texts"])
+        #expect(api.sentSlides.isEmpty)
     }
 
     @Test func anUnknownErrorReadsLikeTheComposeApp() async {

@@ -3,7 +3,8 @@ package io.writeopia.api.documents.webpresentation
 import io.writeopia.api.documents.documents.configureTestPersistence
 import io.writeopia.api.documents.webpresentation.generation.PageRenderer
 import io.writeopia.api.documents.webpresentation.generation.PresentationContent
-import io.writeopia.api.documents.webpresentation.generation.SlideChange
+import io.writeopia.sdk.serialization.data.WebPresentationFieldApi
+import io.writeopia.sdk.serialization.request.EditedSlideApi
 import io.writeopia.backend.models.render.RenderRequest
 import io.writeopia.backend.models.render.RenderResponse
 import io.writeopia.backend.models.render.RenderShot
@@ -74,28 +75,41 @@ class WebPresentationSlideEditorTest {
         db.webPresentationsOfWorkspace(workspaceId).forEach { db.deleteWebPresentation(it.id, workspaceId) }
     }
 
+    private val s1 = EditedSlideApi("s1", listOf(WebPresentationFieldApi("title", "Fight club")))
+    private val s2 = EditedSlideApi("s2", listOf(WebPresentationFieldApi("title", "Rules")))
+    private val s3 = EditedSlideApi("s3", listOf(WebPresentationFieldApi("title", "Thanks")))
+
+    private fun new(instruction: String = "") = EditedSlideApi(instruction = instruction)
+
     @Test
-    fun `a slide is added where asked, checked, reviewed and published at the same link`() = runTest {
+    fun `slides added and removed and texts changed at once are made, checked, reviewed and published`() = runTest {
         val presentation = published()
-        val added = deck("s1" to "Fight club", "s2" to "Rules", "s4" to "Who comes", "s3" to "Thanks")
-        val ai = ScriptedAi(pages = listOf(added))
+        val changed = deck("s1" to "Book club", "s4" to "Who comes", "s3" to "Thanks", "s5" to "Next steps")
+        val ai = ScriptedAi(pages = listOf(changed))
         val renderer = CountingRenderer()
         val stages = mutableListOf<String>()
+        val bookClub = EditedSlideApi("s1", listOf(WebPresentationFieldApi("title", "Book club")))
 
-        val result = editor(ai, renderer).edit(workspaceId, presentation.id, "user-2", SlideChange.Add("s2", "who comes")) { stages += it }
+        val result = editor(ai, renderer).edit(workspaceId, presentation.id, "user-2", listOf(bookClub, new("who comes"), s3, new())) {
+            stages += it
+        }
 
         val updated = assertIs<WebPresentationGenerator.Result.Published>(result).presentation
         assertEquals(presentation.id, updated.id)
         assertEquals(presentation.url, updated.url)
-        assertEquals(added, page(presentation))
+        assertEquals(changed, page(presentation))
         val prompt = ai.prompts.first()
         assertTrue(prompt.startsWith("You change"))
-        assertTrue(prompt.contains("right after the slide \"s2\" (slide 2 of 3"))
-        assertTrue(prompt.contains("\"s4\""))
+        assertTrue(prompt.contains("exactly these 4 slides"))
+        assertTrue(prompt.contains("2. \"s4\": NEW"))
         assertTrue(prompt.contains("who comes"))
-        // The original is counted, then the new slide is pictured between its neighbours and reviewed.
+        assertTrue(prompt.contains("4. \"s5\": NEW"))
+        assertTrue(prompt.contains("Remove these slides") && prompt.contains("\"s2\" (it says \"Rules\")"))
+        // The edited text is already in the page the AI gets.
+        assertTrue(prompt.contains("Book club"))
+        // The original is counted, then pictured from the slide before the first change; both new slides are reviewed.
         assertEquals(0, renderer.rendered[0].steps)
-        assertEquals(1, renderer.rendered[1].from)
+        assertEquals(0, renderer.rendered[1].from)
         assertEquals(listOf(3), ai.reviewImages)
         assertEquals(
             listOf(WebPresentationJobStatus.WRITING, WebPresentationJobStatus.CHECKING, WebPresentationJobStatus.PUBLISHING),
@@ -104,17 +118,17 @@ class WebPresentationSlideEditorTest {
     }
 
     @Test
-    fun `a change that touches another slide goes back to the AI with the problem`() = runTest {
+    fun `a page that changes a kept slide goes back to the AI with the problem`() = runTest {
         val presentation = published()
         val touched = deck("s1" to "Fight club!", "s4" to "Hi", "s2" to "Rules", "s3" to "Thanks")
         val good = deck("s1" to "Fight club", "s4" to "Hi", "s2" to "Rules", "s3" to "Thanks")
         val ai = ScriptedAi(pages = listOf(touched, good))
 
-        val result = editor(ai).edit(workspaceId, presentation.id, "user-1", SlideChange.Add("s1", ""))
+        val result = editor(ai).edit(workspaceId, presentation.id, "user-1", listOf(s1, new(), s2, s3))
 
         assertIs<WebPresentationGenerator.Result.Published>(result)
         val repair = ai.prompts.single { it.startsWith("A presentation page was changed") }
-        assertTrue(repair.contains("must stay exactly as they were: s1"))
+        assertTrue(repair.contains("must stay exactly as in the content given: s1"))
         assertEquals(good, page(presentation))
     }
 
@@ -124,11 +138,11 @@ class WebPresentationSlideEditorTest {
         val removed = deck("s1" to "Fight club", "s3" to "Thanks")
         val ai = ScriptedAi(pages = listOf(removed))
 
-        val result = editor(ai).edit(workspaceId, presentation.id, "user-1", SlideChange.Remove("s2"))
+        val result = editor(ai).edit(workspaceId, presentation.id, "user-1", listOf(s1, s3))
 
         assertIs<WebPresentationGenerator.Result.Published>(result)
         assertEquals(removed, page(presentation))
-        assertTrue(ai.prompts.single().contains("Remove the slide \"s2\" (slide 2 of 3, which says \"Rules\")"))
+        assertTrue(ai.prompts.single().contains("\"s2\" (it says \"Rules\")"))
         assertEquals(emptyList(), ai.reviewImages)
     }
 
@@ -138,10 +152,10 @@ class WebPresentationSlideEditorTest {
         val stillThree = deck("s1" to "Fight club", "s3" to "Thanks", count = 3)
         val ai = ScriptedAi(pages = listOf(stillThree, stillThree, stillThree))
 
-        val result = editor(ai).edit(workspaceId, presentation.id, "user-1", SlideChange.Remove("s2"))
+        val result = editor(ai).edit(workspaceId, presentation.id, "user-1", listOf(s1, s3))
 
         assertIs<WebPresentationGenerator.Result.Error>(result)
-        assertTrue(ai.prompts.last().contains("count is 3; with the change it must be 2"))
+        assertTrue(ai.prompts.last().contains("count is 3; with the changes it must be 2"))
         assertEquals(3, ai.prompts.size)
         assertEquals(original, page(presentation))
     }
@@ -153,7 +167,7 @@ class WebPresentationSlideEditorTest {
         val ai = ScriptedAi(pages = listOf(deck("s1" to "Fight club", "s3" to "Thanks")))
 
         val result = editor(ai, onDocument = { storage.store(workspaceId, presentation.id, newer.toByteArray()) })
-            .edit(workspaceId, presentation.id, "user-1", SlideChange.Remove("s2"))
+            .edit(workspaceId, presentation.id, "user-1", listOf(s1, s3))
 
         assertEquals(WebPresentationsService.CHANGED_MEANWHILE, assertIs<WebPresentationGenerator.Result.Invalid>(result).message)
         assertEquals(newer, page(presentation))
@@ -163,10 +177,10 @@ class WebPresentationSlideEditorTest {
     fun `the last slide can't be removed, nor a page without texts be changed`() = runTest {
         val single = published(deck("s1" to "Only"))
         val ai = ScriptedAi()
-        assertIs<WebPresentationGenerator.Result.Invalid>(editor(ai).edit(workspaceId, single.id, "user-1", SlideChange.Remove("s1")))
+        assertIs<WebPresentationGenerator.Result.Invalid>(editor(ai).edit(workspaceId, single.id, "user-1", emptyList()))
 
         val claude = published("<!doctype html><html><body><h1>Hi</h1></body></html>")
-        assertIs<WebPresentationGenerator.Result.Invalid>(editor(ai).edit(workspaceId, claude.id, "user-1", SlideChange.Add(null, "")))
+        assertIs<WebPresentationGenerator.Result.Invalid>(editor(ai).edit(workspaceId, claude.id, "user-1", listOf(new())))
         assertTrue(ai.prompts.isEmpty())
     }
 
@@ -186,11 +200,11 @@ class WebPresentationSlideEditorTest {
         val hold = CompletableDeferred<Unit>()
         val jobs = jobs(ScriptedAi(pages = listOf(deck("s1" to "Fight club", "s3" to "Thanks"))), hold)
 
-        val started = assertIs<WebPresentationJobs.Start.Started>(jobs.startSlideChange(presentation, "user-1", SlideChange.Remove("s2")))
+        val started = assertIs<WebPresentationJobs.Start.Started>(jobs.startSlideChange(presentation, "user-1", listOf(s1, s3)))
         assertEquals(presentation.id, started.job.presentationId)
         assertEquals(WebPresentationJobs.KIND_SLIDES, started.job.kind)
         assertEquals("doc-1", started.job.documentId)
-        assertIs<WebPresentationJobs.Start.Busy>(jobs.startSlideChange(presentation, "user-2", SlideChange.Add(null, "")))
+        assertIs<WebPresentationJobs.Start.Busy>(jobs.startSlideChange(presentation, "user-2", listOf(new(), s1, s2, s3)))
 
         hold.complete(Unit)
         started.running!!.join()
@@ -204,10 +218,10 @@ class WebPresentationSlideEditorTest {
         val presentation = published()
         val jobs = jobs(ScriptedAi(pages = emptyList()), dailyEditLimit = 1)
 
-        assertIs<WebPresentationJobs.Start.Started>(jobs.startSlideChange(presentation, "user-1", SlideChange.Remove("s2")))
+        assertIs<WebPresentationJobs.Start.Started>(jobs.startSlideChange(presentation, "user-1", listOf(s1, s3)))
             .running!!.join()
 
-        assertIs<WebPresentationJobs.Start.LimitReached>(jobs.startSlideChange(presentation, "user-1", SlideChange.Remove("s2")))
+        assertIs<WebPresentationJobs.Start.LimitReached>(jobs.startSlideChange(presentation, "user-1", listOf(s1, s3)))
         assertIs<WebPresentationJobs.Start.Started>(jobs.start(workspaceId, "doc-1", "user-1", null))
     }
 }
