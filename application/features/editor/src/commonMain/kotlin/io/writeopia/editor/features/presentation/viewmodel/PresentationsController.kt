@@ -147,7 +147,9 @@ class PresentationsController(
         aiTaskManager.enqueueTask(
             id = taskId,
             type = AiTaskType.PRESENTATION,
-            description = "Creating a presentation"
+            description = "Creating a presentation",
+            // The backend makes it: no reason to hold up the other AI tasks for minutes.
+            exclusive = false
         ) {
             val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
             val onStage: (String) -> Unit = { status -> _stage.value = WebPresentationsApi.stageText(status) }

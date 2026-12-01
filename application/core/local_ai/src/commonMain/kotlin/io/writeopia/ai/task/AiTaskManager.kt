@@ -2,6 +2,7 @@ package io.writeopia.ai.task
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,12 +47,15 @@ class AiTaskManager(
      * @param id Unique identifier for the task
      * @param type The type of AI task
      * @param description Human-readable description of the task
+     * @param exclusive Whether the task waits for the others to finish. Tasks whose work runs on a
+     * server (and mostly wait for it) pass false, so minutes of waiting don't hold up every other task.
      * @param execution Suspend function that performs the actual work
      */
     fun enqueueTask(
         id: String,
         type: AiTaskType,
         description: String,
+        exclusive: Boolean = true,
         execution: suspend () -> Result<Unit>
     ) {
         val task = AiTask(
@@ -63,39 +67,9 @@ class AiTaskManager(
 
         _tasks.update { currentTasks -> currentTasks + task }
 
-        val job = scope.launch(dispatcher) {
+        val job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
             try {
-                executionMutex.withLock {
-                    // Check if cancelled while waiting in queue
-                    if (isCancelled(id)) {
-                        activeJobs.remove(id)
-                        return@withLock
-                    }
-
-                    updateTaskStatus(id, AiTaskStatus.RUNNING)
-
-                    val result = runCatching { execution() }.getOrElse { Result.failure(it) }
-
-                    // Check if task was cancelled while running
-                    if (isCancelled(id)) {
-                        // Don't overwrite CANCELLED status
-                        return@withLock
-                    }
-
-                    if (result.isSuccess) {
-                        updateTaskStatus(id, AiTaskStatus.COMPLETED)
-                    } else {
-                        val exception = result.exceptionOrNull()
-                        if (exception is CancellationException) {
-                            updateTaskStatus(id, AiTaskStatus.CANCELLED, AiTaskErrorType.CANCELLED, null)
-                        } else {
-                            updateTaskStatus(id, AiTaskStatus.FAILED, AiTaskErrorType.UNKNOWN, exception?.message)
-                        }
-                    }
-
-                    delay(autoRemoveDelayMs)
-                    removeTask(id)
-                }
+                if (exclusive) executionMutex.withLock { run(id, execution) } else run(id, execution)
             } catch (e: CancellationException) {
                 // Task was cancelled, status already updated by cancelTask
                 throw e
@@ -104,7 +78,41 @@ class AiTaskManager(
             }
         }
 
+        // Started once it is known, so a task that ends at once can't leave its job behind.
         activeJobs[id] = job
+        job.start()
+    }
+
+    private suspend fun run(id: String, execution: suspend () -> Result<Unit>) {
+        // Check if cancelled while waiting in queue
+        if (isCancelled(id)) {
+            activeJobs.remove(id)
+            return
+        }
+
+        updateTaskStatus(id, AiTaskStatus.RUNNING)
+
+        val result = runCatching { execution() }.getOrElse { Result.failure(it) }
+
+        // Check if task was cancelled while running
+        if (isCancelled(id)) {
+            // Don't overwrite CANCELLED status
+            return
+        }
+
+        if (result.isSuccess) {
+            updateTaskStatus(id, AiTaskStatus.COMPLETED)
+        } else {
+            val exception = result.exceptionOrNull()
+            if (exception is CancellationException) {
+                updateTaskStatus(id, AiTaskStatus.CANCELLED, AiTaskErrorType.CANCELLED, null)
+            } else {
+                updateTaskStatus(id, AiTaskStatus.FAILED, AiTaskErrorType.UNKNOWN, exception?.message)
+            }
+        }
+
+        delay(autoRemoveDelayMs)
+        removeTask(id)
     }
 
     /**

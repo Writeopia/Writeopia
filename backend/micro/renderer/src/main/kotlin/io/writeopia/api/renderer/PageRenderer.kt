@@ -177,8 +177,11 @@ class PageRenderer(
             // The browser may be gone: the next render starts a new one.
             if (killed.get() || browser?.isConnected != true) reset()
         } finally {
-            alarm.cancel(false)
+            // The watchdog still covers the close: a context that won't close must not hold the thread.
             if (!killed.get()) runCatching { context?.close() }
+            alarm.cancel(false)
+            // Killed after the last call of the render (or during the close): start anew next time.
+            if (killed.get()) reset()
         }
         return result.toResponse()
     }

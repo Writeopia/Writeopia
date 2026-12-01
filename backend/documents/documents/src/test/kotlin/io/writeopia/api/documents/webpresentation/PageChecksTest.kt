@@ -55,6 +55,15 @@ class PageChecksTest {
     }
 
     @Test
+    fun `a text of the content block that talks about fetch or WebSockets is fine`() {
+        val content = "<script type=\"application/json\" id=\"writeopia-content\">" +
+            "{\"slides\":[{\"id\":\"s1\",\"fields\":[{\"key\":\"title\",\"text\":\"Call fetch() or new WebSocket()\"}]}]}</script>" +
+            PresentationContent.BINDING_SCRIPT
+
+        assertEquals(emptyList(), PageChecks.static(page("", content = content)))
+    }
+
+    @Test
     fun `hosts are compared without case`() {
         assertEquals(emptyList(), PageChecks.static(page("<script src=\"https://CDN.jsdelivr.net/npm/a.js\"></script>")))
     }

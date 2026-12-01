@@ -121,6 +121,12 @@ object PresentationContent {
     /** The keys the elements of [html] are marked with. */
     fun boundKeys(html: String): Set<String> = BOUND.findAll(html).map { it.groupValues[1].trim() }.toSet()
 
+    /**
+     * [html] without the one content block [extract] reads (the first), to look for code outside
+     * the texts: a second element with the same id is kept, so it is checked like any script.
+     */
+    fun withoutFirstBlock(html: String): String = BLOCK.find(html)?.let { html.removeRange(it.range) } ?: html
+
     /** [html] without its content block, to look for texts written in the page itself. */
     fun withoutBlock(html: String): String = BLOCK.replace(html, "")
 }

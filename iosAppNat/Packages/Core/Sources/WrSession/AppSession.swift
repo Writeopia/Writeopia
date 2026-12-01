@@ -498,6 +498,8 @@ public final class AppSession {
 
     private func clearOnlineSession() {
         sessionGeneration += 1
+        // The AI work of the account that leaves stops with it.
+        aiTasks.cancelAll()
         setUser(nil)
         subscription = nil
         phaseAfterPaywall = nil

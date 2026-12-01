@@ -50,7 +50,8 @@ class WebPresentationJobs(
     private val db: WriteopiaDbBackend,
     private val generator: (userId: String) -> WebPresentationGenerator,
     private val slideEditor: ((userId: String) -> WebPresentationSlideEditor)? = null,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    // IO: the jobs block on the database (JDBC) and on the storage between their suspending calls.
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val now: () -> Long = System::currentTimeMillis,
     private val jobTimeoutMs: Long = 6 * 60 * 1000L,
     private val staleAfterMs: Long = 8 * 60 * 1000L,
@@ -63,6 +64,14 @@ class WebPresentationJobs(
     maxConcurrent: Int = 2,
 ) {
     private val permits = Semaphore(maxConcurrent)
+
+    /**
+     * Starts on this instance one at a time: two requests at the same moment (a double click)
+     * could otherwise each capture its time before the other inserts, so that the first to look
+     * sees only its own row and runs, while the second sees an older row that isn't the one
+     * running and runs too. Starts on two instances still rely on the oldest row winning.
+     */
+    private val startLock = Any()
 
     sealed interface Start {
         /** [running] is null when the job was already running (a second click, another device). */
@@ -82,32 +91,34 @@ class WebPresentationJobs(
      * hasn't ended is answered instead of a new one, so a double click makes one presentation.
      */
     fun start(workspaceId: String, documentId: String, userId: String, folderId: String?): Start {
-        running(userId, documentId, workspaceId).firstOrNull()?.let { return Start.Started(it, null) }
+        synchronized(startLock) {
+            running(userId, documentId, workspaceId).firstOrNull()?.let { return Start.Started(it, null) }
 
-        val time = now()
-        val queries = db.webPresentationJobEntityQueries
-        if (queries.countSince(userId, KIND_GENERATE, time - DAY_MS).executeAsOne() >= dailyLimit) return Start.LimitReached
-        queries.deleteOlderThan(time - DAY_MS)
+            val time = now()
+            val queries = db.webPresentationJobEntityQueries
+            if (queries.countSince(userId, KIND_GENERATE, time - DAY_MS).executeAsOne() >= dailyLimit) return Start.LimitReached
+            queries.deleteOlderThan(time - DAY_MS)
 
-        val id = UUID.randomUUID().toString()
-        queries.insert(id, workspaceId, documentId, userId, KIND_GENERATE, WebPresentationJobStatus.QUEUED, null, time, time)
+            val id = UUID.randomUUID().toString()
+            queries.insert(id, workspaceId, documentId, userId, KIND_GENERATE, WebPresentationJobStatus.QUEUED, null, time, time)
 
-        // Two starts at the same moment (two devices, two instances) both insert; both see both
-        // rows here, and both keep the oldest: the other one is removed before it runs.
-        val winner = running(userId, documentId, workspaceId).firstOrNull()
-        if (winner != null && winner.id != id) {
-            queries.deleteById(id)
-            return Start.Started(winner, null)
-        }
+            // Two starts at the same moment (two devices, two instances) both insert; both see both
+            // rows here, and both keep the oldest: the other one is removed before it runs.
+            val winner = running(userId, documentId, workspaceId).firstOrNull()
+            if (winner != null && winner.id != id) {
+                queries.deleteById(id)
+                return Start.Started(winner, null)
+            }
 
-        val job = scope.launch {
-            permits.withPermit {
-                run(id, workspaceId, "the web presentation of document $documentId") { onStage ->
-                    generator(userId).generate(workspaceId, documentId, userId, folderId, onStage)
+            val job = scope.launch {
+                permits.withPermit {
+                    run(id, workspaceId, "the web presentation of document $documentId") { onStage ->
+                        generator(userId).generate(workspaceId, documentId, userId, folderId, onStage)
+                    }
                 }
             }
+            return Start.Started(job(id, workspaceId)!!, job)
         }
-        return Start.Started(job(id, workspaceId)!!, job)
     }
 
     /**
@@ -115,42 +126,44 @@ class WebPresentationJobs(
      * change of a presentation runs at a time, whoever started it: another one is answered [Start.Busy].
      */
     fun startSlideChange(presentation: WebPresentationRow, userId: String, slides: List<EditedSlideApi>): Start {
-        val editor = slideEditor ?: throw IllegalStateException("No slide editor")
-        val workspaceId = presentation.workspaceId
-        if (runningChanges(presentation.id, workspaceId).isNotEmpty()) return Start.Busy
+        synchronized(startLock) {
+            val editor = slideEditor ?: throw IllegalStateException("No slide editor")
+            val workspaceId = presentation.workspaceId
+            if (runningChanges(presentation.id, workspaceId).isNotEmpty()) return Start.Busy
 
-        val time = now()
-        val queries = db.webPresentationJobEntityQueries
-        if (queries.countSince(userId, KIND_SLIDES, time - DAY_MS).executeAsOne() >= dailyEditLimit) return Start.LimitReached
-        queries.deleteOlderThan(time - DAY_MS)
+            val time = now()
+            val queries = db.webPresentationJobEntityQueries
+            if (queries.countSince(userId, KIND_SLIDES, time - DAY_MS).executeAsOne() >= dailyEditLimit) return Start.LimitReached
+            queries.deleteOlderThan(time - DAY_MS)
 
-        val id = UUID.randomUUID().toString()
-        queries.insert(
-            id,
-            workspaceId,
-            presentation.documentId,
-            userId,
-            KIND_SLIDES,
-            WebPresentationJobStatus.QUEUED,
-            presentation.id,
-            time,
-            time
-        )
-        // Two changes at the same moment: the oldest is kept, the other is told to wait.
-        val winner = runningChanges(presentation.id, workspaceId).firstOrNull()
-        if (winner != null && winner.id != id) {
-            queries.deleteById(id)
-            return Start.Busy
-        }
+            val id = UUID.randomUUID().toString()
+            queries.insert(
+                id,
+                workspaceId,
+                presentation.documentId,
+                userId,
+                KIND_SLIDES,
+                WebPresentationJobStatus.QUEUED,
+                presentation.id,
+                time,
+                time
+            )
+            // Two changes at the same moment: the oldest is kept, the other is told to wait.
+            val winner = runningChanges(presentation.id, workspaceId).firstOrNull()
+            if (winner != null && winner.id != id) {
+                queries.deleteById(id)
+                return Start.Busy
+            }
 
-        val job = scope.launch {
-            permits.withPermit {
-                run(id, workspaceId, "the slides of presentation ${presentation.id}") { onStage ->
-                    editor(userId).edit(workspaceId, presentation.id, userId, slides, onStage)
+            val job = scope.launch {
+                permits.withPermit {
+                    run(id, workspaceId, "the slides of presentation ${presentation.id}") { onStage ->
+                        editor(userId).edit(workspaceId, presentation.id, userId, slides, onStage)
+                    }
                 }
             }
+            return Start.Started(job(id, workspaceId)!!, job)
         }
-        return Start.Started(job(id, workspaceId)!!, job)
     }
 
     fun job(id: String, workspaceId: String): WebPresentationJob? =

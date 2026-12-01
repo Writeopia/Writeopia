@@ -58,4 +58,26 @@ import Testing
         try? await Task.sleep(for: .milliseconds(300))
         #expect(tasks.tasks.isEmpty)
     }
+
+    @Test func cancellingAllStopsTheTasksAndEmptiesTheList() async {
+        let tasks = AiTasks(autoRemoveDelay: .seconds(60))
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        var ranSecond = false
+        tasks.enqueue(id: "a", description: "Running") {
+            for await _ in gate { break }
+            return nil
+        }
+        tasks.enqueue(id: "b", description: "Queued") {
+            ranSecond = true
+            return nil
+        }
+        while tasks.tasks.first?.status != .running { await Task.yield() }
+
+        tasks.cancelAll()
+        #expect(tasks.tasks.isEmpty)
+        release.yield()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(tasks.tasks.isEmpty)
+        #expect(!ranSecond)
+    }
 }

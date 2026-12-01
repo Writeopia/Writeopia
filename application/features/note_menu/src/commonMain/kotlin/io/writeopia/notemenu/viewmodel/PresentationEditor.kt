@@ -197,7 +197,13 @@ class PresentationEditor(
         val taskId = "$TASK_PREFIX$presentationId-${Random.nextLong().toULong()}"
         val name = title.ifBlank { "the presentation" }
         val description = "Changing the slides of $name"
-        aiTaskManager.enqueueTask(id = taskId, type = AiTaskType.PRESENTATION, description = description) {
+        aiTaskManager.enqueueTask(
+            id = taskId,
+            type = AiTaskType.PRESENTATION,
+            description = description,
+            // The backend changes it: no reason to hold up the other AI tasks for minutes.
+            exclusive = false
+        ) {
             val result = api.editSlides(workspaceId(), presentationId, slides) { status ->
                 aiTaskManager.updateTaskDescription(taskId, "$description: ${WebPresentationsApi.stageText(status)}")
             }

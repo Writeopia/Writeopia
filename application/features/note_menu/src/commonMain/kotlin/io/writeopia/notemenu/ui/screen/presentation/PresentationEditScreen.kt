@@ -137,11 +137,15 @@ fun PresentationEditScreen(
         when {
             state.aiWorking -> Message(loading = true, text = PresentationEditor.AI_WORKING)
             state.isLoading -> Message(loading = true, text = "Loading the texts…")
-            !state.isEditable && state.error == null -> Message(
-                loading = false,
-                text = "This presentation can't be edited in the app. Only presentations made with the " +
-                    "Presentation button of the editor can."
-            )
+            // Not loaded (the error above says why), or a page with no texts to edit: no slide list,
+            // whose "+" would add slides that can never be sent.
+            !state.isEditable -> if (state.error == null) {
+                Message(
+                    loading = false,
+                    text = "This presentation can't be edited in the app. Only presentations made with the " +
+                        "Presentation button of the editor can."
+                )
+            }
 
             else -> SlideList(state, actions)
         }

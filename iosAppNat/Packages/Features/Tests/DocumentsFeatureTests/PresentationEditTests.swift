@@ -157,6 +157,9 @@ final class FakePresentationEditing: WebPresentationEditing {
         // The sheet closes at once; the change is an AI task.
         #expect(viewModel.sentInBackground)
         #expect(viewModel.progress == nil)
+        // A second press before the sheet closes doesn't start the change again.
+        #expect(!viewModel.canUpdate)
+        #expect(await viewModel.update() == false)
         let task = try? #require(tasks.tasks.first)
         #expect(tasks.tasks.count == 1)
         #expect(task?.description.hasPrefix("Changing the slides of Sky") == true)

@@ -104,7 +104,9 @@ final class PresentationEditViewModel {
 
     var isBusy: Bool { progress != nil }
 
-    var canUpdate: Bool { phase == .editing && hasChanges && !isBusy }
+    /// Not again once the slides went to an AI task: a second press before the screen closes
+    /// would start the same change twice (the backend refuses the second one with a 409).
+    var canUpdate: Bool { phase == .editing && hasChanges && !isBusy && !sentInBackground }
 
     /// A presentation keeps at least one slide.
     var canRemoveSlides: Bool { slides.count > 1 && !isBusy }

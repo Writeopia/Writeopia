@@ -236,8 +236,12 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
             }
         }
 
-        guard job.status == WebPresentationJob.Status.done, let presentation = job.presentation else {
+        guard job.status == WebPresentationJob.Status.done else {
             throw WebPresentationError(job.error ?? "The AI could not make the presentation. Please try again.")
+        }
+        // The same text as the Compose apps for a finished job without its page.
+        guard let presentation = job.presentation else {
+            throw WebPresentationError("Something went wrong. Please try again.")
         }
         return presentation
     }

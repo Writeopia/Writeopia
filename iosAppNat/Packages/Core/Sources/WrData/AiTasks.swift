@@ -74,6 +74,15 @@ public final class AiTasks {
         removeLater(id)
     }
 
+    /// Stops every task and empties the list, e.g. on signing out: the tasks belong to the account
+    /// that started them.
+    public func cancelAll() {
+        for (_, task) in running { task.cancel() }
+        running = [:]
+        last = nil
+        tasks = []
+    }
+
     public func clearFinished() {
         tasks.removeAll { !$0.status.isActive }
     }

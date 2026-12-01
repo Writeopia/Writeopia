@@ -44,9 +44,11 @@ object PageChecks {
         if (!html.contains("writeopiaDeck")) {
             problems += PageProblem("window.writeopiaDeck is missing: expose { count, current, go } as the rules say.", hard = true)
         }
-        // Only in code: a slide may well talk about fetch() or WebSockets.
-        val code = SCRIPT_BODY.findAll(html).joinToString("\n") { it.groupValues[1] } + "\n" +
-            EVENT_ATTRIBUTE.findAll(html).joinToString("\n") { it.groupValues[1] }
+        // Only in code: a slide may well talk about fetch() or WebSockets. The content block is a
+        // script element too, but it holds the texts of the slides (JSON, never run).
+        val withoutTexts = PresentationContent.withoutFirstBlock(html)
+        val code = SCRIPT_BODY.findAll(withoutTexts).joinToString("\n") { it.groupValues[1] } + "\n" +
+            EVENT_ATTRIBUTE.findAll(withoutTexts).joinToString("\n") { it.groupValues[1] }
         SENDS_DATA.find(code)?.let { match ->
             problems += PageProblem("The page loads or sends data (${match.value.trim()}); remove it.", hard = true)
         }
