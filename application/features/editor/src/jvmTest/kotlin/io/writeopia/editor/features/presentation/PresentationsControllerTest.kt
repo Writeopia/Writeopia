@@ -22,7 +22,6 @@ import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -59,7 +58,8 @@ class PresentationsControllerTest {
 
     /**
      * The backend's generate route and its job: the POST answers a queued job (or [failure]), the
-     * job is then read as writing and done. With [hold], the POST answers once it completes (a slow AI).
+     * job is then read as writing and done. With [hold], the POST answers once it completes (a slow AI);
+     * with [holdDone], the job stays writing until it completes.
      */
     private fun api(
         requests: MutableList<String> = mutableListOf(),
@@ -67,6 +67,7 @@ class PresentationsControllerTest {
         hold: CompletableDeferred<Unit>? = null,
         /** How many POSTs answer 404 before the document is there. */
         notSyncedFor: Int = 0,
+        holdDone: CompletableDeferred<Unit>? = null,
     ): WebPresentationsApi {
         var posts = 0
         val reads = ArrayDeque(
@@ -83,7 +84,10 @@ class PresentationsControllerTest {
                         requests.add("${request.method.value} ${request.url.encodedPath}")
                         val json = headersOf(HttpHeaders.ContentType, "application/json")
                         when {
-                            request.method == HttpMethod.Get -> respond(reads.removeFirst(), HttpStatusCode.OK, json)
+                            request.method == HttpMethod.Get -> {
+                                if (reads.size == 1) holdDone?.await()
+                                respond(reads.removeFirst(), HttpStatusCode.OK, json)
+                            }
                             failure != null -> respond("""{"error":"$failure"}""", HttpStatusCode.NotFound, json)
                             posts++ < notSyncedFor -> respond("""{"error":"not synced"}""", HttpStatusCode.NotFound, json)
                             else -> {
@@ -148,16 +152,16 @@ class PresentationsControllerTest {
     @Test
     fun `the AI tasks list tells the stage the generation is at`() = runTest(UnconfinedTestDispatcher()) {
         val aiTasks = aiTasks()
-        val descriptions = mutableListOf<String>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            aiTasks.tasks.collect { tasks -> tasks.forEach { descriptions.add(it.description) } }
-        }
-        val controller = controller(online, Tier.PREMIUM, aiTaskManager = aiTasks)
+        // The job stays at "writing" until the list has shown it: the tasks are a StateFlow, so a
+        // stage replaced at once by the next could be missed by a collector.
+        val done = CompletableDeferred<Unit>()
+        val controller = controller(online, Tier.PREMIUM, api(holdDone = done), aiTaskManager = aiTasks)
 
         controller.generate()
-        controller.publishedPage.first { it != null }
 
-        assertTrue("Creating a presentation: Writing the page…" in descriptions, descriptions.toString())
+        aiTasks.tasks.first { tasks -> tasks.any { it.description == "Creating a presentation: Writing the page…" } }
+        done.complete(Unit)
+        controller.publishedPage.first { it != null }
     }
 
     @Test
