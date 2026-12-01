@@ -138,6 +138,29 @@ class WebPresentationsService(
         return Content.Updated(updated, edited)
     }
 
+    /**
+     * Republishes the presentation with [html] at the same link, but only while its stored page is
+     * still [basedOn] (the page the change was made from): a page changed meanwhile (texts updated,
+     * another change) is left alone and the answer is [Result.Invalid].
+     */
+    suspend fun replacePage(workspaceId: String, presentationId: String, userId: String, html: String, basedOn: String): Result {
+        val row = writeopiaDb.webPresentation(presentationId, workspaceId) ?: return Result.NotFound
+        val bytes = html.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_HTML_BYTES) {
+            return Result.TooLarge("The page has ${bytes.size} bytes; at most $MAX_HTML_BYTES are accepted.")
+        }
+        val current = storage.read(workspaceId, presentationId)?.decodeToString() ?: return Result.NotFound
+        if (current != basedOn) return Result.Invalid(CHANGED_MEANWHILE)
+
+        storage.store(workspaceId, presentationId, bytes)
+        val updated = row.copy(userId = userId, sizeBytes = bytes.size.toLong(), updatedAt = now())
+        if (!writeopiaDb.updateWebPresentationPage(updated)) {
+            storage.delete(workspaceId, presentationId)
+            return Result.NotFound
+        }
+        return Result.Published(updated)
+    }
+
     fun list(workspaceId: String, documentId: String): List<WebPresentationRow> =
         writeopiaDb.webPresentationsOf(workspaceId, documentId)
 
@@ -182,5 +205,7 @@ class WebPresentationsService(
         const val MAX_TITLE_LENGTH = 200
 
         const val ROOT_FOLDER = "root"
+
+        const val CHANGED_MEANWHILE = "The presentation changed while the AI worked on it. Open it again and try once more."
     }
 }

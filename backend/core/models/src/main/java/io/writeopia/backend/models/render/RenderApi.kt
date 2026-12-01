@@ -5,15 +5,17 @@ import kotlinx.serialization.Serializable
 /**
  * What the documents service asks the renderer service (`backend/micro/renderer`): load [html] in a
  * headless Chromium at [width] x [height], take a picture of the opening view, then move through up
- * to [steps] steps and take a picture after each.
+ * to [steps] steps, starting at [from], and take a picture after each.
  *
  * The page is expected to expose `window.writeopiaDeck = { count, current(), go(i) }`; the steps
- * call `go(0)`, `go(1)`, … (at most `count`). Without it, each step presses ArrowRight.
+ * call `go(from)`, `go(from + 1)`, … (below `count`). Without it, each step presses ArrowRight
+ * (and [from] is ignored).
  */
 @Serializable
 data class RenderRequest(
     val html: String,
     val steps: Int = MAX_STEPS,
+    val from: Int = 0,
     val width: Int = 1280,
     val height: Int = 720,
 ) {

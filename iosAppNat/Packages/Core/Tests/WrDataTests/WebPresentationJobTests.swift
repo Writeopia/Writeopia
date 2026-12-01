@@ -165,3 +165,59 @@ private func job(_ status: String, presentation: Bool = false, error: String? = 
         #expect(WebPresentationJob.stageText("something new") == "Working…")
     }
 }
+
+/// The + and − of the edit screen: the same job, started at the slides path.
+@Suite struct WebPresentationSlidesTests {
+    private func api(_ transport: ScriptedTransport) -> WebPresentationsAPI {
+        let clock = FakeClock()
+        let client = APIClient(transport: transport, tokenStore: InMemoryTokenStore(accessToken: "a"), baseURL: URL(string: "https://x.io")!)
+        return WebPresentationsAPI(client: client, workspaceId: "w1", sleep: { try await clock.sleep($0) }, now: { clock.time })
+    }
+
+    @Test func addsASlideAndFollowsTheJob() async throws {
+        let transport = ScriptedTransport([
+            .json(202, job("queued")),
+            .json(200, job("checking")),
+            .json(200, job("done", presentation: true)),
+        ])
+        var stages: [String] = []
+
+        let page = try await api(transport).editSlides(id: "p1", action: .add, slideId: "s1", instruction: "who comes") { stages.append($0) }
+
+        #expect(page.id == "p1")
+        #expect(stages == ["queued", "checking", "done"])
+        let start = transport.requests[0]
+        #expect(start.httpMethod == "POST")
+        #expect(start.url?.path() == "/api/docs/workspace/w1/web-presentation/p1/slides")
+        let body = try JSONSerialization.jsonObject(with: start.httpBody ?? Data()) as? [String: String]
+        #expect(body == ["action": "add", "slideId": "s1", "instruction": "who comes"])
+    }
+
+    @Test func theRefusalsReadLikeTheComposeApp() async {
+        func refusal(_ status: Int, _ body: String = "{}") async -> String? {
+            do {
+                _ = try await api(ScriptedTransport([.json(status, body)])).editSlides(
+                    id: "p1", action: .remove, slideId: "s2", instruction: nil, onStage: { _ in }
+                )
+                return nil
+            } catch {
+                return error.localizedDescription
+            }
+        }
+
+        #expect(await refusal(409, #"{"error":"The slides of this presentation are being changed. Wait until that is done."}"#)
+            == "The slides of this presentation are being changed. Wait until that is done.")
+        #expect(await refusal(400, #"{"error":"A presentation needs at least one slide."}"#) == "A presentation needs at least one slide.")
+        #expect(await refusal(429) == "You reached today's limit of slide changes. Try again tomorrow.")
+        #expect(await refusal(503) == "The cloud AI is not available right now.")
+        #expect(await refusal(404) == "The presentation was not found. It may have been unpublished.")
+    }
+
+    @Test func aFailedJobSaysWhy() async {
+        let transport = ScriptedTransport([.json(202, job("failed", error: "The AI could not remove the slide. Please try again."))])
+
+        await #expect(throws: WebPresentationError.self) {
+            _ = try await api(transport).editSlides(id: "p1", action: .remove, slideId: "s2", instruction: nil, onStage: { _ in })
+        }
+    }
+}

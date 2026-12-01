@@ -28,6 +28,23 @@ public protocol WebPresentationEditing: AnyObject {
     /// Sends new texts (the same slides and fields, in the same order) and answers the
     /// presentation republished at the same link.
     func updateContent(id: String, content: WebPresentationContent) async throws -> WebPresentation
+    /// The cloud AI adds a slide (`action` `add`, after `slideId`, first when nil, saying
+    /// `instruction`, blank to let it choose) or removes one (`remove`, `slideId`); the backend
+    /// checks that nothing else changed and republishes the page at the same link. It runs in the
+    /// background (a job); `onStage` is told each stage. The texts must be read again afterwards.
+    func editSlides(
+        id: String,
+        action: SlideEditAction,
+        slideId: String?,
+        instruction: String?,
+        onStage: @escaping (String) -> Void
+    ) async throws -> WebPresentation
+}
+
+/// What the + and − of the edit screen ask the AI to do (`EditWebPresentationSlidesRequest` in Kotlin).
+public enum SlideEditAction: String, Encodable, Sendable {
+    case add
+    case remove
 }
 
 /// The presentation button of the editor with the cloud AI: the backend has the AI write a deck of
@@ -163,11 +180,19 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
             throw Self.translateGeneration(error)
         }
 
-        let started = now()
+        let presentation = try await follow(job, onStage: onStage)
+        NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
+        return presentation
+    }
+
+    /// Reads `job` every `pollInterval` until it is done (its presentation) or failed (its error).
+    private func follow(_ started: WebPresentationJob, onStage: @escaping (String) -> Void) async throws -> WebPresentation {
+        var job = started
+        let start = now()
         var failures = 0
         onStage(job.status)
         while !job.isFinal {
-            if now().timeIntervalSince(started) >= Self.pollLimit {
+            if now().timeIntervalSince(start) >= Self.pollLimit {
                 throw WebPresentationError("The presentation is taking too long. It will show in the documents menu if it finishes.")
             }
             try await sleep(Self.pollInterval)
@@ -192,8 +217,50 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
         guard job.status == WebPresentationJob.Status.done, let presentation = job.presentation else {
             throw WebPresentationError(job.error ?? "The AI could not make the presentation. Please try again.")
         }
+        return presentation
+    }
+
+    private struct SlidesBody: Encodable {
+        var action: SlideEditAction
+        var slideId: String?
+        var instruction: String?
+    }
+
+    public func editSlides(
+        id: String,
+        action: SlideEditAction,
+        slideId: String?,
+        instruction: String?,
+        onStage: @escaping (String) -> Void
+    ) async throws -> WebPresentation {
+        let job: WebPresentationJob
+        do {
+            job = try await client.send(
+                .post,
+                "\(base)/web-presentation/\(id)/slides",
+                body: SlidesBody(action: action, slideId: slideId, instruction: instruction)
+            )
+        } catch let error as APIError {
+            throw Self.translateSlides(error)
+        }
+        let presentation = try await follow(job, onStage: onStage)
         NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
         return presentation
+    }
+
+    /// The errors of starting a slide change, in the words of `WebPresentationsApi.editSlides`.
+    static func translateSlides(_ error: APIError) -> Error {
+        switch error {
+        case .conflict(let message):
+            WebPresentationError(message ?? "The slides of this presentation are being changed. Wait until that is done.")
+        case .quotaExceeded:
+            // The backend's daily limit of slide changes (429), whose body APIClient drops.
+            WebPresentationError("You reached today's limit of slide changes. Try again tomorrow.")
+        case .unexpectedStatus(503):
+            WebPresentationError("The cloud AI is not available right now.")
+        default:
+            translateEditing(error)
+        }
     }
 
     /// A read of a job that may work the next time: offline, a 5xx, a body that didn't decode.

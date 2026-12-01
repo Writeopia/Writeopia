@@ -105,6 +105,13 @@ object EndPoints {
     fun webPresentationContent(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/web-presentation/$presentationId/content"
 
+    /**
+     * POST: the cloud AI adds a slide to the presentation or removes one, in the background:
+     * answers 202 with a `WebPresentationJobApi` to follow at [webPresentationJob].
+     */
+    fun webPresentationSlides(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
+        "api/docs/workspace/$workspaceId/web-presentation/$presentationId/slides"
+
     /** Public: sends the browser to the page of a published presentation. */
     fun publicWebPresentation(presentationId: String = "{presentationId}") = "api/presentation/$presentationId"
 

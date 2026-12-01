@@ -235,6 +235,7 @@ CREATE TABLE web_presentation_job_entity (
   workspace_id TEXT NOT NULL,
   document_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'generate',
   status TEXT NOT NULL,
   presentation_id TEXT,
   error TEXT,
@@ -243,6 +244,7 @@ CREATE TABLE web_presentation_job_entity (
 );
 CREATE INDEX idx_web_presentation_job_user_document ON web_presentation_job_entity(user_id, document_id);
 CREATE INDEX idx_web_presentation_job_user_created ON web_presentation_job_entity(user_id, created_at);
+CREATE INDEX idx_web_presentation_job_presentation ON web_presentation_job_entity(presentation_id);
 
 -- Presentations written as web pages (WebPresentationEntity.sq); the page is in the bucket.
 CREATE TABLE web_presentation_entity (

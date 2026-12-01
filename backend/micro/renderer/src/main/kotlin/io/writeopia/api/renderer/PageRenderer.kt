@@ -152,8 +152,9 @@ class PageRenderer(
             // Before any step: what the texts are once the page has drawn them.
             result.boundTexts = readBoundTexts(page)
 
-            val steps = if (count != null) minOf(request.steps, count) else request.steps
-            for (step in 0 until steps) {
+            val first = if (count != null) minOf(request.from, count) else 0
+            val end = if (count != null) minOf(first + request.steps, count) else request.steps
+            for (step in first until end) {
                 if (System.currentTimeMillis() + stepMs >= deadline) {
                     result.timedOut = true
                     break
@@ -358,9 +359,13 @@ class PageRenderer(
     }
 }
 
+/** No deck has more slides than this. */
+private const val MAX_FROM = 1_000
+
 /** The steps within [RenderRequest.MAX_STEPS], the window within what a screen has. */
 internal fun RenderRequest.clamped() = copy(
     steps = steps.coerceIn(0, RenderRequest.MAX_STEPS),
+    from = from.coerceIn(0, MAX_FROM),
     width = width.coerceIn(320, 2560),
     height = height.coerceIn(240, 1600),
 )

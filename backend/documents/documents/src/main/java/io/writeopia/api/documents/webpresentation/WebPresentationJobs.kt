@@ -4,6 +4,7 @@ import io.writeopia.api.genai.model.AiGenerateResponse
 import io.writeopia.api.genai.model.TokenUsage
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.api.genai.service.GenerationOptions
+import io.writeopia.api.documents.webpresentation.generation.SlideChange
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import io.writeopia.sql.WriteopiaDbBackend
@@ -20,12 +21,13 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
 
-/** A presentation the cloud AI is making, as the apps follow it. */
+/** A presentation the cloud AI is making or changing, as the apps follow it. */
 data class WebPresentationJob(
     val id: String,
     val workspaceId: String,
     val documentId: String,
     val userId: String,
+    val kind: String,
     val status: String,
     val presentationId: String?,
     val error: String?,
@@ -47,6 +49,7 @@ data class WebPresentationJob(
 class WebPresentationJobs(
     private val db: WriteopiaDbBackend,
     private val generator: (userId: String) -> WebPresentationGenerator,
+    private val slideEditor: ((userId: String) -> WebPresentationSlideEditor)? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val now: () -> Long = System::currentTimeMillis,
     private val jobTimeoutMs: Long = 6 * 60 * 1000L,
@@ -54,6 +57,8 @@ class WebPresentationJobs(
     private val queuedStaleAfterMs: Long = 25 * 60 * 1000L,
     /** How many presentations one person may start in a day. */
     private val dailyLimit: Int = dailyLimitFromEnvironment(),
+    /** How many slide changes one person may start in a day. */
+    private val dailyEditLimit: Int = dailyEditLimitFromEnvironment(),
     /** How many presentations one instance makes at once; the others wait in the queue. */
     maxConcurrent: Int = 2,
 ) {
@@ -64,6 +69,9 @@ class WebPresentationJobs(
         data class Started(val job: WebPresentationJob, val running: Job?) : Start
 
         data object LimitReached : Start
+
+        /** The slides of the presentation are being changed already (by anyone): one change at a time. */
+        data object Busy : Start
     }
 
     /** The job of a run whose row was reported failed meanwhile: the run stops quietly. */
@@ -78,11 +86,11 @@ class WebPresentationJobs(
 
         val time = now()
         val queries = db.webPresentationJobEntityQueries
-        if (queries.countSince(userId, time - DAY_MS).executeAsOne() >= dailyLimit) return Start.LimitReached
+        if (queries.countSince(userId, KIND_GENERATE, time - DAY_MS).executeAsOne() >= dailyLimit) return Start.LimitReached
         queries.deleteOlderThan(time - DAY_MS)
 
         val id = UUID.randomUUID().toString()
-        queries.insert(id, workspaceId, documentId, userId, WebPresentationJobStatus.QUEUED, time, time)
+        queries.insert(id, workspaceId, documentId, userId, KIND_GENERATE, WebPresentationJobStatus.QUEUED, null, time, time)
 
         // Two starts at the same moment (two devices, two instances) both insert; both see both
         // rows here, and both keep the oldest: the other one is removed before it runs.
@@ -93,7 +101,54 @@ class WebPresentationJobs(
         }
 
         val job = scope.launch {
-            permits.withPermit { run(id, workspaceId, documentId, userId, folderId) }
+            permits.withPermit {
+                run(id, workspaceId, "the web presentation of document $documentId") { onStage ->
+                    generator(userId).generate(workspaceId, documentId, userId, folderId, onStage)
+                }
+            }
+        }
+        return Start.Started(job(id, workspaceId)!!, job)
+    }
+
+    /**
+     * Starts adding a slide to [presentation] or removing one. One change of a presentation runs at
+     * a time, whoever started it: another one is answered [Start.Busy].
+     */
+    fun startSlideChange(presentation: WebPresentationRow, userId: String, change: SlideChange): Start {
+        val editor = slideEditor ?: throw IllegalStateException("No slide editor")
+        val workspaceId = presentation.workspaceId
+        if (runningChanges(presentation.id, workspaceId).isNotEmpty()) return Start.Busy
+
+        val time = now()
+        val queries = db.webPresentationJobEntityQueries
+        if (queries.countSince(userId, KIND_SLIDES, time - DAY_MS).executeAsOne() >= dailyEditLimit) return Start.LimitReached
+        queries.deleteOlderThan(time - DAY_MS)
+
+        val id = UUID.randomUUID().toString()
+        queries.insert(
+            id,
+            workspaceId,
+            presentation.documentId,
+            userId,
+            KIND_SLIDES,
+            WebPresentationJobStatus.QUEUED,
+            presentation.id,
+            time,
+            time
+        )
+        // Two changes at the same moment: the oldest is kept, the other is told to wait.
+        val winner = runningChanges(presentation.id, workspaceId).firstOrNull()
+        if (winner != null && winner.id != id) {
+            queries.deleteById(id)
+            return Start.Busy
+        }
+
+        val job = scope.launch {
+            permits.withPermit {
+                run(id, workspaceId, "the slides of presentation ${presentation.id}") { onStage ->
+                    editor(userId).edit(workspaceId, presentation.id, userId, change, onStage)
+                }
+            }
         }
         return Start.Started(job(id, workspaceId)!!, job)
     }
@@ -108,13 +163,26 @@ class WebPresentationJobs(
             .map(::withStaleness)
             .filterNot { WebPresentationJobStatus.isFinal(it.status) }
 
-    private suspend fun run(id: String, workspaceId: String, documentId: String, userId: String, folderId: String?) {
+    /** The unfinished changes of the slides of a presentation, the oldest first (stalled ones are failed). */
+    private fun runningChanges(presentationId: String, workspaceId: String): List<WebPresentationJob> =
+        db.webPresentationJobEntityQueries.selectAllActiveOfPresentation(presentationId, workspaceId).executeAsList()
+            .map { it.toJob() }
+            .map(::withStaleness)
+            .filterNot { WebPresentationJobStatus.isFinal(it.status) }
+
+    /** Runs [work] for the job [id]; [what] names it in the logs. */
+    private suspend fun run(
+        id: String,
+        workspaceId: String,
+        what: String,
+        work: suspend (onStage: suspend (String) -> Unit) -> WebPresentationGenerator.Result,
+    ) {
         // Reported stalled while it waited for a slot: the person was told, nothing runs.
         if (job(id, workspaceId)?.status != WebPresentationJobStatus.QUEUED) return
 
         val result = try {
             withTimeout(jobTimeoutMs) {
-                generator(userId).generate(workspaceId, documentId, userId, folderId) { stage ->
+                work { stage ->
                     // Nothing updated: the job was reported failed meanwhile, so it stops here.
                     if (db.webPresentationJobEntityQueries.updateStatus(stage, now(), id).await() == 0L) throw Abandoned()
                 }
@@ -127,7 +195,7 @@ class WebPresentationJobs(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.error("Making the web presentation of document $documentId failed", e)
+            logger.error("Making $what failed", e)
             WebPresentationGenerator.Result.Error(FAILED)
         }
 
@@ -138,7 +206,7 @@ class WebPresentationJobs(
             is WebPresentationGenerator.Result.NotFound -> fail(id, result.message)
             is WebPresentationGenerator.Result.Invalid -> fail(id, result.message)
             is WebPresentationGenerator.Result.Error -> {
-                logger.error("Web presentation of document $documentId failed: ${result.detail}")
+                logger.error("Making $what failed: ${result.detail}")
                 fail(id, result.message)
             }
         }
@@ -161,15 +229,25 @@ class WebPresentationJobs(
         private const val DAY_MS = 24 * 60 * 60 * 1000L
 
         const val DEFAULT_DAILY_LIMIT = 10
+        const val DEFAULT_DAILY_EDIT_LIMIT = 30
+
+        const val KIND_GENERATE = "generate"
+        const val KIND_SLIDES = "slides"
 
         const val FAILED = "The AI could not make the presentation. Please try again."
         const val STALLED = "The presentation could not be finished. Please try again."
         const val TOO_LONG = "The presentation took too long to make. Please try again."
         const val LIMIT_REACHED = "You reached today's limit of presentations. Try again tomorrow."
+        const val EDIT_LIMIT_REACHED = "You reached today's limit of slide changes. Try again tomorrow."
+        const val BUSY = "The slides of this presentation are being changed. Wait until that is done."
 
         /** `WEB_PRESENTATIONS_PER_DAY`, [DEFAULT_DAILY_LIMIT] without it. */
         fun dailyLimitFromEnvironment(): Int =
             System.getenv("WEB_PRESENTATIONS_PER_DAY")?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_DAILY_LIMIT
+
+        /** `WEB_PRESENTATION_EDITS_PER_DAY`, [DEFAULT_DAILY_EDIT_LIMIT] without it. */
+        fun dailyEditLimitFromEnvironment(): Int =
+            System.getenv("WEB_PRESENTATION_EDITS_PER_DAY")?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_DAILY_EDIT_LIMIT
     }
 }
 
@@ -178,6 +256,7 @@ private fun Web_presentation_job_entity.toJob() = WebPresentationJob(
     workspaceId = workspace_id,
     documentId = document_id,
     userId = user_id,
+    kind = kind,
     status = status,
     presentationId = presentation_id,
     error = error,

@@ -10,7 +10,12 @@ final class FakePresentationEditing: WebPresentationEditing {
     var content: WebPresentationContent?
     var readError: Error?
     var updateError: Error?
+    var slidesError: Error?
+    /// The texts once the AI changed the slides.
+    var contentAfterSlides: WebPresentationContent?
     private(set) var sent: [WebPresentationContent] = []
+    /// What was asked of the AI, in the order sent, and what was sent before it.
+    private(set) var calls: [String] = []
 
     init(content: WebPresentationContent?) { self.content = content }
 
@@ -19,7 +24,22 @@ final class FakePresentationEditing: WebPresentationEditing {
         return content
     }
 
+    func editSlides(
+        id: String,
+        action: SlideEditAction,
+        slideId: String?,
+        instruction: String?,
+        onStage: @escaping (String) -> Void
+    ) async throws -> WebPresentation {
+        calls.append("\(action.rawValue) \(slideId ?? "-") \(instruction ?? "-")")
+        if let slidesError { throw slidesError }
+        onStage(WebPresentationJob.Status.checking)
+        if let contentAfterSlides { content = contentAfterSlides }
+        return WebPresentation(id: id, documentId: "d1", title: "Sky", url: "https://pages.test/\(id)?v=3", updatedAt: 10)
+    }
+
     func updateContent(id: String, content: WebPresentationContent) async throws -> WebPresentation {
+        calls.append("texts")
         sent.append(content)
         if let updateError { throw updateError }
         return WebPresentation(id: id, documentId: "d1", title: "Sky", url: "https://pages.test/\(id)?v=2", updatedAt: 9)
@@ -97,6 +117,58 @@ final class FakePresentationEditing: WebPresentationEditing {
         #expect(viewModel.hasChanges)
         #expect(viewModel.canUpdate)
         #expect(viewModel.updated == nil)
+    }
+
+    @Test func aSlideIsAddedAfterTheTypedTextsAreSentAndTheNewTextsAreRead() async {
+        let api = FakePresentationEditing(content: content)
+        var after = content
+        after.slides.insert(WebPresentationSlide(id: "s3", fields: [WebPresentationField(key: "title", text: "Who comes")]), at: 1)
+        after.slides[0].fields[0].text = "Start a book club"
+        api.contentAfterSlides = after
+        let viewModel = PresentationEditViewModel(presentation: presentation, api: api)
+        await viewModel.load()
+        viewModel.slides[0].fields[0].text = "Start a book club"
+
+        viewModel.askAddSlide(after: 0)
+        #expect(viewModel.addingAfter == 0)
+        await viewModel.addSlide(instruction: "  who comes ")
+
+        #expect(api.calls == ["texts", "add s1 who comes"])
+        #expect(api.sent.single?.slides[0].fields[0].text == "Start a book club")
+        #expect(viewModel.slides.map(\.id) == ["s1", "s3", "s2"])
+        #expect(!viewModel.hasChanges)
+        #expect(viewModel.slideChange == nil)
+        #expect(viewModel.addingAfter == nil)
+        #expect(viewModel.updated?.updatedAt == 10)
+        #expect(viewModel.error == nil)
+    }
+
+    @Test func aSlideIsRemovedAfterAConfirmationAndARefusalIsShown() async {
+        let api = FakePresentationEditing(content: content)
+        api.slidesError = WebPresentationError("The slides of this presentation are being changed. Wait until that is done.")
+        let viewModel = PresentationEditViewModel(presentation: presentation, api: api)
+        await viewModel.load()
+
+        viewModel.askRemoveSlide(1)
+        #expect(viewModel.removing == 1)
+        await viewModel.removeSlide()
+
+        #expect(api.calls == ["remove s2 -"])
+        #expect(viewModel.error == "The slides of this presentation are being changed. Wait until that is done.")
+        #expect(viewModel.removing == nil)
+        #expect(viewModel.slideChange == nil)
+        #expect(viewModel.slides == content.slides)
+    }
+
+    @Test func theLastSlideCantBeRemoved() async {
+        let single = WebPresentationContent(slides: [content.slides[0]])
+        let viewModel = PresentationEditViewModel(presentation: presentation, api: FakePresentationEditing(content: single))
+        await viewModel.load()
+
+        viewModel.askRemoveSlide(0)
+
+        #expect(viewModel.removing == nil)
+        #expect(!viewModel.canRemoveSlides)
     }
 
     @Test func anUnknownErrorReadsLikeTheComposeApp() async {

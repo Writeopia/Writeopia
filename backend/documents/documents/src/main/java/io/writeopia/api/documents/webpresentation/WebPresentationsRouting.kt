@@ -17,6 +17,9 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
+import io.writeopia.api.documents.webpresentation.generation.SlideChange
+import io.writeopia.api.documents.webpresentation.generation.SlideChanges
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
 import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
@@ -156,16 +159,24 @@ fun Routing.webPresentationsRoute(
     // (WebPresentationGenerator); the app follows the job until the page is published.
     val jobs = genAiService?.takeIf { it.isAvailable() }?.let { genAi ->
         val renderer = HttpPageRenderer.fromEnvironment(debug)
+        // Every call's tokens are recorded, so the cost shows with the other AI features.
+        val ai = { userId: String ->
+            GenAiPresentationAi(genAi) { usage -> writeopiaDb.recordPresentationUsage(userId, usage, System.currentTimeMillis()) }
+        }
+        val document: suspend (String, String) -> io.writeopia.sdk.models.document.Document? =
+            { id, workspace -> writeopiaDb.getDocumentWithContentById(id, workspace) }
         WebPresentationJobs(
             db = writeopiaDb,
             generator = { userId ->
-                WebPresentationGenerator(
+                WebPresentationGenerator(service = service, document = document, ai = ai(userId), renderer = renderer)
+            },
+            slideEditor = { userId ->
+                WebPresentationSlideEditor(
+                    db = writeopiaDb,
+                    storage = storage,
                     service = service,
-                    document = { id, workspace -> writeopiaDb.getDocumentWithContentById(id, workspace) },
-                    // Every call's tokens are recorded, so the cost shows with the other AI features.
-                    ai = GenAiPresentationAi(genAi) { usage ->
-                        writeopiaDb.recordPresentationUsage(userId, usage, System.currentTimeMillis())
-                    },
+                    document = document,
+                    ai = ai(userId),
                     renderer = renderer,
                 )
             },
@@ -207,6 +218,79 @@ fun Routing.webPresentationsRoute(
                 WebPresentationJobs.Start.LimitReached -> call.respond(
                     HttpStatusCode.TooManyRequests,
                     PublishWebPresentationResponse(error = WebPresentationJobs.LIMIT_REACHED)
+                )
+
+                WebPresentationJobs.Start.Busy -> call.respond(
+                    HttpStatusCode.Conflict,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.BUSY)
+                )
+            }
+        }
+    }
+
+    // The + and − of the edit screen: the cloud AI adds or removes a slide in the background, and
+    // the backend checks that nothing else changed (WebPresentationSlideEditor).
+    post("/${EndPoints.webPresentationSlides()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<EditWebPresentationSlidesRequest>()
+            } catch (e: Exception) {
+                null
+            }
+            val change = when (request?.action) {
+                EditWebPresentationSlidesRequest.ADD ->
+                    SlideChange.Add(request.slideId?.takeIf { it.isNotBlank() }, request.instruction.orEmpty().trim())
+
+                EditWebPresentationSlidesRequest.REMOVE -> request.slideId?.takeIf { it.isNotBlank() }?.let(SlideChange::Remove)
+                else -> null
+            }
+            if (change == null) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            if (jobs == null) {
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    PublishWebPresentationResponse(error = "The cloud AI is not available right now.")
+                )
+                return@runIfMember
+            }
+            val notFound = suspend {
+                call.respond(
+                    HttpStatusCode.NotFound,
+                    PublishWebPresentationResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            }
+            val presentation = writeopiaDb.webPresentation(presentationId, workspaceId)
+            val content = service.content(workspaceId, presentationId)
+            if (presentation == null || content !is WebPresentationsService.Content.Found) {
+                notFound()
+                return@runIfMember
+            }
+            // Told at once, rather than after the job starts.
+            val refusal = content.content?.let { SlideChanges.refusal(it, change) }
+                ?: "This presentation can't be edited in the app.".takeIf { content.content == null }
+            if (refusal != null) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = refusal))
+                return@runIfMember
+            }
+
+            when (val started = jobs.startSlideChange(presentation, userId, change)) {
+                is WebPresentationJobs.Start.Started ->
+                    call.respond(HttpStatusCode.Accepted, started.job.toApi(presentation = null))
+
+                WebPresentationJobs.Start.LimitReached -> call.respond(
+                    HttpStatusCode.TooManyRequests,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.EDIT_LIMIT_REACHED)
+                )
+
+                WebPresentationJobs.Start.Busy -> call.respond(
+                    HttpStatusCode.Conflict,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.BUSY)
                 )
             }
         }

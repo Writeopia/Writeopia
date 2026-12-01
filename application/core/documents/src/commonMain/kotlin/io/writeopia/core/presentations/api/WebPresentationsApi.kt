@@ -8,6 +8,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -292,6 +293,44 @@ class WebPresentationsApi(
                 throw WebPresentationException(errorMessage(response.status, text))
             else -> throw WebPresentationException(body?.error ?: "The presentation could not be updated. Please try again.")
         }
+    }
+
+    /**
+     * The cloud AI adds a slide to the presentation or removes one ([request]), and the backend
+     * republishes it at the same link once it checked that nothing else changed. It runs in the
+     * background on the backend: this starts it and follows it, telling each stage to [onStage].
+     * The texts must be read again afterwards ([content]).
+     */
+    suspend fun editSlides(
+        workspaceId: String,
+        presentationId: String,
+        request: EditWebPresentationSlidesRequest,
+        onStage: (String) -> Unit = {},
+    ): ResultData<WebPresentation> = request {
+        val response = client.post("$baseUrl/${EndPoints.webPresentationSlides(workspaceId, presentationId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(EditWebPresentationSlidesRequest.serializer(), request))
+        }
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            val body = decodeOrNull<PublishWebPresentationResponse>(text)
+            when (response.status) {
+                HttpStatusCode.NotFound ->
+                    throw WebPresentationNotFound("The presentation was not found. It may have been unpublished.")
+
+                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden ->
+                    throw WebPresentationException(errorMessage(response.status, text))
+
+                HttpStatusCode.ServiceUnavailable ->
+                    throw WebPresentationException(body?.error ?: "The cloud AI is not available right now.")
+
+                else -> throw WebPresentationException(body?.error ?: errorMessage(response.status, text))
+            }
+        }
+        val started = decodeOrNull<WebPresentationJobApi>(text)
+            ?: throw WebPresentationException("Something went wrong. Please try again.")
+
+        follow(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
     }
 
     /** Moves the presentation to [folderId] and/or sets the person's [favorite], without its page. */

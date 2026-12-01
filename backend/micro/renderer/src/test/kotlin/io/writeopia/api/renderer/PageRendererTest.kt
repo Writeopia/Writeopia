@@ -54,6 +54,17 @@ class PageRendererTest {
     }
 
     @Test
+    fun `the steps can start further in the deck`() {
+        val response = PageRenderer(totalBudgetMs = 12_000, loadTimeoutMs = 4_000, settleMs = 200, stepMs = 300).use {
+            runBlocking { it.render(RenderRequest(html = deck, steps = 5, from = 1, width = 640, height = 360)) }
+        }
+
+        assertTrue(response.errors.isEmpty(), response.errors.toString())
+        // The opening view, then from card 2 to the last.
+        assertEquals(listOf(-1, 1, 2), response.shots.map { it.step })
+    }
+
+    @Test
     fun `an error thrown while loading is reported`() {
         val response = render("<html><body><h1>Hi</h1><script>undefinedFunction()</script></body></html>", steps = 0)
 
