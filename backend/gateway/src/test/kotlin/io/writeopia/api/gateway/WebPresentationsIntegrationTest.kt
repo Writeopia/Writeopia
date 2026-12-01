@@ -18,6 +18,13 @@ import io.ktor.server.testing.testApplication
 import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
+import io.writeopia.sdk.serialization.data.WebPresentationContentApi
+import io.writeopia.sdk.serialization.data.WebPresentationFieldApi
+import io.writeopia.sdk.serialization.data.WebPresentationSlideApi
+import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
+import kotlinx.serialization.json.Json
+import kotlin.test.assertFalse
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
@@ -92,6 +99,75 @@ class WebPresentationsIntegrationTest {
             client.get("$base/document/$documentId/web-presentations").body<WebPresentationsResponse>()
                 .presentations.isEmpty()
         )
+    }
+
+    @Test
+    fun `the texts of a presentation are read, changed and republished at the same link`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+        val content = WebPresentationContentApi(
+            listOf(
+                WebPresentationSlideApi("s1", listOf(WebPresentationFieldApi("title", "Create your fight club!"))),
+                WebPresentationSlideApi("s2", listOf(WebPresentationFieldApi("point1", "Every Friday at 15:00!"))),
+            )
+        )
+        val editable = "<!doctype html><html><head><script type=\"application/json\" id=\"writeopia-content\">" +
+            Json.encodeToString(WebPresentationContentApi.serializer(), content) +
+            "</script></head><body><h1 data-wr=\"s1.title\"></h1><p data-wr=\"s2.point1\"></p></body></html>"
+        val published = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "Club", html = editable))
+        }.body<PublishWebPresentationResponse>().presentation!!
+        val contentPath = "$base/web-presentation/${published.id}/content"
+
+        val read = client.get(contentPath).body<WebPresentationContentResponse>()
+        assertTrue(read.editable)
+        assertEquals(content, read.content)
+
+        val edited = WebPresentationContentApi(
+            listOf(
+                WebPresentationSlideApi("s1", listOf(WebPresentationFieldApi("title", "Start a book club"))),
+                WebPresentationSlideApi("s2", listOf(WebPresentationFieldApi("point1", "</script><script>alert(1)</script>"))),
+            )
+        )
+        val updated = client.put(contentPath) {
+            contentType(ContentType.Application.Json)
+            setBody(UpdateWebPresentationContentRequest(edited))
+        }
+        assertEquals(HttpStatusCode.OK, updated.status)
+        val answer = updated.body<WebPresentationContentResponse>()
+        assertEquals(published.id, answer.presentation?.id)
+        assertEquals(published.url, answer.presentation?.url)
+
+        val page = client.get("/api/presentation/${published.id}").bodyAsText()
+        assertTrue(page.contains("Start a book club"))
+        assertFalse(page.contains("Create your fight club!"))
+        assertFalse(page.contains("</script><script>alert(1)"))
+        assertTrue(page.endsWith("<h1 data-wr=\"s1.title\"></h1><p data-wr=\"s2.point1\"></p></body></html>"))
+        assertEquals(edited, client.get(contentPath).body<WebPresentationContentResponse>().content)
+
+        // Only the texts may change.
+        val restructured = client.put(contentPath) {
+            contentType(ContentType.Application.Json)
+            setBody(UpdateWebPresentationContentRequest(WebPresentationContentApi(edited.slides.take(1))))
+        }
+        assertEquals(HttpStatusCode.BadRequest, restructured.status)
+        assertNotNull(restructured.body<WebPresentationContentResponse>().error)
+    }
+
+    @Test
+    fun `a page without a content block can't be edited in the app`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+        val published = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "By Claude Code", html = page))
+        }.body<PublishWebPresentationResponse>().presentation!!
+
+        val read = client.get("$base/web-presentation/${published.id}/content").body<WebPresentationContentResponse>()
+        assertFalse(read.editable)
+        assertEquals(null, read.content)
+        assertEquals(HttpStatusCode.NotFound, client.get("$base/web-presentation/missing/content").status)
     }
 
     @Test

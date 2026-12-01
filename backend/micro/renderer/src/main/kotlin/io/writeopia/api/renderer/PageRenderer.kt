@@ -149,6 +149,8 @@ class PageRenderer(
             val count = readContract(page)
             result.contract = count != null
             result.count = count
+            // Before any step: what the texts are once the page has drawn them.
+            result.boundTexts = readBoundTexts(page)
 
             val steps = if (count != null) minOf(request.steps, count) else request.steps
             for (step in 0 until steps) {
@@ -178,6 +180,24 @@ class PageRenderer(
             if (!killed.get()) runCatching { context?.close() }
         }
         return result.toResponse()
+    }
+
+    /** The text of each element marked `data-wr`, by its key (the first element of a key wins). */
+    @Suppress("UNCHECKED_CAST")
+    private fun readBoundTexts(page: Page): Map<String, String> {
+        val value = runCatching {
+            page.evaluate(
+                """() => {
+                    const texts = {};
+                    document.querySelectorAll('[data-wr]').forEach((element) => {
+                        const key = element.getAttribute('data-wr');
+                        if (!(key in texts) && Object.keys(texts).length < 400) texts[key] = (element.textContent || '').slice(0, 2000);
+                    });
+                    return texts;
+                }"""
+            )
+        }.getOrNull()
+        return (value as? Map<String, Any?>).orEmpty().mapValues { (_, text) -> text?.toString().orEmpty() }
     }
 
     /** The `count` of `window.writeopiaDeck` when it has a `go` function and a count above 0. */
@@ -291,6 +311,7 @@ class PageRenderer(
         var contract = false
         var count: Int? = null
         var timedOut = false
+        var boundTexts: Map<String, String> = emptyMap()
 
         fun error(text: String) {
             if (errors.size < MAX_ERRORS) errors += text.take(MAX_ERROR_LENGTH)
@@ -307,6 +328,7 @@ class PageRenderer(
             count = count,
             shots = shots.toList(),
             timedOut = timedOut,
+            boundTexts = boundTexts,
         )
     }
 

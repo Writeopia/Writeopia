@@ -59,6 +59,7 @@ object PageChecks {
                 hard = true
             )
         }
+        problems += contentProblems(html)
         STYLESHEET.findAll(html)
             .filter { it.value.contains("stylesheet", ignoreCase = true) }
             .map { it.groupValues[1] }
@@ -71,9 +72,59 @@ object PageChecks {
         return problems
     }
 
-    /** What the headless browser saw. */
-    fun rendered(render: RenderResponse): List<PageProblem> {
+    /**
+     * The texts must live only in the content block ([PresentationContent]), so they can be edited
+     * without touching the page: the block is there and valid, every key is drawn by an element,
+     * every marked element has a key, and no longer text is written in the page itself.
+     */
+    private fun contentProblems(html: String): List<PageProblem> {
+        if (!PresentationContent.hasBlock(html)) {
+            return listOf(PageProblem("The content block (script id=\"${PresentationContent.BLOCK_ID}\") is missing: every text must live in it.", hard = true))
+        }
+        val content = PresentationContent.extract(html)
+            ?: return listOf(PageProblem("The content block is not valid JSON of the form {\"slides\":[{\"id\",\"fields\":[{\"key\",\"text\"}]}]}.", hard = true))
+
+        val problems = PresentationContent.problems(content).map { PageProblem("Content block: $it", hard = true) }.toMutableList()
+        val keys = PresentationContent.keys(content)
+        val bound = PresentationContent.boundKeys(html)
+        (keys - bound).takeIf { it.isNotEmpty() }?.let { unused ->
+            problems += PageProblem("These texts are in the content block but no element shows them (data-wr): ${unused.take(10).joinToString()}.", hard = true)
+        }
+        (bound - keys).takeIf { it.isNotEmpty() }?.let { unknown ->
+            problems += PageProblem("These data-wr keys are not in the content block: ${unknown.take(10).joinToString()}.", hard = true)
+        }
+        if (html.indexOf("writeopiaText") < 0 || !html.contains("data-wr")) {
+            problems += PageProblem("The binding script that draws the content block into the data-wr elements is missing.", hard = true)
+        }
+        // A text written in the page too wouldn't change when the person edits it.
+        val page = PresentationContent.withoutBlock(html).replace(TITLE_ELEMENT, "")
+        content.slides.flatMap { slide -> slide.fields.map { "${slide.id}.${it.key}" to it.text.trim() } }
+            .filter { (_, text) -> text.length >= HARD_CODED_MIN_LENGTH && page.contains(text) }
+            .takeIf { it.isNotEmpty() }
+            ?.let { copies ->
+                problems += PageProblem(
+                    "These texts are also written in the page itself, so editing them wouldn't change what shows: " +
+                        "${copies.take(5).joinToString { it.first }}. Leave the elements empty with data-wr.",
+                    hard = true
+                )
+            }
+        return problems
+    }
+
+    /** What the headless browser saw, and whether each marked element shows the text of [content]. */
+    fun rendered(render: RenderResponse, content: io.writeopia.sdk.serialization.data.WebPresentationContentApi? = null): List<PageProblem> {
         val problems = mutableListOf<PageProblem>()
+        if (content != null && render.boundTexts.isNotEmpty()) {
+            val expected = content.slides.flatMap { slide -> slide.fields.map { "${slide.id}.${it.key}" to it.text } }.toMap()
+            val wrong = expected.filter { (key, text) -> render.boundTexts[key]?.let(::normalize) != normalize(text) }.keys
+            if (wrong.isNotEmpty()) {
+                problems += PageProblem(
+                    "After loading, these elements don't show their text from the content block: ${wrong.take(8).joinToString()}. " +
+                        "The binding script must fill every data-wr element, and nothing may overwrite it.",
+                    hard = true
+                )
+            }
+        }
         if (render.timedOut) {
             problems += PageProblem("The page took too long to load or froze the browser.", hard = true)
         }
@@ -111,6 +162,12 @@ object PageChecks {
         }
         return problems
     }
+
+    private const val HARD_CODED_MIN_LENGTH = 16
+
+    private val TITLE_ELEMENT = Regex("<title\\b[^>]*>.*?</title\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    private fun normalize(text: String) = text.replace(Regex("\\s+"), " ").trim()
 
     private fun allowed(address: String, hosts: Set<String>): Boolean {
         if (address.startsWith("data:") || address.startsWith("blob:")) return true

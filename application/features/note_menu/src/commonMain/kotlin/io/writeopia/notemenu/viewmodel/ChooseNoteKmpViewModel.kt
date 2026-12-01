@@ -108,6 +108,8 @@ internal class ChooseNoteKmpViewModel(
     private val aiClients: AiClients? = null,
     /** Says when this app published or unpublished a presentation, to read them again. */
     private val presentationChanges: Flow<Unit> = WebPresentationsApi.changes,
+    /** Reads and changes the texts of presentations; null where there is no backend. */
+    private val webPresentationsApi: WebPresentationsApi? = null,
     private val documentsSummarizer: DocumentsSummarizer = DocumentsSummarizer(
         notesUseCase = notesUseCase,
         authRepository = authRepository,
@@ -132,6 +134,10 @@ internal class ChooseNoteKmpViewModel(
 
     override fun clearPresentationError() {
         _presentationError.value = null
+    }
+
+    override val presentationEditor: PresentationEditor? = webPresentationsApi?.let { api ->
+        PresentationEditor(viewModelScope, api, workspaceId = { getWorkspaceId() })
     }
 
     init {

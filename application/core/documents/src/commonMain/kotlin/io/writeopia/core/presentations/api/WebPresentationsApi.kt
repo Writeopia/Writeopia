@@ -24,6 +24,9 @@ import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
 import io.writeopia.sdk.serialization.response.WebPresentationJobApi
+import io.writeopia.sdk.serialization.data.WebPresentationContentApi
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
+import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -240,6 +243,55 @@ class WebPresentationsApi(
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
         json.decodeFromString<WebPresentationsResponse>(text).presentations.map { it.toModel() }
+    }
+
+    /**
+     * The texts of a presentation, slide by slide; null when its page has none to edit (made by
+     * Claude Code, or before editing existed).
+     */
+    suspend fun content(workspaceId: String, presentationId: String): ResultData<WebPresentationContentApi?> = request {
+        val response = client.get("$baseUrl/${EndPoints.webPresentationContent(workspaceId, presentationId)}")
+        val text = response.bodyAsText()
+        if (response.status ==
+            HttpStatusCode.NotFound
+        ) {
+            throw WebPresentationNotFound("The presentation was not found. It may have been unpublished.")
+        }
+        if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
+        val body = decodeOrNull<WebPresentationContentResponse>(text)
+            ?: throw WebPresentationException("Something went wrong. Please try again.")
+        body.content?.takeIf { body.editable }
+    }
+
+    /**
+     * Puts [content] (the texts read with [content], changed) in the page and republishes it at
+     * the same link. Only the texts may differ: the backend refuses other changes.
+     */
+    suspend fun updateContent(
+        workspaceId: String,
+        presentationId: String,
+        content: WebPresentationContentApi,
+    ): ResultData<WebPresentation> = request {
+        val response = client.put("$baseUrl/${EndPoints.webPresentationContent(workspaceId, presentationId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    UpdateWebPresentationContentRequest.serializer(),
+                    UpdateWebPresentationContentRequest(content)
+                )
+            )
+        }
+        val text = response.bodyAsText()
+        val body = decodeOrNull<WebPresentationContentResponse>(text)
+        val presentation = body?.presentation
+        when {
+            response.status.isSuccess() && presentation != null -> presentation.toModel().also { changes.tryEmit(Unit) }
+            response.status == HttpStatusCode.NotFound ->
+                throw WebPresentationNotFound("The presentation was not found. It may have been unpublished.")
+            response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden ->
+                throw WebPresentationException(errorMessage(response.status, text))
+            else -> throw WebPresentationException(body?.error ?: "The presentation could not be updated. Please try again.")
+        }
     }
 
     /** Moves the presentation to [folderId] and/or sets the person's [favorite], without its page. */

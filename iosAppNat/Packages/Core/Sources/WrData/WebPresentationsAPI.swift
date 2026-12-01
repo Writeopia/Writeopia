@@ -19,6 +19,17 @@ public protocol WebPresentationPublishing: AnyObject {
     func unpublish(id: String) async throws
 }
 
+/// Editing the texts of a presentation made by the cloud AI: its page keeps them in a content
+/// block, so changing them only replaces that block and republishes the page at the same link.
+public protocol WebPresentationEditing: AnyObject {
+    /// The texts of the presentation; nil when its page can't be edited in the app (written by
+    /// Claude Code, or made before editing existed).
+    func content(id: String) async throws -> WebPresentationContent?
+    /// Sends new texts (the same slides and fields, in the same order) and answers the
+    /// presentation republished at the same link.
+    func updateContent(id: String, content: WebPresentationContent) async throws -> WebPresentation
+}
+
 /// The presentation button of the editor with the cloud AI: the backend has the AI write a deck of
 /// the document as a web page and publishes it, in the folder of the document. It works in the
 /// background (a job), and `onStage` is told each stage it goes through (`WebPresentationJob.Status`).
@@ -74,7 +85,7 @@ public struct WebPresentationJob: Decodable, Equatable, Sendable {
 /// The presentations written as web pages of an online workspace: the backend puts each page in a
 /// public bucket and answers with its link. Mirrors `WebPresentationsApi.kt`: the errors read the
 /// same, since Claude Code is told them.
-public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentationGenerating {
+public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentationGenerating, WebPresentationEditing {
     private let client: APIClient
     private let workspaceId: String
     /// Waits between two reads of a job; replaced in tests so they don't wait.
@@ -211,6 +222,58 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
             WebPresentationError("You reached today's limit of presentations. Try again tomorrow.")
         default:
             translate(error, presentationId: nil)
+        }
+    }
+
+    private struct ContentResponse: Decodable {
+        var editable: Bool?
+        var content: WebPresentationContent?
+        var presentation: WebPresentation?
+        var error: String?
+    }
+
+    private struct ContentBody: Encodable {
+        var content: WebPresentationContent
+    }
+
+    public func content(id: String) async throws -> WebPresentationContent? {
+        let response: ContentResponse
+        do {
+            response = try await client.get("\(base)/web-presentation/\(id)/content")
+        } catch let error as APIError {
+            throw Self.translateEditing(error)
+        }
+        guard response.editable == true, let content = response.content else { return nil }
+        return content
+    }
+
+    public func updateContent(id: String, content: WebPresentationContent) async throws -> WebPresentation {
+        let response: ContentResponse
+        do {
+            response = try await client.send(.put, "\(base)/web-presentation/\(id)/content", body: ContentBody(content: content))
+        } catch let error as APIError {
+            throw Self.translateEditing(error)
+        }
+        guard let presentation = response.presentation else {
+            throw WebPresentationError(response.error ?? Self.updateFailed)
+        }
+        NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
+        return presentation
+    }
+
+    static let updateFailed = "The presentation could not be updated. Please try again."
+
+    /// The errors of reading and updating the texts, in the words of the Compose app.
+    static func translateEditing(_ error: APIError) -> Error {
+        switch error {
+        case .notFound:
+            WebPresentationError("The presentation was not found. It may have been unpublished.")
+        case .badRequest(let message):
+            WebPresentationError(message ?? updateFailed)
+        case .unauthorized, .forbidden, .unexpectedStatus(413):
+            translate(error, presentationId: nil)
+        default:
+            error
         }
     }
 

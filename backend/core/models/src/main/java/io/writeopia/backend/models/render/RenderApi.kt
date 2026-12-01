@@ -37,6 +37,11 @@ data class RenderResponse(
     val count: Int? = null,
     val shots: List<RenderShot> = emptyList(),
     val timedOut: Boolean = false,
+    /**
+     * After the page loaded: the text of each element marked `data-wr`, by its key (the first
+     * element of a key wins). Empty when the page marks none.
+     */
+    val boundTexts: Map<String, String> = emptyMap(),
 )
 
 /**

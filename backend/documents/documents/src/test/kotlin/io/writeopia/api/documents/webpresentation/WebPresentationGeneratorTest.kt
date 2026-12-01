@@ -4,6 +4,7 @@ package io.writeopia.api.documents.webpresentation
 
 import io.writeopia.api.documents.documents.configureTestPersistence
 import io.writeopia.api.documents.webpresentation.generation.PageRenderer
+import io.writeopia.api.documents.webpresentation.generation.PresentationContent
 import io.writeopia.api.genai.model.AiGenerateResponse
 import io.writeopia.backend.models.render.RenderRequest
 import io.writeopia.backend.models.render.RenderResponse
@@ -57,8 +58,14 @@ internal class ScriptedAi(
             "items":[{"heading":"One","body":["a"]},{"heading":"Two","body":["b"]},{"heading":"Three","body":["c"]}]}"""
         const val REVIEW_OK = """{"ok": true, "score": 8, "problems": []}"""
 
+        /** A page that keeps its texts in the content block, with [marker] to tell pages apart. */
         fun page(marker: String) =
-            "```html\n<!doctype html><html><body><p>$marker</p><script>window.writeopiaDeck = {count: 3, current: () => 0, go: (i) => {}};</script></body></html>\n```"
+            "```html\n<!doctype html><html><head>" +
+                "<script type=\"application/json\" id=\"writeopia-content\">" +
+                "{\"slides\":[{\"id\":\"s1\",\"fields\":[{\"key\":\"title\",\"text\":\"Start a club\"}]}]}</script>\n" +
+                PresentationContent.BINDING_SCRIPT +
+                "</head><body><p>$marker</p><h2 data-wr=\"s1.title\"></h2>" +
+                "<script>window.writeopiaDeck = {count: 3, current: () => 0, go: (i) => {}};</script></body></html>\n```"
     }
 }
 
@@ -78,6 +85,7 @@ internal class FakeRenderer(private val byMarker: Map<String, RenderResponse> = 
         val SCRIPT_ERROR = GOOD.copy(errors = listOf("TypeError: x is undefined"))
         val STUCK = GOOD.copy(shots = listOf(shot(-1), shot(0), shot(1, changed = false), shot(2, changed = false)))
         val BLANK = GOOD.copy(shots = listOf(shot(-1, visible = false), shot(0), shot(1), shot(2)))
+        val TEXT_NOT_DRAWN = GOOD.copy(boundTexts = mapOf("s1.title" to ""))
     }
 }
 
@@ -197,6 +205,25 @@ class WebPresentationGeneratorTest {
         assertTrue(error.detail.contains("Script errors"))
         assertEquals(2, ai.repairCalls)
         assertTrue(db.webPresentationsOfWorkspace(workspaceId).isEmpty())
+    }
+
+    @Test
+    fun `a page that doesn't draw its texts from the content block is repaired`() = runTest {
+        val ai = ScriptedAi(pages = listOf(ScriptedAi.page("unbound"), ScriptedAi.page("bound")))
+        val renderer = FakeRenderer(mapOf("unbound" to FakeRenderer.TEXT_NOT_DRAWN))
+
+        assertIs<WebPresentationGenerator.Result.Published>(generator(ai, renderer).generate(workspaceId, "doc-1", "user-1", null))
+
+        assertTrue(ai.prompts.single { it.startsWith("The presentation page below") }.contains("s1.title"))
+    }
+
+    @Test
+    fun `the writer is told to keep every text in the content block`() = runTest {
+        val ai = ScriptedAi()
+        generator(ai).generate(workspaceId, "doc-1", "user-1", null)
+
+        val writer = ai.prompts.first { it.startsWith("You write") }
+        assertTrue(writer.contains("id=\"writeopia-content\"") && writer.contains("data-wr=\"s1.title\"") && writer.contains("window.writeopiaText"))
     }
 
     @Test

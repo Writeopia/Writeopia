@@ -6,6 +6,7 @@ import io.writeopia.api.documents.webpresentation.generation.DeckReview
 import io.writeopia.api.documents.webpresentation.generation.PageChecks
 import io.writeopia.api.documents.webpresentation.generation.PageProblem
 import io.writeopia.api.documents.webpresentation.generation.PageRenderer
+import io.writeopia.api.documents.webpresentation.generation.PresentationContent
 import io.writeopia.api.genai.model.AiGenerateResponse
 import io.writeopia.backend.models.render.RenderRequest
 import io.writeopia.backend.models.render.RenderResponse
@@ -195,7 +196,7 @@ class WebPresentationGenerator(
             logger.error("The renderer failed twice; the page is published without being rendered")
             return Attempt(html, problems, review = null)
         }
-        problems += PageChecks.rendered(render)
+        problems += PageChecks.rendered(render, PresentationContent.extract(html))
 
         val review = if (problems.none { it.hard } && budget.take()) review(plan, render) else null
         return Attempt(html, problems, review)

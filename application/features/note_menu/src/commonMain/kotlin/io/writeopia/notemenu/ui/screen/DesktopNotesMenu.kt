@@ -1,5 +1,6 @@
 package io.writeopia.notemenu.ui.screen
 
+import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -71,6 +72,9 @@ fun DesktopNotesMenu(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    // The edit screen of a presentation, over the menu while one is open.
+    chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
+
     LaunchedEffect(
         key1 = "refresh",
         block = {
@@ -115,6 +119,7 @@ fun DesktopNotesMenu(
                             if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
                         },
                         onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
+                        onEditPresentation = chooseNoteViewModel::editPresentation,
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
                         showAddMenuState = chooseNoteViewModel.showAddMenuState,

@@ -95,6 +95,22 @@ class PageRendererTest {
     }
 
     @Test
+    fun `the texts the page draws into its marked elements are reported`() {
+        val response = render(
+            """<html><head><script type="application/json" id="writeopia-content">{"slides":[{"id":"s1","fields":[{"key":"title","text":"Start a club"}]}]}</script>
+            <script>
+              const c = JSON.parse(document.getElementById('writeopia-content').textContent);
+              document.addEventListener('DOMContentLoaded', () => {
+                document.querySelectorAll('[data-wr]').forEach((e) => { e.textContent = c.slides[0].fields[0].text; });
+              });
+            </script></head><body><h1 data-wr="s1.title"></h1><p data-wr="s1.title">ignored: the first wins</p></body></html>""",
+            steps = 0
+        )
+
+        assertEquals(mapOf("s1.title" to "Start a club"), response.boundTexts)
+    }
+
+    @Test
     fun `fonts are allowed`() {
         assertTrue(PageRenderer.isAllowed("https://fonts.googleapis.com/css2?family=Anton"))
         assertTrue(PageRenderer.isAllowed("data:image/png;base64,AAAA"))

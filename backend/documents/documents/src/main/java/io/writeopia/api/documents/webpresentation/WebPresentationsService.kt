@@ -2,6 +2,8 @@ package io.writeopia.api.documents.webpresentation
 
 import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.sql.WriteopiaDbBackend
+import io.writeopia.api.documents.webpresentation.generation.PresentationContent
+import io.writeopia.sdk.serialization.data.WebPresentationContentApi
 import java.util.UUID
 
 /**
@@ -88,6 +90,52 @@ class WebPresentationsService(
             return Result.Invalid("The workspace is being deleted.")
         }
         return Result.Published(row)
+    }
+
+    sealed interface Content {
+        /** [content] is null when the page has no content block: it can't be edited in the app. */
+        data class Found(val content: WebPresentationContentApi?) : Content
+
+        data class Updated(val presentation: WebPresentationRow, val content: WebPresentationContentApi) : Content
+
+        data class Invalid(val message: String) : Content
+
+        data object NotFound : Content
+    }
+
+    /** The texts of a presentation (its content block). */
+    suspend fun content(workspaceId: String, presentationId: String): Content {
+        writeopiaDb.webPresentation(presentationId, workspaceId) ?: return Content.NotFound
+        val page = storage.read(workspaceId, presentationId)?.decodeToString() ?: return Content.NotFound
+        return Content.Found(PresentationContent.extract(page))
+    }
+
+    /**
+     * Puts [edited] texts in the page of the presentation and republishes it at the same link.
+     * Only texts may change: the slides and keys must be those of the page, in the same order,
+     * and the rest of the page stays byte for byte, so its design can't break.
+     */
+    suspend fun updateContent(workspaceId: String, presentationId: String, userId: String, edited: WebPresentationContentApi): Content {
+        val row = writeopiaDb.webPresentation(presentationId, workspaceId) ?: return Content.NotFound
+        val page = storage.read(workspaceId, presentationId)?.decodeToString() ?: return Content.NotFound
+        val original = PresentationContent.extract(page)
+            ?: return Content.Invalid("This presentation can't be edited in the app.")
+        if (!PresentationContent.sameStructure(original, edited)) {
+            return Content.Invalid("The texts don't match the presentation: it may have changed. Open it again to edit.")
+        }
+        PresentationContent.problems(edited).firstOrNull()?.let { return Content.Invalid(it) }
+
+        val bytes = PresentationContent.replace(page, edited).toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_HTML_BYTES) return Content.Invalid("The texts make the page larger than $MAX_HTML_BYTES bytes.")
+
+        storage.store(workspaceId, presentationId, bytes)
+        val updated = row.copy(userId = userId, sizeBytes = bytes.size.toLong(), updatedAt = now())
+        if (!writeopiaDb.updateWebPresentationPage(updated)) {
+            // Unpublished while the texts were being written: the page goes too.
+            storage.delete(workspaceId, presentationId)
+            return Content.NotFound
+        }
+        return Content.Updated(updated, edited)
     }
 
     fun list(workspaceId: String, documentId: String): List<WebPresentationRow> =

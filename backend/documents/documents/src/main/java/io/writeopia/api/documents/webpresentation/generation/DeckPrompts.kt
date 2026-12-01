@@ -87,8 +87,14 @@ object DeckPrompts {
         |   Items are numbered from 0 in the order of the plan. The Next/Previous buttons and the keys must go through go().
         |3. Visible Next and Previous buttons, plus the arrow keys and the space bar. It must work at any window size, from a phone to a large screen, without scrolling: scale the content to fit the window.
         |4. Readable: body text at least 20px on a 1280x720 window, strong contrast, nothing cut off, overlapping or outside the window.
-        |5. Escape &, < and > in the text. Write the text in the language "${plan.language.quoted()}".
+        |5. Write the text in the language "${plan.language.quoted()}".
         |6. It must run without errors in a recent Chromium.
+        |7. Every visible text of the presentation (titles, lines, labels of the items; not the Next/Previous buttons) lives ONLY in one JSON block, so the person can edit the texts later without touching the design. Put this block in the <head>:
+        |   <script type="application/json" id="${PresentationContent.BLOCK_ID}">{"slides":[{"id":"s1","fields":[{"key":"title","text":"…"},{"key":"point1","text":"…"}]},{"id":"s2","fields":[…]}]}</script>
+        |   One slide per item of the plan, in order, ids s1, s2, s3…; field keys are short names (title, subtitle, point1, point2, quote…), unique within a slide. In the JSON, write < as \u003c.
+        |   Right after it, copy this script exactly:
+        |${PresentationContent.BINDING_SCRIPT.prependIndent("   ")}
+        |   Then every element that shows one of these texts is written EMPTY in the HTML and marked with its key, like <h2 data-wr="s1.title"></h2> or <li data-wr="s2.point1"></li>: the script fills it. Every key of the block is used by at least one element. Never write the texts anywhere else in the page (not in the HTML, not in other scripts, not in CSS content). A script that builds elements reads the texts from window.writeopiaText["s1.title"].
         """.trimMargin()
 
     fun writer(plan: DeckPlan, markdown: String): String =

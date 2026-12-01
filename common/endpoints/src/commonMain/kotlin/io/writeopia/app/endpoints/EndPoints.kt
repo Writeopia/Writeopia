@@ -101,6 +101,10 @@ object EndPoints {
     fun webPresentation(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/web-presentation/$presentationId"
 
+    /** The texts of a presentation: GET reads them, PUT changes them and republishes the page. */
+    fun webPresentationContent(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
+        "api/docs/workspace/$workspaceId/web-presentation/$presentationId/content"
+
     /** Public: sends the browser to the page of a published presentation. */
     fun publicWebPresentation(presentationId: String = "{presentationId}") = "api/presentation/$presentationId"
 

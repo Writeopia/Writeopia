@@ -58,6 +58,14 @@ interface ChooseNoteViewModel : FolderController {
 
     fun clearPresentationError() {}
 
+    /** Edits the texts of the presentations made by the cloud AI; null where there is no backend. */
+    val presentationEditor: PresentationEditor? get() = null
+
+    /** Opens the edit screen of a presentation. */
+    fun editPresentation(id: String, title: String) {
+        presentationEditor?.open(id, title)
+    }
+
     val menuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>>
 
     val menuItemsState: StateFlow<ResultData<List<MenuItem>>>

@@ -18,6 +18,8 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
+import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
 import io.writeopia.api.documents.webpresentation.generation.HttpPageRenderer
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationJobApi
@@ -251,6 +253,72 @@ fun Routing.webPresentationsRoute(
                 HttpStatusCode.OK,
                 WebPresentationsResponse(service.listWorkspace(workspaceId).map { it.toApi(it.id in favorites) })
             )
+        }
+    }
+
+    get("/${EndPoints.webPresentationContent()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            when (val result = service.content(workspaceId, presentationId)) {
+                is WebPresentationsService.Content.Found -> call.respond(
+                    HttpStatusCode.OK,
+                    WebPresentationContentResponse(editable = result.content != null, content = result.content)
+                )
+
+                else -> call.respond(
+                    HttpStatusCode.NotFound,
+                    WebPresentationContentResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            }
+        }
+    }
+
+    put("/${EndPoints.webPresentationContent()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@put
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<UpdateWebPresentationContentRequest>()
+            } catch (e: Exception) {
+                call.respond(HttpStatusCode.BadRequest, WebPresentationContentResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            val result = try {
+                service.updateContent(workspaceId, presentationId, userId, request.content)
+            } catch (e: Exception) {
+                logger.error("Updating the texts of presentation $presentationId failed", e)
+                call.respond(
+                    HttpStatusCode.InternalServerError,
+                    WebPresentationContentResponse(error = "The presentation could not be updated. Please try again.")
+                )
+                return@runIfMember
+            }
+            when (result) {
+                is WebPresentationsService.Content.Updated -> {
+                    val favorite = presentationId in service.favorites(userId, workspaceId)
+                    call.respond(
+                        HttpStatusCode.OK,
+                        WebPresentationContentResponse(
+                            editable = true,
+                            content = result.content,
+                            presentation = result.presentation.toApi(favorite),
+                        )
+                    )
+                }
+
+                is WebPresentationsService.Content.Invalid ->
+                    call.respond(HttpStatusCode.BadRequest, WebPresentationContentResponse(editable = true, error = result.message))
+
+                else -> call.respond(
+                    HttpStatusCode.NotFound,
+                    WebPresentationContentResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            }
         }
     }
 

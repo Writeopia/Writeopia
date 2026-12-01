@@ -2,6 +2,7 @@ package io.writeopia.api.documents.webpresentation
 
 import io.writeopia.api.documents.webpresentation.generation.DeckPrompts
 import io.writeopia.api.documents.webpresentation.generation.PageChecks
+import io.writeopia.api.documents.webpresentation.generation.PresentationContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,8 +12,14 @@ import kotlin.test.assertTrue
 
 class PageChecksTest {
 
-    private fun page(body: String, head: String = "") =
-        "<!doctype html><html><head>$head</head><body>$body<script>window.writeopiaDeck = {count: 2, current: () => 0, go: () => {}};</script></body></html>"
+    private val block =
+        "<script type=\"application/json\" id=\"writeopia-content\">" +
+            "{\"slides\":[{\"id\":\"s1\",\"fields\":[{\"key\":\"title\",\"text\":\"How to start a club today\"}]}]}</script>" +
+            PresentationContent.BINDING_SCRIPT
+
+    private fun page(body: String, head: String = "", content: String = block, bound: String = "<h2 data-wr=\"s1.title\"></h2>") =
+        "<!doctype html><html><head>$content$head</head><body>$bound$body" +
+            "<script>window.writeopiaDeck = {count: 2, current: () => 0, go: () => {}};</script></body></html>"
 
     @Test
     fun `a self-contained page with fonts and a CDN script passes`() {
@@ -31,7 +38,8 @@ class PageChecksTest {
                 "<script>fetch('https://x.io')</script></body></html>"
         )
 
-        assertEquals(4, problems.size)
+        // And the content block is missing.
+        assertEquals(5, problems.size)
         assertTrue(problems.all { it.hard })
         assertTrue(problems.any { it.text.contains("writeopiaDeck") })
         assertTrue(problems.any { it.text.contains("evil.example") })
@@ -49,6 +57,29 @@ class PageChecksTest {
     @Test
     fun `hosts are compared without case`() {
         assertEquals(emptyList(), PageChecks.static(page("<script src=\"https://CDN.jsdelivr.net/npm/a.js\"></script>")))
+    }
+
+    @Test
+    fun `the texts must live only in the content block, each drawn by an element`() {
+        assertTrue(PageChecks.static(page("", content = "")).any { it.hard && it.text.contains("content block") })
+        assertTrue(PageChecks.static(page("", bound = "")).any { it.hard && it.text.contains("no element shows them") })
+        assertTrue(PageChecks.static(page("<p data-wr=\"s9.extra\"></p>")).any { it.hard && it.text.contains("s9.extra") })
+        // Written in the page too: editing it wouldn't change what shows.
+        assertTrue(PageChecks.static(page("<p>How to start a club today</p>")).any { it.hard && it.text.contains("s1.title") })
+        // The <title> of the page may repeat it.
+        assertEquals(emptyList(), PageChecks.static(page("", head = "<title>How to start a club today</title>")))
+    }
+
+    @Test
+    fun `an element that doesn't show its text after loading is a hard problem`() {
+        val content = PresentationContent.extract(page(""))
+        val render = io.writeopia.backend.models.render.RenderResponse(
+            contract = true,
+            count = 2,
+            boundTexts = mapOf("s1.title" to "Something else"),
+        )
+        assertTrue(PageChecks.rendered(render, content).any { it.hard && it.text.contains("s1.title") })
+        assertTrue(PageChecks.rendered(render.copy(boundTexts = mapOf("s1.title" to "  How to start\n a club today ")), content).none { it.text.contains("s1.title") })
     }
 
     @Test

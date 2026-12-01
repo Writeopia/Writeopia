@@ -138,6 +138,7 @@ class NotesMenuKmpInjection private constructor(
             folderSync = provideDocumentSync(),
             eventSync = provideEventSync(),
             workspaceSync = WorkspaceInjection.singleton().provideWorkspaceSync(),
+            webPresentationsApi = WorkspaceInjection.singleton().provideWebPresentationsApi(),
         )
 
     @Composable
