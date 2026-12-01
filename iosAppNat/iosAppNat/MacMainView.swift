@@ -85,8 +85,7 @@ struct MacMainView: View {
     /// The document this tab shows, for Claude Code to come to it instead of opening it again:
     /// only while the documents screen is selected, since search and settings hide it.
     private func registerTab() {
-        let documentId = tab.selection == .documents ? router.shownDocumentId : nil
-        OpenTabs.shared.update(tab: tab.id, tabs: tabs, window: window, documentId: documentId)
+        tabs.register(tab, window: window)
     }
 
     /// A new tab of this window, on `place`.

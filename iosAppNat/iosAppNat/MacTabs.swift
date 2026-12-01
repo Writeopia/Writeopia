@@ -157,6 +157,13 @@ final class MacTabs {
         activeId = tabs[(activeIndex - 1 + tabs.count) % tabs.count].id
     }
 
+    /// Tells `OpenTabs` the document `tab` shows (none while search or settings hide it), so
+    /// Claude Code finds it even in a tab not drawn since the launch.
+    func register(_ tab: MacTab, window: NSWindow?) {
+        let documentId = tab.selection == .documents ? tab.router.shownDocumentId : nil
+        OpenTabs.shared.update(tab: tab.id, tabs: self, window: window, documentId: documentId)
+    }
+
     // MARK: - Saving
 
     /// What the window keeps to restore its tabs at the next launch; nil without a workspace.
@@ -249,6 +256,9 @@ struct MacTabsView: View {
         .onChange(of: tabs.stored(workspaceId: session.workspace?.id)) { _, stored in
             if let json = stored?.json { savedTabs = json }
         }
+        .onChange(of: window) { _, window in
+            for tab in tabs.tabs { tabs.register(tab, window: window) }
+        }
         .onDisappear {
             for tab in tabs.tabs { OpenTabs.shared.remove(tab.id) }
         }
@@ -266,9 +276,13 @@ struct MacTabsView: View {
         if let stored { tabs.restore(stored, workspaceId: session.workspace?.id) }
         legacyPlace = ""
         restored = true
-        // Every tab goes to its place now, not when first shown, so the strip names them.
+        // Every tab goes to its place now, not when first shown, so the strip names them and
+        // Claude Code finds their documents.
         Task {
-            for tab in tabs.tabs { await tab.applyPendingPlace(session: session) }
+            for tab in tabs.tabs {
+                await tab.applyPendingPlace(session: session)
+                tabs.register(tab, window: window)
+            }
         }
     }
 }
