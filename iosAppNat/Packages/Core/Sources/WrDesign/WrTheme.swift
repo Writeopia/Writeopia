@@ -226,12 +226,50 @@ nonisolated public enum WrTextStyle: CaseIterable, Sendable {
 }
 
 public extension View {
-    /// Font, tracking and line height of a v4 text style.
+    /// Font, tracking and line height of a v4 text style. On iOS and iPadOS the sizes follow the
+    /// reader's text size (Dynamic Type) like the system styles; the Mac has no such setting.
     func wrTextStyle(_ style: WrTextStyle) -> some View {
-        font(style.font)
-            .tracking(style.tracking)
+        modifier(WrTextStyleModifier(style: style))
+    }
+}
+
+private struct WrTextStyleModifier: ViewModifier {
+    let style: WrTextStyle
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        let scale = Self.scale(for: dynamicTypeSize)
+        let size = style.size * scale
+        return content
+            .font(style == .code
+                ? .system(size: size, weight: style.weight, design: .monospaced)
+                : .system(size: size, weight: style.weight))
+            .tracking(style.tracking * scale)
             // The system font's own line height is about 1.2 × the size.
-            .lineSpacing(max(0, style.lineHeight - style.size * 1.2))
+            .lineSpacing(max(0, (style.lineHeight - style.size * 1.2) * scale))
+    }
+
+    /// How much the system's body style grows at each text size, against the default (Large).
+    static func scale(for size: DynamicTypeSize) -> CGFloat {
+        #if os(macOS)
+        return 1
+        #else
+        switch size {
+        case .xSmall: return 14 / 17
+        case .small: return 15 / 17
+        case .medium: return 16 / 17
+        case .large: return 1
+        case .xLarge: return 19 / 17
+        case .xxLarge: return 21 / 17
+        case .xxxLarge: return 23 / 17
+        case .accessibility1: return 28 / 17
+        case .accessibility2: return 33 / 17
+        case .accessibility3: return 40 / 17
+        case .accessibility4: return 47 / 17
+        case .accessibility5: return 53 / 17
+        @unknown default: return 1
+        }
+        #endif
     }
 }
 

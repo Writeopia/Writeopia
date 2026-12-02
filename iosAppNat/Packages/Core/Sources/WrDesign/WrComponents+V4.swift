@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // Components of the v4 redesign. Each one matches a component of the Figma library (page
 // "01 Components · v4") with the same name without the `Wr` prefix: `WrPill` is `v4/Pill`.
@@ -587,42 +590,188 @@ public struct WrCard<Content: View>: View {
 
 /// A full-window onboarding step: the app background, an optional way back at the top and a
 /// card in the middle. Scrolls when the window is short.
-public struct WrOnboardingScreen<Content: View>: View {
+///
+/// Where the width is compact (iPhone, iPad in Slide Over or a narrow split) there is no card:
+/// the step fills the screen on the raised background, and the `footer` (the main action) stays
+/// at the bottom, above the keyboard. Elsewhere the footer ends the card.
+public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     private let width: CGFloat
     private let back: (title: LocalizedStringKey, action: () -> Void)?
     @ViewBuilder private let content: Content
+    @ViewBuilder private let footer: Footer
+    private let footerSpacing: CGFloat
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
 
     public init(
         width: CGFloat = 520,
         back: (title: LocalizedStringKey, action: () -> Void)? = nil,
-        @ViewBuilder content: () -> Content
+        footerSpacing: CGFloat = WrTheme.Space.s200,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder footer: () -> Footer
     ) {
         self.width = width
         self.back = back
+        self.footerSpacing = footerSpacing
         self.content = content()
+        self.footer = footer()
     }
 
     public var body: some View {
+        Group {
+            if isCompact {
+                compact
+            } else {
+                regular
+            }
+        }
+        .wrV4()
+    }
+
+    private var isCompact: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
+    private var hasFooter: Bool { Footer.self != EmptyView.self }
+
+    private var regular: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
+                    // The Mac window keeps the way back in its top corner, like the design.
+                    #if os(macOS)
                     if let back {
                         WrBackButton(back.title, action: back.action)
                             .padding(.bottom, WrTheme.Space.s300)
                     }
+                    #endif
                     Spacer(minLength: WrTheme.Space.s300)
-                    WrCard { content }
-                        .frame(maxWidth: width)
-                        .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                        // On an iPad's big screen the corner is far from the card: the way
+                        // back sits right above it.
+                        #if os(iOS)
+                        if let back {
+                            WrBackButton(back.title, action: back.action)
+                        }
+                        #endif
+                        card
+                    }
+                    .frame(maxWidth: width)
+                    .frame(maxWidth: .infinity)
                     Spacer(minLength: WrTheme.Space.s300)
                 }
                 .padding(WrTheme.Space.s300)
                 // At least the window's height, so the card sits in the middle.
                 .frame(minHeight: proxy.size.height)
+                .background { KeyboardDismissArea() }
             }
+            .keyboardDismissing()
         }
         .background(WrTheme.Colors.bgApp)
-        .wrV4()
+    }
+
+    @ViewBuilder
+    private var card: some View {
+        if hasFooter {
+            WrCard {
+                VStack(alignment: .leading, spacing: footerSpacing) {
+                    content
+                    VStack(spacing: WrTheme.Space.s100) {
+                        footer
+                    }
+                }
+            }
+        } else {
+            WrCard { content }
+        }
+    }
+
+    /// The phone: the step is the screen. 20 pt margins like the system's readable width.
+    private var compact: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let back {
+                        WrBackButton(back.title, action: back.action)
+                            .padding(.bottom, WrTheme.Space.s200)
+                    }
+                    content
+                }
+                .padding(.horizontal, Self.compactMargin)
+                .padding(.vertical, WrTheme.Space.s300)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .background { KeyboardDismissArea() }
+            }
+            .keyboardDismissing()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if hasFooter {
+                VStack(spacing: WrTheme.Space.s100) {
+                    footer
+                }
+                .padding(.horizontal, Self.compactMargin)
+                .padding(.top, WrTheme.Space.s150)
+                .padding(.bottom, WrTheme.Space.s200)
+                .frame(maxWidth: .infinity)
+                .background(WrTheme.Colors.bgRaised)
+            }
+        }
+        .background(WrTheme.Colors.bgRaised.ignoresSafeArea())
+    }
+
+    private static var compactMargin: CGFloat { WrTheme.Space.s200 + WrTheme.Space.s50 }
+}
+
+/// The empty part of an onboarding step: a tap there puts the keyboard away, like tapping
+/// outside a form in the system's own screens. It sits behind the fields, which keep their taps.
+private struct KeyboardDismissArea: View {
+    var body: some View {
+        #if os(iOS)
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture { WrKeyboard.dismiss() }
+        #else
+        Color.clear
+        #endif
+    }
+}
+
+private extension View {
+    /// The keyboard goes away as soon as the step is dragged, even when it is short enough not
+    /// to scroll (it still bounces, so the drag registers).
+    @ViewBuilder
+    func keyboardDismissing() -> some View {
+        #if os(iOS)
+        scrollDismissesKeyboard(.immediately)
+            .scrollBounceBehavior(.always, axes: .vertical)
+        #else
+        self
+        #endif
+    }
+}
+
+/// Puts the keyboard away, whichever field has it.
+public enum WrKeyboard {
+    @MainActor
+    public static func dismiss() {
+        #if canImport(UIKit)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+    }
+}
+
+public extension WrOnboardingScreen where Footer == EmptyView {
+    init(
+        width: CGFloat = 520,
+        back: (title: LocalizedStringKey, action: () -> Void)? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(width: width, back: back, content: content, footer: { EmptyView() })
     }
 }
 
@@ -957,6 +1106,17 @@ public struct WrSpaceCard: View {
         case accent
     }
 
+    /// How much of the card is drawn, so both spaces fit on one screen whatever its size.
+    public enum Density: Sendable {
+        /// Everything: the models, the benefits, the action and its footnote (Mac, iPad).
+        case regular
+        /// The title block and the action, without the models and the benefits.
+        case compact
+        /// One row: the icon, the eyebrow and status, the title and the description, and a
+        /// chevron; the whole row is the action (iPhone).
+        case row
+    }
+
     private let eyebrow: LocalizedStringKey
     private let title: LocalizedStringKey
     private let description: LocalizedStringKey
@@ -969,7 +1129,13 @@ public struct WrSpaceCard: View {
     private let footnote: LocalizedStringKey
     private let isHighlighted: Bool
     private let isDimmed: Bool
+    private let density: Density
+    private let spreadsHeight: Bool
     private let actionIdentifier: String
+    #if os(iOS)
+    /// When the finger went down on the card, to tell a tap from a hold.
+    @State private var pressedAt: Date?
+    #endif
     private let onHover: (Bool) -> Void
     private let action: () -> Void
 
@@ -986,6 +1152,8 @@ public struct WrSpaceCard: View {
         footnote: LocalizedStringKey,
         isHighlighted: Bool,
         isDimmed: Bool,
+        density: Density = .regular,
+        spreadsHeight: Bool = false,
         actionIdentifier: String,
         onHover: @escaping (Bool) -> Void = { _ in },
         action: @escaping () -> Void
@@ -1002,19 +1170,125 @@ public struct WrSpaceCard: View {
         self.footnote = footnote
         self.isHighlighted = isHighlighted
         self.isDimmed = isDimmed
+        self.density = density
+        self.spreadsHeight = spreadsHeight
         self.actionIdentifier = actionIdentifier
         self.onHover = onHover
         self.action = action
     }
 
     public var body: some View {
+        #if os(iOS)
+        // Touch: the whole card is a button. A tap enters. Holding it down does what the pointer
+        // does on the Mac (highlight it, dim the other, light or darken the room) for as long as
+        // the finger stays; lifting it after a hold only ends the preview, and scrolling away
+        // cancels, like any button. VoiceOver's activation has no press, so it enters.
+        Button(action: tapped) {
+            card
+        }
+        .buttonStyle(SpaceCardPressStyle(onPress: pressChanged))
+        .onHover(perform: onHover)
+        .accessibilityLabel(Text(actionTitle))
+        .accessibilityHint(Text(description))
+        .accessibilityIdentifier(actionIdentifier)
+        #else
+        card
+            .contentShape(shape)
+            .onTapGesture(perform: action)
+            .onHover(perform: onHover)
+            .accessibilityElement(children: .contain)
+        #endif
+    }
+
+    private var isCompact: Bool { density != .regular }
+
+    @ViewBuilder
+    private var card: some View {
+        if density == .row {
+            framed(rowContent, padding: WrTheme.Space.s300)
+        } else {
+            framed(stackedContent, padding: isCompact ? WrTheme.Space.s300 : WrTheme.Space.s400)
+        }
+    }
+
+    private var iconTile: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.iconPrimary)
+            .frame(width: 40, height: 40)
+            .background(tone == .accent ? WrTheme.Colors.accentSubtle : WrTheme.Colors.bgHover, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
+    }
+
+    private var eyebrowColor: Color {
+        tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.textTertiary
+    }
+
+    /// The iPhone's card: one row, read at a glance, both spaces on the first screen.
+    private var rowContent: some View {
+        HStack(alignment: .center, spacing: WrTheme.Space.s200) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: WrTheme.Space.s200) {
+                    iconTile
+                    VStack(alignment: .leading, spacing: WrTheme.Space.s50) {
+                        Text(eyebrow)
+                            .textCase(.uppercase)
+                            .wrTextStyle(.overline)
+                            .foregroundStyle(eyebrowColor)
+                        Text(title)
+                            .wrTextStyle(.headingSmall)
+                            .foregroundStyle(WrTheme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text(description)
+                    .wrTextStyle(.bodySmall)
+                    .foregroundStyle(WrTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(2)
+                    .padding(.top, WrTheme.Space.s200)
+                // The footnote only where it fits whole beside the status; never cut.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: WrTheme.Space.s100) {
+                        status
+                        Text(footnote)
+                            .wrTextStyle(.bodySmall)
+                            .foregroundStyle(WrTheme.Colors.textTertiary)
+                            .fixedSize()
+                    }
+                    status
+                }
+                .padding(.top, WrTheme.Space.s200)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(isHighlighted ? WrTheme.Colors.accent : WrTheme.Colors.iconSecondary)
+                .accessibilityHidden(true)
+        }
+        // Rows side by side share a height: the chevrons sit at the same place in both.
+        .frame(maxHeight: .infinity)
+        .multilineTextAlignment(.leading)
+    }
+
+    private func framed(_ content: some View, padding: CGFloat) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(WrTheme.Colors.bgRaised, in: shape)
+            .overlay {
+                shape.strokeBorder(isHighlighted ? WrTheme.Colors.accent : WrTheme.Colors.borderDefault, lineWidth: isHighlighted ? 2 : 1)
+            }
+            .wrElevation(isHighlighted ? .dialog : .raised)
+            .opacity(isDimmed ? 0.6 : 1)
+            .animation(.easeInOut(duration: 0.2), value: isHighlighted)
+            .animation(.easeInOut(duration: 0.2), value: isDimmed)
+    }
+
+    private var stackedContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: systemImage)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.iconPrimary)
-                    .frame(width: 40, height: 40)
-                    .background(tone == .accent ? WrTheme.Colors.accentSubtle : WrTheme.Colors.bgHover, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
+                iconTile
                 Spacer()
                 status
             }
@@ -1023,11 +1297,16 @@ public struct WrSpaceCard: View {
                 eyebrow: eyebrow,
                 title: title,
                 subtitle: description,
-                eyebrowColor: tone == .accent ? WrTheme.Colors.accent : WrTheme.Colors.textTertiary
+                eyebrowColor: eyebrowColor,
+                titleStyle: isCompact ? .headingMedium : .headingLarge
             )
-            .padding(.top, WrTheme.Space.s300)
+            .padding(.top, isCompact ? WrTheme.Space.s200 : WrTheme.Space.s300)
 
-            if !models.isEmpty {
+            // A card made taller than its content (iPad upright) shares the extra height
+            // between its sections instead of leaving it all above the action.
+            if spreadsHeight { Spacer(minLength: 0) }
+
+            if !models.isEmpty && !isCompact {
                 Text("AI models")
                     .textCase(.uppercase)
                     .wrTextStyle(.overline)
@@ -1039,17 +1318,22 @@ public struct WrSpaceCard: View {
                 .padding(.top, WrTheme.Space.s100)
             }
 
-            WrDivider()
-                .padding(.vertical, WrTheme.Space.s300)
+            // On a phone the description says enough; the list would push the second space
+            // off the screen.
+            if spreadsHeight { Spacer(minLength: 0) }
 
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(benefits.enumerated()), id: \.offset) { WrCheckItem($0.element) }
+            if !isCompact {
+                WrDivider()
+                    .padding(.vertical, WrTheme.Space.s300)
+
+                VStack(alignment: .leading, spacing: spreadsHeight ? WrTheme.Space.s150 : 10) {
+                    ForEach(Array(benefits.enumerated()), id: \.offset) { WrCheckItem($0.element) }
+                }
             }
 
-            Spacer(minLength: WrTheme.Space.s400)
+            Spacer(minLength: isCompact ? WrTheme.Space.s300 : WrTheme.Space.s400)
 
-            WrButton(actionTitle, kind: isHighlighted ? .primary : .secondary, fillsWidth: true, action: action)
-                .accessibilityIdentifier(actionIdentifier)
+            actionButton
 
             Text(footnote)
                 .wrTextStyle(.bodySmall)
@@ -1057,23 +1341,55 @@ public struct WrSpaceCard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, WrTheme.Space.s100)
         }
-        .padding(WrTheme.Space.s400)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(WrTheme.Colors.bgRaised, in: shape)
-        .overlay {
-            shape.strokeBorder(isHighlighted ? WrTheme.Colors.accent : WrTheme.Colors.borderDefault, lineWidth: isHighlighted ? 2 : 1)
-        }
-        .wrElevation(isHighlighted ? .dialog : .raised)
-        .opacity(isDimmed ? 0.6 : 1)
-        .contentShape(shape)
-        .onTapGesture(perform: action)
-        .onHover(perform: onHover)
-        .accessibilityElement(children: .contain)
-        .animation(.easeInOut(duration: 0.2), value: isHighlighted)
-        .animation(.easeInOut(duration: 0.2), value: isDimmed)
+    }
+
+    #if os(iOS)
+    /// Longer than this, a press is a hold (the preview), not a tap.
+    private static let holdDuration: TimeInterval = 0.4
+
+    private func pressChanged(_ isPressed: Bool) {
+        if isPressed { pressedAt = .now }
+        onHover(isPressed)
+    }
+
+    private func tapped() {
+        let held = pressedAt.map { Date.now.timeIntervalSince($0) } ?? 0
+        pressedAt = nil
+        guard held < Self.holdDuration else { return }
+        action()
+    }
+    #endif
+
+    /// The action at the foot of the card. Inside the card's own button on iOS it is only drawn
+    /// (a button in a button would take the touch from the card).
+    @ViewBuilder
+    private var actionButton: some View {
+        #if os(iOS)
+        WrButton(actionTitle, kind: isHighlighted ? .primary : .secondary, fillsWidth: true, action: action)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        #else
+        WrButton(actionTitle, kind: isHighlighted ? .primary : .secondary, fillsWidth: true, action: action)
+            .accessibilityIdentifier(actionIdentifier)
+        #endif
     }
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: WrTheme.Radius.xl)
     }
 }
+
+#if os(iOS)
+/// Reports when a space card is held down, so the screen reacts like the pointer over it on the
+/// Mac; draws nothing of its own.
+private struct SpaceCardPressStyle: ButtonStyle {
+    let onPress: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, isPressed in onPress(isPressed) }
+    }
+}
+#endif

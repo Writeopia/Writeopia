@@ -19,16 +19,25 @@ public struct AiSetupContent: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: WrTheme.Space.s150) {
             appleIntelligenceCard
+
+            // Ollama and llmman run on a computer; iPhone and iPad only have Apple Intelligence.
+            #if os(macOS)
             localAiCard
 
             if session.aiProvider == .ollama {
                 downloadProgress
                 manualConfiguration
             }
+            #endif
         }
         .accessibilityIdentifier("setup.ai.provider")
         .onAppear {
+            #if os(macOS)
             if case .idle = config.models { config.retryModels() }
+            #else
+            // The only choice here: a local AI picked on another device doesn't apply.
+            if session.aiProvider == .ollama { session.aiProvider = .appleIntelligence }
+            #endif
         }
         .onChange(of: scenePhase) { _, phase in
             // Back from the system settings: the user may have turned Apple Intelligence on.

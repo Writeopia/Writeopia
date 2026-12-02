@@ -3,7 +3,8 @@ import WrDesign
 import WrSession
 
 /// "Choose your space": the private (offline) space or the open (connected) space, on the v4
-/// design. The two cards sit side by side when the window is wide and stack when it's narrow.
+/// design. The two cards sit side by side when the window is wide and stack when it's narrow;
+/// on iPhone and iPad the whole choice always fits the first screen.
 ///
 /// Pointing at a card highlights it and dims the other. Pointing at the private space also
 /// turns the whole screen dark, "nothing ever leaves the room"; the open space keeps it light.
@@ -16,7 +17,7 @@ public struct SpaceChoiceView: View {
     }
 }
 
-private enum HoveredSpace {
+private enum HoveredSpace: Hashable {
     case none
     case privateSpace
     case openSpace
@@ -111,32 +112,50 @@ private struct SpaceChoiceLayout: View {
     @Environment(\.colorScheme) private var systemScheme
     @State private var hovered: HoveredSpace = .none
     @State private var pointerX: CGFloat?
+    /// Where each card's middle is across the screen: a touch has no pointer, so the lantern
+    /// swings to the card that is held.
+    @State private var cardCenters: [HoveredSpace: CGFloat] = [:]
 
     var body: some View {
-        Group {
-            if isWideLayout {
-                VStack(alignment: .leading, spacing: WrTheme.Space.s400) {
-                    header
-                    HStack(alignment: .top, spacing: WrTheme.Space.s300) {
-                        cards
+        GeometryReader { proxy in
+            #if os(iOS)
+            firstScreen(in: proxy.size)
+            #else
+            ScrollView {
+                Group {
+                    if isWideLayout {
+                        sideBySide(.regular, header: .large)
+                    } else {
+                        stacked(.regular, header: .large)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(WrTheme.Space.s400)
-                .frame(maxWidth: 1024)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
-                        header
-                        cards
-                    }
-                    .padding(WrTheme.Space.s300)
-                    .frame(maxWidth: 700)
-                    .frame(maxWidth: .infinity)
-                }
+                .frame(maxWidth: .infinity)
+                // At least the window's height, so the content sits in the middle; it scrolls
+                // when the window is short.
+                .frame(minHeight: proxy.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            #endif
         }
+        #if os(iOS)
+        // There is no navigation bar here: a band of material under the status bar keeps the
+        // scrolled title from running under the time.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
+                // The material keeps the system's light look; in the dark room the band goes
+                // so the dark stays even.
+                .opacity(hovered == .privateSpace ? 0 : 1)
+        }
+        // While the dark room is held the whole window goes dark, so the status bar turns
+        // light with it. Hiding the bar instead would shrink the safe area on iPad and make
+        // the content jump.
+        .onChange(of: hovered) { _, hovered in
+            ScreenColorScheme.shared.override = hovered == .privateSpace ? .dark : nil
+        }
+        .onDisappear { ScreenColorScheme.shared.override = nil }
+        #endif
         .background {
             ZStack {
                 WrTheme.Colors.bgApp
@@ -159,21 +178,121 @@ private struct SpaceChoiceLayout: View {
         .animation(.easeInOut(duration: 0.35), value: hovered)
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
-            WrBrandMark()
-
-            WrTitleBlock(
-                eyebrow: "Choose your space",
-                title: "Where are you writing today?",
-                subtitle: "You can have both and switch anytime in Settings › Account.",
-                titleStyle: isWideLayout ? .displayLarge : .headingXL
-            )
+    #if os(iOS)
+    /// iPhone and iPad: the whole choice on the first screen, never scrolled. The fullest
+    /// layout that fits the screen is drawn: the Mac's cards side by side where there is room
+    /// (iPad), lighter cards, then one row per space (iPhone), side by side when the phone is
+    /// on its side. Only text sizes too large for any of them scroll.
+    private func firstScreen(in size: CGSize) -> some View {
+        let roomForTwo = size.width >= 600
+        return ViewThatFits(in: .vertical) {
+            if roomForTwo {
+                filling(in: size)
+                sideBySide(.regular, header: .large)
+                sideBySide(.compact, header: .large)
+                sideBySide(.compact, header: .medium)
+            }
+            // A phone always gets the rows, whatever its size, so every iPhone looks the same.
+            if roomForTwo {
+                stacked(.compact, header: .large)
+            }
+            stacked(.row, header: .large)
+            stacked(.row, header: .medium)
+            if roomForTwo {
+                sideBySide(.row, header: .small)
+            }
+            stacked(.row, header: .small)
+            ScrollView {
+                stacked(.row, header: .medium)
+                    .frame(minHeight: size.height)
+            }
         }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// The iPad: the Mac's cards side by side, grown with the free height (up to a limit) so
+    /// the screen upright isn't half empty; the content stays in the middle.
+    private func filling(in size: CGSize) -> some View {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s500) {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+                WrBrandMark(size: 40)
+                titleBlock(.displayLarge)
+            }
+            GrowsUpTo(limit: 640, extra: 180) {
+                HStack(alignment: .top, spacing: WrTheme.Space.s300) {
+                    cards(.regular, spreadsHeight: true)
+                }
+            }
+        }
+        .padding(WrTheme.Space.s500)
+        .frame(maxWidth: 1024)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    #endif
+
+    private enum HeaderSize {
+        case large, medium, small
+    }
+
+    private func sideBySide(_ density: WrSpaceCard.Density, header size: HeaderSize) -> some View {
+        VStack(alignment: .leading, spacing: density == .regular ? WrTheme.Space.s400 : WrTheme.Space.s300) {
+            header(size)
+            HStack(alignment: .top, spacing: density == .row ? WrTheme.Space.s200 : WrTheme.Space.s300) {
+                cards(density)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(density == .row ? WrTheme.Space.s300 : WrTheme.Space.s400)
+        .frame(maxWidth: 1024)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func stacked(_ density: WrSpaceCard.Density, header size: HeaderSize) -> some View {
+        VStack(alignment: .leading, spacing: size == .large ? WrTheme.Space.s300 : WrTheme.Space.s200) {
+            header(size)
+            VStack(spacing: density == .row ? WrTheme.Space.s200 : WrTheme.Space.s300) {
+                cards(density)
+            }
+        }
+        .padding(size == .small ? WrTheme.Space.s200 : WrTheme.Space.s300)
+        .frame(maxWidth: 700)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
-    private var cards: some View {
+    private func header(_ size: HeaderSize) -> some View {
+        switch size {
+        case .large:
+            VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+                WrBrandMark()
+                titleBlock(isWideLayout ? .displayLarge : .headingXL)
+            }
+        case .medium:
+            VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                WrBrandMark(size: 28)
+                titleBlock(.headingLarge)
+            }
+        case .small:
+            HStack(alignment: .top, spacing: WrTheme.Space.s200) {
+                WrBrandMark(size: 28)
+                titleBlock(.headingMedium)
+            }
+        }
+    }
+
+    private func titleBlock(_ style: WrTextStyle) -> some View {
+        WrTitleBlock(
+            eyebrow: "Choose your space",
+            title: "Where are you writing today?",
+            subtitle: "You can have both and switch anytime in Settings › Account.",
+            titleStyle: style
+        )
+    }
+
+    @ViewBuilder
+    private func cards(_ density: WrSpaceCard.Density, spreadsHeight: Bool = false) -> some View {
         WrSpaceCard(
             eyebrow: "Private space",
             title: "Nothing ever leaves the room.",
@@ -181,16 +300,19 @@ private struct SpaceChoiceLayout: View {
             systemImage: "lock",
             tone: .neutral,
             status: WrPill("Offline", kind: .neutral),
-            models: ["llama3", "mistral", "deepseek-r1"],
-            benefits: ["Works fully offline", "Plain files in a folder you pick", "AI runs on this computer"],
+            models: Self.privateModels,
+            benefits: Self.privateBenefits,
             actionTitle: "Enter private space",
             footnote: "No account needed",
             isHighlighted: hovered == .privateSpace,
             isDimmed: hovered == .openSpace,
+            density: density,
+            spreadsHeight: spreadsHeight,
             actionIdentifier: "space.private",
             onHover: { hover(.privateSpace, $0) },
             action: session.chooseOfflineSpace
         )
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { cardCenters[.privateSpace] = $0 }
 
         WrSpaceCard(
             eyebrow: "Open space",
@@ -205,17 +327,57 @@ private struct SpaceChoiceLayout: View {
             footnote: "Sign in or create an account",
             isHighlighted: hovered == .openSpace,
             isDimmed: hovered == .privateSpace,
+            density: density,
+            spreadsHeight: spreadsHeight,
             actionIdentifier: "space.open",
             onHover: { hover(.openSpace, $0) },
             action: session.chooseOnlineSpace
         )
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { cardCenters[.openSpace] = $0 }
     }
+
+    // The private space's AI is Ollama or llmman on the Mac and Apple Intelligence on iPhone
+    // and iPad, which have no folder to pick either.
+    #if os(macOS)
+    private static let privateModels = ["llama3", "mistral", "deepseek-r1"]
+    private static let privateBenefits: [LocalizedStringKey] = ["Works fully offline", "Plain files in a folder you pick", "AI runs on this computer"]
+    #else
+    private static let privateModels = ["apple intelligence"]
+    private static let privateBenefits: [LocalizedStringKey] = ["Works fully offline", "Documents stay on this device", "AI runs on this device"]
+    #endif
 
     private func hover(_ space: HoveredSpace, _ isHovering: Bool) {
         if isHovering {
             hovered = space
+            #if os(iOS)
+            // A held card: the lantern swings over it, as it follows the pointer on the Mac.
+            if let center = cardCenters[space] {
+                withAnimation(.easeOut(duration: 0.6)) { pointerX = center }
+            }
+            #endif
         } else if hovered == space {
             hovered = .none
         }
     }
 }
+
+#if os(iOS)
+/// Gives its content the free height, but no more than `extra` above what it needs nor taller
+/// than `limit`, and never less than it needs: the iPad's cards grow into an empty screen
+/// without turning into tall, half-empty boxes; the rest stays margin around them.
+private struct GrowsUpTo: Layout {
+    let limit: CGFloat
+    let extra: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let ideal = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let height = max(ideal.height, min(proposal.height ?? ideal.height, limit, ideal.height + extra))
+        return content.sizeThatFits(ProposedViewSize(width: proposal.width, height: height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+#endif

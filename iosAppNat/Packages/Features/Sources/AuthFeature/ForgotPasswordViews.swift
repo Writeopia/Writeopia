@@ -91,128 +91,177 @@ final class ForgotPasswordViewModel {
 struct ForgotPasswordEmailView: View {
     @Bindable var viewModel: ForgotPasswordViewModel
     let onCodeSent: () -> Void
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        AuthFormContainer(
+        AuthStepScreen(
             title: "Reset your password",
-            subtitle: "Enter the email of your account and we'll send you a code."
+            subtitle: Text("Enter the email of your account and we'll send you a code.")
         ) {
-            WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .email)
-                .accessibilityIdentifier("forgot.email")
+            AuthField("Email") {
+                WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .email)
+                    .focused($isFocused)
+                    .submitLabel(.send)
+                    .onSubmit(sendCode)
+                    .accessibilityIdentifier("forgot.email")
+            }
 
             WrErrorText(viewModel.errorMessage)
-
-            WrPrimaryButton("Send code", isLoading: viewModel.isLoading) {
-                Task {
-                    if await viewModel.sendCode() {
-                        onCodeSent()
-                    }
-                }
-            }
-            .disabled(!viewModel.canSendCode)
+        } footer: {
+            WrPrimaryButton("Send code", isLoading: viewModel.isLoading, action: sendCode)
+                .disabled(!viewModel.canSendCode)
+                .accessibilityIdentifier("forgot.sendCode")
         }
-        .navigationTitle("Password recovery")
+        .defaultFocus($isFocused, true)
+        .animation(.default, value: viewModel.errorMessage)
+    }
+
+    private func sendCode() {
+        guard viewModel.canSendCode else { return }
+        Task {
+            if await viewModel.sendCode() {
+                onCodeSent()
+            }
+        }
     }
 }
 
 struct ForgotPasswordCodeView: View {
     @Bindable var viewModel: ForgotPasswordViewModel
     let onCodeVerified: () -> Void
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        AuthFormContainer(
+        AuthStepScreen(
             title: "Check your inbox",
-            subtitle: "If \(viewModel.email) has an account, we sent a code to it."
+            subtitle: Text("If \(viewModel.email) has an account, we sent a code to it.")
         ) {
-            WrTextField("Code", text: $viewModel.code, systemImage: "number", kind: .code)
-                .accessibilityIdentifier("forgot.code")
-
-            WrErrorText(viewModel.errorMessage)
-
-            WrPrimaryButton("Verify code", isLoading: viewModel.isLoading) {
-                Task {
-                    if await viewModel.verifyCode() {
-                        onCodeVerified()
-                    }
+            AuthField("Code") {
+                WrTextField("Code", text: $viewModel.code, systemImage: "number", kind: .code)
+                    .focused($isFocused)
+                    .submitLabel(.continue)
+                    .onSubmit(verify)
+                    .accessibilityIdentifier("forgot.code")
+            } trailing: {
+                ResendButton(cooldown: viewModel.resendCooldown) {
+                    Task { await viewModel.resendCode() }
                 }
             }
-            .disabled(!viewModel.canVerifyCode)
 
-            ResendButton(cooldown: viewModel.resendCooldown) {
-                Task { await viewModel.resendCode() }
+            WrErrorText(viewModel.errorMessage)
+        } footer: {
+            WrPrimaryButton("Verify code", isLoading: viewModel.isLoading, action: verify)
+                .disabled(!viewModel.canVerifyCode)
+                .accessibilityIdentifier("forgot.verifyCode")
+        }
+        .defaultFocus($isFocused, true)
+        .animation(.default, value: viewModel.errorMessage)
+    }
+
+    private func verify() {
+        guard viewModel.canVerifyCode else { return }
+        Task {
+            if await viewModel.verifyCode() {
+                onCodeVerified()
             }
         }
-        .navigationTitle("Password recovery")
     }
 }
 
 struct ForgotPasswordNewPasswordView: View {
     @Bindable var viewModel: ForgotPasswordViewModel
     let onFinished: () -> Void
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case password
+        case repeatPassword
+    }
 
     var body: some View {
-        AuthFormContainer(title: "Choose a new password", subtitle: nil) {
-            WrTextField("New password", text: $viewModel.password, systemImage: "lock", kind: .newPassword)
-            PasswordStrengthView(validation: viewModel.passwordValidation)
+        // Once changed, the screen says so in its own title and the only way on is signing in.
+        AuthStepScreen(
+            title: viewModel.didResetPassword ? "Password changed" : "Choose a new password",
+            subtitle: viewModel.didResetPassword
+                ? Text("You can now sign in with your new password.")
+                : Text("For \(viewModel.email)."),
+            hasBack: !viewModel.didResetPassword
+        ) {
+            if viewModel.didResetPassword {
+                done
+            } else {
+                AuthField("New password") {
+                    WrTextField("New password", text: $viewModel.password, systemImage: "lock", kind: .newPassword)
+                        .focused($focusedField, equals: .password)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .repeatPassword }
+                        .accessibilityIdentifier("forgot.password")
+                }
+                PasswordStrengthView(validation: viewModel.passwordValidation)
 
-            WrTextField("Repeat password", text: $viewModel.repeatPassword, systemImage: "lock.rotation", kind: .newPassword)
+                AuthField("Repeat password") {
+                    WrTextField("Repeat password", text: $viewModel.repeatPassword, systemImage: "lock.rotation", kind: .newPassword)
+                        .focused($focusedField, equals: .repeatPassword)
+                        .submitLabel(.done)
+                        .onSubmit(reset)
+                        .accessibilityIdentifier("forgot.repeatPassword")
+                }
 
-            if !viewModel.repeatPassword.isEmpty && !viewModel.passwordsMatch {
-                WrErrorText(String(localized: "The passwords don't match."))
+                if !viewModel.repeatPassword.isEmpty && !viewModel.passwordsMatch {
+                    WrErrorText(String(localized: "The passwords don't match."))
+                }
+
+                WrErrorText(viewModel.errorMessage)
             }
-
-            WrErrorText(viewModel.errorMessage)
-
-            WrPrimaryButton("Reset password", isLoading: viewModel.isLoading) {
-                Task { _ = await viewModel.resetPassword() }
+        } footer: {
+            if viewModel.didResetPassword {
+                WrPrimaryButton("Sign in", action: onFinished)
+                    .accessibilityIdentifier("forgot.signIn")
+            } else {
+                WrPrimaryButton("Reset password", isLoading: viewModel.isLoading, action: reset)
+                    .disabled(!viewModel.canResetPassword)
+                    .accessibilityIdentifier("forgot.reset")
             }
-            .disabled(!viewModel.canResetPassword)
         }
-        .navigationTitle("Password recovery")
-        .alert("Password changed", isPresented: .constant(viewModel.didResetPassword)) {
-            Button("Sign in", action: onFinished)
-        } message: {
-            Text("You can now sign in with your new password.")
-        }
+        .defaultFocus($focusedField, .password)
+        .animation(.default, value: viewModel.errorMessage)
+        .animation(.default, value: viewModel.didResetPassword)
+    }
+
+    /// "Password changed", in place of the form: the title and subtitle say it, this only
+    /// marks it done. The way out is signing in again.
+    private var done: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.system(size: 44))
+            .foregroundStyle(WrTheme.Colors.success)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(Text("Password changed"))
+            .accessibilityIdentifier("forgot.done")
+    }
+
+    private func reset() {
+        guard viewModel.canResetPassword else { return }
+        focusedField = nil
+        Task { _ = await viewModel.resetPassword() }
     }
 }
 
+/// "Resend code", counting down after each send.
 struct ResendButton: View {
     let cooldown: Int
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        AuthLinkButton(action: action) {
             if cooldown > 0 {
                 Text("Resend code in \(cooldown)s")
+                    .foregroundStyle(WrTheme.Colors.textTertiary)
             } else {
                 Text("Resend code")
             }
         }
-            .font(.callout.weight(.semibold))
-            .tint(WrColors.accent)
-            .disabled(cooldown > 0)
-            .monospacedDigit()
-    }
-}
-
-struct AuthFormContainer<Content: View>: View {
-    let title: LocalizedStringKey
-    let subtitle: LocalizedStringKey?
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                WrScreenHeader(title: title, subtitle: subtitle)
-                    .padding(.bottom, 8)
-                content
-            }
-            .padding(24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .toolbarTitleDisplayMode(.inline)
+        .disabled(cooldown > 0)
+        .monospacedDigit()
+        .accessibilityIdentifier("auth.resend")
     }
 }
