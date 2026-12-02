@@ -1,5 +1,7 @@
 package io.writeopia.persistence.room.injection
 
+import io.writeopia.common.utils.persistence.daos.WebPresentationCommonDao
+import io.writeopia.persistence.room.data.daos.WebPresentationDaoDelegator
 import io.writeopia.common.utils.persistence.daos.DocumentTagCommonDao
 import io.writeopia.common.utils.persistence.daos.FolderCommonDao
 import io.writeopia.common.utils.persistence.daos.NotesConfigurationCommonDao
@@ -27,6 +29,9 @@ class AppRoomDaosInjection private constructor(
 
     override fun provideDocumentTagDao(): DocumentTagCommonDao =
         DocumentTagDaoDelegator(database.documentTagRoomDao())
+
+    override fun provideWebPresentationDao(): WebPresentationCommonDao =
+        WebPresentationDaoDelegator(database.webPresentationDao())
 
     override fun provideUserDao(): UserCommonDao = UserDaoDelegator(database.userDao())
 

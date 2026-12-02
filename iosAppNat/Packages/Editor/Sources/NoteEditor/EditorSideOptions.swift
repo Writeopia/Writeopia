@@ -21,7 +21,7 @@ struct EditorSideOptions: View {
     let onImageFilePicked: (URL) -> Void
     let onPublishClick: () -> Void
     let onDelete: () -> Void
-    /// Opens the presentations of the document (with the cloud AI, or Ollama on the Mac).
+    /// Opens the presentation sheet: the cloud AI publishes a deck of the document (online workspaces).
     var onPresentationClick: () -> Void = {}
     /// The name of the root folder in "Move to".
     var rootTitle: String = String(localized: "Documents")

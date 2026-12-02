@@ -2,8 +2,11 @@ package io.writeopia.claudecode.server
 
 import io.ktor.server.application.install
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.writeopia.claudecode.LiveReader
+import io.writeopia.claudecode.LiveSearch
 import io.writeopia.claudecode.LiveTags
 import io.writeopia.claudecode.LiveFolders
+import io.writeopia.claudecode.LivePresentations
 import io.writeopia.claudecode.ClaudeCodeBridge
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -104,17 +107,35 @@ class ClaudeCodeServer private constructor(
     companion object {
         private const val HOST = "127.0.0.1"
         private const val KEY_ENABLED = "enabled"
-        private const val MAX_BODY_BYTES = 4L * 1024 * 1024
+
+        // A presentation is sent whole (up to 3 MB of page, escaped in the JSON).
+        private const val MAX_BODY_BYTES = 8L * 1024 * 1024
 
         /**
          * Makes the server of the app and hands it to the settings; it starts right away when
          * the person had turned it on.
          */
-        fun install(appVersion: String, folders: LiveFolders? = null, tags: LiveTags? = null) {
+        fun install(
+            appVersion: String,
+            folders: LiveFolders? = null,
+            tags: LiveTags? = null,
+            search: LiveSearch? = null,
+            reader: LiveReader? = null,
+            presentations: LivePresentations? = null,
+        ) {
             if (ClaudeCodeConnection.controller != null) return
 
             val server = ClaudeCodeServer(
-                handler = McpHandler(LiveDocuments(folders = folders, tags = tags), serverVersion = appVersion),
+                handler = McpHandler(
+                    LiveDocuments(
+                        folders = folders,
+                        tags = tags,
+                        search = search,
+                        reader = reader,
+                        presentations = presentations,
+                    ),
+                    serverVersion = appVersion
+                ),
                 preferences = Preferences.userRoot().node("io/writeopia/claudecode"),
                 port = ClaudeCodeConnection.PORT,
             )

@@ -54,7 +54,6 @@ kotlin {
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":plugins:writeopia_serialization"))
                 implementation(project(":plugins:writeopia_network"))
-                implementation(project(":plugins:writeopia_presentation"))
                 implementation(project(":plugins:writeopia_import_document"))
                 implementation(project(":plugins:writeopia_persistence_sqldelight"))
 
@@ -112,6 +111,7 @@ kotlin {
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.mockk)
+                implementation(libs.ktor.client.mock)
                 // An in-memory database for the store of the presentations.
                 implementation(project(":application:core:persistence_sqldelight"))
                 implementation(libs.sqldelight.jvm)

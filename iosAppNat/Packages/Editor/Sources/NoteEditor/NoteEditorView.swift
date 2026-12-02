@@ -40,10 +40,7 @@ public struct NoteEditorView: View {
     @State private var aiCursorStepId: String?
     @State private var showMenu = false
     @State private var showPresentations = false
-    /// The presentation shown full screen (the phones; the Mac opens a window).
-    @State private var presentationShown: Presentation?
     #if os(macOS)
-    @Environment(\.openWindow) private var openWindow
     #endif
     @State private var showPublish = false
     @State private var showPremium = false
@@ -57,6 +54,7 @@ public struct NoteEditorView: View {
     @Environment(\.dismiss) private var dismiss
     /// Landscape: no navigation bar nor bottom menu, the side options instead.
     @Environment(\.isWideLayout) private var isWideLayout
+    @Environment(\.toolbarTabs) private var toolbarTabs
     @Environment(\.openEditors) private var openEditors
     /// Selection waiting for a URL. Kept here because the alert takes the focus from the text.
     @State private var sideTab: EditorSideOptions.SideTab?
@@ -80,7 +78,7 @@ public struct NoteEditorView: View {
         publishing: DocumentPublishing? = nil,
         imageUploader: ImageUploading? = nil,
         isPremium: Bool = false,
-        presentations: PresentationsSource? = nil,
+        webPresentations: WebPresentationPublishing? = nil,
         writingAgent: WritingAgentServing? = nil,
         imageGenerator: AiImageGenerating? = nil,
         headerImages: HeaderImagesAPI? = nil,
@@ -97,7 +95,7 @@ public struct NoteEditorView: View {
             publishing: publishing,
             imageUploader: imageUploader,
             isPremium: isPremium,
-            presentations: presentations,
+            webPresentations: webPresentations,
             writingAgent: writingAgent,
             imageGenerator: imageGenerator,
             headerImages: headerImages.map(HeaderImagesService.init(api:)),
@@ -337,13 +335,13 @@ public struct NoteEditorView: View {
         }
     }
 
-    /// A presentation opens in its own window on the Mac, and over the whole screen on the phones.
-    private func openPresentation(_ presentation: Presentation) {
-        #if os(macOS)
-        openWindow(value: PresentationWindowRef(presentationId: presentation.id))
-        #else
-        presentationShown = presentation
-        #endif
+    /// The presentation sheet, or the premium notice for an account the backend would refuse.
+    private func presentationsClick() {
+        if viewModel.presentationsNeedPremium {
+            showPremium = true
+        } else {
+            showPresentations = true
+        }
     }
 
     private func deleteDocument() {
@@ -480,7 +478,7 @@ public struct NoteEditorView: View {
                 onImageFilePicked: addImage(fileURL:),
                 onPublishClick: publishClick,
                 onDelete: deleteDocument,
-                onPresentationClick: { showPresentations = true },
+                onPresentationClick: presentationsClick,
                 rootTitle: rootTitle,
                 tab: $sideTab
             )
@@ -569,13 +567,17 @@ public struct NoteEditorView: View {
             .navigationTitle(viewModel.hasLoaded ? viewModel.title : fallbackTitle)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    TitleView(
-                        title: viewModel.hasLoaded ? viewModel.title : fallbackTitle,
-                        isLocked: viewModel.isLocked,
-                        isFavorite: viewModel.isFavorite,
-                        isPublished: viewModel.isPublished
-                    )
+                if let toolbarTabs {
+                    ToolbarTabsItem(toolbarTabs)
+                } else {
+                    ToolbarItem(placement: .principal) {
+                        TitleView(
+                            title: viewModel.hasLoaded ? viewModel.title : fallbackTitle,
+                            isLocked: viewModel.isLocked,
+                            isFavorite: viewModel.isFavorite,
+                            isPublished: viewModel.isPublished
+                        )
+                    }
                 }
                 if viewModel.hasLoaded {
                     ToolbarItem(placement: .primaryAction) {
@@ -603,7 +605,7 @@ public struct NoteEditorView: View {
                     viewModel: viewModel,
                     onPublishClick: publishClick,
                     onDelete: deleteDocument,
-                    onPresentationsClick: { showPresentations = true },
+                    onPresentationsClick: presentationsClick,
                     rootTitle: rootTitle
                 )
                     .wrSheetSize(width: 440, height: 560)
@@ -614,23 +616,10 @@ public struct NoteEditorView: View {
             }
             .sheet(isPresented: $showPresentations) {
                 if let presentations = viewModel.presentations {
-                    PresentationsSheet(viewModel: presentations, onOpen: openPresentation)
-                        .wrSheetSize(width: 440, height: 480)
+                    PresentationsSheet(viewModel: presentations)
+                        .wrSheetSize(width: 440, height: 360)
                 }
             }
-            #if os(iOS)
-            .fullScreenCover(item: $presentationShown) { presentation in
-                NavigationStack {
-                    PresentationView(presentation: presentation)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { presentationShown = nil }
-                                    .accessibilityIdentifier("presentation.done")
-                            }
-                        }
-                }
-            }
-            #endif
             .alert("Premium Feature", isPresented: $showPremium) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -807,7 +796,8 @@ extension NoteEditorView {
         LiveEditors.shared.attach(
             documentId: viewModel.documentId,
             manager: viewModel.writeopiaManager,
-            tagger: viewModel
+            tagger: viewModel,
+            owner: openEditors
         )
     }
 }

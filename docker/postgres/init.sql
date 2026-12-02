@@ -229,28 +229,43 @@ CREATE TABLE ai_usage (
 );
 
 -- Indexes for common query patterns
-CREATE TABLE presentation_entity (
+-- The presentations the cloud AI is making, in the background (WebPresentationJobEntity.sq).
+CREATE TABLE web_presentation_job_entity (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'generate',
+  status TEXT NOT NULL,
+  presentation_id TEXT,
+  error TEXT,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE INDEX idx_web_presentation_job_user_document ON web_presentation_job_entity(user_id, document_id);
+CREATE INDEX idx_web_presentation_job_user_created ON web_presentation_job_entity(user_id, created_at);
+CREATE INDEX idx_web_presentation_job_presentation ON web_presentation_job_entity(presentation_id);
+
+-- Presentations written as web pages (WebPresentationEntity.sq); the page is in the bucket.
+CREATE TABLE web_presentation_entity (
   id TEXT PRIMARY KEY,
   document_id TEXT NOT NULL,
   workspace_id TEXT NOT NULL,
+  folder_id TEXT NOT NULL DEFAULT 'root',
   user_id TEXT NOT NULL,
   title TEXT NOT NULL,
-  created_at BIGINT NOT NULL
+  url TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
 );
 
-CREATE TABLE presentation_step_entity (
-  id TEXT PRIMARY KEY,
+CREATE TABLE user_presentation_favorite_entity (
+  user_id TEXT NOT NULL,
   presentation_id TEXT NOT NULL,
-  slide_index INTEGER NOT NULL,
-  type INTEGER NOT NULL,
-  text TEXT,
-  checked BOOLEAN NOT NULL,
-  position NUMERIC NOT NULL,
-  url TEXT,
-  path TEXT,
-  tags TEXT NOT NULL,
-  spans TEXT NOT NULL,
-  background_color INTEGER
+  workspace_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, presentation_id)
 );
 
 CREATE INDEX idx_document_workspace_id ON document_entity(workspace_id);
@@ -268,8 +283,7 @@ CREATE INDEX IF NOT EXISTS idx_story_step_text_fts ON story_step_entity USING GI
 CREATE INDEX idx_workspace_to_user_user_id ON workspace_to_user(user_id);
 CREATE INDEX idx_sync_event_workspace_id ON sync_event(workspace_id);
 CREATE INDEX idx_ai_usage_user_id ON ai_usage(user_id);
-CREATE INDEX idx_presentation_document_id ON presentation_entity(document_id);
-CREATE INDEX idx_presentation_step_presentation_id ON presentation_step_entity(presentation_id);
+CREATE INDEX idx_web_presentation_workspace_document ON web_presentation_entity(workspace_id, document_id);
 CREATE INDEX idx_ai_usage_created_at ON ai_usage(created_at);
 CREATE INDEX idx_account_deletion_status ON account_deletion(status);
 CREATE INDEX idx_account_deletion_workspace_user_id ON account_deletion_workspace(user_id);

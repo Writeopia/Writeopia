@@ -28,7 +28,7 @@ struct RootView: View {
                 LocalFolderSetupView()
             case .ready:
                 #if os(macOS)
-                MacMainView()
+                MacTabsView()
                 #else
                 MainTabView()
                 #endif

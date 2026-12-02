@@ -66,7 +66,11 @@ class McpHandlerTest {
                 "finish_writing",
                 "list_folders",
                 "list_documents",
-                "create_folder"
+                "publish_presentation",
+                "list_presentations",
+                "create_folder",
+                "search_documents",
+                "read_document"
             ),
             tools.map {
                 it.jsonObject["name"]!!.jsonPrimitive.content

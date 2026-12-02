@@ -1,6 +1,7 @@
 package io.writeopia.features.search.repository
 
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.common.utils.DISCONNECTED_USER_ID
 import io.writeopia.features.search.api.SearchApi
 import io.writeopia.models.interfaces.search.FolderSearch
 import io.writeopia.sdk.models.document.Document
@@ -19,7 +20,6 @@ class SearchRepository(
     private val documentSearch: DocumentSearch,
     private val searchApi: SearchApi,
     private val authRepository: AuthRepository,
-    private val presentationSearch: PresentationSearch = PresentationSearch { _, _ -> emptyList() },
     private val documentContentSearch: DocumentContentSearch = DocumentContentSearch { _, _ -> emptyList() },
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,11 +48,6 @@ class SearchRepository(
                 }
             }
 
-        val presentationsFlow: Flow<List<SearchItem.PresentationInfo>> =
-            workspaceFlow.flatMapLatest { workspace ->
-                flow { emit(presentationSearch.search(query, workspace.id)) }
-            }
-
         // The documents with the words inside them, after the ones found by title.
         val contentFlow: Flow<List<SearchItem.DocumentInfo>> =
             workspaceFlow.flatMapLatest { workspace ->
@@ -62,10 +57,9 @@ class SearchRepository(
         return combine(
             foldersFlow,
             documentsFlow,
-            presentationsFlow,
             contentFlow
-        ) { folders, documents, presentations, byContent ->
-            mergeSearchItems((folders + documents).toSearchItems() + presentations, byContent)
+        ) { folders, documents, byContent ->
+            mergeSearchItems((folders + documents).toSearchItems(), byContent)
         }
     }
 
@@ -77,6 +71,11 @@ class SearchRepository(
 
         return authRepository.listenForWorkspace().flatMapLatest { workspace ->
             flow {
+                // The offline space lives on this device only: the backend has nothing of it.
+                if (workspace.id == DISCONNECTED_USER_ID) {
+                    emit(emptyList())
+                    return@flow
+                }
                 val results = searchApi.searchApi(query, workspace.id)
                 // A document found by its words comes with the matching step as its only content.
                 val documents = results.documents.map { document ->
@@ -86,14 +85,7 @@ class SearchRepository(
                         snippet = document.content.values.firstOrNull()?.text?.takeIf { it.isNotBlank() }
                     )
                 }.take(RESULTS_LIMIT)
-                val presentations = results.presentations.map { presentation ->
-                    SearchItem.PresentationInfo(
-                        id = presentation.id,
-                        label = presentation.title,
-                        documentId = presentation.documentId
-                    )
-                }
-                emit(documents + presentations)
+                emit(documents)
             }
         }
     }
@@ -148,12 +140,5 @@ sealed interface SearchItem {
         override val id: String,
         val label: String,
         val snippet: String? = null
-    ) : SearchItem
-
-    /** A presentation, opened over the document it was made from. */
-    data class PresentationInfo(
-        override val id: String,
-        val label: String,
-        val documentId: String
     ) : SearchItem
 }

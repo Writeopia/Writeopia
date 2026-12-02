@@ -2,6 +2,9 @@ package io.writeopia.claudecode
 
 import io.writeopia.sdk.export.DocumentToMarkdown
 import io.writeopia.claudecode.mcp.PlaceReport
+import io.writeopia.claudecode.mcp.SearchReport
+import io.writeopia.claudecode.mcp.ReadReport
+import io.writeopia.claudecode.mcp.ReadDocument
 import io.writeopia.claudecode.mcp.OpenDocument
 import io.writeopia.claudecode.mcp.FolderTree
 import io.writeopia.claudecode.mcp.DocumentSnapshot
@@ -10,6 +13,8 @@ import io.writeopia.claudecode.mcp.LiveDocument
 import io.writeopia.claudecode.mcp.LiveFolder
 import io.writeopia.claudecode.markdown.LiveMarkdown
 import io.writeopia.core.folders.sync.ContentLoadActivity
+import io.writeopia.core.presentations.api.WebPresentation
+import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.ui.manager.WriteopiaStateManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +42,12 @@ class LiveDocuments(
     private val folders: LiveFolders? = null,
     /** The tag catalogue of the workspace; null where the app has no tags. */
     private val tags: LiveTags? = null,
+    /** The global search of the app; null where Claude can't search. */
+    private val search: LiveSearch? = null,
+    /** Reads whole documents from the database; null where Claude can't read them. */
+    private val reader: LiveReader? = null,
+    /** Where presentations are published; null where the app can't publish them. */
+    private val presentations: LivePresentations? = null,
 ) {
     private val mutex = Mutex()
 
@@ -69,8 +80,19 @@ class LiveDocuments(
 
         data class HeaderImageSet(val documentId: String, val title: String, val url: String) : Outcome
 
+        /** [replaced]: the presentation was published before, its link stays the same. */
+        data class PresentationPublished(val presentation: WebPresentation, val replaced: Boolean) : Outcome
+
+        data class Presentations(val documentId: String, val presentations: List<WebPresentation>) : Outcome
+
         /** The text of get_current_place. */
         data class Place(val text: String) : Outcome
+
+        /** The text of search_documents. */
+        data class Found(val text: String) : Outcome
+
+        /** The text of read_document. */
+        data class Read(val text: String) : Outcome
 
         /** The person stopped Claude Code, in the middle of this call or a moment before it. */
         data object Stopped : Outcome
@@ -236,6 +258,69 @@ class LiveDocuments(
         Outcome.HeaderImageSet(manager.documentInfo.value.id, titleOf(manager), url)
     }
 
+    /**
+     * Publishes [html], a presentation of the document written as one web page, and answers with
+     * its public link. With [presentationId], the page replaces that presentation's (the link
+     * stays the same). Nothing is written in the document, so no AI mode: the editor stays free.
+     */
+    suspend fun publishPresentation(
+        documentId: String?,
+        title: String,
+        html: String,
+        presentationId: String?,
+        folderId: String? = null,
+    ): Outcome {
+        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't publish presentations.")
+        if (bridge.isRecentlyStopped()) return Outcome.Stopped
+        val size = html.encodeToByteArray().size
+        if (size > MAX_PRESENTATION_BYTES) {
+            return Outcome.Failed(
+                "The page has $size bytes; at most $MAX_PRESENTATION_BYTES can be published. Link big pictures " +
+                    "from https addresses instead of putting them inside the page."
+            )
+        }
+        val document = documentFor(documentId) ?: return noDocument()
+        val previous = presentationId?.trim()?.takeIf { it.isNotEmpty() }
+        val folder = folderId?.trim()?.takeIf { it.isNotEmpty() }
+        if (folder != null && folders != null && !folders.exists(folder)) return noFolder(folder)
+        // A new presentation goes next to its document; one published before keeps its folder.
+        val target = folder ?: if (previous == null) folderOfDocument(document) else null
+        // The folder lookups suspend: the person may have pressed Stop meanwhile.
+        if (bridge.isRecentlyStopped()) return Outcome.Stopped
+
+        return presentations.publish(document, title.trim(), html, previous, target).fold(
+            onSuccess = { presentation -> Outcome.PresentationPublished(presentation, replaced = previous != null) },
+            onFailure = { error -> Outcome.Failed(error.message ?: "The presentation could not be published.") },
+        )
+    }
+
+    /** The presentations of the document published so far. Only reads: no AI mode. */
+    suspend fun listPresentations(documentId: String?): Outcome {
+        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't publish presentations.")
+        val document = documentFor(documentId) ?: return noDocument()
+
+        return presentations.list(document).fold(
+            onSuccess = { list -> Outcome.Presentations(document, list) },
+            onFailure = { error -> Outcome.Failed(error.message ?: "The presentations could not be listed.") },
+        )
+    }
+
+    /** The folder of [documentId]: from the editor when it shows it, else from the folders; the top level when unknown. */
+    private suspend fun folderOfDocument(documentId: String): String =
+        bridge.current?.takeIf { it.isInitialized() && it.documentInfo.value.id == documentId }
+            ?.documentInfo?.value?.parentId?.takeIf { it.isNotBlank() }
+            ?: folders?.folderOf(documentId)?.takeIf { it.isNotBlank() }
+            ?: Folder.ROOT_PATH
+
+    /** [documentId], or the document open in the editor when it is left out. */
+    private fun documentFor(documentId: String?): String? =
+        documentId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: bridge.current?.takeIf { it.isInitialized() }?.documentInfo?.value?.id
+
+    private fun noDocument() = Outcome.Failed(
+        "No document is open in Writeopia. Pass the document_id of the document the presentation is about."
+    )
+
     /** The tag catalogue, to reuse tags before making new ones. Only reads: no AI mode. */
     suspend fun listTags(): Outcome {
         val tags = tags ?: return Outcome.Failed("This Writeopia app has no tags.")
@@ -341,6 +426,53 @@ class LiveDocuments(
         Outcome.Finished
     }
 
+    /** Finds documents by their title and their words, like the global search. Only reads. */
+    suspend fun search(query: String, limit: Int): Outcome {
+        val search = search ?: return Outcome.Failed("This Writeopia app can't search.")
+        if (SearchReport.tokens(query).isEmpty()) {
+            return Outcome.Failed("The query has no words to look for: pass one or more words.")
+        }
+        val matches = search.search(query)
+        val allFolders = folders?.list().orEmpty()
+        return Outcome.Found(SearchReport.describe(query, matches, allFolders, limit))
+    }
+
+    /**
+     * The whole document as Markdown, from [offset] on, without opening it. The document open in
+     * the editor is read from the editor, with what the person typed and isn't saved yet. Only
+     * reads: no AI mode, no banner.
+     */
+    suspend fun read(documentId: String, offset: Int): Outcome {
+        val id = documentId.trim()
+        // Kept as plain statements: an if/else expression ending in `?: return` here made
+        // ProGuard's optimizer fail on the desktop release build (StackGeneralizationException).
+        val onScreen = bridge.current?.takeIf { it.isInitialized() && it.documentInfo.value.id == id }
+        val reader = reader
+        if (onScreen == null && reader == null) {
+            return Outcome.Failed("This Writeopia app can't read documents.")
+        }
+        val document: ReadDocument? = if (onScreen != null) onScreenDocument(id, onScreen) else reader?.read(id)
+        if (document == null) {
+            return Outcome.Failed(
+                "Writeopia has no document with the id $id. Use a document_id from search_documents, " +
+                    "create_document or get_current_place."
+            )
+        }
+
+        val allFolders = folders?.list().orEmpty()
+        return Outcome.Read(ReadReport.describe(document, allFolders, offset))
+    }
+
+    private fun onScreenDocument(id: String, onScreen: WriteopiaStateManager): ReadDocument =
+        ReadDocument(
+            id = id,
+            title = titleOf(onScreen),
+            parentId = onScreen.documentInfo.value.parentId,
+            markdown = DocumentToMarkdown.parse(
+                onScreen.currentStory.value.stories.filterValues { step -> !step.ephemeral }
+            ),
+        )
+
     /** The folders, to choose where to write. Only reads: no AI mode, no banner. */
     suspend fun listFolders(): Outcome {
         val folders = folders ?: return Outcome.Failed("This Writeopia app can't list folders.")
@@ -416,7 +548,10 @@ class LiveDocuments(
                 .first { manager -> manager != null && manager.isInitialized() && accept(manager) }
         }
 
-    private companion object {
-        const val MAX_TAGS = 10
+    companion object {
+        private const val MAX_TAGS = 10
+
+        /** What the backend takes; the page is sent whole, in one request. */
+        const val MAX_PRESENTATION_BYTES = 3 * 1024 * 1024
     }
 }

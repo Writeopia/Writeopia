@@ -68,27 +68,24 @@ public enum MoveError: Error, Equatable {
 /// What the search of a workspace finds. Encoded like the backend's `SearchResponse`.
 public struct SearchResults: Decodable, Sendable {
     public var documents: [WrDocument]
-    public var presentations: [Presentation]
 
-    public init(documents: [WrDocument] = [], presentations: [Presentation] = []) {
+    public init(documents: [WrDocument] = []) {
         self.documents = documents
-        self.presentations = presentations
     }
 
     enum CodingKeys: String, CodingKey {
-        case documents, presentations
+        case documents
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         documents = try container.decodeIfPresent([WrDocument].self, forKey: .documents) ?? []
-        presentations = try container.decodeIfPresent([Presentation].self, forKey: .presentations) ?? []
     }
 
     /// `first` then `second` without repeating an id, like `mergeSearchItems` of the Compose app.
     /// For a document in both, the copy holding a step with the words of `query` wins wherever it
     /// came from: a document found by its title here and by its words on the backend shows the
-    /// words it was found by. Presentations keep the first copy.
+    /// words it was found by.
     public static func merged(_ first: SearchResults, _ second: SearchResults, query: String) -> SearchResults {
         let terms = SearchTerms(query)
         // The steps that hold prose: message, check item, list item, code block. The title is
@@ -113,13 +110,7 @@ public struct SearchResults: Decodable, Sendable {
             }
         }
 
-        var presentations: [Presentation] = []
-        var known = Set<String>()
-        for presentation in first.presentations + second.presentations where known.insert(presentation.id).inserted {
-            presentations.append(presentation)
-        }
-
-        return SearchResults(documents: documents, presentations: presentations)
+        return SearchResults(documents: documents)
     }
 }
 

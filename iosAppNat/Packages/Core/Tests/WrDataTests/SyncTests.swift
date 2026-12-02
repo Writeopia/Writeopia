@@ -639,32 +639,19 @@ final class FakeBackend: HTTPTransport {
         )
     }
 
-    @Test func oneRequestFindsTheDocumentsAndPresentationsWithTheOnesOnTheDevice() async throws {
+    @Test func oneRequestFindsTheDocuments() async throws {
         let backend = FakeBackend()
         let document = String(decoding: try JSONEncoder().encode(WrDocument(id: "doc", title: "Sky notes", workspaceId: "w", parentId: "root")), as: UTF8.self)
+        // An older backend still sends the presentations of the app's slides: they are ignored.
         backend.searchResponse = """
             {"documents":[\(document)],"presentations":[{"id":"cloud","documentId":"doc","title":"Sky deck","createdAt":5}]}
             """
         let repository = makeRepository(backend)
-        try await repository.savePresentation(Presentation(id: "device", documentId: "doc", title: "Sky by Ollama", createdAt: 3, slides: [Slide(title: "Sky")]))
 
         let found = try await repository.searchAll(query: "sky")
 
         #expect(backend.searchRequests == 1)
         #expect(found.documents.map(\.id) == ["doc"])
-        // The ones on this device first, then the backend's, like the Compose app.
-        #expect(found.presentations.map(\.id) == ["device", "cloud"])
-        #expect(found.presentations.allSatisfy { $0.slides.isEmpty })
-    }
-
-    @Test func offlineTheDeviceAnswers() async throws {
-        let backend = FakeBackend()
-        let repository = makeRepository(backend)
-        try await repository.savePresentation(Presentation(id: "device", documentId: "doc", title: "Sky by Ollama", createdAt: 3, slides: [Slide(title: "Sky")]))
-
-        let found = try await repository.searchAll(query: "sky")
-
-        #expect(found.presentations.map(\.id) == ["device"])
     }
 
     @Test func theDeviceAndTheBackendAreSearchedAndMerged() async throws {
@@ -729,14 +716,6 @@ final class FakeBackend: HTTPTransport {
         #expect(merged.documents[1].content.first?.text == "sky here")
     }
 
-    @Test func presentationsKeepTheFirstCopy() {
-        let first = SearchResults(presentations: [Presentation(id: "p", documentId: "a", title: "Here", createdAt: 1, slides: [])])
-        let second = SearchResults(presentations: [Presentation(id: "p", documentId: "a", title: "There", createdAt: 2, slides: []), Presentation(id: "q", documentId: "b", title: "Q", createdAt: 3, slides: [])])
-
-        let merged = SearchResults.merged(first, second, query: "x")
-
-        #expect(merged.presentations.map(\.title) == ["Here", "Q"])
-    }
 }
 
 @Suite struct DeleteDocumentTests {

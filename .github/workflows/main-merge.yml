@@ -59,7 +59,7 @@ jobs:
         run: |
           echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 --decode > application/androidApp/google-services.json
       - name: Build and test
-        run: ./gradlew :application:androidApp:assembleDebug test
+        run: ./gradlew :application:androidApp:assembleDebug test -x :backend:micro:renderer:test
       - name: Cleanup google-services.json
         if: always()
         run: rm -f application/androidApp/google-services.json

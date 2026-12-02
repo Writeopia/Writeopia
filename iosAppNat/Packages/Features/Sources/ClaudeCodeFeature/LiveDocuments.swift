@@ -197,6 +197,74 @@ public final class LiveDocuments: LiveDocumentsWriting {
     }
 
     /// The tag catalogue, to reuse tags before making new ones. Only reads: no AI mode.
+    /// Finds documents by their title and their words, like the global search: this device and
+    /// the backend at once (`searchAll`). Only reads: no AI mode, no banner.
+    public func search(query: String, limit: Int) async -> LiveOutcome {
+        guard !SearchReport.tokens(query).isEmpty else {
+            return .failed("The query has no words to look for: pass one or more words.")
+        }
+        guard let session = readySession() else {
+            return .failed("Writeopia could not search. Check that the app shows a workspace, not a sign-in screen.")
+        }
+
+        let found: [WrDocument]
+        do {
+            found = try await session.documents.searchAll(query: query).documents
+        } catch {
+            return .failed("Writeopia could not search: \(error.localizedDescription)")
+        }
+
+        // The passage: the first prose step holding the words, like the snippets of the search screen.
+        let terms = SearchTerms(query)
+        let matches = found.map { document in
+            SearchMatch(
+                documentId: document.id,
+                title: document.title,
+                parentId: document.parentId,
+                text: document.bodySteps.first { step in
+                    Self.proseTypes.contains(step.type.number) && step.text.map(terms.matches) == true
+                }?.text
+            )
+        }
+        let folders = ((try? await session.documents.allContents().folders) ?? [])
+            .filter { !$0.deleted }
+            .map { LiveFolder(id: $0.id, name: $0.title, parentId: $0.parentId) }
+        return .found(SearchReport.describe(query: query, matches: matches, folders: folders, limit: limit))
+    }
+
+    /// The whole document as Markdown, from `offset` on, without opening it. The document open in
+    /// the editor is read from the editor, with what the person typed and isn't saved yet; one
+    /// not on this device comes from the backend. Only reads: no AI mode, no banner.
+    public func read(documentId: String, offset: Int) async -> LiveOutcome {
+        let id = documentId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let session = readySession() else {
+            return .failed("Writeopia could not read the document. Check that the app shows a workspace, not a sign-in screen.")
+        }
+        guard let stored = try? await session.documents.document(id: id), !stored.deleted else {
+            return .failed(
+                "Writeopia has no document with the id \(id). Use a document_id from search_documents, " +
+                    "create_document or get_current_place."
+            )
+        }
+
+        let steps = editors.current.flatMap { $0.documentId == id ? $0.manager.documentContent : nil } ?? stored.content
+        let document = ReadDocument(
+            id: id,
+            title: stored.title,
+            parentId: stored.parentId,
+            markdown: DocumentToMarkdown.parse(steps)
+        )
+        let folders = ((try? await session.documents.allContents().folders) ?? [])
+            .filter { !$0.deleted }
+            .map { LiveFolder(id: $0.id, name: $0.title, parentId: $0.parentId) }
+        return .read(ReadReport.describe(document, folders: folders, offset: offset))
+    }
+
+    /// Message, check item, list item, code block: the steps the searches look into.
+    private static let proseTypes: Set<Int> = [
+        StoryType.text.number, StoryType.checkItem.number, StoryType.unorderedListItem.number, StoryType.codeBlock.number,
+    ]
+
     public func listTags() async -> LiveOutcome {
         guard let session = readySession() else { return Self.noWorkspace }
         do {
@@ -269,6 +337,84 @@ public final class LiveDocuments: LiveDocumentsWriting {
             )
         }
     }
+
+    /// Publishes `html`, a presentation of the document written as one web page, and answers with
+    /// its public link. With `presentationId`, the page replaces that presentation's (the link stays
+    /// the same). Nothing is written in the document, so no AI mode: the editor stays free.
+    public func publishPresentation(
+        documentId: String?,
+        title: String,
+        html: String,
+        presentationId: String?,
+        folderId: String?
+    ) async -> LiveOutcome {
+        if editors.isRecentlyStopped { return .stopped }
+        let size = html.utf8.count
+        guard size <= Self.maxPresentationBytes else {
+            return .failed(
+                "The page has \(size) bytes; at most \(Self.maxPresentationBytes) can be published. Link big pictures " +
+                    "from https addresses instead of putting them inside the page."
+            )
+        }
+        guard let document = documentFor(documentId) else { return Self.noDocument }
+        guard let session = readySession(), let publisher = session.webPresentations else { return .failed(Self.offline) }
+        let previous = presentationId?.trimmingCharacters(in: .whitespaces).nonEmpty
+        let folder = folderId?.trimmingCharacters(in: .whitespaces).nonEmpty
+        if let folder, !(await folderExists(folder, in: session)) { return Self.noFolder(folder) }
+        // A new presentation goes next to its document; one published before keeps its folder.
+        let target: String? = if let folder { folder } else if previous == nil { await folderOf(document, in: session) } else { nil }
+        // The folder lookups suspend: the person may have pressed Stop meanwhile.
+        if editors.isRecentlyStopped { return .stopped }
+
+        do {
+            let presentation = try await publisher.publish(
+                documentId: document,
+                title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                html: html,
+                presentationId: previous,
+                folderId: target
+            )
+            return .presentationPublished(presentation, replaced: previous != nil)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// The presentations of the document published so far. Only reads: no AI mode.
+    public func listPresentations(documentId: String?) async -> LiveOutcome {
+        guard let document = documentFor(documentId) else { return Self.noDocument }
+        guard let publisher = readySession()?.webPresentations else { return .failed(Self.offline) }
+        do {
+            return .presentations(documentId: document, try await publisher.presentations(ofDocument: document))
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// The folder of `documentId`; the top level when unknown.
+    private func folderOf(_ documentId: String, in session: AppSession) async -> String {
+        guard let document = try? await session.documents.document(id: documentId), !document.deleted else {
+            return Folder.rootId
+        }
+        return document.parentId?.nonEmpty ?? Folder.rootId
+    }
+
+    /// `documentId`, or the document open in the editor when it is left out.
+    private func documentFor(_ documentId: String?) -> String? {
+        documentId?.trimmingCharacters(in: .whitespaces).nonEmpty ?? editors.current?.documentId
+    }
+
+    private static let noDocument = LiveOutcome.failed(
+        "No document is open in Writeopia. Pass the document_id of the document the presentation is about."
+    )
+
+    /// Word for word `ApiLivePresentations.OFFLINE` of the Compose app.
+    static let offline =
+        "Presentations are published by the Writeopia cloud: the person must sign in to an online " +
+        "workspace (premium) in the app. The offline workspace can't publish."
+
+    /// What the backend takes; the page is sent whole, in one request.
+    static let maxPresentationBytes = 3 * 1024 * 1024
 
     private static let maxTags = 10
 

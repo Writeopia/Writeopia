@@ -14,6 +14,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
@@ -118,12 +119,42 @@ class McpHandler(
 
             LIST_TAGS -> documents.listTags()
 
+            READ -> {
+                val documentId = argument("document_id")?.takeIf { it.isNotBlank() }
+                    ?: return result(id, toolText("The document_id is required.", isError = true))
+                val offset = (arguments["offset"] as? JsonPrimitive)?.intOrNull ?: 0
+                documents.read(documentId, offset)
+            }
+
+            SEARCH -> {
+                val query = argument("query")?.takeIf { it.isNotBlank() }
+                    ?: return result(id, toolText("The query is required: the words to look for.", isError = true))
+                val limit = (arguments["limit"] as? JsonPrimitive)?.intOrNull ?: SearchReport.DEFAULT_LIMIT
+                documents.search(query, limit)
+            }
+
             ADD_TAGS -> {
                 val names = (arguments["tags"] as? JsonArray)
                     ?.mapNotNull { element -> (element as? JsonPrimitive)?.takeIf { it.isString }?.content }
                     ?: return result(id, toolText("The tags are required: a list of names.", isError = true))
                 documents.addTags(argument("document_id"), names)
             }
+
+            PUBLISH_PRESENTATION -> {
+                val title = argument("title")?.takeIf { it.isNotBlank() }
+                    ?: return result(id, toolText("The title is required.", isError = true))
+                val html = argument("html")?.takeIf { it.isNotBlank() }
+                    ?: return result(id, toolText("The html is required: the whole page of the presentation.", isError = true))
+                documents.publishPresentation(
+                    argument("document_id"),
+                    title,
+                    html,
+                    argument("presentation_id"),
+                    argument("folder_id"),
+                )
+            }
+
+            LIST_PRESENTATIONS -> documents.listPresentations(argument("document_id"))
 
             CREATE_FOLDER -> {
                 val folderName = argument("name")?.takeIf { it.isNotBlank() }
@@ -152,6 +183,10 @@ class McpHandler(
 
                 is LiveDocuments.Outcome.Place -> toolText(outcome.text)
 
+                is LiveDocuments.Outcome.Found -> toolText(outcome.text)
+
+                is LiveDocuments.Outcome.Read -> toolText(outcome.text)
+
                 is LiveDocuments.Outcome.Tags -> toolText(describeTags(outcome.tags))
 
                 is LiveDocuments.Outcome.Tagged -> toolText(describeTagged(outcome))
@@ -163,6 +198,10 @@ class McpHandler(
                 is LiveDocuments.Outcome.Folders -> toolText(FolderTree.describe(outcome.folders, outcome.currentFolderId))
 
                 is LiveDocuments.Outcome.Documents -> toolText(DocumentList.describe(outcome.folder, outcome.documents))
+
+                is LiveDocuments.Outcome.PresentationPublished -> toolText(describePublished(outcome))
+
+                is LiveDocuments.Outcome.Presentations -> toolText(describePresentations(outcome))
 
                 is LiveDocuments.Outcome.Failed -> toolText(outcome.reason, isError = true)
 
@@ -188,6 +227,31 @@ class McpHandler(
             if (tagged.already.isNotEmpty()) append(" It already had: ${tagged.already.joinToString(", ")}.")
         }
     }
+
+    private fun describePublished(published: LiveDocuments.Outcome.PresentationPublished): String {
+        val presentation = published.presentation
+        return if (published.replaced) {
+            "Published the new version of \"${presentation.title}\" (presentation_id: ${presentation.id}), " +
+                "in the folder ${presentation.folderId}: " +
+                "${presentation.url}\nThe link is the same as before; a browser may show the old version " +
+                "for up to a minute."
+        } else {
+            "Published \"${presentation.title}\" (presentation_id: ${presentation.id}) for the document " +
+                "${presentation.documentId}, in the folder ${presentation.folderId}: ${presentation.url}\n" +
+                "Anyone with the link can open it. To change " +
+                "it, call $PUBLISH_PRESENTATION again with this presentation_id: the link stays the same."
+        }
+    }
+
+    private fun describePresentations(listed: LiveDocuments.Outcome.Presentations): String =
+        if (listed.presentations.isEmpty()) {
+            "The document ${listed.documentId} has no published presentations. Publish one with $PUBLISH_PRESENTATION."
+        } else {
+            "Published presentations of the document ${listed.documentId} (${listed.presentations.size}):\n" +
+                listed.presentations.joinToString("\n") { presentation ->
+                    "- \"${presentation.title}\" (presentation_id: ${presentation.id}): ${presentation.url}"
+                }
+        }
 
     private fun toolText(text: String, isError: Boolean = false) = buildJsonObject {
         put(
@@ -228,6 +292,10 @@ class McpHandler(
         const val LIST_TAGS = "list_tags"
         const val CURRENT_PLACE = "get_current_place"
         const val ADD_TAGS = "add_tags"
+        const val SEARCH = "search_documents"
+        const val READ = "read_document"
+        const val PUBLISH_PRESENTATION = "publish_presentation"
+        const val LIST_PRESENTATIONS = "list_presentations"
 
         const val FINISHED = "Writeopia left AI mode: the person can edit the documents again."
 
@@ -255,14 +323,19 @@ class McpHandler(
             "Writes documents in the Writeopia app open on this computer. The person watches the text " +
                 "appear in the editor as it is written. Tools only add: they never change nor delete " +
                 "what is already there. Call $CURRENT_PLACE first to see where the person is and what " +
-                "the open document holds, and again when a call says something changed. To organize " +
+                "the open document holds, and again when a call says something changed. To find " +
+                "documents the person wrote, by their title or the words inside them, use $SEARCH, and " +
+                "$READ to read one whole. To organize " +
                 "documents, see the folders with $LIST_FOLDERS and the documents of one with $LIST_DOCUMENTS (reuse " +
                 "one that fits before making a new one), make folders with $CREATE_FOLDER, and pass a " +
                 "folder_id to $CREATE. For anything longer than a few paragraphs, write in parts so " +
                 "the person can follow along: $CREATE with the title and the first section, then one " +
                 "$APPEND call per following section, with the document_id $CREATE returned. When you " +
                 "are done writing, call $FINISH: until then the app stays in AI mode and the person " +
-                "can't edit. " +
+                "can't edit. To present a document, write its slides as one web page (HTML with its CSS " +
+                "and JavaScript inside) from what $CURRENT_PLACE returns, and publish it with " +
+                "$PUBLISH_PRESENTATION, which answers with a public link; $LIST_PRESENTATIONS shows the " +
+                "ones published before. " +
                 MARKDOWN_GUIDE
 
         val tools: JsonArray = buildJsonArray {
@@ -271,7 +344,8 @@ class McpHandler(
                 put("title", "Create a Writeopia document")
                 put(
                     "description",
-                    "Creates a new document in the folder folder_id (or the folder open in Writeopia), opens it in the editor and " +
+                    "Creates a new document in the folder folder_id (or the folder open in Writeopia), " +
+                        "opens it in a new tab of the editor and " +
                         "types the title and the markdown into it. Returns the document_id. Start long " +
                         "documents with the first section only and add the others with $APPEND. " +
                         MARKDOWN_GUIDE
@@ -304,9 +378,10 @@ class McpHandler(
                 put("title", "Append to a Writeopia document")
                 put(
                     "description",
-                    "Opens the document in the Writeopia editor and types the markdown at its end, after " +
+                    "Types the markdown at the end of the document in the Writeopia editor, after " +
                         "everything already there. Without document_id, writes into the document open in " +
-                        "the editor now. " + MARKDOWN_GUIDE
+                        "the active tab now. Another document opens in a new tab first (or in the tab that " +
+                        "already shows it). " + MARKDOWN_GUIDE
                 )
                 putJsonObject("inputSchema") {
                     put("type", "object")
@@ -319,7 +394,7 @@ class McpHandler(
                             put("type", "string")
                             put(
                                 "description",
-                                "The document_id returned by $CREATE. Leave it out to write into the document open in the editor."
+                                "The document_id returned by $CREATE. Leave it out to write into the document open in the active tab."
                             )
                         }
                     }
@@ -346,7 +421,7 @@ class McpHandler(
                             put("type", "string")
                             put(
                                 "description",
-                                "The document_id returned by $CREATE. Leave it out to use the document open in the editor."
+                                "The document_id returned by $CREATE. Leave it out to use the document open in the active tab."
                             )
                         }
                         putJsonObject("description") {
@@ -424,7 +499,7 @@ class McpHandler(
                             put("type", "string")
                             put(
                                 "description",
-                                "The document_id returned by $CREATE. Leave it out to use the document open in the editor."
+                                "The document_id returned by $CREATE. Leave it out to use the document open in the active tab."
                             )
                         }
                     }
@@ -486,6 +561,91 @@ class McpHandler(
                 }
             }
             addJsonObject {
+                put("name", PUBLISH_PRESENTATION)
+                put("title", "Publish a presentation of a Writeopia document")
+                put(
+                    "description",
+                    "Publishes a presentation of a document, written as one web page, and returns its " +
+                        "public link: the Writeopia cloud keeps the page and anyone with the link can open " +
+                        "it in a browser. The page must stand alone: one HTML file with its CSS and " +
+                        "JavaScript inside, pictures from https addresses or data: URLs, other scripts " +
+                        "and fonts only from https CDNs, at most 3 MB. Make it a slide deck: one slide " +
+                        "per screen, scaled to fit any window and phones, moved with the arrow keys, " +
+                        "space, clicks and swipes, with the slide number shown. Publishing makes the " +
+                        "content public: do it when the person asked for a presentation to share, or " +
+                        "after they agreed. The presentation shows as a card in the documents menu of " +
+                        "its folder: the folder of the document unless you pass folder_id (from " +
+                        "$LIST_FOLDERS, or make one with $CREATE_FOLDER). To change a presentation, call " +
+                        "again with its presentation_id: the link stays the same. Needs an online workspace."
+                )
+                putJsonObject("inputSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("title") {
+                            put("type", "string")
+                            put("description", "The title of the presentation, plain text.")
+                        }
+                        putJsonObject("html") {
+                            put("type", "string")
+                            put("description", "The whole page, from <!doctype html> to </html>.")
+                        }
+                        putJsonObject("document_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The document the presentation is about. Leave it out to use the document open in the editor."
+                            )
+                        }
+                        putJsonObject("presentation_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The presentation_id of a presentation published before, to replace its page. Leave it out to publish a new one."
+                            )
+                        }
+                        putJsonObject("folder_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The folder whose documents menu shows the presentation, from $LIST_FOLDERS or $CREATE_FOLDER. " +
+                                    "Leave it out to use the folder of the document (a presentation published before keeps its folder)."
+                            )
+                        }
+                    }
+                    put(
+                        "required",
+                        buildJsonArray {
+                            add("title")
+                            add("html")
+                        }
+                    )
+                    put("additionalProperties", false)
+                }
+            }
+            addJsonObject {
+                put("name", LIST_PRESENTATIONS)
+                put("title", "List the published presentations of a Writeopia document")
+                put(
+                    "description",
+                    "Lists the presentations of a document published with $PUBLISH_PRESENTATION, each with " +
+                        "its presentation_id and public link. Only reads. Call it before publishing, to " +
+                        "update a presentation the person already shared instead of making another link."
+                )
+                putJsonObject("inputSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("document_id") {
+                            put("type", "string")
+                            put(
+                                "description",
+                                "The document whose presentations to list. Leave it out to use the document open in the editor."
+                            )
+                        }
+                    }
+                    put("additionalProperties", false)
+                }
+            }
+            addJsonObject {
                 put("name", CREATE_FOLDER)
                 put("title", "Create a Writeopia folder")
                 put(
@@ -510,6 +670,67 @@ class McpHandler(
                         }
                     }
                     put("required", buildJsonArray { add("name") })
+                    put("additionalProperties", false)
+                }
+            }
+            addJsonObject {
+                put("name", SEARCH)
+                put("title", "Search the Writeopia documents")
+                put(
+                    "description",
+                    "Searches the documents of the workspace open in Writeopia, like the search of the " +
+                        "app: by their title and by the words inside them, on this computer and in the " +
+                        "cloud. Every word must be found, each at the start of a word (\"plan\" finds " +
+                        "\"planning\"). Returns the documents best first, each with its document_id, its " +
+                        "folder and the passage the words were found in, and the folders whose name " +
+                        "matches, with their folder_id. Only reads."
+                )
+                putJsonObject("inputSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("query") {
+                            put("type", "string")
+                            put("description", "The words to look for, like \"budget 2026\".")
+                        }
+                        putJsonObject("limit") {
+                            put("type", "integer")
+                            put(
+                                "description",
+                                "How many documents to show, from 1 to ${SearchReport.MAX_LIMIT}. " +
+                                    "${SearchReport.DEFAULT_LIMIT} when left out."
+                            )
+                        }
+                    }
+                    put("required", buildJsonArray { add("query") })
+                    put("additionalProperties", false)
+                }
+            }
+            addJsonObject {
+                put("name", READ)
+                put("title", "Read a Writeopia document")
+                put(
+                    "description",
+                    "Reads a whole document of the workspace as Markdown, without opening it in the app: " +
+                        "its title, its folder and its content. Long documents come in parts of " +
+                        "${ReadReport.PAGE_LENGTH} characters, and the answer tells the offset of the next " +
+                        "part. Use a document_id from $SEARCH, $CREATE or $CURRENT_PLACE. Only reads."
+                )
+                putJsonObject("inputSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("document_id") {
+                            put("type", "string")
+                            put("description", "The document to read.")
+                        }
+                        putJsonObject("offset") {
+                            put("type", "integer")
+                            put(
+                                "description",
+                                "Where to start reading, in characters, as the previous part said. 0 when left out."
+                            )
+                        }
+                    }
+                    put("required", buildJsonArray { add("document_id") })
                     put("additionalProperties", false)
                 }
             }

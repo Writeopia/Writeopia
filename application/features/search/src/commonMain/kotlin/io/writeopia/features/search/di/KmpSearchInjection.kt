@@ -5,7 +5,6 @@ import io.writeopia.di.AppConnectionInjection
 import io.writeopia.features.search.api.SearchApi
 import io.writeopia.features.search.repository.DocumentContentSearch
 import io.writeopia.features.search.repository.DocumentContentSqlSearch
-import io.writeopia.features.search.repository.PresentationSqlSearch
 import io.writeopia.features.search.repository.SearchRepository
 import io.writeopia.features.search.ui.SearchKmpViewModel
 import io.writeopia.models.interfaces.search.FolderSearch
@@ -49,7 +48,6 @@ class KmpSearchInjection private constructor(
         this.documentDao ?: documentDao.also { this.documentDao = documentDao },
         provideSearchApi(),
         AuthCoreInjectionNeo.singleton().provideAuthRepository(),
-        PresentationSqlSearch(writeopiaDb?.presentationEntityQueries),
         documentContentSearch
     )
 
