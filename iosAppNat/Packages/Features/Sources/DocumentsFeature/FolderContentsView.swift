@@ -806,6 +806,7 @@ struct FolderContentsView: View {
     @Binding private var path: [DocumentsRoute]
     /// Set on the Mac, where each window is a tab: Cmd+click and the right-click menu use it.
     @Environment(\.openInNewTab) private var openInNewTab
+    @Environment(\.toolbarTabs) private var toolbarTabs
     /// New folders use `FolderEditSheet`, to pick an icon; new documents open right away.
     @State private var showsNewFolder = false
     @State private var showsMoveSelection = false
@@ -1007,7 +1008,9 @@ struct FolderContentsView: View {
     /// The title of a folder, the graph, the folder menu, the sync state and the add menu.
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
-        if !viewModel.isRoot, !viewModel.isFavorites, !viewModel.isTag {
+        if let toolbarTabs {
+            ToolbarTabsItem(toolbarTabs)
+        } else if !viewModel.isRoot, !viewModel.isFavorites, !viewModel.isTag {
             ToolbarItem(placement: .principal) {
                 folderTitle
             }

@@ -147,12 +147,18 @@ class PresentationsController(
         aiTaskManager.enqueueTask(
             id = taskId,
             type = AiTaskType.PRESENTATION,
-            description = "Creating a presentation",
+            description = GENERATION_DESCRIPTION,
             // The backend makes it: no reason to hold up the other AI tasks for minutes.
             exclusive = false
         ) {
             val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
-            val onStage: (String) -> Unit = { status -> _stage.value = WebPresentationsApi.stageText(status) }
+            // The stage shows in the editor and in the AI tasks list, which would otherwise say
+            // "Creating a presentation" for minutes.
+            val onStage: (String) -> Unit = { status ->
+                val stage = WebPresentationsApi.stageText(status)
+                _stage.value = stage
+                aiTaskManager.updateTaskDescription(taskId, "$GENERATION_DESCRIPTION: $stage")
+            }
             beforeGenerate()
             val result = api.generate(workspaceId, documentId, onStage = onStage).let { first ->
                 if ((first as? ResultData.Error)?.exception is WebPresentationDocumentNotFound) {
@@ -205,5 +211,6 @@ class PresentationsController(
     private companion object {
         const val SYNC_SETTLE_MS = 1_500L
         const val NOT_SYNCED_RETRY_MS = 4_000L
+        const val GENERATION_DESCRIPTION = "Creating a presentation"
     }
 }

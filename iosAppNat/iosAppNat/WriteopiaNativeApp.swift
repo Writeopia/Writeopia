@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import DocumentsFeature
 import SwiftUI
 import WrDesign
@@ -13,26 +16,25 @@ struct WriteopiaNativeApp: App {
         // an application" is on by default and would drop them; registered as a default, this
         // only applies until the person picks otherwise for the app.
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": true])
+        // The tabs are drawn by the app (`MacTabsView`), inside each window: no AppKit window
+        // tabs, which take the whole width and would show over the space choice and the setup.
+        NSWindow.allowsAutomaticWindowTabbing = false
     }
     #endif
 
     var body: some Scene {
         #if os(macOS)
-        // Each window is a tab (`WindowTabbing`) with its own navigation; its value says what a
-        // new tab opens on.
-        WindowGroup(id: MainWindow.id, for: TabLaunch.self) { $launch in
+        // Each window has tabs of its own (`MacTabsView`) once the app is ready.
+        WindowGroup(id: MainWindow.id) {
             RootView()
                 .environment(session)
-                .environment(\.tabLaunch, launch)
                 .colorTheme(session.colorTheme)
                 .frame(minWidth: 900, minHeight: 600)
         }
         .defaultSize(width: 1100, height: 800)
         .commands {
             SidebarCommands()
-            CommandGroup(after: .newItem) {
-                NewTabCommand()
-            }
+            TabCommands()
         }
         #else
         WindowGroup {
