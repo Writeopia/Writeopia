@@ -104,6 +104,8 @@
   <string name="image">Immagine</string>
   <string name="links">Link</string>
   <string name="page">Pagina</string>
+  <string name="page_link">Link alla pagina</string>
+  <string name="page_card">Scheda pagina</string>
   <string name="ask_ai">Chiedi all'AI</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>

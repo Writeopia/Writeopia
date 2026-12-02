@@ -181,6 +181,9 @@ public struct StoryType: Codable, Equatable, Hashable, Sendable {
     /// the text it replaced, so the drawer takes about the same room.
     public static let skeleton = StoryType(name: "skeleton", number: 25)
     public static let documentLink = StoryType(name: "document_link", number: 20)
+    /// A link to another document drawn as a card with its title and first lines. Holds the
+    /// same data as `documentLink`, only drawn differently.
+    public static let documentCard = StoryType(name: "document_card", number: 26)
     public static let divider = StoryType(name: "divider", number: 21)
     public static let codeBlock = StoryType(name: "code_block", number: 23)
     /// A card for a pasted web address: `url` is the address, `text` the description the

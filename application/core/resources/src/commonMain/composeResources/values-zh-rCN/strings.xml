@@ -104,6 +104,8 @@
   <string name="image">图片</string>
   <string name="links">链接</string>
   <string name="page">页面</string>
+  <string name="page_link">页面链接</string>
+  <string name="page_card">页面卡片</string>
   <string name="ask_ai">询问 AI</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>

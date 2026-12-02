@@ -1476,20 +1476,30 @@ class NoteEditorKmpViewModel(
         }
     }
 
+    override fun addPageCard() {
+        viewModelScope.launch(Dispatchers.Default) {
+            writeopiaManager.addLinkToDocument(asCard = true)
+        }
+    }
+
     override fun copySelection() {
         if (!writeopiaManager.isOnSelection) return
 
         val lineBreak = buildAnnotatedString { append("\n") }
 
+        // A link to a document has no text: its title is what gets copied.
         val annotatedString = writeopiaManager.getSelectedStories()
-            .filter { storyStep -> storyStep.text != null }
-            .map { storyStep ->
-                val text = storyStep.text ?: ""
-
-                Spans.createStringWithSpans(text, storyStep.spans, isDarkTheme)
-            }.reduce { acc, annotatedString ->
+            .mapNotNull { storyStep ->
+                val link = storyStep.documentLink
+                when {
+                    link != null -> buildAnnotatedString { append(link.title ?: storyStep.text.orEmpty()) }
+                    storyStep.text != null ->
+                        Spans.createStringWithSpans(storyStep.text!!, storyStep.spans, isDarkTheme)
+                    else -> null
+                }
+            }.reduceOrNull { acc, annotatedString ->
                 acc + lineBreak + annotatedString
-            }
+            } ?: return
 
         copyManager.copy(annotatedString)
     }

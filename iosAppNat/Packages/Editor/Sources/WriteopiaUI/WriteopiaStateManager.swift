@@ -68,6 +68,9 @@ public final class WriteopiaStateManager {
     public private(set) var canRedo = false
 
     @ObservationIgnored public var onDocumentLinkClick: ((DocumentLink) -> Void)?
+    /// The preview a document card shows of the document with this id, or nil when it is not
+    /// available (not on this device, or deleted); the card then shows the title of the link.
+    @ObservationIgnored public var documentCardPreview: ((String) async -> DocumentCardPreview?)?
     /// Asks the AI to write the content of the heading with this step id, like the AI wand of
     /// the Compose app. Nil when no AI is available, which hides the wand.
     @ObservationIgnored public var onGenerateSection: ((String) -> Void)?
@@ -826,10 +829,17 @@ public final class WriteopiaStateManager {
         commit(newState)
     }
 
-    /// Adds a link to another document right after the last selected line.
-    public func addDocumentLinkAfterSelection(documentId: String, title: String) {
+    /// Adds a link to another document right after the last selected line; with `asCard`, drawn
+    /// as a card with the first lines of the document.
+    public func addDocumentLinkAfterSelection(documentId: String, title: String, asCard: Bool = false) {
         guard isEditable, let position = selectedPositions.last else { return }
-        commit(writeopiaManager.addDocumentLink(after: position, documentId: documentId, title: title, state: currentStory))
+        commit(writeopiaManager.addDocumentLink(
+            after: position,
+            documentId: documentId,
+            title: title,
+            asCard: asCard,
+            state: currentStory
+        ))
     }
 
     private func applyToSelectedLines(_ change: ([String], StoryState) -> StoryState) {

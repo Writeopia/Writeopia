@@ -387,8 +387,11 @@ private struct SideTextPanel: View {
         if manager.hasSelectedLines {
             PanelSection("\(manager.selectedPositions.count) lines selected") {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                    MenuButton(systemImage: "doc.badge.plus", label: "Link to page") {
+                    MenuButton(systemImage: "doc.badge.plus", label: "Page link") {
                         Task { await viewModel.linkSelectionToNewPage() }
+                    }
+                    MenuButton(systemImage: "doc.richtext", label: "Page card") {
+                        Task { await viewModel.linkSelectionToNewPage(asCard: true) }
                     }
                     MenuButton(systemImage: "doc.on.doc", label: "Copy") {
                         viewModel.copySelectedLines(to: SystemLinePasteboard())

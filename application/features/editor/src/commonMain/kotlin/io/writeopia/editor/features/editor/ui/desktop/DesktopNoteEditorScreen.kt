@@ -136,6 +136,7 @@ fun DesktopNoteEditorScreen(
             },
             aiCommand = noteEditorViewModel::aiCommand,
             addPage = noteEditorViewModel::addPage,
+            addPageCard = noteEditorViewModel::addPageCard,
             deleteDocument = {
                 showDeleteConfirmation = true
             },

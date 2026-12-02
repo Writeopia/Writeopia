@@ -98,14 +98,14 @@ import WrModels
         #expect(spans == [SpanInfo(start: 3, end: 5, span: "BOLD")])
     }
 
-    @Test func aLineHoldingOnlyALinkToAWriteopiaDocumentIsADocumentLink() {
+    @Test func aLineHoldingOnlyALinkToAWriteopiaDocumentIsADocumentCard() {
         let blocks = LiveMarkdown.blocks(
             "[Ditto Android](writeopia://document/9ad80c40-b6ac)\n" +
                 "See [Plan](writeopia://document/p1) here\n" +
                 "[Site](https://a.io)"
         )
 
-        #expect(blocks.map(\.type) == [.documentLink, .text, .text])
+        #expect(blocks.map(\.type) == [.documentCard, .text, .text])
         #expect(blocks[0].documentLink == DocumentLink(id: "9ad80c40-b6ac", title: "Ditto Android"))
         #expect(blocks[0].text == "Ditto Android")
         #expect(blocks[1].documentLink == nil)

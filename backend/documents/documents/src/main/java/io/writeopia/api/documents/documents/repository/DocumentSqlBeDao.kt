@@ -250,7 +250,7 @@ class DocumentSqlBeDao(
         return StoryStep(
             id = id,
             localId = local_id,
-            type = StoryTypes.fromNumber(type).type,
+            type = StoryTypes.storyTypeOf(type),
             parentId = parent_id,
             url = url,
             path = path,
@@ -371,7 +371,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -443,7 +443,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -518,7 +518,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -593,7 +593,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -673,7 +673,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -749,7 +749,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -826,7 +826,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -902,7 +902,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -975,7 +975,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -1207,7 +1207,7 @@ class DocumentSqlBeDao(
                 val storyStep = StoryStep(
                     id = entity.id,
                     localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type).type,
+                    type = StoryTypes.storyTypeOf(entity.type),
                     parentId = entity.parent_id,
                     url = entity.url,
                     path = entity.path,
@@ -1248,7 +1248,7 @@ class DocumentSqlBeDao(
                 val storyStep = StoryStep(
                     id = entity.id,
                     localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type).type,
+                    type = StoryTypes.storyTypeOf(entity.type),
                     parentId = entity.parent_id,
                     url = entity.url,
                     path = entity.path,
@@ -1325,7 +1325,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
