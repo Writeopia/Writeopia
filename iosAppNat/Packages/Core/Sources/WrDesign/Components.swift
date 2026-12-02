@@ -48,6 +48,8 @@ public struct WrTextField: View {
     public enum Kind {
         case plain
         case email
+        /// The email that signs in: the account name AutoFill pairs with the saved password.
+        case username
         case password
         case newPassword
         case name
@@ -119,6 +121,13 @@ public struct WrTextField: View {
         case .email:
             TextField(title, text: $text)
                 .textContentType(.emailAddress)
+                #if os(iOS)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                #endif
+        case .username:
+            TextField(title, text: $text)
+                .textContentType(.username)
                 #if os(iOS)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)

@@ -182,7 +182,7 @@ struct LoginView: View {
                 .padding(.bottom, WrTheme.Space.s100)
 
                 AuthField("Email") {
-                    WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .email)
+                    WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .username)
                         .focused($focusedField, equals: .email)
                         .submitLabel(.next)
                         .onSubmit { focusedField = .password }
