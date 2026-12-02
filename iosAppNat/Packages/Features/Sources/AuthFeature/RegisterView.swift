@@ -369,6 +369,17 @@ struct TermsAgreementRow: View {
     let open: (LegalDocumentRoute) -> Void
 
     var body: some View {
+        #if os(iOS)
+        // iOS has no checkbox: the system's control for an on/off choice is the switch
+        // (premise 6). Its label keeps the links to the two documents.
+        Toggle(isOn: $accepted) {
+            agreementText
+        }
+        .tint(WrTheme.Colors.accent)
+        .disabled(disabled)
+        .accessibilityIdentifier("register.terms")
+        .padding(.top, WrTheme.Space.s50)
+        #else
         HStack(alignment: .top, spacing: WrTheme.Space.s150) {
             Button {
                 accepted.toggle()
@@ -386,25 +397,31 @@ struct TermsAgreementRow: View {
             .accessibilityAddTraits(.isToggle)
             .accessibilityIdentifier("register.terms")
 
-            // The links are markdown inside the translated string, so each language orders
-            // the words as it needs. Tapping one is caught here and opens the sheet.
-            Text("I agree to the [Terms of Service](writeopia://legal/terms) and the [Privacy Policy](writeopia://legal/privacy)")
-                .wrTextStyle(.bodySmall)
-                .foregroundStyle(WrTheme.Colors.textSecondary)
-                .tint(WrTheme.Colors.textLink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .environment(\.openURL, OpenURLAction { url in
-                    guard url.scheme == "writeopia", url.host == "legal",
-                          let route = LegalDocumentRoute(type: url.lastPathComponent) else {
-                        return .systemAction
-                    }
-                    open(route)
-                    return .handled
-                })
+            agreementText
         }
         .padding(.top, WrTheme.Space.s50)
+        #endif
     }
 
+    /// The links are markdown inside the translated string, so each language orders the
+    /// words as it needs. Tapping one is caught here and opens the sheet.
+    private var agreementText: some View {
+        Text("I agree to the [Terms of Service](writeopia://legal/terms) and the [Privacy Policy](writeopia://legal/privacy)")
+            .wrTextStyle(.bodySmall)
+            .foregroundStyle(WrTheme.Colors.textSecondary)
+            .tint(WrTheme.Colors.textLink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.openURL, OpenURLAction { url in
+                guard url.scheme == "writeopia", url.host == "legal",
+                      let route = LegalDocumentRoute(type: url.lastPathComponent) else {
+                    return .systemAction
+                }
+                open(route)
+                return .handled
+            })
+    }
+
+    #if os(macOS)
     private var checkbox: some View {
         RoundedRectangle(cornerRadius: WrTheme.Radius.sm)
             .fill(accepted ? WrTheme.Colors.accent : WrTheme.Colors.bgRaised)
@@ -422,6 +439,7 @@ struct TermsAgreementRow: View {
             .frame(width: 18, height: 18)
             .animation(.easeOut(duration: 0.12), value: accepted)
     }
+    #endif
 }
 
 struct PasswordStrengthView: View {
