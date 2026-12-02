@@ -1135,6 +1135,11 @@ public struct WrSpaceCard: View {
     #if os(iOS)
     /// When the finger went down on the card, to tell a tap from a hold.
     @State private var pressedAt: Date?
+    #if os(iOS)
+    /// Starts the preview once a press has lasted `holdDuration`.
+    @State private var holdTask: Task<Void, Never>?
+    @State private var isPreviewing = false
+    #endif
     #endif
     private let onHover: (Bool) -> Void
     private let action: () -> Void
@@ -1188,6 +1193,10 @@ public struct WrSpaceCard: View {
         }
         .buttonStyle(SpaceCardPressStyle(onPress: pressChanged))
         .onHover(perform: onHover)
+        .onDisappear {
+            holdTask?.cancel()
+            holdTask = nil
+        }
         .accessibilityLabel(Text(actionTitle))
         .accessibilityHint(Text(description))
         .accessibilityIdentifier(actionIdentifier)
@@ -1347,9 +1356,23 @@ public struct WrSpaceCard: View {
     /// Longer than this, a press is a hold (the preview), not a tap.
     private static let holdDuration: TimeInterval = 0.4
 
+    /// A quick tap only enters, with the standard transition: the preview (the lantern and,
+    /// on the private space, the dark room) starts once the press has become a hold.
     private func pressChanged(_ isPressed: Bool) {
-        if isPressed { pressedAt = .now }
-        onHover(isPressed)
+        holdTask?.cancel()
+        holdTask = nil
+        if isPressed {
+            pressedAt = .now
+            holdTask = Task {
+                try? await Task.sleep(for: .seconds(Self.holdDuration))
+                guard !Task.isCancelled else { return }
+                isPreviewing = true
+                onHover(true)
+            }
+        } else if isPreviewing {
+            isPreviewing = false
+            onHover(false)
+        }
     }
 
     private func tapped() {
