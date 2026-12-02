@@ -1,12 +1,13 @@
 import SwiftUI
 import WrDesign
 
-/// The way back of an onboarding screen, the same on every platform: where the width is
-/// regular (Mac, iPad) it is the v4 "← title" above the card, next to it; on the iPhone it is
-/// the navigation bar's own back button. `back` nil means the screen was pushed and goes back
-/// by popping; otherwise it is the action of leaving (back to the spaces, to the sign in).
+/// The way back of an onboarding screen: on the Mac it is the v4 "← title" above the card; on
+/// iPhone and iPad it is in the system navigation bar (premise 6: conventional controls are the
+/// system's). `back` nil means the screen was pushed and goes back with the bar's own back
+/// button; otherwise it is the action of leaving (back to the spaces, to the sign in), a bar
+/// button, since a screen that isn't pushed has no system back.
 ///
-/// Needs a `NavigationStack` around it on iOS for the iPhone's bar.
+/// Needs a `NavigationStack` around it on iOS for the bar.
 struct AdaptiveOnboardingScreen<Content: View, Footer: View>: View {
     private let width: CGFloat
     private let back: (title: LocalizedStringKey, action: () -> Void)?
@@ -15,9 +16,6 @@ struct AdaptiveOnboardingScreen<Content: View, Footer: View>: View {
     @ViewBuilder private let content: Content
     @ViewBuilder private let footer: Footer
     @Environment(\.dismiss) private var dismiss
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    #endif
 
     init(
         width: CGFloat,
@@ -45,11 +43,9 @@ struct AdaptiveOnboardingScreen<Content: View, Footer: View>: View {
         #if os(macOS)
         .navigationBarBackButtonHidden(true)
         #else
-        // Regular width: the way back sits by the card, so the bar has nothing to show.
-        .navigationBarBackButtonHidden(!usesBar || !hasBack)
-        .toolbar(usesBar ? .automatic : .hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(!hasBack)
         .toolbar {
-            if usesBar, hasBack, let back {
+            if hasBack, let back {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(action: back.action) {
                         Label(back.title, systemImage: "chevron.backward")
@@ -62,18 +58,14 @@ struct AdaptiveOnboardingScreen<Content: View, Footer: View>: View {
         #endif
     }
 
-    /// The iPhone: the navigation bar has the way back.
-    private var usesBar: Bool {
-        #if os(iOS)
-        horizontalSizeClass == .compact
-        #else
-        false
-        #endif
-    }
-
+    /// Only the Mac draws the way back in the screen; iOS has it in the bar.
     private var inScreenBack: (title: LocalizedStringKey, action: () -> Void)? {
-        guard hasBack, !usesBar else { return nil }
+        #if os(macOS)
+        guard hasBack else { return nil }
         return back ?? ("Back", { dismiss() })
+        #else
+        nil
+        #endif
     }
 }
 
