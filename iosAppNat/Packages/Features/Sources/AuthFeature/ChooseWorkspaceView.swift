@@ -79,6 +79,7 @@ public struct ChooseWorkspaceView: View {
     @State private var viewModel: ChooseWorkspaceViewModel
     @State private var showCreate = false
     @State private var newWorkspaceName = ""
+    @State private var confirmsSignOut = false
 
     public init(session: AppSession) {
         _viewModel = State(initialValue: ChooseWorkspaceViewModel(session: session))
@@ -101,9 +102,14 @@ public struct ChooseWorkspaceView: View {
             #if os(iOS)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Sign out") {
-                        Task { await viewModel.signOut() }
-                    }
+                    Button("Sign out") { confirmsSignOut = true }
+                        .accessibilityIdentifier("workspace.signOut")
+                }
+            }
+            // Signing out leaves the open space: the system asks first, like Settings does.
+            .confirmationDialog("Sign out of Writeopia?", isPresented: $confirmsSignOut, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) {
+                    Task { await viewModel.signOut() }
                 }
             }
             #endif
