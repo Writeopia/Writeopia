@@ -31,8 +31,9 @@ public struct LocalAiSetupView: View {
                 AiSetupContent()
             }
         } footer: {
-            WrPrimaryButton(Self.continueTitle, action: session.advanceOfflineSetup)
-                .disabled(session.localAiConfig.wizard == .detecting)
+            WrPrimaryButton(Self.continueTitle, action: proceed)
+                // While the installed models load, whether the local AI is ready isn't known yet.
+                .disabled(session.localAiConfig.wizard == .detecting || session.localAiConfig.models == .loading)
                 .accessibilityIdentifier("setup.ai.continue")
 
             // Goes on without configuring anything now: the AI choice stays as it is
@@ -53,6 +54,17 @@ public struct LocalAiSetupView: View {
     private static let eyebrow: LocalizedStringKey = "Private space"
     private static let subtitle: LocalizedStringKey = "Writeopia uses Apple Intelligence, which runs on this device. Your text never leaves it, and you can change this later in Settings."
     #endif
+
+    /// Goes on, unless the local AI is chosen and has no model yet: then Continue opens
+    /// "Configure local AI" instead. Only Skip leaves the step without a working AI.
+    private func proceed() {
+        let config = session.localAiConfig
+        if session.aiProvider == .ollama, !config.isConfigured, !config.isDownloading {
+            config.openWizard()
+        } else {
+            session.advanceOfflineSetup()
+        }
+    }
 
     private func skip() {
         session.localAiConfig.closeWizard()
