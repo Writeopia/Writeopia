@@ -602,6 +602,8 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     private let footerSpacing: CGFloat
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// The phone's footer follows the content, and is pinned above the keyboard while it shows.
+    @State private var isKeyboardShown = false
     #endif
 
     public init(
@@ -649,8 +651,13 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                         WrBackButton(back.title, action: back.action)
                             .padding(.bottom, WrTheme.Space.s300)
                     }
-                    #endif
+                    // The Mac centers the card in its window; iOS anchors every step at the
+                    // top (M3), with the space left below it.
                     Spacer(minLength: WrTheme.Space.s300)
+                    #else
+                    Spacer()
+                        .frame(height: WrTheme.Space.s600)
+                    #endif
                     VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
                         // On an iPad's big screen the corner is far from the card: the way
                         // back sits right above it.
@@ -691,7 +698,9 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
         }
     }
 
-    /// The phone: the step is the screen. 20 pt margins like the system's readable width.
+    /// The phone: the step is the screen, anchored at the top. 20 pt margins like the system's
+    /// readable width. The footer (the main action) comes right after the content (M3); while
+    /// the keyboard shows it is pinned above it instead, so it stays in sight.
     private var compact: some View {
         GeometryReader { proxy in
             ScrollView {
@@ -701,6 +710,13 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                             .padding(.bottom, WrTheme.Space.s200)
                     }
                     content
+                    if hasFooter, !pinsFooter {
+                        VStack(spacing: WrTheme.Space.s100) {
+                            footer
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, footerSpacing + WrTheme.Space.s100)
+                    }
                 }
                 .padding(.horizontal, Self.compactMargin)
                 .padding(.vertical, WrTheme.Space.s300)
@@ -710,7 +726,7 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
             .keyboardDismissing()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if hasFooter {
+            if hasFooter, pinsFooter {
                 VStack(spacing: WrTheme.Space.s100) {
                     footer
                 }
@@ -722,6 +738,22 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
             }
         }
         .background(WrTheme.Colors.bgRaised.ignoresSafeArea())
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardShown = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardShown = false
+        }
+        #endif
+    }
+
+    private var pinsFooter: Bool {
+        #if os(iOS)
+        isKeyboardShown
+        #else
+        true
+        #endif
     }
 
     private static var compactMargin: CGFloat { WrTheme.Space.s200 + WrTheme.Space.s50 }
