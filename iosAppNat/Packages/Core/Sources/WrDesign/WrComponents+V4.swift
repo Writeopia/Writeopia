@@ -731,6 +731,9 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                 }
                 .keyboardDismissing()
                 #if os(iOS)
+                // Content scrolled up (above the keyboard, M7) stops at the navigation bar instead
+                // of showing through it, like the Mac window (D13).
+                .clipped()
                 // A step whose main action is in its content (Welcome back) marks it with
                 // `wrKeyboardAnchor()`: when the keyboard opens, it is scrolled into sight above it,
                 // under the focused field (M7).
