@@ -458,4 +458,9 @@
   <string name="claude_code_writing">Claude Code 正在写作…</string>
   <string name="claude_code_working">Claude Code 正在工作…</string>
   <string name="claude_code_stop">停止</string>
+  <string name="tracking_consent_title">帮助改进 Writeopia</string>
+  <string name="tracking_consent_text">Writeopia 可以记录你使用应用的方式吗？这些是使用事件，例如创建文档或文件夹、使用 AI 命令，绝不会记录你写的内容。事件会发送到 PostHog（欧盟服务器），且仅来自在线空间。你可以随时在设置中更改。</string>
+  <string name="tracking_consent_allow">允许</string>
+  <string name="tracking_consent_deny">不允许</string>
+  <string name="tracking_consent_setting">共享使用数据</string>
 </resources>

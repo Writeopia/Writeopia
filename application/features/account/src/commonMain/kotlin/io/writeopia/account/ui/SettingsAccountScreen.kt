@@ -129,6 +129,10 @@ fun SettingsAccountScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            TrackingConsentSection()
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             AccountMenuItem(
                 title = WrStrings.deleteAccount(),
                 icon = WrIcons.delete,

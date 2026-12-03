@@ -5,6 +5,10 @@ package io.writeopia.auth.menu
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
+import io.writeopia.analytics.Analytics
+import io.writeopia.analytics.AnalyticsTracker
+import io.writeopia.analytics.TrackingConsent
+import io.writeopia.analytics.TrackingConsentController
 import io.writeopia.api.LocalAiApi
 import io.writeopia.auth.core.data.AccountDeletionPendingException
 import io.writeopia.auth.core.data.AuthApi
@@ -52,6 +56,8 @@ class AuthMenuViewModel(
     private val notesUseCase: NotesUseCase,
     private val localAiRepository: LocalAiRepository,
     private val json: Json = writeopiaJson,
+    private val analyticsTracker: AnalyticsTracker = Analytics,
+    private val trackingConsent: TrackingConsentController = TrackingConsent.controller,
 ) : ViewModel() {
 
     private val _email = MutableStateFlow("")
@@ -123,12 +129,18 @@ class AuthMenuViewModel(
             // is not trusted: the paywall asks the backend and lets a premium user straight through.
             else -> LoginStatus.SUBSCRIPTION_REQUIRED
         }
+        if (status == LoginStatus.ONLINE) {
+            analyticsTracker.setEnabled(true)
+            trackingConsent.userChanged(user.id)
+        }
         emit(status)
     }
 
     fun useOffline(sideEffect: () -> Unit) {
         viewModelScope.launch {
             authRepository.useOffline()
+            analyticsTracker.setEnabled(false)
+            trackingConsent.userChanged(null)
 
             val userId = WriteopiaUser.disconnectedUser().id
             val workspace = Workspace.disconnectedWorkspace()
@@ -166,6 +178,10 @@ class AuthMenuViewModel(
     fun onLoginRequest() {
         _loginState.value = ResultData.Loading()
         _accountDeletionPending.value = false
+        analyticsTracker.setEnabled(true)
+        // Whoever signs in now hasn't been identified yet, so no earlier user's consent covers
+        // this attempt: its events wait until the signed-in user's own decision is loaded.
+        trackingConsent.userChanged(null)
 
         viewModelScope.launch {
             try {
@@ -350,6 +366,8 @@ class AuthMenuViewModel(
                         user = user,
                         selected = true
                     )
+                    trackingConsent.userChanged(user.id)
+                    analyticsTracker.capture("user_logged_in")
                     val accessToken = result.data.accessToken
                     val refreshToken = result.data.refreshToken
                     if (accessToken != null) {
@@ -370,6 +388,7 @@ class AuthMenuViewModel(
             is ResultData.Error -> {
                 delay(300)
                 _accountDeletionPending.value = result.exception is AccountDeletionPendingException
+                analyticsTracker.capture("login_failed")
                 result.map { false }
             }
 

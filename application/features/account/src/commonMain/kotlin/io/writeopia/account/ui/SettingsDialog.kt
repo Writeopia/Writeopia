@@ -319,6 +319,11 @@ private fun AccountScreen(
                 )
             }
 
+            // Usage tracking: the opt-in of this user, which can be changed here.
+            Spacer(modifier = Modifier.height(SPACE_AFTER_TITLE.dp))
+
+            TrackingConsentSection()
+
             // Danger zone section
             Spacer(modifier = Modifier.height(SPACE_AFTER_TITLE.dp))
 

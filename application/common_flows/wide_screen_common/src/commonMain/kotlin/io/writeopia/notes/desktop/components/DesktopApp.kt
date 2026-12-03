@@ -1,6 +1,7 @@
 package io.writeopia.notes.desktop.components
 
 import androidx.compose.foundation.layout.fillMaxSize
+import io.writeopia.account.ui.TrackingConsentDialog
 import io.writeopia.claudecode.ui.ClaudeCodeAiModeBanner
 import io.writeopia.claudecode.ClaudeCodeBridge
 import androidx.compose.foundation.background
@@ -589,6 +590,9 @@ fun DesktopApp(
                     }
                 }
             }
+
+            // The usage-tracking opt-in, asked once per online user.
+            TrackingConsentDialog()
 
             // Claude Code at work: the banner with the button to stop it, over everything.
             ClaudeCodeAiModeBanner(

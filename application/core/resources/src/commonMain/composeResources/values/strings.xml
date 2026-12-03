@@ -458,4 +458,9 @@
   <string name="claude_code_writing">Claude Code is writing…</string>
   <string name="claude_code_working">Claude Code is working…</string>
   <string name="claude_code_stop">Stop</string>
+  <string name="tracking_consent_title">Help improve Writeopia</string>
+  <string name="tracking_consent_text">Can Writeopia record how you use the app? These are usage events, such as creating a document or a folder or using an AI command, never what you write. They are sent to PostHog (servers in the EU), and only from the online space. You can change this at any time in the settings.</string>
+  <string name="tracking_consent_allow">Allow</string>
+  <string name="tracking_consent_deny">Don't allow</string>
+  <string name="tracking_consent_setting">Share usage data</string>
 </resources>

@@ -458,4 +458,9 @@
   <string name="claude_code_writing">Claude Code schrijft…</string>
   <string name="claude_code_working">Claude Code is bezig…</string>
   <string name="claude_code_stop">Stoppen</string>
+  <string name="tracking_consent_title">Help Writeopia beter te maken</string>
+  <string name="tracking_consent_text">Mag Writeopia vastleggen hoe je de app gebruikt? Dit zijn gebruiksgebeurtenissen, zoals een document of map maken of een AI-opdracht gebruiken, nooit wat je schrijft. Ze gaan naar PostHog (servers in de EU), en alleen vanuit de online ruimte. Je kunt dit altijd wijzigen in de instellingen.</string>
+  <string name="tracking_consent_allow">Toestaan</string>
+  <string name="tracking_consent_deny">Niet toestaan</string>
+  <string name="tracking_consent_setting">Gebruiksgegevens delen</string>
 </resources>

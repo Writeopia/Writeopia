@@ -1,6 +1,326 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlauben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toestaan"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可する"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "허용"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许"
+          }
+        }
+      }
+    },
+    "Can Writeopia record how you use the app? These are usage events, such as creating a document or a folder or using an AI command, never what you write. They are sent to PostHog (servers in the EU), and only from the online space. You can change this at any time in the settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darf Writeopia erfassen, wie du die App nutzt? Das sind Nutzungsereignisse, etwa das Erstellen eines Dokuments oder Ordners oder ein KI-Befehl, nie das, was du schreibst. Sie gehen an PostHog (Server in der EU), und nur aus dem Online-Bereich. Du kannst das jederzeit in den Einstellungen ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Puede Writeopia registrar cómo usas la app? Son eventos de uso, como crear un documento o una carpeta o usar un comando de IA, nunca lo que escribes. Se envían a PostHog (servidores en la UE), y solo desde el espacio en línea. Puedes cambiarlo cuando quieras en la configuración."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writeopia peut-il enregistrer la façon dont vous utilisez l'app ? Ce sont des événements d'utilisation, comme créer un document ou un dossier ou utiliser une commande d'IA, jamais ce que vous écrivez. Ils sont envoyés à PostHog (serveurs dans l'UE), et seulement depuis l'espace en ligne. Vous pouvez changer cela à tout moment dans les paramètres."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writeopia può registrare come usi l'app? Sono eventi di utilizzo, come creare un documento o una cartella o usare un comando di IA, mai ciò che scrivi. Vengono inviati a PostHog (server nell'UE), e solo dallo spazio online. Puoi cambiarlo in qualsiasi momento nelle impostazioni."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mag Writeopia vastleggen hoe je de app gebruikt? Dit zijn gebruiksgebeurtenissen, zoals een document of map maken of een AI-opdracht gebruiken, nooit wat je schrijft. Ze gaan naar PostHog (servers in de EU), en alleen vanuit de online ruimte. Je kunt dit altijd wijzigen in de instellingen."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Может ли Writeopia записывать, как вы пользуетесь приложением? Это события использования, например создание документа или папки или команда ИИ, но никогда не то, что вы пишете. Они отправляются в PostHog (серверы в ЕС) и только из онлайн-пространства. Это можно изменить в любой момент в настройках."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリの使い方をWriteopiaが記録してもよろしいですか？ドキュメントやフォルダの作成、AIコマンドの使用などの利用イベントで、書いた内容は記録しません。データはPostHog（EU内のサーバー）に送信され、オンラインスペースからのみ送られます。設定からいつでも変更できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writeopia가 앱 사용 방식을 기록해도 될까요? 문서나 폴더 만들기, AI 명령 사용 같은 사용 이벤트이며, 작성한 내용은 절대 기록하지 않습니다. 이벤트는 PostHog(EU 서버)로 전송되며 온라인 공간에서만 전송됩니다. 설정에서 언제든지 변경할 수 있습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Writeopia pode registrar como você usa o app? São eventos de uso, como criar um documento ou uma pasta ou usar um comando de IA, nunca o que você escreve. Eles são enviados ao PostHog (servidores na UE), e só a partir do espaço online. Você pode mudar isso quando quiser nas configurações."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writeopia 可以记录你使用应用的方式吗？这些是使用事件，例如创建文档或文件夹、使用 AI 命令，绝不会记录你写的内容。事件会发送到 PostHog（欧盟服务器），且仅来自在线空间。你可以随时在设置中更改。"
+          }
+        }
+      }
+    },
+    "Don't allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht erlauben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permitir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas autoriser"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non consentire"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet toestaan"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не разрешать"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可しない"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "허용 안 함"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não permitir"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不允许"
+          }
+        }
+      }
+    },
+    "Help improve Writeopia" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hilf, Writeopia zu verbessern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda a mejorar Writeopia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aidez à améliorer Writeopia"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aiuta a migliorare Writeopia"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Help Writeopia beter te maken"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помогите улучшить Writeopia"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writeopiaの改善にご協力ください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writeopia 개선에 도움을 주세요"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajude a melhorar o Writeopia"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帮助改进 Writeopia"
+          }
+        }
+      }
+    },
+    "Share usage data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzungsdaten teilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir datos de uso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager les données d'utilisation"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi dati di utilizzo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebruiksgegevens delen"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делиться данными об использовании"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用データを共有"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용 데이터 공유"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar dados de uso"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享使用数据"
+          }
+        }
+      }
+    },
     "“%@” moved to “%@”" : {
       "extractionState" : "stale",
       "localizations" : {
