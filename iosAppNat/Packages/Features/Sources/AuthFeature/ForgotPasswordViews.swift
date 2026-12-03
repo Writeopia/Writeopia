@@ -252,15 +252,19 @@ struct ResendButton: View {
     let action: () -> Void
 
     var body: some View {
-        AuthLinkButton(action: action) {
+        // While counting down it is plain text, not a disabled button: the system dimmed the
+        // disabled one below 4.5:1 (D12). textSecondary is 8.5:1 on bg/raised in light, 10.2:1 in
+        // dark.
+        Group {
             if cooldown > 0 {
                 Text("Resend code in \(cooldown)s")
-                    .foregroundStyle(WrTheme.Colors.textTertiary)
+                    .wrTextStyle(.labelSmall)
+                    .foregroundStyle(WrTheme.Colors.textSecondary)
+                    .accessibilityAddTraits(.updatesFrequently)
             } else {
-                Text("Resend code")
+                AuthLinkButton("Resend code", action: action)
             }
         }
-        .disabled(cooldown > 0)
         .monospacedDigit()
         .accessibilityIdentifier("auth.resend")
     }
