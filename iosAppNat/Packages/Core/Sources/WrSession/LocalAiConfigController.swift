@@ -56,6 +56,9 @@ public final class LocalAiConfigController {
 
     public static let suggestedModels = ["deepseek-r1:7b", "llama3.2"]
 
+    /// The least time between two redraws of the download progress.
+    static let progressInterval: Duration = .milliseconds(250)
+
     public private(set) var url: URL
     public private(set) var selectedModel: String?
     public private(set) var models: Loadable<[String]> = .idle
@@ -150,13 +153,24 @@ public final class LocalAiConfigController {
         download = .loading
         downloadTask = Task {
             do {
+                var shownAt = ContinuousClock.now
                 for try await progress in makeAPI(url).pull(model: model) {
-                    download = .loaded(DownloadProgress(
+                    let next = DownloadProgress(
                         model: model,
                         status: progress.status ?? "",
                         completed: progress.completed,
                         total: progress.total
-                    ))
+                    )
+                    // Ollama sends many lines a second: the bar and the size are redrawn a few
+                    // times a second only (D4), and right away when the step or layer changes.
+                    let now = ContinuousClock.now
+                    if let shown = download.value,
+                       shown.status == next.status, shown.total == next.total,
+                       now - shownAt < Self.progressInterval {
+                        continue
+                    }
+                    shownAt = now
+                    download = .loaded(next)
                 }
                 guard !Task.isCancelled else { return }
                 download = .idle
