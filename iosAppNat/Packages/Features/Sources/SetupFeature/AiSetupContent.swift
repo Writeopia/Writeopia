@@ -39,8 +39,14 @@ public struct AiSetupContent: View {
             if case .idle = config.models { config.retryModels() }
             choosesAvailableProvider()
             #else
-            // The only choice here: a local AI picked on another device doesn't apply.
-            if session.aiProvider == .ollama { session.aiProvider = .appleIntelligence }
+            // The only choice here: a local AI picked on another device doesn't apply. Set as
+            // the screen appears, without the change's animation (the card would grow from
+            // nothing now that light mode has no crossfade to hide it).
+            if session.aiProvider == .ollama {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { session.aiProvider = .appleIntelligence }
+            }
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
@@ -119,7 +125,9 @@ public struct AiSetupContent: View {
     /// Apple Intelligence chosen but not available here: the only choice left is the local AI.
     private func choosesAvailableProvider() {
         if session.aiProvider == .appleIntelligence, !appleStatus.isAvailable {
-            session.aiProvider = .ollama
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { session.aiProvider = .ollama }
         }
     }
     #endif
