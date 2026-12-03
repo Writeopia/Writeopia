@@ -172,6 +172,9 @@ struct LoginView: View {
                 // Figma: 20 pt between the mark and the eyebrow.
                 WrBrandMark()
                     .padding(.bottom, WrTheme.Space.s50)
+                    // On a small phone (SE) it goes while the keyboard is up, rather than scroll
+                    // under the bar.
+                    .wrHiddenWhenCrowdedByKeyboard()
 
                 WrTitleBlock(
                     eyebrow: "Open space",

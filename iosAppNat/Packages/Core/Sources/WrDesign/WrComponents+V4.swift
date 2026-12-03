@@ -11,6 +11,9 @@ public extension EnvironmentValues {
     /// True inside screens already on the v4 redesign: the shared form pieces (`WrTextField`,
     /// `WrPrimaryButton`, `WrBackButton`, `WrScreenHeader`) switch to the v4 look.
     @Entry var wrUsesV4: Bool = false
+    /// Whether the keyboard is up over a phone's onboarding step and leaves too little room for
+    /// it, as on an iPhone SE (see `WrOnboardingScreen`).
+    @Entry var wrOnboardingCrowdedByKeyboard: Bool = false
 }
 
 public extension View {
@@ -604,6 +607,12 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// The phone's footer follows the content, and is pinned above the keyboard while it shows.
     @State private var isKeyboardShown = false
+    /// The keyboard leaves less height than the step needs (iPhone SE). Decided when it opens,
+    /// from the step's height without it, so leaving the logo out doesn't undo the decision.
+    @State private var isCrowdedByKeyboard = false
+    @State private var contentHeight: CGFloat = 0
+    @State private var restingHeight: CGFloat = 0
+    @State private var restingBottomInset: CGFloat = 0
     #endif
 
     public init(
@@ -716,6 +725,7 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                                 .padding(.bottom, WrTheme.Space.s200)
                         }
                         content
+                            .environment(\.wrOnboardingCrowdedByKeyboard, crowdedByKeyboard)
                         if hasFooter, !pinsFooter {
                             VStack(spacing: WrTheme.Space.s100) {
                                 footer
@@ -726,11 +736,21 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                     }
                     .padding(.horizontal, Self.compactMargin)
                     .padding(.vertical, WrTheme.Space.s300)
+                    #if os(iOS)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if !isKeyboardShown { contentHeight = height }
+                    }
+                    #endif
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
                     .background { KeyboardDismissArea() }
                 }
                 .keyboardDismissing()
                 #if os(iOS)
+                .onChange(of: proxy.size.height, initial: true) { _, height in
+                    guard !isKeyboardShown else { return }
+                    restingHeight = height
+                    restingBottomInset = proxy.safeAreaInsets.bottom
+                }
                 // Content scrolled up (above the keyboard, M7) stops at the navigation bar instead
                 // of showing through it, like the Mac window (D13).
                 .clipped()
@@ -763,12 +783,26 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
         }
         .background(WrTheme.Colors.bgRaised.ignoresSafeArea())
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            if !isKeyboardShown {
+                let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                let keyboard = max(0, (frame?.height ?? 0) - restingBottomInset)
+                isCrowdedByKeyboard = contentHeight > restingHeight - keyboard
+            }
             isKeyboardShown = true
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             isKeyboardShown = false
+            isCrowdedByKeyboard = false
         }
+        #endif
+    }
+
+    private var crowdedByKeyboard: Bool {
+        #if os(iOS)
+        isKeyboardShown && isCrowdedByKeyboard
+        #else
+        false
         #endif
     }
 
@@ -792,6 +826,23 @@ public enum WrKeyboardAnchor {
 public extension View {
     func wrKeyboardAnchor() -> some View {
         id(WrKeyboardAnchor.id)
+    }
+
+    /// Leaves out a decoration of an onboarding step (the logo) while the keyboard is up and the
+    /// step doesn't fit above it (iPhone SE), so the fields and the main action get the room
+    /// instead of scrolling the logo under the bar. Larger phones keep it.
+    func wrHiddenWhenCrowdedByKeyboard() -> some View {
+        modifier(HiddenWhenCrowdedByKeyboard())
+    }
+}
+
+private struct HiddenWhenCrowdedByKeyboard: ViewModifier {
+    @Environment(\.wrOnboardingCrowdedByKeyboard) private var isCrowded
+
+    func body(content: Content) -> some View {
+        if !isCrowded {
+            content
+        }
     }
 }
 
