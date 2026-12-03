@@ -166,7 +166,7 @@ public struct AiSetupContent: View {
 
     private var manualConfiguration: some View {
         DisclosureGroup(isExpanded: $showsManual) {
-            LocalAiConfigView(showsSummary: false, presentsWizard: false)
+            LocalAiConfigView(showsSummary: false, presentsWizard: false, isCollapsible: false)
                 .padding(.top, WrTheme.Space.s150)
         } label: {
             Button {

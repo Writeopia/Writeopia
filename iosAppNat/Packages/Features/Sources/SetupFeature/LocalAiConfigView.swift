@@ -12,14 +12,18 @@ public struct LocalAiConfigView: View {
     @State private var showsManual = false
     private let showsSummary: Bool
     private let presentsWizard: Bool
+    private let isCollapsible: Bool
 
     /// - Parameters:
     ///   - showsSummary: the status row and "Auto configure". Off when the screen shows them
     ///     itself, like the v4 setup, which keeps only the manual configuration here.
     ///   - presentsWizard: presents the "Auto configure" sheet. Off when the screen presents it.
-    public init(showsSummary: Bool = true, presentsWizard: Bool = true) {
+    ///   - isCollapsible: the manual fields sit in their own "Manual configuration" group. Off
+    ///     when the screen already puts them in one, so there is a single group.
+    public init(showsSummary: Bool = true, presentsWizard: Bool = true, isCollapsible: Bool = true) {
         self.showsSummary = showsSummary
         self.presentsWizard = presentsWizard
+        self.isCollapsible = isCollapsible
     }
 
     private var config: LocalAiConfigController { session.localAiConfig }
@@ -40,26 +44,27 @@ public struct LocalAiConfigView: View {
                 .accessibilityIdentifier("localAi.autoConfigure")
             }
 
-            DisclosureGroup(isExpanded: $showsManual) {
-                VStack(alignment: .leading, spacing: 16) {
-                    urlField
-                    modelsSection
-                    downloadSection
-                }
-                .padding(.top, 12)
-            } label: {
-                // The title toggles the group too, not only the chevron.
-                Button {
-                    withAnimation(.snappy) { showsManual.toggle() }
+            if isCollapsible {
+                DisclosureGroup(isExpanded: $showsManual) {
+                    manualFields
+                        .padding(.top, 12)
                 } label: {
-                    Text("Manual Configuration")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                    // The title toggles the group too, not only the chevron.
+                    Button {
+                        withAnimation(.snappy) { showsManual.toggle() }
+                    } label: {
+                        Text("Manual configuration")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("localAi.manual")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("localAi.manual")
+                .foregroundStyle(WrColors.textLight)
+            } else {
+                manualFields
+                    .foregroundStyle(WrColors.textLight)
             }
-            .foregroundStyle(WrColors.textLight)
         }
         .onAppear {
             urlText = config.url.absoluteString
@@ -70,6 +75,14 @@ public struct LocalAiConfigView: View {
         }
         .sheet(isPresented: Binding(get: { presentsWizard && config.wizard != .closed }, set: { if !$0 { config.closeWizard() } })) {
             LocalAiWizardSheet(controller: config)
+        }
+    }
+
+    private var manualFields: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            urlField
+            modelsSection
+            downloadSection
         }
     }
 
@@ -94,7 +107,7 @@ public struct LocalAiConfigView: View {
 
     private var urlField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Url")
+            Text("URL")
                 .font(.subheadline.weight(.semibold))
             WrTextField("http://localhost:11434", text: $urlText, systemImage: "network")
                 .onChange(of: urlText) { _, text in config.changeURL(text) }
@@ -105,7 +118,7 @@ public struct LocalAiConfigView: View {
     @ViewBuilder
     private var modelsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Available Models")
+            Text("Available models")
                 .font(.subheadline.weight(.semibold))
 
             switch config.models {
@@ -188,7 +201,7 @@ public struct LocalAiConfigView: View {
     @ViewBuilder
     private var downloadSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Download Model")
+            Text("Download model")
                 .font(.subheadline.weight(.semibold))
 
             HStack(spacing: 8) {
