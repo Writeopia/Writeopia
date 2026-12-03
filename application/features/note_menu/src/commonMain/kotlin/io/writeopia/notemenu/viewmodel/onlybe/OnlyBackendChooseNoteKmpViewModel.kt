@@ -670,6 +670,8 @@ internal class OnlyBackendChooseNoteKmpViewModel(
                     is MenuItemUi.DocumentUi -> {
                         documentsApi.moveDocument(menuItemUi.documentId, parentId, workspace.id)
                     }
+                    // The web app lists no published presentations.
+                    is MenuItemUi.PresentationUi -> {}
                 }
 
                 // Refresh the folder contents to update the UI

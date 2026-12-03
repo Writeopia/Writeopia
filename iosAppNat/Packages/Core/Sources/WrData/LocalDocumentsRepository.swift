@@ -14,7 +14,7 @@ public protocol StepStore: AnyObject {
 ///
 /// Steps are rows of their own so an edit writes only what changed; the content of a step is
 /// kept as JSON, which carries nested steps, tags, spans and links as they are.
-public final class LocalDocumentsRepository: DocumentsRepository, StepStore, PresentationsStore {
+public final class LocalDocumentsRepository: DocumentsRepository, StepStore, WebPresentationStoring {
     private let directory: URL
     /// The workspace the documents belong to.
     public let workspaceId: String
@@ -81,7 +81,9 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
         self.seedsWelcome = seedsWelcome
         db = try SQLiteDatabase(url: directory.appending(path: "writeopia.sqlite"), journalMode: journalMode)
         try createSchema()
+        try dropSlidePresentations()
         try migratePositionsIfNeeded()
+        try addStepDepthIfNeeded()
         if importsLegacyJson {
             try importJsonFilesIfNeeded()
         }
@@ -329,7 +331,8 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
                     StoryStep(
                         id: UUID().uuidString, type: step.type, text: step.text, checked: step.checked, url: step.url,
                         path: step.path, steps: step.steps, tags: step.tags, spans: step.spans, position: step.position,
-                        documentLink: step.documentLink, parentId: step.parentId, decoration: step.decoration, lastUpdatedAt: now
+                        documentLink: step.documentLink, parentId: step.parentId, decoration: step.decoration, lastUpdatedAt: now,
+                        depth: step.depth
                     )
                 },
                 createdAt: now,
@@ -473,6 +476,64 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
     public func deleteStepTombstones(_ stepIds: [String]) throws {
         for id in stepIds {
             try db.run("DELETE FROM story_step_tombstone WHERE step_id = ?", [.text(id)])
+        }
+    }
+
+    // MARK: - Published presentations (the local copy of their cards)
+
+    public func storedWebPresentations(workspaceId: String) throws -> [StoredWebPresentation] {
+        try db.query(
+            """
+            SELECT id, document_id, folder_id, title, url, favorite, created_at, updated_at, pending_folder, pending_favorite
+            FROM web_presentation WHERE workspace_id = ?
+            """,
+            [.text(workspaceId)]
+        ) { row in
+            guard let id = row.text(0) else { return nil }
+            return StoredWebPresentation(
+                presentation: WebPresentation(
+                    id: id,
+                    documentId: row.text(1) ?? "",
+                    title: row.text(3) ?? "",
+                    url: row.text(4) ?? "",
+                    updatedAt: row.integer(7) ?? 0,
+                    folderId: row.text(2) ?? WebPresentation.rootFolder,
+                    favorite: (row.integer(5) ?? 0) != 0,
+                    createdAt: row.integer(6) ?? 0
+                ),
+                workspaceId: workspaceId,
+                pendingFolder: (row.integer(8) ?? 0) != 0,
+                pendingFavorite: (row.integer(9) ?? 0) != 0
+            )
+        }
+    }
+
+    public func storeWebPresentations(_ presentations: [StoredWebPresentation]) throws {
+        try db.transaction {
+            for stored in presentations {
+                let presentation = stored.presentation
+                try db.run(
+                    """
+                    INSERT OR REPLACE INTO web_presentation
+                    (id, workspace_id, document_id, folder_id, title, url, favorite, created_at, updated_at, pending_folder, pending_favorite)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        .text(presentation.id), .text(stored.workspaceId), .text(presentation.documentId),
+                        .text(presentation.folderId), .text(presentation.title), .text(presentation.url),
+                        .bool(presentation.favorite), .integer(presentation.createdAt), .integer(presentation.updatedAt),
+                        .bool(stored.pendingFolder), .bool(stored.pendingFavorite),
+                    ]
+                )
+            }
+        }
+    }
+
+    public func deleteWebPresentations(ids: [String]) throws {
+        try db.transaction {
+            for id in ids {
+                try db.run("DELETE FROM web_presentation WHERE id = ?", [.text(id)])
+            }
         }
     }
 
@@ -682,131 +743,9 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
             try db.run("DELETE FROM story_step WHERE document_id = ?", [.text(id)])
             try db.run("DELETE FROM story_step_tombstone WHERE document_id = ?", [.text(id)])
             try db.run("DELETE FROM document WHERE id = ?", [.text(id)])
-            try db.run(
-                "DELETE FROM presentation_step WHERE presentation_id IN (SELECT id FROM presentation WHERE document_id = ?)",
-                [.text(id)]
-            )
-            try db.run("DELETE FROM presentation WHERE document_id = ?", [.text(id)])
         }
     }
 
-    // MARK: - PresentationsStore
-
-    public func presentations(ofDocument documentId: String) async throws -> [Presentation] {
-        try db.query(
-            "SELECT id, document_id, title, created_at FROM presentation WHERE document_id = ? ORDER BY created_at DESC",
-            [.text(documentId)],
-            row: presentationRow
-        )
-        .map { presentation in
-            var presentation = presentation
-            presentation.slides = (try? slides(of: presentation.id)) ?? []
-            return presentation
-        }
-    }
-
-    public func presentation(id: String) async throws -> Presentation? {
-        guard var presentation = try db.query(
-            "SELECT id, document_id, title, created_at FROM presentation WHERE id = ?",
-            [.text(id)],
-            row: presentationRow
-        ).first else { return nil }
-        presentation.slides = try slides(of: id)
-        return presentation
-    }
-
-    /// The documents, and the presentations the local AI made.
-    public func searchAll(query: String) async throws -> SearchResults {
-        SearchResults(
-            documents: try await search(query: query),
-            presentations: try await searchPresentations(query: query)
-        )
-    }
-
-    /// The presentations whose title has `query`, newest first, without their slides.
-    public func searchPresentations(query: String) async throws -> [Presentation] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        return try db.query(
-            "SELECT id, document_id, title, created_at FROM presentation WHERE title LIKE ? ORDER BY created_at DESC LIMIT 20",
-            [.text("%\(trimmed)%")],
-            row: presentationRow
-        )
-    }
-
-    /// Writes the presentation like a document: one row per step, the title of each slide as a
-    /// `title` step at position 0 of its slide.
-    public func savePresentation(_ presentation: Presentation) async throws {
-        try db.transaction {
-            try db.run(
-                """
-                INSERT INTO presentation (id, document_id, title, created_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    document_id = excluded.document_id, title = excluded.title, created_at = excluded.created_at
-                """,
-                [.text(presentation.id), .text(presentation.documentId), .text(presentation.title), .integer(presentation.createdAt)]
-            )
-            try db.run("DELETE FROM presentation_step WHERE presentation_id = ?", [.text(presentation.id)])
-            for (index, slide) in presentation.slides.enumerated() {
-                let steps = slide.asDocument(id: "\(presentation.id)-\(index)", now: presentation.createdAt).content
-                for (stepIndex, step) in steps.enumerated() {
-                    let json = String(decoding: try encoder.encode(step), as: UTF8.self)
-                    try db.run(
-                        "INSERT OR REPLACE INTO presentation_step (id, presentation_id, slide_index, position, content) VALUES (?, ?, ?, ?, ?)",
-                        [.text(step.id), .text(presentation.id), .integer(Int64(index)), .real(Double(stepIndex)), .text(json)]
-                    )
-                }
-            }
-        }
-    }
-
-    public func deletePresentation(id: String) async throws {
-        try db.transaction {
-            try db.run("DELETE FROM presentation_step WHERE presentation_id = ?", [.text(id)])
-            try db.run("DELETE FROM presentation WHERE id = ?", [.text(id)])
-        }
-    }
-
-    private func presentationRow(_ row: SQLiteDatabase.Row) -> Presentation? {
-        guard let id = row.text(0) else { return nil }
-        return Presentation(
-            id: id,
-            documentId: row.text(1) ?? "",
-            title: row.text(2) ?? "",
-            createdAt: row.integer(3) ?? 0,
-            slides: []
-        )
-    }
-
-    /// The slides of a presentation, rebuilt from their rows: the `title` step names the slide,
-    /// the other steps are its content.
-    private func slides(of presentationId: String) throws -> [Slide] {
-        let rows = try db.query(
-            "SELECT slide_index, content, position FROM presentation_step WHERE presentation_id = ? ORDER BY slide_index, position",
-            [.text(presentationId)]
-        ) { row -> (index: Int64, step: StoryStep)? in
-            guard let index = row.integer(0), let json = row.text(1),
-                  var step = try? decoder.decode(StoryStep.self, from: Data(json.utf8))
-            else { return nil }
-            step.position = row.real(2).map { Rank.at(Int($0.rounded(.down))) } ?? step.position
-            return (index, step)
-        }
-
-        var slides: [Slide] = []
-        var currentIndex: Int64?
-        for (index, step) in rows {
-            if index != currentIndex {
-                slides.append(Slide(title: ""))
-                currentIndex = index
-            }
-            if step.type.number == StoryType.title.number {
-                slides[slides.count - 1].title = step.text ?? ""
-            } else {
-                slides[slides.count - 1].steps.append(step)
-            }
-        }
-        return slides
-    }
 
     public func hardDeleteFolder(id: String) throws {
         try db.run("DELETE FROM folder WHERE id = ?", [.text(id)])
@@ -850,6 +789,28 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
         }
     }
 
+    /// The indentation of a step (`StoryStep.depth`) got its own column; databases made before
+    /// get it with every step at 0, which is what their JSON says too. The positions migration
+    /// above rebuilds the table without it, so this runs after.
+    private func addStepDepthIfNeeded() throws {
+        let columns = try db.query("PRAGMA table_info(story_step)") { $0.text(1) }
+        guard !columns.contains("depth") else { return }
+        try db.execute("ALTER TABLE story_step ADD COLUMN depth INTEGER NOT NULL DEFAULT 0")
+    }
+
+    /// The slides the AI made inside the app are gone (presentations are published web pages,
+    /// `web_presentation`): their tables go from the databases made before. Safe to run every time.
+    private func dropSlidePresentations() throws {
+        try db.execute(
+            """
+            DROP INDEX IF EXISTS presentation_step_presentation;
+            DROP INDEX IF EXISTS presentation_document;
+            DROP TABLE IF EXISTS presentation_step;
+            DROP TABLE IF EXISTS presentation;
+            """
+        )
+    }
+
     private func createSchema() throws {
         try db.execute(
             """
@@ -876,6 +837,7 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
                 position TEXT NOT NULL,
                 last_updated_at INTEGER,
                 content TEXT NOT NULL,
+                depth INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (document_id, id)
             );
             CREATE INDEX IF NOT EXISTS story_step_document ON story_step(document_id);
@@ -911,24 +873,6 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
 
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY NOT NULL, value TEXT);
 
-            CREATE TABLE IF NOT EXISTS presentation (
-                id TEXT PRIMARY KEY NOT NULL,
-                document_id TEXT NOT NULL,
-                title TEXT NOT NULL,
-                created_at INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS presentation_document ON presentation(document_id);
-
-            CREATE TABLE IF NOT EXISTS presentation_step (
-                id TEXT NOT NULL,
-                presentation_id TEXT NOT NULL,
-                slide_index INTEGER NOT NULL,
-                position REAL NOT NULL,
-                content TEXT NOT NULL,
-                PRIMARY KEY (presentation_id, id)
-            );
-            CREATE INDEX IF NOT EXISTS presentation_step_presentation ON presentation_step(presentation_id);
-
             CREATE TABLE IF NOT EXISTS document_tag (
                 id TEXT PRIMARY KEY NOT NULL,
                 workspace_id TEXT NOT NULL,
@@ -947,6 +891,21 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
                 PRIMARY KEY (document_id, tag_id)
             );
             CREATE INDEX IF NOT EXISTS document_tag_link_document ON document_tag_link(document_id);
+
+            CREATE TABLE IF NOT EXISTS web_presentation (
+                id TEXT PRIMARY KEY NOT NULL,
+                workspace_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                folder_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                pending_folder INTEGER NOT NULL DEFAULT 0,
+                pending_favorite INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS web_presentation_workspace ON web_presentation(workspace_id);
             """
         )
     }
@@ -1109,7 +1068,7 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
 
     private func steps(of documentId: String) throws -> [StoryStep] {
         try db.query(
-            "SELECT content, position, last_updated_at FROM story_step WHERE document_id = ? ORDER BY position",
+            "SELECT content, position, last_updated_at, depth FROM story_step WHERE document_id = ? ORDER BY position",
             [.text(documentId)]
         ) { row in
             guard let json = row.text(0), var step = try? decoder.decode(StoryStep.self, from: Data(json.utf8)) else {
@@ -1117,6 +1076,9 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
             }
             step.position = row.text(1) ?? step.position
             step.lastUpdatedAt = row.integer(2) ?? step.lastUpdatedAt
+            if step.type.number != StoryType.title.number {
+                step.depth = StoryStep.clampedDepth(Int(row.integer(3) ?? 0))
+            }
             return step
         }
     }
@@ -1150,8 +1112,8 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
     private func writeStep(_ step: StoryStep, documentId: String) throws {
         let json = String(decoding: try encoder.encode(step), as: UTF8.self)
         try db.run(
-            "INSERT OR REPLACE INTO story_step (id, document_id, position, last_updated_at, content) VALUES (?, ?, ?, ?, ?)",
-            [.text(step.id), .text(documentId), .text(step.position), .integer(step.lastUpdatedAt), .text(json)]
+            "INSERT OR REPLACE INTO story_step (id, document_id, position, last_updated_at, content, depth) VALUES (?, ?, ?, ?, ?, ?)",
+            [.text(step.id), .text(documentId), .text(step.position), .integer(step.lastUpdatedAt), .text(json), .integer(Int64(step.depth))]
         )
     }
 
@@ -1180,7 +1142,7 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
 
     private static let contentTables = [
         "story_step", "story_step_tombstone", "pending_favorite", "document", "folder",
-        "presentation_step", "presentation", "document_tag_link", "document_tag",
+        "document_tag_link", "document_tag", "web_presentation",
     ]
 
     private static let syncMetaKeys = ["step_deletions_synced_at", "workspace_contents_synced_at", "events_synced_at"]
@@ -1254,18 +1216,6 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore, Pre
                 for step in document.content {
                     try writeStep(step, documentId: document.id)
                 }
-            }
-            for presentation in contents.presentations {
-                try db.run(
-                    "INSERT OR IGNORE INTO presentation (id, document_id, title, created_at) VALUES (?, ?, ?, ?)",
-                    [.text(presentation.id), .text(presentation.documentId), .text(presentation.title), .integer(presentation.createdAt)]
-                )
-            }
-            for step in contents.presentationSteps {
-                try db.run(
-                    "INSERT OR IGNORE INTO presentation_step (id, presentation_id, slide_index, position, content) VALUES (?, ?, ?, ?, ?)",
-                    [.text(step.id), .text(step.presentationId), .integer(step.slideIndex), .real(Double(step.position)), .text(step.content)]
-                )
             }
             // The Compose app already gave this space its tutorials.
             if !contents.isEmpty {

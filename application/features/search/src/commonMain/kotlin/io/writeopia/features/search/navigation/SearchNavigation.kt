@@ -65,7 +65,6 @@ fun NavGraphBuilder.searchNavigation(
     searchInjection: SearchInjection,
     navigateToDocument: (String, String) -> Unit,
     navigateToFolder: (NotesNavigation) -> Unit,
-    navigateToPresentation: (documentId: String, presentationId: String, title: String) -> Unit,
     navigateToDocumentWithSearch: (documentId: String, title: String, query: String) -> Unit,
     navigationClick: () -> Unit,
     nestedScrollConnection: NestedScrollConnection? = null,
@@ -88,7 +87,6 @@ fun NavGraphBuilder.searchNavigation(
                 onSearchType = viewModel::onSearchType,
                 documentClick = navigateToDocument,
                 onFolderClick = navigateToFolder,
-                presentationClick = navigateToPresentation,
                 documentContentClick = navigateToDocumentWithSearch,
                 onSearchFocusChange = { focused -> isSearchFocused = focused },
             )

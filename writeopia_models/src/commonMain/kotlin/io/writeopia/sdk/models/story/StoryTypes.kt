@@ -60,6 +60,12 @@ enum class StoryTypes(val type: StoryType) {
      */
     SKELETON(StoryType("skeleton", 25)),
     DOCUMENT_LINK(StoryType("document_link", 20)),
+
+    /**
+     * A link to another document drawn as a card: its title and the first lines of its content.
+     * Holds the same data as [DOCUMENT_LINK] ([StoryStep.documentLink]), only drawn differently.
+     */
+    DOCUMENT_CARD(StoryType("document_card", 26)),
     DIVIDER(StoryType("divider", 21)),
     EQUATION(StoryType("equation", 22)),
 
@@ -75,9 +81,24 @@ enum class StoryTypes(val type: StoryType) {
     ;
 
     companion object {
+        /** A type this version does not know (added by a newer app) is read as [TEXT]. */
         fun fromName(stringValue: String): StoryTypes =
-            entries.first { it.type.name == stringValue }
+            entries.firstOrNull { it.type.name == stringValue } ?: TEXT
 
-        fun fromNumber(number: Int): StoryTypes = entries.first { it.type.number == number }
+        /**
+         * The type with this number. A number no type has (a type since removed, like the old
+         * headings 12 to 15, or one from a newer client) reads as [TEXT], so its text still shows:
+         * one such step must not make a whole document, or a whole sync, fail to load.
+         */
+        fun fromNumber(number: Int): StoryTypes = entries.firstOrNull { it.type.number == number } ?: TEXT
+
+        /**
+         * The [StoryType] stored with [number]. A type this version does not know keeps its number
+         * (it is not drawn), so saving the document again doesn't turn it into another type.
+         */
+        fun storyTypeOf(number: Int): StoryType =
+            entries.firstOrNull { it.type.number == number }?.type ?: StoryType(UNKNOWN_NAME, number)
+
+        const val UNKNOWN_NAME = "unknown"
     }
 }

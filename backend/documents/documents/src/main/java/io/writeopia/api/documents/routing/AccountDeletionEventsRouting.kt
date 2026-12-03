@@ -8,6 +8,8 @@ import io.ktor.server.routing.post
 import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.api.documents.documents.service.AccountDeletionWorkspaceService
 import io.writeopia.api.embeddings.EmbeddingStore
+import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.connection.logger
 import io.writeopia.pubsub.decodePubsubPushData
 import io.writeopia.sdk.serialization.json.writeopiaJson
@@ -32,7 +34,8 @@ import io.writeopia.sql.WriteopiaDbBackend
 fun Routing.accountDeletionEventsRoute(
     writeopiaDb: WriteopiaDbBackend,
     debugMode: Boolean = false,
-    embeddingStore: EmbeddingStore? = null
+    embeddingStore: EmbeddingStore? = null,
+    webPresentationStorage: WebPresentationStorage? = WebPresentationStorages.of(debugMode),
 ) {
     post("/api/docs/internal/events/account-deletion-requested") {
         val rawPayload = decodePubsubPushData(call.receiveText())
@@ -51,6 +54,7 @@ fun Routing.accountDeletionEventsRoute(
             writeopiaDb = writeopiaDb,
             debugMode = debugMode,
             embeddingStore = embeddingStore,
+            webPresentationStorage = webPresentationStorage,
         )
 
         logger.info(

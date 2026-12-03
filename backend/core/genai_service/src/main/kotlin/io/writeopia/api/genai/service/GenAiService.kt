@@ -1,12 +1,13 @@
 package io.writeopia.api.genai.service
 
-import io.writeopia.sdk.models.presentation.PresentationPrompt
 import com.google.genai.Client
 import com.google.genai.types.Content
 import com.google.genai.types.EmbedContentConfig
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.ImageConfig
+import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
+import com.google.genai.types.ThinkingConfig
 import com.google.genai.types.Tool
 import com.google.genai.types.UrlContext
 import io.writeopia.api.genai.model.AiGenerateResponse
@@ -74,6 +75,13 @@ class GenAiService(
     fun isAvailable(): Boolean {
         return projectId.isNotBlank()
     }
+
+    /** [generateWithUsage] with [options]: JSON answers, a thinking budget, an output limit. */
+    suspend fun generateWithOptionsAndUsage(
+        prompt: String,
+        modelName: String? = null,
+        options: GenerationOptions,
+    ): Pair<AiGenerateResponse, TokenUsage> = generateWithUsage(prompt, modelName, options.toConfig())
 
     suspend fun generate(prompt: String, modelName: String? = null): AiGenerateResponse {
         val result = generateWithUsage(prompt, modelName)
@@ -181,6 +189,48 @@ class GenAiService(
     }
 
     /**
+     * Answers [prompt] about several pictures at once (PNG, JPEG…; each with its MIME type), in
+     * one message: the prompt first, then the pictures in order. Like [generateWithUsage], an
+     * error comes back in the response.
+     */
+    suspend fun generateWithImagesAndUsage(
+        prompt: String,
+        images: List<Pair<ByteArray, String>>,
+        modelName: String? = null,
+        options: GenerationOptions = GenerationOptions(),
+    ): Pair<AiGenerateResponse, TokenUsage> = withContext(Dispatchers.IO) {
+        val config = options.toConfig()
+        try {
+            if (!isAvailable()) {
+                return@withContext Pair(
+                    AiGenerateResponse(
+                        error = "GenAI is not configured. Please set GOOGLE_CLOUD_PROJECT environment variable."
+                    ),
+                    TokenUsage(0, 0, 0)
+                )
+            }
+
+            val targetModel = modelName?.takeIf { it.isNotBlank() } ?: defaultModel
+            val parts = listOf(Part.fromText(prompt)) + images.map { (bytes, mimeType) -> Part.fromBytes(bytes, mimeType) }
+            val response = getClient().models.generateContent(targetModel, Content.fromParts(*parts.toTypedArray()), config)
+
+            val usage = response.usageMetadata().orElse(null)
+            val tokenUsage = TokenUsage(
+                inputTokens = usage?.promptTokenCount()?.orElse(0) ?: 0,
+                outputTokens = usage?.candidatesTokenCount()?.orElse(0) ?: 0,
+                totalTokens = usage?.totalTokenCount()?.orElse(0) ?: 0
+            )
+
+            Pair(AiGenerateResponse(response = response.text(), done = true), tokenUsage)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Error generating content from images with GenAI", e)
+            Pair(AiGenerateResponse(error = e.message ?: "Unknown error occurred"), TokenUsage(0, 0, 0))
+        }
+    }
+
+    /**
      * Streams content generation with a callback for token usage when complete.
      * The onUsage callback is invoked with the final token usage after streaming completes.
      */
@@ -273,15 +323,6 @@ class GenAiService(
 
     fun streamSummaryWithUsage(text: String, modelName: String? = null, onUsage: (TokenUsage) -> Unit): Flow<AiGenerateResponse> {
         return streamGenerateWithUsage("$SUMMARY_PROMPT:\n```\n$text\n```", modelName, onUsage)
-    }
-
-    /** The Markdown of the slides of a presentation of `text` (the Markdown of a document). */
-    suspend fun generatePresentation(text: String, modelName: String? = null): AiGenerateResponse {
-        return generate(PresentationPrompt.forDocument(text), modelName)
-    }
-
-    suspend fun generatePresentationWithUsage(text: String, modelName: String? = null): Pair<AiGenerateResponse, TokenUsage> {
-        return generateWithUsage(PresentationPrompt.forDocument(text), modelName)
     }
 
     suspend fun generateActionPoints(text: String, modelName: String? = null): AiGenerateResponse {
@@ -482,5 +523,28 @@ class GenAiService(
         const val DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image"
         const val DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
         const val DEFAULT_EMBEDDING_DIMENSION = 768
+    }
+}
+
+/**
+ * How a call is answered, without the types of the SDK. [json]: the answer is JSON.
+ * [thinkingBudget]: tokens the model may think with before answering (null: the model's default).
+ * [maxOutputTokens]: the longest answer (null: the model's default). [timeoutMs]: the request gives
+ * up after this long (null: the SDK's default), so a call that hangs can't hold its caller forever.
+ */
+data class GenerationOptions(
+    val json: Boolean = false,
+    val thinkingBudget: Int? = null,
+    val maxOutputTokens: Int? = null,
+    val timeoutMs: Int? = null,
+) {
+    internal fun toConfig(): GenerateContentConfig? {
+        if (!json && thinkingBudget == null && maxOutputTokens == null && timeoutMs == null) return null
+        val builder = GenerateContentConfig.builder()
+        if (json) builder.responseMimeType("application/json")
+        thinkingBudget?.let { budget -> builder.thinkingConfig(ThinkingConfig.builder().thinkingBudget(budget).build()) }
+        maxOutputTokens?.let(builder::maxOutputTokens)
+        timeoutMs?.let { timeout -> builder.httpOptions(HttpOptions.builder().timeout(timeout).build()) }
+        return builder.build()
     }
 }

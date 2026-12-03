@@ -26,12 +26,4 @@ class SearchItemsMergeTest {
             mergeSearchItems(local, remote)
         )
     }
-
-    @Test
-    fun `a presentation keeps its place and is never replaced`() {
-        val presentation = SearchItem.PresentationInfo("p", "Slides", documentId = "a")
-        val local = listOf(presentation, SearchItem.DocumentInfo("a", "A"))
-
-        assertEquals(local, mergeSearchItems(local, listOf(presentation)))
-    }
 }

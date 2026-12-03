@@ -13,7 +13,6 @@ expect fun TextEditorScreen(
     isDarkTheme: Boolean,
     noteEditorViewModel: NoteEditorViewModel,
     navigateBack: () -> Unit,
-    playPresentation: () -> Unit,
     onDocumentLinkClick: (String) -> Unit,
     onNewDrawingClick: () -> Unit = {},
     onNewImageClick: () -> Unit = {},

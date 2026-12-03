@@ -2,6 +2,7 @@
 
 package io.writeopia.notemenu.viewmodel
 
+import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.common.utils.icons.IconChange
 import io.writeopia.core.folders.api.DocumentsApi
@@ -17,7 +18,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import io.writeopia.core.folders.sync.cloud.CloudSyncManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +31,6 @@ class FolderStateController private constructor(
     private val notesUseCase: NotesUseCase,
     private val authRepository: AuthRepository,
     private val documentsApi: DocumentsApi,
-    private val cloudSync: CloudSyncManager?,
 ) : FolderController {
     // The controller is shared by every notes screen, so it can't borrow a ViewModel scope: on
     // mobile each folder screen has its own ViewModel and leaving the folder would cancel the
@@ -90,11 +89,9 @@ class FolderStateController private constructor(
 
             // If backend sync succeeded, hard delete locally
             // If sync failed, folder remains soft-deleted and will be retried during EventSync
-            // The cloud sync of the offline workspace records it first (see ChooseNoteKmpViewModel).
-            if (syncSuccess && cloudSync?.isActive() != true) {
+            if (syncSuccess) {
                 notesUseCase.hardDeleteFolderById(id, workspaceId)
             }
-            cloudSync?.requestSync()
         }
     }
 
@@ -186,7 +183,7 @@ class FolderStateController private constructor(
      */
     private suspend fun sendMovesToBackend(moved: List<MenuItem>, parentId: String, workspace: Workspace) {
         moved.forEach { item ->
-            sendMoveToBackend(item.id, isFolder = item is Folder, parentId, workspace)
+            sendMoveToBackend(item.id, isFolder = item is Folder, parentId, workspace, item is PresentationMenuItem)
         }
     }
 
@@ -194,9 +191,15 @@ class FolderStateController private constructor(
         id: String,
         isFolder: Boolean,
         parentId: String,
-        workspace: Workspace
+        workspace: Workspace,
+        isPresentation: Boolean = false,
     ) {
         if (workspace.id == Workspace.disconnectedWorkspace().id) return
+        if (isPresentation) {
+            // Kept locally by the move; the sync sends it (and keeps it for later when offline).
+            notesUseCase.syncPresentations(workspace.id)
+            return
+        }
 
         // Best effort: without the backend the item stays outdated locally and the next
         // workspace sync sends it.
@@ -219,8 +222,9 @@ class FolderStateController private constructor(
                 val movedItems = if (_selectedNotes.value.isEmpty()) {
                     if (moveItemToFolder(menuItemUi, parentId)) {
                         val isFolder = menuItemUi is MenuItemUi.FolderUi
-                        sendMoveToBackend(menuItemUi.documentId, isFolder, parentId, workspace)
-                        listOf(FolderMove.MovedItem(menuItemUi.documentId, isFolder, menuItemUi.parentId))
+                        val isPresentation = menuItemUi is MenuItemUi.PresentationUi
+                        sendMoveToBackend(menuItemUi.documentId, isFolder, parentId, workspace, isPresentation)
+                        listOf(FolderMove.MovedItem(menuItemUi.documentId, isFolder, menuItemUi.parentId, isPresentation))
                     } else {
                         emptyList()
                     }
@@ -237,7 +241,9 @@ class FolderStateController private constructor(
                     _selectedNotes.value = emptySet()
                     _folderChanges.update { it + 1 }
                     sendMovesToBackend(moved, parentId, workspace)
-                    moved.map { item -> FolderMove.MovedItem(item.id, item is Folder, item.parentId) }
+                    moved.map { item ->
+                        FolderMove.MovedItem(item.id, item is Folder, item.parentId, item is PresentationMenuItem)
+                    }
                 }
 
                 if (movedItems.isNotEmpty()) {
@@ -265,7 +271,7 @@ class FolderStateController private constructor(
                     parentId = previousParentId
                 )
                 items.forEach { item ->
-                    sendMoveToBackend(item.id, item.isFolder, previousParentId, workspace)
+                    sendMoveToBackend(item.id, item.isFolder, previousParentId, workspace, item.isPresentation)
                 }
             }
             _folderChanges.update { it + 1 }
@@ -360,10 +366,9 @@ class FolderStateController private constructor(
         fun singleton(
             notesUseCase: NotesUseCase,
             authRepository: AuthRepository,
-            documentsApi: DocumentsApi,
-            cloudSync: CloudSyncManager? = null,
+            documentsApi: DocumentsApi
         ) =
-            instance ?: FolderStateController(notesUseCase, authRepository, documentsApi, cloudSync)
+            instance ?: FolderStateController(notesUseCase, authRepository, documentsApi)
                 .also {
                     instance = it
                 }

@@ -33,14 +33,6 @@ fun NavController.navigateToNoteMobile(id: String, title: String) {
 }
 
 /**
- * Opens the document a presentation was made from and plays the presentation over it. Navigates
- * even when the document is already open, so the presentation shows.
- */
-fun NavController.navigateToNoteWithPresentation(documentId: String, presentationId: String, title: String) {
-    navigate("${Destinations.EDITOR.id}/$documentId/${title.encodeForNavigation()}?presentationId=$presentationId")
-}
-
-/**
  * Opens a document found by the words inside it, with the in-document search active on [query]:
  * the matches highlighted and the first one scrolled to. Navigates even when the document is
  * already open, so the search applies.

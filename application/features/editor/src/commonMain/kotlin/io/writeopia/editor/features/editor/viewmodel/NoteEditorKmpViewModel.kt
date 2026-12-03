@@ -2,6 +2,7 @@
 
 package io.writeopia.editor.features.editor.viewmodel
 
+import io.writeopia.claudecode.ClaudeCodeBridge
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.ui.text.buildAnnotatedString
 import io.writeopia.analytics.Analytics
@@ -20,12 +21,8 @@ import io.writeopia.genai.repository.GenAiRepository
 import io.writeopia.core.folders.api.DocumentsApi
 import io.writeopia.core.folders.sync.ContentLoadActivity
 import io.writeopia.core.folders.sync.DocumentSyncService
-import io.writeopia.core.presentations.PresentationsStore
-import io.writeopia.core.presentations.api.PresentationsApi
-import io.writeopia.editor.features.presentation.repository.CloudPresentationsSaver
-import io.writeopia.editor.features.presentation.repository.LocalPresentationGenerator
+import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
-import io.writeopia.editor.features.presentation.viewmodel.PresentationsSource
 import io.writeopia.common.utils.file.SaveImage
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.common.utils.toList
@@ -112,8 +109,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -151,8 +148,7 @@ class NoteEditorKmpViewModel(
         authRepository = authRepository,
         providerStore = UiConfigurationAiProviderStore(uiConfigurationRepository),
     ),
-    presentationsApi: PresentationsApi? = null,
-    presentationsStore: PresentationsStore? = null,
+    webPresentationsApi: WebPresentationsApi? = null,
     private val writingAgentApi: WritingAgentApi? = null,
     private val writingAgentStartsCollapsed: Boolean = false,
     /** The workspace tag catalogue. Null where the app has no tags. */
@@ -166,43 +162,18 @@ class NoteEditorKmpViewModel(
     BackstackHandler by writeopiaManager {
 
     /**
-     * The presentations of the document, made by the AI the user picked: the backend in an online
-     * workspace, or the local AI, like the Mac app. The phones only have the backend.
+     * The Presentation button: the cloud AI writes a deck of the document as a web page, which
+     * then lives in the documents menu. Online workspaces only.
      */
-    override val presentations: PresentationsController? =
-        if (presentationsApi != null || presentationsStore != null) {
-            PresentationsController(
-                scope = viewModelScope,
-                documentId = { writeopiaManager.documentInfo.value.id },
-                authRepository = authRepository,
-                selectedProvider = aiClients::selectedProvider,
-                localStore = presentationsStore,
-                // What the cloud sends is kept on the device too, for the search and offline.
-                cloud = presentationsApi?.let { api -> cloudSource(api, presentationsStore) },
-                local = if (presentationsStore != null && localAiRepository != null) {
-                    { userId ->
-                        if (localAiRepository.getSelectedModel(userId) == null) {
-                            null
-                        } else {
-                            PresentationsSource.Local(
-                                store = presentationsStore,
-                                generator = LocalPresentationGenerator(
-                                    localAiRepository = localAiRepository,
-                                    store = presentationsStore,
-                                    userId = { userId },
-                                    documentTitle = { writeopiaManager.getDocument().title },
-                                    documentMarkdown = { documentToMarkdown.parse(writeopiaManager.getDocument().content) }
-                                )
-                            )
-                        }
-                    }
-                } else {
-                    null
-                }
-            )
-        } else {
-            null
-        }
+    override val presentations: PresentationsController? = webPresentationsApi?.let { api ->
+        PresentationsController(
+            scope = viewModelScope,
+            documentId = { writeopiaManager.documentInfo.value.id },
+            authRepository = authRepository,
+            api = api,
+            aiTaskManager = aiTaskManager,
+        )
+    }
 
     /**
      * The writing agent, which only asks the backend with a session in an online workspace. The
@@ -267,6 +238,20 @@ class NoteEditorKmpViewModel(
     }
 
     init {
+        // While Claude Code writes, the writing agent stays quiet: no suggestions, no offers. The
+        // first value counts too: Claude opens editors while AI mode is already on.
+        viewModelScope.launch(Dispatchers.Default) {
+            ClaudeCodeBridge.aiMode.map { mode -> mode.isOn }.distinctUntilChanged().collect { aiModeOn ->
+                val agent = writingAgent ?: return@collect
+                if (aiModeOn) {
+                    agent.stop()
+                    agent.dismiss()
+                } else {
+                    agent.start()
+                }
+            }
+        }
+
         viewModelScope.launch(Dispatchers.Default) {
             writeopiaManager.linkCardCreated.collect { creation ->
                 launch { describeLinkCard(creation) }
@@ -284,7 +269,6 @@ class NoteEditorKmpViewModel(
 
         viewModelScope.launch(Dispatchers.Default) {
             keyboardEventFlow
-                .onEach { delay(60) }
                 .collect { event ->
                     when (event) {
                         KeyboardEvent.LOCAL_SAVE -> {
@@ -331,6 +315,12 @@ class NoteEditorKmpViewModel(
                         KeyboardEvent.LIST -> {
                             writeopiaManager.addListItem()
                         }
+
+                        KeyboardEvent.FONT_LARGER -> increaseFontSize()
+
+                        KeyboardEvent.FONT_SMALLER -> decreaseFontSize()
+
+                        KeyboardEvent.FONT_RESET -> resetFontSize()
 
                         else -> {}
                     }
@@ -817,6 +807,38 @@ class NoteEditorKmpViewModel(
         headerImagesController.generate()
     }
 
+    override suspend fun drawHeaderImage(instructions: String): Result<String> {
+        val source = resolveHeaderImages()
+            ?: return Result.failure(
+                Exception(
+                    "Header pictures are drawn by the Writeopia cloud: sign in to an online workspace with cloud AI to use them."
+                )
+            )
+        val workspaceId = authRepository.getWorkspace()?.id
+            ?: return Result.failure(Exception("Writeopia has no workspace open."))
+        val title = writeopiaManager.currentStory.value.stories.values
+            .firstOrNull { step -> step.type == StoryTypes.TITLE.type }
+            ?.text
+            ?: writeopiaManager.documentInfo.value.title
+        val text = writeopiaManager.getDocumentText().take(WritingAgentController.DOCUMENT_TEXT_LIMIT)
+
+        val url = when (val drawn = source.generate(workspaceId, title, text, instructions)) {
+            is ResultData.Complete -> drawn.data
+            is ResultData.Error -> return Result.failure(
+                Exception("The cloud AI drew no picture: ${drawn.exception?.message ?: "no reason given"}")
+            )
+            else -> return Result.failure(Exception("The cloud AI drew no picture."))
+        }
+
+        return when (val saved = source.save(workspaceId, url)) {
+            is ResultData.Complete -> Result.success(url)
+            is ResultData.Error -> Result.failure(
+                Exception("The picture could not be kept with the workspace: ${saved.exception?.message ?: "no reason given"}")
+            )
+            else -> Result.failure(Exception("The picture could not be kept with the workspace."))
+        }
+    }
+
     override fun approveHeaderImage() {
         if (!isEditable.value) return
         headerImagesController.approve()
@@ -1102,6 +1124,16 @@ class NoteEditorKmpViewModel(
         writeopiaManager.onCodeBlockClicked()
     }
 
+    override fun onIndentClick() {
+        if (!isEditable.value) return
+        writeopiaManager.indent()
+    }
+
+    override fun onOutdentClick() {
+        if (!isEditable.value) return
+        writeopiaManager.outdent()
+    }
+
     override fun toggleHighLightBlock() {
         if (!isEditable.value) return
         writeopiaManager.toggleHighLightBlock()
@@ -1277,6 +1309,21 @@ class NoteEditorKmpViewModel(
         syncService.sendPendingFavorites(workspace.id)
     }
 
+    private val _fontScale = MutableStateFlow(EditorFontScale.DEFAULT)
+    override val fontScale: StateFlow<Float> = _fontScale.asStateFlow()
+
+    override fun increaseFontSize() {
+        _fontScale.update(EditorFontScale::larger)
+    }
+
+    override fun decreaseFontSize() {
+        _fontScale.update(EditorFontScale::smaller)
+    }
+
+    override fun resetFontSize() {
+        _fontScale.value = EditorFontScale.DEFAULT
+    }
+
     override fun changeFontFamily(font: Font) {
         viewModelScope.launch {
             uiConfigurationRepository.updateConfiguration(authRepository.getUser().id) { config ->
@@ -1450,20 +1497,30 @@ class NoteEditorKmpViewModel(
         }
     }
 
+    override fun addPageCard() {
+        viewModelScope.launch(Dispatchers.Default) {
+            writeopiaManager.addLinkToDocument(asCard = true)
+        }
+    }
+
     override fun copySelection() {
         if (!writeopiaManager.isOnSelection) return
 
         val lineBreak = buildAnnotatedString { append("\n") }
 
+        // A link to a document has no text: its title is what gets copied.
         val annotatedString = writeopiaManager.getSelectedStories()
-            .filter { storyStep -> storyStep.text != null }
-            .map { storyStep ->
-                val text = storyStep.text ?: ""
-
-                Spans.createStringWithSpans(text, storyStep.spans, isDarkTheme)
-            }.reduce { acc, annotatedString ->
+            .mapNotNull { storyStep ->
+                val link = storyStep.documentLink
+                when {
+                    link != null -> buildAnnotatedString { append(link.title ?: storyStep.text.orEmpty()) }
+                    storyStep.text != null ->
+                        Spans.createStringWithSpans(storyStep.text!!, storyStep.spans, isDarkTheme)
+                    else -> null
+                }
+            }.reduceOrNull { acc, annotatedString ->
                 acc + lineBreak + annotatedString
-            }
+            } ?: return
 
         copyManager.copy(annotatedString)
     }
@@ -1736,18 +1793,4 @@ class NoteEditorKmpViewModel(
         if (!isEditable.value) return
         writeopiaManager.addSpreadsheet(columnCount)
     }
-}
-
-/** The cloud source; what it sends is also kept in [store], when the device has one. */
-private fun cloudSource(
-    api: PresentationsApi,
-    store: PresentationsStore?
-): (String) -> PresentationsSource.Cloud {
-    val source = if (store != null) {
-        val saver = CloudPresentationsSaver(api, store)
-        PresentationsSource.Cloud(saver, saver)
-    } else {
-        PresentationsSource.Cloud(api, api)
-    }
-    return { _ -> source }
 }

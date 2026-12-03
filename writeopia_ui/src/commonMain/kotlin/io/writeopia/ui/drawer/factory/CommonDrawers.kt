@@ -198,6 +198,7 @@ object CommonDrawers {
             onDragStop = manager::onDragStop,
             moveRequest = manager::moveRequest,
             leadingIcon = linkLeadingIcon,
+            cardPreview = manager::documentCardPreview,
             onClick = onDocumentLinkClick
         )
 
@@ -335,6 +336,7 @@ object CommonDrawers {
             put(StoryTypes.LOADING.type.number, loadingDrawer)
             put(StoryTypes.SKELETON.type.number, skeletonDrawer)
             put(StoryTypes.DOCUMENT_LINK.type.number, documentLinkDrawer)
+            put(StoryTypes.DOCUMENT_CARD.type.number, documentLinkDrawer)
             put(StoryTypes.DIVIDER.type.number, dividerDrawer)
             put(StoryTypes.LINK_CARD.type.number, linkCardDrawer)
             put(StoryTypes.EQUATION.type.number, equationsDrawer)

@@ -13,6 +13,7 @@
 		A10000000000000000001003 /* DocumentsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000002003 /* DocumentsFeature */; };
 		A10000000000000000001004 /* SearchFeature in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000002004 /* SearchFeature */; };
 		A10000000000000000001005 /* SettingsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000002005 /* SettingsFeature */; };
+		A10000000000000000001C1D /* ClaudeCodeFeature in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000002C1D /* ClaudeCodeFeature */; };
 		A10000000000000000001006 /* WrAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000002006 /* WrAnalytics */; };
 /* End PBXBuildFile section */
 
@@ -68,6 +69,7 @@
 				A10000000000000000001003 /* DocumentsFeature in Frameworks */,
 				A10000000000000000001004 /* SearchFeature in Frameworks */,
 				A10000000000000000001005 /* SettingsFeature in Frameworks */,
+				A10000000000000000001C1D /* ClaudeCodeFeature in Frameworks */,
 				A10000000000000000001006 /* WrAnalytics in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -134,6 +136,7 @@
 				A10000000000000000002003 /* DocumentsFeature */,
 				A10000000000000000002004 /* SearchFeature */,
 				A10000000000000000002005 /* SettingsFeature */,
+				A10000000000000000002C1D /* ClaudeCodeFeature */,
 				A10000000000000000002006 /* WrAnalytics */,
 			);
 			productName = iosAppNat;
@@ -391,6 +394,7 @@
 				DEVELOPMENT_TEAM = 955489N3YY;
 				"ENABLE_APP_SANDBOX[sdk=macosx*]" = YES;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
+				"ENABLE_INCOMING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				"ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				"ENABLE_USER_SELECTED_FILES[sdk=macosx*]" = readwrite;
@@ -446,6 +450,7 @@
 				DEVELOPMENT_TEAM = 955489N3YY;
 				"ENABLE_APP_SANDBOX[sdk=macosx*]" = YES;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
+				"ENABLE_INCOMING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				"ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				"ENABLE_USER_SELECTED_FILES[sdk=macosx*]" = readwrite;
@@ -594,6 +599,10 @@
 			package = A1000000000000000000FEA7 /* XCLocalSwiftPackageReference "Packages/Features" */;
 			productName = SettingsFeature;
 		};
+		A10000000000000000002C1D /* ClaudeCodeFeature */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000FEA7 /* XCLocalSwiftPackageReference "Packages/Features" */;
+			productName = ClaudeCodeFeature;
 		A10000000000000000002006 /* WrAnalytics */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000C0DE /* XCLocalSwiftPackageReference "Packages/Core" */;

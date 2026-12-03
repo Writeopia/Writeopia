@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import DocumentsFeature
 import SwiftUI
 import WrAnalytics
@@ -11,11 +14,21 @@ struct WriteopiaNativeApp: App {
     init() {
         let token = Bundle.main.object(forInfoDictionaryKey: "POSTHOG_PROJECT_TOKEN") as? String ?? ""
         PostHogAnalyticsTracker.shared.setup(projectToken: token)
+        #if os(macOS)
+        // The tabs come back at the next launch. The system setting "Close windows when quitting
+        // an application" is on by default and would drop them; registered as a default, this
+        // only applies until the person picks otherwise for the app.
+        UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": true])
+        // The tabs are drawn by the app (`MacTabsView`), inside each window: no AppKit window
+        // tabs, which take the whole width and would show over the space choice and the setup.
+        NSWindow.allowsAutomaticWindowTabbing = false
+        #endif
     }
 
     var body: some Scene {
         #if os(macOS)
-        WindowGroup {
+        // Each window has tabs of its own (`MacTabsView`) once the app is ready.
+        WindowGroup(id: MainWindow.id) {
             RootView()
                 .environment(session)
                 .colorTheme(session.colorTheme)
@@ -24,9 +37,8 @@ struct WriteopiaNativeApp: App {
         .defaultSize(width: 1100, height: 800)
         .commands {
             SidebarCommands()
+            TabCommands()
         }
-        // Presentations play in a window of their own.
-        PresentationWindowScene(session: session)
         #else
         WindowGroup {
             RootView()

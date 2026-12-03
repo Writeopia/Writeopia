@@ -2,6 +2,8 @@
 
 package io.writeopia.notemenu.viewmodel
 
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.collectLatest
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,7 +30,6 @@ import io.writeopia.core.folders.sync.EventSync
 import io.writeopia.core.folders.sync.FolderSync
 import io.writeopia.core.folders.sync.SyncScope
 import io.writeopia.core.folders.sync.WorkspaceSync
-import io.writeopia.core.folders.sync.cloud.CloudSyncManager
 import io.writeopia.models.interfaces.configuration.WorkspaceConfigRepository
 import io.writeopia.notemenu.ui.dto.NotesUi
 import io.writeopia.sdk.export.DocumentToJson
@@ -51,6 +52,8 @@ import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
+import io.writeopia.core.presentations.api.WebPresentationsApi
+import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.sdk.preview.PreviewParser
 import io.writeopia.ui.keyboard.KeyboardEvent
 import kotlinx.coroutines.Dispatchers
@@ -89,8 +92,6 @@ internal class ChooseNoteKmpViewModel(
     /** Syncs the whole workspace when the screen opens; null falls back to [folderSync]. */
     private val workspaceSync: WorkspaceSync? = null,
     private val syncScope: SyncScope = SyncScope.WORKSPACE,
-    /** The sync of the offline workspace with the user's own cloud storage; null where there is none. */
-    private val cloudSync: CloudSyncManager? = null,
     private val folderController: FolderStateController = FolderStateController.singleton(
         notesUseCase,
         authRepository,
@@ -107,6 +108,10 @@ internal class ChooseNoteKmpViewModel(
     private val supportedImageFiles: Set<String> = setOf("jpg", "jpeg", "png"),
     /** Picks the AI of the summaries: the one the user selected, local or cloud. */
     private val aiClients: AiClients? = null,
+    /** Says when this app published or unpublished a presentation, to read them again. */
+    private val presentationChanges: Flow<Unit> = WebPresentationsApi.changes,
+    /** Reads and changes the texts of presentations; null where there is no backend. */
+    private val webPresentationsApi: WebPresentationsApi? = null,
     private val documentsSummarizer: DocumentsSummarizer = DocumentsSummarizer(
         notesUseCase = notesUseCase,
         authRepository = authRepository,
@@ -119,6 +124,37 @@ internal class ChooseNoteKmpViewModel(
 
     override val currentFolderId: String get() = notesNavigation.id
 
+    private val _presentationError = MutableStateFlow<String?>(null)
+    override val presentationError: StateFlow<String?> = _presentationError.asStateFlow()
+
+    override fun unpublishPresentation(id: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            notesUseCase.unpublishPresentations(setOf(id), getWorkspaceId()).onFailure { error ->
+                _presentationError.value = error.message
+            }
+        }
+    }
+
+    override fun clearPresentationError() {
+        _presentationError.value = null
+    }
+
+    override val presentationEditor: PresentationEditor? = webPresentationsApi?.let { api ->
+        PresentationEditor(viewModelScope, api, workspaceId = { getWorkspaceId() })
+    }
+
+    init {
+        // The local copy of the published presentations follows the backend: when the screen
+        // opens and whenever this app publishes or unpublishes one. Offline, the copy stays.
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(authRepository.listenForWorkspace(), presentationChanges.onStart { emit(Unit) }) { workspace, _ ->
+                workspace
+            }.collectLatest { workspace ->
+                if (workspace.id != Workspace.disconnectedWorkspace().id) notesUseCase.syncPresentations(workspace.id)
+            }
+        }
+    }
+
     override val hasSelectedNotes: StateFlow<Boolean> by lazy {
         selectedNotes.map { selectedIds ->
             selectedIds.isNotEmpty()
@@ -129,7 +165,7 @@ internal class ChooseNoteKmpViewModel(
         combine(selectedNotes, menuItemsState) { selectedIds, items ->
             (items as? ResultData.Complete<List<MenuItem>>)
                 ?.data
-                ?.any { item -> item is Folder && selectedIds.contains(item.id) }
+                ?.any { item -> (item is Folder || item is PresentationMenuItem) && selectedIds.contains(item.id) }
                 ?: false
         }.stateIn(viewModelScope, SharingStarted.Lazily, false)
     }
@@ -473,9 +509,17 @@ internal class ChooseNoteKmpViewModel(
 
             val documentIds = menuItems.filterIsInstance<Document>().map { it.id }
             val folderIds = menuItems.filterIsInstance<Folder>().map { it.id }
+            val presentationIds = menuItems.filterIsInstance<PresentationMenuItem>().map { it.id }.toSet()
+
+            // Deleting a published presentation unpublishes it: its link stops working.
+            if (presentationIds.isNotEmpty()) {
+                notesUseCase.unpublishPresentations(presentationIds, workspaceId).onFailure { error ->
+                    _presentationError.value = error.message
+                }
+            }
 
             // Soft delete locally first (optimistic delete - items disappear from UI)
-            notesUseCase.deleteNotes(selected, workspaceId)
+            notesUseCase.deleteNotes(selected - presentationIds, workspaceId)
             clearSelection()
             askToDelete.value = false
 
@@ -484,12 +528,9 @@ internal class ChooseNoteKmpViewModel(
 
             // If backend sync succeeded, hard delete locally
             // If sync failed, items remain soft-deleted and will be retried during EventSync
-            // The cloud sync of the offline workspace records the soft deleted items, then
-            // removes them: deleted here, the other devices' copies would bring them back.
-            if (syncSuccess && cloudSync?.isActive() != true) {
-                notesUseCase.hardDeleteNotes(selected, workspaceId)
+            if (syncSuccess) {
+                notesUseCase.hardDeleteNotes(selected - presentationIds, workspaceId)
             }
-            cloudSync?.requestSync()
         }
     }
 
@@ -592,6 +633,7 @@ internal class ChooseNoteKmpViewModel(
                 notesUseCase.favoriteDocuments(selectedIds, workspaceId)
             }
             sendPendingFavorites()
+            if (workspaceId != Workspace.disconnectedWorkspace().id) notesUseCase.syncPresentations(workspaceId)
         }
     }
 
@@ -727,9 +769,6 @@ internal class ChooseNoteKmpViewModel(
     }
 
     override fun syncFolderWithCloud() {
-        // The offline workspace with the user's own storage: a sync soon, if it's connected.
-        cloudSync?.requestSync()
-
         viewModelScope.launch(Dispatchers.Default) {
             // Refresh happens inside syncFolder
             val workspace = authRepository.getWorkspace()

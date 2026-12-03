@@ -2,18 +2,17 @@ package io.writeopia.resources
 
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.stringResource
+import writeopia.application.core.resources.generated.resources.claude_code_writing
+import writeopia.application.core.resources.generated.resources.claude_code_working
+import writeopia.application.core.resources.generated.resources.claude_code_stop
+import writeopia.application.core.resources.generated.resources.claude_code_title
+import writeopia.application.core.resources.generated.resources.claude_code_description
+import writeopia.application.core.resources.generated.resources.claude_code_privacy
+import writeopia.application.core.resources.generated.resources.claude_code_enable
+import writeopia.application.core.resources.generated.resources.claude_code_command_hint
+import writeopia.application.core.resources.generated.resources.claude_code_copy
+import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
-import writeopia.application.core.resources.generated.resources.cloud_sync_title
-import writeopia.application.core.resources.generated.resources.cloud_sync_description
-import writeopia.application.core.resources.generated.resources.cloud_sync_connect
-import writeopia.application.core.resources.generated.resources.cloud_sync_connecting
-import writeopia.application.core.resources.generated.resources.cloud_sync_disconnect
-import writeopia.application.core.resources.generated.resources.cloud_sync_sync_now
-import writeopia.application.core.resources.generated.resources.cloud_sync_syncing
-import writeopia.application.core.resources.generated.resources.cloud_sync_last_sync
-import writeopia.application.core.resources.generated.resources.cloud_sync_not_synced
-import writeopia.application.core.resources.generated.resources.cloud_sync_error
-import writeopia.application.core.resources.generated.resources.cloud_sync_reconnect
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
 import writeopia.application.core.resources.generated.resources.settings_tags
@@ -145,6 +144,11 @@ import writeopia.application.core.resources.generated.resources.ai_provider_clou
 import writeopia.application.core.resources.generated.resources.ai_provider_local_hint
 import writeopia.application.core.resources.generated.resources.ai_provider_local_unconfigured_hint
 import writeopia.application.core.resources.generated.resources.ai_provider_local_unconfigured_offline_hint
+import writeopia.application.core.resources.generated.resources.continue_with_google
+import writeopia.application.core.resources.generated.resources.create_an_account
+import writeopia.application.core.resources.generated.resources.new_to_writeopia
+import writeopia.application.core.resources.generated.resources.google_signup_message
+import writeopia.application.core.resources.generated.resources.google_signup_title
 import writeopia.application.core.resources.generated.resources.current_month_usage
 import writeopia.application.core.resources.generated.resources.error_loading_usage
 import writeopia.application.core.resources.generated.resources.input_tokens
@@ -286,6 +290,8 @@ import writeopia.application.core.resources.generated.resources.local_folder_set
 import writeopia.application.core.resources.generated.resources.local_folder_setup_title
 import writeopia.application.core.resources.generated.resources.or_word
 import writeopia.application.core.resources.generated.resources.page
+import writeopia.application.core.resources.generated.resources.page_card
+import writeopia.application.core.resources.generated.resources.page_link
 import writeopia.application.core.resources.generated.resources.password
 import writeopia.application.core.resources.generated.resources.reset_password
 import writeopia.application.core.resources.generated.resources.recent
@@ -656,6 +662,12 @@ object WrStrings {
     fun page() = stringResource(Res.string.page)
 
     @Composable
+    fun pageLink() = stringResource(Res.string.page_link)
+
+    @Composable
+    fun pageCard() = stringResource(Res.string.page_card)
+
+    @Composable
     fun askAi() = stringResource(Res.string.ask_ai)
 
     @Composable
@@ -1012,6 +1024,15 @@ object WrStrings {
 
     @Composable
     fun loginFailed() = stringResource(Res.string.login_failed)
+
+    @Composable
+    fun continueWithGoogle() = stringResource(Res.string.continue_with_google)
+
+    @Composable
+    fun newToWriteopia() = stringResource(Res.string.new_to_writeopia)
+
+    @Composable
+    fun createAnAccount() = stringResource(Res.string.create_an_account)
 
     @Composable
     fun registrationFailed() = stringResource(Res.string.registration_failed)
@@ -1714,35 +1735,38 @@ object WrStrings {
     fun settingsTagNameTaken() = stringResource(Res.string.settings_tag_name_taken)
 
     @Composable
-    fun cloudSyncTitle(provider: String) = stringResource(Res.string.cloud_sync_title, provider)
+    fun googleSignUpTitle() = stringResource(Res.string.google_signup_title)
 
     @Composable
-    fun cloudSyncDescription(provider: String) = stringResource(Res.string.cloud_sync_description, provider)
+    fun googleSignUpMessage(email: String) = stringResource(Res.string.google_signup_message, email)
 
     @Composable
-    fun cloudSyncConnect() = stringResource(Res.string.cloud_sync_connect)
+    fun claudeCodeTitle() = stringResource(Res.string.claude_code_title)
 
     @Composable
-    fun cloudSyncConnecting() = stringResource(Res.string.cloud_sync_connecting)
+    fun claudeCodeDescription() = stringResource(Res.string.claude_code_description)
 
     @Composable
-    fun cloudSyncDisconnect() = stringResource(Res.string.cloud_sync_disconnect)
+    fun claudeCodeEnable() = stringResource(Res.string.claude_code_enable)
 
     @Composable
-    fun cloudSyncSyncNow() = stringResource(Res.string.cloud_sync_sync_now)
+    fun claudeCodePrivacy() = stringResource(Res.string.claude_code_privacy)
 
     @Composable
-    fun cloudSyncSyncing() = stringResource(Res.string.cloud_sync_syncing)
+    fun claudeCodeCommandHint() = stringResource(Res.string.claude_code_command_hint)
 
     @Composable
-    fun cloudSyncLastSync(time: String) = stringResource(Res.string.cloud_sync_last_sync, time)
+    fun claudeCodeCopy() = stringResource(Res.string.claude_code_copy)
 
     @Composable
-    fun cloudSyncNotSynced() = stringResource(Res.string.cloud_sync_not_synced)
+    fun claudeCodeCopied() = stringResource(Res.string.claude_code_copied)
 
     @Composable
-    fun cloudSyncError(message: String) = stringResource(Res.string.cloud_sync_error, message)
+    fun claudeCodeWriting() = stringResource(Res.string.claude_code_writing)
 
     @Composable
-    fun cloudSyncReconnect(provider: String) = stringResource(Res.string.cloud_sync_reconnect, provider)
+    fun claudeCodeWorking() = stringResource(Res.string.claude_code_working)
+
+    @Composable
+    fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
 }

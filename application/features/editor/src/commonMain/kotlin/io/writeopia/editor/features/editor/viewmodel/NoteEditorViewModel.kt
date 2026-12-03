@@ -56,6 +56,9 @@ interface NoteEditorViewModel : BackstackInform, BackstackHandler {
 
     val fontFamily: StateFlow<Font>
 
+    /** The zoom of the document's text, changed with Cmd/Ctrl + and -. Never saved. */
+    val fontScale: StateFlow<Float>
+
     val loadingState: StateFlow<Boolean>
 
     val notFavorite: StateFlow<Boolean>
@@ -162,6 +165,14 @@ interface NoteEditorViewModel : BackstackInform, BackstackHandler {
     /** Asks the AI for a header picture, or for a different one. It costs tokens of the user. */
     fun generateHeaderImage()
 
+    /**
+     * Draws a header picture for the document with the cloud AI ([instructions] personalise it),
+     * keeps it with the pictures of the workspace and returns its URL, without putting it in the
+     * header. For Claude Code; fails where the cloud can't draw.
+     */
+    suspend fun drawHeaderImage(instructions: String): Result<String> =
+        Result.failure(Exception("This editor can't draw header pictures."))
+
     /** Puts the drawn picture in the header and keeps it with the pictures of the workspace. */
     fun approveHeaderImage()
 
@@ -224,6 +235,12 @@ interface NoteEditorViewModel : BackstackInform, BackstackHandler {
 
     fun onAddCodeBlockClick()
 
+    /** Shifts the line being edited one level to the right (see `StoryStep.depth`). */
+    fun onIndentClick()
+
+    /** Shifts the line being edited one level to the left. */
+    fun onOutdentClick()
+
     fun toggleHighLightBlock()
 
     fun toggleCardBlock()
@@ -231,6 +248,12 @@ interface NoteEditorViewModel : BackstackInform, BackstackHandler {
     fun clearSelections()
 
     fun changeFontFamily(font: Font)
+
+    fun increaseFontSize()
+
+    fun decreaseFontSize()
+
+    fun resetFontSize()
 
     /** Adds the image at [position], or at the cursor without one. */
     fun addImage(imagePath: String, position: String? = null)
@@ -267,6 +290,9 @@ interface NoteEditorViewModel : BackstackInform, BackstackHandler {
     fun aiCommand(command: String)
 
     fun addPage()
+
+    /** Like [addPage], but the link is drawn as a card with the first lines of the new document. */
+    fun addPageCard()
 
     fun copySelection()
 

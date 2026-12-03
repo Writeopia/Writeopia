@@ -37,6 +37,8 @@ import io.writeopia.common.utils.icons.all.FolderSync
 import io.writeopia.common.utils.icons.all.Heart
 import io.writeopia.common.utils.icons.all.House
 import io.writeopia.common.utils.icons.all.Image
+import io.writeopia.common.utils.icons.all.IndentDecrease
+import io.writeopia.common.utils.icons.all.IndentIncrease
 import io.writeopia.common.utils.icons.all.Italic
 import io.writeopia.common.utils.icons.all.LayoutGrid
 import io.writeopia.common.utils.icons.all.LayoutPanelLeft
@@ -49,6 +51,7 @@ import io.writeopia.common.utils.icons.all.Palette
 import io.writeopia.common.utils.icons.all.PencilLine
 import io.writeopia.common.utils.icons.all.Play
 import io.writeopia.common.utils.icons.all.Plus
+import io.writeopia.common.utils.icons.all.Minus
 import io.writeopia.common.utils.icons.all.Redo2
 import io.writeopia.common.utils.icons.all.Rows3
 import io.writeopia.common.utils.icons.all.Save
@@ -114,6 +117,10 @@ object WrIcons {
 
     val underline: ImageVector = Underline
 
+    val indent: ImageVector = IndentIncrease
+
+    val outdent: ImageVector = IndentDecrease
+
     val textStyle: ImageVector = ALargeSmall
 
     val pageStyle: ImageVector = NotebookText
@@ -123,6 +130,8 @@ object WrIcons {
     val addCircle: ImageVector = CirclePlus
 
     val add: ImageVector = Plus
+
+    val remove: ImageVector = Minus
 
     val target: ImageVector = Crosshair
 

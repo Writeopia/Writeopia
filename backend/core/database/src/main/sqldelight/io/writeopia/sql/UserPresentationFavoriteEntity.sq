@@ -1,0 +1,39 @@
+-- The favorite web presentations of each user, like user_favorite_entity for documents: a
+-- favorite is per person, not per presentation.
+CREATE TABLE user_presentation_favorite_entity (
+  user_id TEXT NOT NULL,
+  presentation_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, presentation_id)
+);
+
+selectByUserAndWorkspace:
+SELECT presentation_id
+FROM user_presentation_favorite_entity
+WHERE user_id = ? AND workspace_id = ?;
+
+insert:
+INSERT INTO user_presentation_favorite_entity(user_id, presentation_id, workspace_id, created_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id, presentation_id) DO NOTHING;
+
+delete:
+DELETE FROM user_presentation_favorite_entity
+WHERE user_id = ? AND presentation_id = ?;
+
+deleteByPresentation:
+DELETE FROM user_presentation_favorite_entity
+WHERE presentation_id = ?;
+
+deleteByWorkspace:
+DELETE FROM user_presentation_favorite_entity
+WHERE workspace_id = ?;
+
+deleteByUserAndWorkspace:
+DELETE FROM user_presentation_favorite_entity
+WHERE user_id = ? AND workspace_id = ?;
+
+deleteByUser:
+DELETE FROM user_presentation_favorite_entity
+WHERE user_id = ?;

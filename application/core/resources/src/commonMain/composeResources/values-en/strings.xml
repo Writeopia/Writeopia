@@ -104,6 +104,8 @@
   <string name="image">Image</string>
   <string name="links">Links</string>
   <string name="page">Page</string>
+  <string name="page_link">Page link</string>
+  <string name="page_card">Page card</string>
   <string name="ask_ai">Ask AI</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">Drawing</string>
   <string name="new_drawing">New Drawing</string>
   <string name="login_failed">Login failed. Please check your credentials.</string>
+  <string name="continue_with_google">Continue with Google</string>
   <string name="registration_failed">Registration failed. Please try again.</string>
   <string name="username_taken">This username is already taken</string>
   <string name="register_enter_email">Enter your email to receive a verification code</string>
@@ -441,15 +444,18 @@
   <string name="paywall_benefit_team_desc">Share workspaces and write together with your team.</string>
   <string name="paywall_benefit_backup">Safe in the cloud</string>
   <string name="paywall_benefit_backup_desc">Your documents are backed up, so nothing is lost with a device.</string>
-  <string name="cloud_sync_title">Sync with %1$s</string>
-  <string name="cloud_sync_description">Keep your private space in your own %1$s, and open it on your other devices. Free: your documents go straight to your account, and Writeopia only sees its own hidden folder there.</string>
-  <string name="cloud_sync_connect">Connect</string>
-  <string name="cloud_sync_connecting">Finish in your browser…</string>
-  <string name="cloud_sync_disconnect">Disconnect</string>
-  <string name="cloud_sync_sync_now">Sync now</string>
-  <string name="cloud_sync_syncing">Syncing…</string>
-  <string name="cloud_sync_last_sync">Last sync: %1$s</string>
-  <string name="cloud_sync_not_synced">Not synced yet</string>
-  <string name="cloud_sync_error">The last sync failed: %1$s</string>
-  <string name="cloud_sync_reconnect">The access to %1$s ended. Connect again to keep syncing.</string>
+  <string name="google_signup_title">Choose your username</string>
+  <string name="google_signup_message">This is the first time %1$s signs in to Writeopia. Pick a username to create your account.</string>
+  <string name="new_to_writeopia">New to Writeopia?</string>
+  <string name="create_an_account">Create an account</string>
+  <string name="claude_code_title">Claude Code</string>
+  <string name="claude_code_description">Let Claude Code search, read and write documents in this app: you see the text appear as it is written. It can create documents and add to them, never change nor delete what is there.</string>
+  <string name="claude_code_privacy">While this is on, Claude Code can search, read and write the documents of the space open in the app, the private space too. What it reads is sent to the AI service Claude Code uses (Anthropic, unless you set up another one), so these documents are no longer private. Turn it off to keep them private.</string>
+  <string name="claude_code_enable">Allow Claude Code to write</string>
+  <string name="claude_code_command_hint">Run this once in a terminal to connect Claude Code:</string>
+  <string name="claude_code_copy">Copy</string>
+  <string name="claude_code_copied">Copied</string>
+  <string name="claude_code_writing">Claude Code is writing…</string>
+  <string name="claude_code_working">Claude Code is working…</string>
+  <string name="claude_code_stop">Stop</string>
 </resources>

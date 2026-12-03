@@ -44,6 +44,7 @@ private fun defaultTypes() = setOf(
     StoryTypes.IMAGE.type.number,
     StoryTypes.AI_ANSWER.type.number,
     StoryTypes.DOCUMENT_LINK.type.number,
+    StoryTypes.DOCUMENT_CARD.type.number,
     StoryTypes.VIDEO.type.number,
     StoryTypes.LINK_CARD.type.number
 )

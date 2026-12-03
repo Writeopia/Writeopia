@@ -22,7 +22,6 @@ import io.writeopia.editor.di.TextEditorInjector
 import io.writeopia.editor.features.editor.copy.CopyManager
 import io.writeopia.editor.features.editor.ui.screen.TextEditorScreen
 import io.writeopia.editor.features.editor.viewmodel.NoteEditorViewModel
-import io.writeopia.editor.features.presentation.ui.PresentationScreen
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.theme.WriteopiaTheme
 
@@ -33,7 +32,6 @@ fun NavGraphBuilder.editorNavigation(
     sharedTransitionScope: SharedTransitionScope,
     editorInjector: TextEditorInjector,
     navigateToNote: (String) -> Unit,
-    navigateToPresentation: (String) -> Unit,
     nestedScrollConnection: NestedScrollConnection? = null,
     isToolbarVisible: Boolean = true,
     isWideLayout: Boolean = false,
@@ -43,15 +41,9 @@ fun NavGraphBuilder.editorNavigation(
 ) {
     sharedTransitionScope.run {
         composable(
-            route = "${Destinations.EDITOR.id}/{noteId}/{noteTitle}?presentationId={presentationId}&searchQuery={searchQuery}",
+            route = "${Destinations.EDITOR.id}/{noteId}/{noteTitle}?searchQuery={searchQuery}",
             arguments = listOf(
                 navArgument("noteId") { type = NavType.StringType },
-                // A presentation of the document to play once it opens, e.g. picked in the search.
-                navArgument("presentationId") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
                 // Words to find in the document once it opens: the global search found it by them.
                 navArgument("searchQuery") {
                     type = NavType.StringType
@@ -84,15 +76,6 @@ fun NavGraphBuilder.editorNavigation(
 
                 noteDetailsViewModel.setTheme(isDarkTheme)
 
-                val presentationId = backStackEntry.savedStateHandle.get<String?>("presentationId")
-                LaunchedEffect(presentationId) {
-                    if (presentationId != null) {
-                        // Consumed, so coming back to the document doesn't open it again.
-                        backStackEntry.savedStateHandle["presentationId"] = null
-                        noteDetailsViewModel.presentations?.openPresentation(presentationId)
-                    }
-                }
-
                 val searchQuery = backStackEntry.savedStateHandle.get<String?>("searchQuery")
                 LaunchedEffect(searchQuery) {
                     if (searchQuery != null) {
@@ -108,9 +91,6 @@ fun NavGraphBuilder.editorNavigation(
                     noteTitle.takeIf { it != "null" },
                     isDarkTheme,
                     noteDetailsViewModel,
-                    playPresentation = {
-                        navigateToPresentation(noteId)
-                    },
                     navigateBack = navigateBack,
                     onDocumentLinkClick = navigateToNote,
                     onNewDrawingClick = { navigateToNewDrawing(noteId) },
@@ -146,9 +126,6 @@ fun NavGraphBuilder.editorNavigation(
                 isDarkTheme = isDarkTheme,
                 noteEditorViewModel = notesDetailsViewModel,
                 navigateBack = navigateBack,
-                playPresentation = {
-                    navigateToPresentation(documentId)
-                },
                 onDocumentLinkClick = navigateToNote,
                 onNewDrawingClick = { navigateToNewDrawing(documentId) },
                 onNewImageClick = onImagePick,
@@ -163,17 +140,6 @@ fun NavGraphBuilder.editorNavigation(
                     MaterialTheme.shapes.large
                 ),
             )
-        }
-
-        composable(route = "${Destinations.PRESENTATION.id}/{documentId}") { backStackEntry ->
-            val documentId = backStackEntry.savedStateHandle.get<String?>("documentId")
-            val viewModel = editorInjector.providePresentationViewModel()
-
-            if (documentId != null) {
-                viewModel.loadDocument(documentId)
-            }
-
-            PresentationScreen(viewModel)
         }
     }
 }

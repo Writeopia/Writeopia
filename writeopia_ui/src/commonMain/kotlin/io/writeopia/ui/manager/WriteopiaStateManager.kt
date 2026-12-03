@@ -27,6 +27,8 @@ import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.span.SpanInfo
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
+import io.writeopia.sdk.preview.DocumentCardPreview
+import io.writeopia.sdk.preview.cardPreview
 import io.writeopia.sdk.models.story.Tag
 import io.writeopia.sdk.models.story.TagInfo
 import io.writeopia.sdk.models.user.WriteopiaUser
@@ -542,6 +544,8 @@ class WriteopiaStateManager(
         val withNextPositions = NextPositionCalculator.calculate(normalized)
 
         _currentStory.value = StoryState(withNextPositions, LastEdit.Nothing)
+        // The steps changed outside changeStoryState: the same change must apply again.
+        lastStateChange = null
         _documentInfo.value = document.info()
         backStackManager.addState(_currentStory.value)
         _commentConversations.value = document.commentConversations
@@ -833,6 +837,38 @@ class WriteopiaStateManager(
         _currentStory.value =
             writeopiaManager.removeTags(position, _currentStory.value)
     }
+
+    /**
+     * Shifts the step at [position] by [delta] levels: to the right when positive, to the left
+     * when negative, kept between 0 and [StoryStep.MAX_DEPTH]. The title never shifts. The
+     * cursor stays at [cursor] when given.
+     *
+     * @return true when the depth changed.
+     */
+    fun changeDepth(position: String, delta: Int, cursor: Int? = null): Boolean {
+        if (!isEditable) return false
+        val step = getStory(position) ?: return false
+        if (step.type.number == StoryTypes.TITLE.type.number) return false
+
+        val depth = StoryStep.clampDepth(step.depth + delta)
+        if (depth == step.depth) return false
+
+        changeStoryState(
+            Action.StoryStateChange(
+                storyStep = step.copy(depth = depth),
+                position = position,
+                selectionStart = cursor,
+                selectionEnd = cursor
+            )
+        )
+        return true
+    }
+
+    /** Shifts the step being edited one level to the right, like Tab. */
+    fun indent(): Boolean = changeDepth(currentPosition(), 1, _currentStory.value.selection.start)
+
+    /** Shifts the step being edited one level to the left, like Shift+Tab. */
+    fun outdent(): Boolean = changeDepth(currentPosition(), -1, _currentStory.value.selection.start)
 
     /**
      * Creates a line break. When a line break happens, the line it divided into two [StoryStep]s
@@ -2104,9 +2140,10 @@ class WriteopiaStateManager(
 
     /**
      * Creates a new document and replaces the story at [position] with a link to it. Without a
-     * position, the last selected story is used.
+     * position, the last selected story is used. With [asCard], the link is drawn as a card with
+     * the first lines of the document ([StoryTypes.DOCUMENT_CARD]) instead of its title only.
      */
-    suspend fun addLinkToDocument(position: String? = null) {
+    suspend fun addLinkToDocument(position: String? = null, asCard: Boolean = false) {
         if (!isEditable) return
         if (documentRepository == null) return
 
@@ -2140,8 +2177,22 @@ class WriteopiaStateManager(
             storyState = _currentStory.value,
             position = lastSelection,
             documentId = newDocument.id,
-            text = text
+            text = text,
+            asCard = asCard
         )
+    }
+
+    /**
+     * The preview a [StoryTypes.DOCUMENT_CARD] shows of the document [documentId], or null when
+     * the document is not on this device (not synced yet, deleted, or no repository).
+     */
+    suspend fun documentCardPreview(documentId: String): DocumentCardPreview? {
+        val repository = documentRepository ?: return null
+        val workspaceId = userRepository?.getWorkspace()?.id ?: ""
+
+        return repository.loadDocumentById(documentId, workspaceId)
+            ?.takeIf { document -> !document.deleted }
+            ?.cardPreview()
     }
 
     fun getSelectedStories(): List<StoryStep> {

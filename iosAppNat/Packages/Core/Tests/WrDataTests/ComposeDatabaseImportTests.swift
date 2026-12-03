@@ -81,11 +81,8 @@ import WrModels
         try insertStep(compose, id: "c1", document: "d1", type: 0, text: "Inside", position: 0, parent: "g1")
         try compose.run("INSERT INTO documentTagEntity VALUES ('t1', 'PbTRGRrWwO', 'Ideas', '', 1000, 1000, 1500, 0)")
         try compose.run("INSERT INTO documentTagLinkEntity VALUES ('d1', 't1')")
+        // The Compose app's slides are not brought over: presentations are published web pages now.
         try compose.run("INSERT INTO presentationEntity VALUES ('p1', 'd1', 'PbTRGRrWwO', 'Talk', 1000)")
-        try compose.run(
-            "INSERT INTO presentationStepEntity VALUES ('ps1', 'p1', 0, 0, ?)",
-            [.text(#"{"id":"ps1","type":{"name":"title","number":11},"text":"Intro","position":0}"#)]
-        )
 
         let repository = LocalDocumentsRepository(directory: spaceDirectory, composeDatabase: composeUrl)
 
@@ -118,8 +115,34 @@ import WrModels
         #expect(document.content[4].steps.first?.parentId == "g1")
 
         #expect(try await repository.tags().map(\.name) == ["Ideas"])
-        let presentation = try #require(try await repository.presentation(id: "p1"))
-        #expect(presentation.slides.map(\.title) == ["Intro"])
+        let tables = try SQLiteDatabase(url: spaceDirectory.appending(path: "writeopia.sqlite"))
+            .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'presentation%'") { $0.text(0) }
+        #expect(tables.isEmpty)
+    }
+
+    @Test func theTablesOfTheAppsSlidesAreDroppedFromAnOlderDatabase() async throws {
+        try FileManager.default.createDirectory(at: spaceDirectory, withIntermediateDirectories: true)
+        let url = spaceDirectory.appending(path: "writeopia.sqlite")
+        try SQLiteDatabase(url: url).execute(
+            """
+            CREATE TABLE presentation (id TEXT PRIMARY KEY NOT NULL, document_id TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL);
+            CREATE INDEX presentation_document ON presentation(document_id);
+            CREATE TABLE presentation_step (
+                id TEXT NOT NULL, presentation_id TEXT NOT NULL, slide_index INTEGER NOT NULL, position REAL NOT NULL, content TEXT NOT NULL,
+                PRIMARY KEY (presentation_id, id)
+            );
+            INSERT INTO presentation VALUES ('p1', 'd1', 'Talk', 1000);
+            """
+        )
+
+        _ = LocalDocumentsRepository(directory: spaceDirectory, seedsWelcome: false)
+        // Opening again is fine: the drop runs every time.
+        _ = LocalDocumentsRepository(directory: spaceDirectory, seedsWelcome: false)
+
+        let tables = try SQLiteDatabase(url: url).query(
+            "SELECT name FROM sqlite_master WHERE name LIKE 'presentation%'"
+        ) { $0.text(0) }
+        #expect(tables.isEmpty)
     }
 
     @Test func importsOnlyOnce() async throws {

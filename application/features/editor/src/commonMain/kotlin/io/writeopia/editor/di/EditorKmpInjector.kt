@@ -1,7 +1,5 @@
 package io.writeopia.editor.di
 
-import io.writeopia.editor.features.presentation.repository.PresentationSqlStore
-import io.writeopia.sqldelight.di.WriteopiaDbInjector
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
@@ -16,8 +14,6 @@ import io.writeopia.genai.di.GenAiInjection
 import io.writeopia.editor.features.editor.copy.CopyManager
 import io.writeopia.editor.features.editor.viewmodel.NoteEditorKmpViewModel
 import io.writeopia.editor.features.editor.viewmodel.NoteEditorViewModel
-import io.writeopia.editor.features.presentation.viewmodel.PresentationKmpViewModel
-import io.writeopia.editor.features.presentation.viewmodel.PresentationViewModel
 import io.writeopia.editor.features.site.viewmodel.SiteViewModel
 import io.writeopia.sdk.manager.WriteopiaManager
 import io.writeopia.sdk.models.drawing.DrawingData
@@ -128,19 +124,11 @@ class EditorKmpInjector private constructor(
             },
             documentsApi = workspaceInjection.provideDocumentsApi(),
             documentSyncService = workspaceInjection.provideDocumentSyncService(),
-            presentationsApi = workspaceInjection.providePresentationsApi(),
-            presentationsStore = WriteopiaDbInjector.singleton()?.database?.let { db ->
-                PresentationSqlStore(db.presentationEntityQueries, db.presentationStepEntityQueries)
-            },
+            webPresentationsApi = workspaceInjection.provideWebPresentationsApi(),
             writingAgentApi = writingAgentInjection?.provideApi(),
             writingAgentStartsCollapsed = writingAgentStartsCollapsed,
             documentTagRepository = DocumentTagsInjector.singleton().provideDocumentTagRepository(),
         )
-
-    @Composable
-    override fun providePresentationViewModel(): PresentationViewModel = viewModel {
-        PresentationKmpViewModel(documentRepository = provideDocumentRepository())
-    }
 
     @Composable
     override fun provideNoteDetailsViewModel(

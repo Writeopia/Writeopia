@@ -34,6 +34,10 @@ public final class WriteopiaStateManager {
     public internal(set) var currentStory: StoryState = .empty
     /// False while the document is locked: text, checkboxes, dragging and selection are disabled.
     public var isEditable = true
+    /// True while Claude Code writes (AI mode): the person can't type, click into the text nor
+    /// undo, but the content still changes, written by `LiveWriter`. Unlike `isEditable`, it
+    /// doesn't stop the changes that come from the code.
+    public var isInputLocked = false
     public var fontFamily: EditorFont = .system
     /// Position after which a dragged step would be dropped.
     public private(set) var dragPosition: String?
@@ -64,6 +68,9 @@ public final class WriteopiaStateManager {
     public private(set) var canRedo = false
 
     @ObservationIgnored public var onDocumentLinkClick: ((DocumentLink) -> Void)?
+    /// The preview a document card shows of the document with this id, or nil when it is not
+    /// available (not on this device, or deleted); the card then shows the title of the link.
+    @ObservationIgnored public var documentCardPreview: ((String) async -> DocumentCardPreview?)?
     /// Asks the AI to write the content of the heading with this step id, like the AI wand of
     /// the Compose app. Nil when no AI is available, which hides the wand.
     @ObservationIgnored public var onGenerateSection: ((String) -> Void)?
@@ -198,6 +205,11 @@ public final class WriteopiaStateManager {
 
     private func scrollToActiveMatch() {
         guard let stepId = activeSearchStepId else { return }
+        scrollRequest = ScrollRequest(stepId: stepId)
+    }
+
+    /// Brings the step with `stepId` into view, like the text Claude Code is writing.
+    public func scroll(toStepId stepId: String) {
         scrollRequest = ScrollRequest(stepId: stepId)
     }
 
@@ -530,6 +542,32 @@ public final class WriteopiaStateManager {
         apply(writeopiaManager.onErase(Action.EraseStory(storyStep: step, position: position), state: currentStory))
     }
 
+    /// Tab (`delta` 1) and Shift+Tab (`delta` -1) in the step `stepId`: the selected lines when
+    /// there are some, otherwise that step, move one level of indentation to the right or the
+    /// left. An edit like any other: it can be undone and the steps changed are saved and sent.
+    /// The cursor stays where it is.
+    public func changeDepth(by delta: Int, stepId: String) {
+        guard isEditable, !isInputLocked else { return }
+        let positions = hasSelectedLines ? selectedPositions : (find(stepId).map { [$0.0] } ?? [])
+        guard !positions.isEmpty else { return }
+        commit(writeopiaManager.changeDepth(by: delta, positions: positions, state: currentStory))
+    }
+
+    /// The indent and outdent buttons of the menus: the selected lines, or the line with the
+    /// cursor (see `blockPositions`).
+    public func changeDepthOfBlocks(by delta: Int) {
+        guard !isInputLocked else { return }
+        applyToBlocks { writeopiaManager.changeDepth(by: delta, positions: $0, state: $1) }
+    }
+
+    /// Whether some block can still move `delta` levels: drives the indent and outdent buttons.
+    public func canChangeDepthOfBlocks(by delta: Int) -> Bool {
+        blockPositions.contains { position in
+            guard let step = currentStory.stories[position], !step.isTitle else { return false }
+            return StoryStep.clampedDepth(step.depth + delta) != step.depth
+        }
+    }
+
     public func onFocusChange(stepId: String, hasFocus: Bool) {
         guard let (position, _) = find(stepId) else { return }
         if hasFocus {
@@ -791,10 +829,17 @@ public final class WriteopiaStateManager {
         commit(newState)
     }
 
-    /// Adds a link to another document right after the last selected line.
-    public func addDocumentLinkAfterSelection(documentId: String, title: String) {
+    /// Adds a link to another document right after the last selected line; with `asCard`, drawn
+    /// as a card with the first lines of the document.
+    public func addDocumentLinkAfterSelection(documentId: String, title: String, asCard: Bool = false) {
         guard isEditable, let position = selectedPositions.last else { return }
-        commit(writeopiaManager.addDocumentLink(after: position, documentId: documentId, title: title, state: currentStory))
+        commit(writeopiaManager.addDocumentLink(
+            after: position,
+            documentId: documentId,
+            title: title,
+            asCard: asCard,
+            state: currentStory
+        ))
     }
 
     private func applyToSelectedLines(_ change: ([String], StoryState) -> StoryState) {
@@ -1103,13 +1148,13 @@ public final class WriteopiaStateManager {
 
     /// Goes back to the document as it was before the last edit, like `undo` of the SDK.
     public func undo() {
-        guard isEditable, let state = backstack.previousState(current: currentStory) else { return }
+        guard isEditable, !isInputLocked, let state = backstack.previousState(current: currentStory) else { return }
         restore(state)
     }
 
     /// Reverts the last undo, like `redo` of the SDK.
     public func redo() {
-        guard isEditable, let state = backstack.nextState(current: currentStory) else { return }
+        guard isEditable, !isInputLocked, let state = backstack.nextState(current: currentStory) else { return }
         restore(state)
     }
 

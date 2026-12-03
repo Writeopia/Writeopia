@@ -4,6 +4,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.TextFieldValue
@@ -28,6 +29,19 @@ object KeyEventListenerFactory {
         EndOfText
     ) -> Boolean = { keyEvent, inputText, step, position, onEmptyErase, cursorPosition, endOfText ->
         when {
+            isDepthKey(keyEvent, step) -> {
+                if (keyEvent.type == KeyEventType.KeyDown) {
+                    manager.changeDepth(position, if (keyEvent.isShiftPressed) -1 else 1, cursorPosition)
+                }
+                true
+            }
+
+            isEmptyErase(keyEvent, inputText) && step.depth > 0 -> {
+                // Backspace at the start of a shifted line takes it back one level first.
+                manager.changeDepth(position, -1, 0)
+                true
+            }
+
             isEmptyErase(keyEvent, inputText) -> {
                 when (onEmptyErase) {
                     EmptyErase.DELETE -> {
@@ -85,6 +99,19 @@ object KeyEventListenerFactory {
         EndOfText
     ) -> Boolean = { keyEvent, inputText, step, position, onEmptyErase, cursorPosition, endOfText ->
         when {
+            isDepthKey(keyEvent, step) -> {
+                if (keyEvent.type == KeyEventType.KeyDown) {
+                    manager.changeDepth(position, if (keyEvent.isShiftPressed) -1 else 1, cursorPosition)
+                }
+                true
+            }
+
+            isEmptyErase(keyEvent, inputText) && step.depth > 0 -> {
+                // Backspace at the start of a shifted line takes it back one level first.
+                manager.changeDepth(position, -1, 0)
+                true
+            }
+
             isEmptyErase(keyEvent, inputText) -> {
                 when (onEmptyErase) {
                     EmptyErase.DELETE -> {
@@ -140,6 +167,13 @@ enum class EndOfText {
 
     fun shouldMoveUp() = this == SINGLE_LINE || this == FIRST_LINE
 }
+
+/**
+ * Tab (shift to the right) and Shift+Tab (to the left), both the press and the release, so the
+ * text field neither types a tab nor moves the focus. Code blocks keep Tab for their text.
+ */
+private fun isDepthKey(keyEvent: KeyEvent, step: StoryStep): Boolean =
+    keyEvent.key == Key.Tab && step.type.number != StoryTypes.CODE_BLOCK.type.number
 
 private fun isEmptyErase(
     keyEvent: KeyEvent,
