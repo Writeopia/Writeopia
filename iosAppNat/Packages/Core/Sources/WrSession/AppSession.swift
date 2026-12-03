@@ -296,7 +296,19 @@ public final class AppSession {
         preferences.setCodable(Workspace.local, for: .selectedWorkspace)
         // Saved before the setup screens, like `useOffline` of the Compose app: quitting in the
         // middle of the setup lands in the app next time.
+        choosePrivateSpaceAi()
         phase = shownOfflineSetupSteps.first.map(Phase.offlineSetup) ?? .ready
+    }
+
+    /// The AI that Set up AI starts with, chosen before the screen shows so it doesn't change
+    /// (and animate) while it appears: iOS only has Apple Intelligence, and on the Mac a local
+    /// AI is the choice when Apple Intelligence isn't available.
+    private func choosePrivateSpaceAi() {
+        #if os(iOS)
+        if aiProvider == .ollama { aiProvider = .appleIntelligence }
+        #else
+        if aiProvider == .appleIntelligence, !isAppleIntelligenceAvailable() { aiProvider = .ollama }
+        #endif
     }
 
     /// Continues to the next setup screen of the private space, or to the app.
