@@ -678,6 +678,11 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                 .background { KeyboardDismissArea() }
             }
             .keyboardDismissing()
+            #if os(macOS)
+            // A tall step (Set up AI with Manual configuration open) scrolls the window. The
+            // content stops at the title bar instead of sliding half-visible under it (D13).
+            .clipped()
+            #endif
         }
         .background(WrTheme.Colors.bgApp)
     }
