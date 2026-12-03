@@ -10,6 +10,8 @@ private final class FakeOllama: HTTPTransport, LineStreamingTransport {
     var installed: [String: [String]]
     var pullLines: [String] = [#"{"status":"pulling","total":10,"completed":5}"#, #"{"status":"success"}"#]
     private(set) var pulled: [String] = []
+    /// Like Ollama: a model pulled without a tag is installed as "<name>:latest".
+    var installsWithTag = false
 
     init(_ installed: [String: [String]]) {
         self.installed = installed
@@ -29,7 +31,7 @@ private final class FakeOllama: HTTPTransport, LineStreamingTransport {
         let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
         let model = body["model"] as! String
         pulled.append(model)
-        installed[host(request), default: []].append(model)
+        installed[host(request), default: []].append(installsWithTag && !model.contains(":") ? "\(model):latest" : model)
         let lines = pullLines
         return (200, AsyncThrowingStream { continuation in
             lines.forEach { continuation.yield($0) }
@@ -161,6 +163,20 @@ private func settle() async {
         #expect(controller.selectedModel == "all-minilm")
         #expect(controller.isConfigured)
         #expect(recorder.changes.last?.1 == "all-minilm")
+    }
+
+    @Test func aDownloadIsChosenByTheNameTheServerLists() async {
+        // Ollama installs a model asked without a tag as "<name>:latest".
+        let ollama = FakeOllama(["http://localhost:11434": ["llama3.2:latest", "mistral:latest"]])
+        ollama.installsWithTag = true
+        let (controller, _) = controller(ollama, model: "gone")
+        await controller.loadModels()
+
+        controller.download(model: "all-minilm")
+        await settle()
+
+        #expect(controller.selectedModel == "all-minilm:latest")
+        #expect(controller.isConfigured)
     }
 
     @Test func aDownloadKeepsAWorkingChoice() async {

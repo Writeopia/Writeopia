@@ -164,7 +164,7 @@ public final class LocalAiConfigController {
                 // The model just downloaded becomes the choice when the current one can't
                 // answer (none, or one that isn't installed, e.g. after deleting it).
                 if !isConfigured {
-                    select(model: model)
+                    select(model: installedName(of: model))
                 }
                 // The wizard was left open on the download: it's done.
                 if case .downloading = wizard { wizard = .closed }
@@ -178,6 +178,13 @@ public final class LocalAiConfigController {
                 }
             }
         }
+    }
+
+    /// The name the server lists for a model asked by `name`: Ollama installs "all-minilm" as
+    /// "all-minilm:latest", and a choice must be the listed name to count as installed.
+    func installedName(of name: String) -> String {
+        guard let installed = models.value, !installed.contains(name), !name.contains(":") else { return name }
+        return installed.first { $0 == "\(name):latest" } ?? name
     }
 
     public func delete(model: String) {
