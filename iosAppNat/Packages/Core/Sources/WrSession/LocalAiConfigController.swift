@@ -161,7 +161,9 @@ public final class LocalAiConfigController {
                 guard !Task.isCancelled else { return }
                 download = .idle
                 await loadModels()
-                if selectedModel == nil || selectedModel?.isEmpty == true {
+                // The model just downloaded becomes the choice when the current one can't
+                // answer (none, or one that isn't installed, e.g. after deleting it).
+                if !isConfigured {
                     select(model: model)
                 }
                 // The wizard was left open on the download: it's done.

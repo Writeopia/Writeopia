@@ -149,6 +149,30 @@ private func settle() async {
         #expect(controller.wizard == .closed)
     }
 
+    @Test func aDownloadedModelReplacesAChoiceThatIsntInstalled() async {
+        // The chosen model was deleted (or never downloaded): downloading one makes it the choice.
+        let (controller, recorder) = controller(FakeOllama(["http://localhost:11434": ["llama3.2", "mistral"]]), model: "gone")
+        await controller.loadModels()
+        #expect(!controller.isConfigured)
+
+        controller.download(model: "all-minilm")
+        await settle()
+
+        #expect(controller.selectedModel == "all-minilm")
+        #expect(controller.isConfigured)
+        #expect(recorder.changes.last?.1 == "all-minilm")
+    }
+
+    @Test func aDownloadKeepsAWorkingChoice() async {
+        let (controller, _) = controller(FakeOllama(["http://localhost:11434": ["llama3.2", "mistral"]]), model: "mistral")
+        await controller.loadModels()
+
+        controller.download(model: "all-minilm")
+        await settle()
+
+        #expect(controller.selectedModel == "mistral")
+    }
+
     @Test func failedDownloadIsReported() async {
         let ollama = FakeOllama(["http://localhost:11434": []])
         ollama.pullLines = [#"{"error":"pull model manifest: file does not exist"}"#]
