@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import WrData
 import WrDesign
 import WrSession
 
@@ -28,31 +29,36 @@ public struct PrivateSpaceFolderPicker: View {
         }
     }
 
-    /// v4: the path in a quiet field, "Use default" and "Choose…" beside it.
+    /// v4: the whole field is the one way to change the folder (D7): the full path, wrapped
+    /// when long, and "Choose…" at its end. The default location is shown as a path too.
     private var v4Picker: some View {
         VStack(alignment: .leading, spacing: WrTheme.Space.s100) {
-            HStack(spacing: WrTheme.Space.s100) {
-                HStack(spacing: WrTheme.Space.s100) {
+            Button { showsPicker = true } label: {
+                HStack(alignment: .firstTextBaseline, spacing: WrTheme.Space.s100) {
                     Image(systemName: "folder")
                         .foregroundStyle(WrTheme.Colors.iconSecondary)
-                    Text(folderName)
+                    Text(verbatim: displayedPath)
                         .wrTextStyle(.bodyMedium)
                         .foregroundStyle(WrTheme.Colors.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(folderName)
-                    Spacer(minLength: 0)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Choose…")
+                        .wrTextStyle(.labelMedium)
+                        .foregroundStyle(WrTheme.Colors.accent)
                 }
                 .padding(.horizontal, WrTheme.Space.s150)
-                .frame(height: 36)
+                .padding(.vertical, WrTheme.Space.s100)
+                .frame(minHeight: 36)
                 .background(WrTheme.Colors.bgHover, in: RoundedRectangle(cornerRadius: WrTheme.Radius.md))
-
-                if session.privateSpaceFolder != nil {
-                    WrButton("Use default", kind: .ghost) { choose(nil) }
-                }
-                WrButton("Choose…", kind: .secondary) { showsPicker = true }
-                    .accessibilityIdentifier("folder.choose")
+                .contentShape(RoundedRectangle(cornerRadius: WrTheme.Radius.md))
             }
+            .buttonStyle(.plain)
+            .help(displayedPath)
+            .accessibilityLabel(Text("Folder"))
+            .accessibilityValue(Text(verbatim: displayedPath))
+            .accessibilityHint(Text("Choose…"))
+            .accessibilityIdentifier("folder.choose")
 
             if let errorMessage {
                 WrErrorText(errorMessage)
@@ -100,6 +106,20 @@ public struct PrivateSpaceFolderPicker: View {
             WrErrorText(errorMessage)
         }
     }
+
+    /// The folder in use, the default one included, with the home folder as "~".
+    private var displayedPath: String {
+        let path = (session.privateSpaceFolder ?? LocalDocumentsRepository.defaultDirectory).path(percentEncoded: false)
+        let home = Self.userHome
+        guard !home.isEmpty, path.hasPrefix(home) else { return path }
+        return "~" + path.dropFirst(home.count)
+    }
+
+    /// The user's own home folder, not the sandbox container `NSHomeDirectory` gives.
+    private static let userHome: String = {
+        guard let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir else { return NSHomeDirectory() }
+        return String(cString: dir)
+    }()
 
     private var folderName: String {
         session.privateSpaceFolder?.path(percentEncoded: false) ?? String(localized: "Application Support (default)")
