@@ -173,10 +173,19 @@ public struct AiSetupContent: View {
         }
     }
 
+    /// Room for the URL and two or three models; the rest scrolls.
+    private static let manualHeight: CGFloat = 260
+
     private var manualConfiguration: some View {
         DisclosureGroup(isExpanded: $showsManual) {
-            LocalAiConfigView(showsSummary: false, presentsWizard: false, isCollapsible: false)
-                .padding(.top, WrTheme.Space.s150)
+            // The fields scroll inside the card, so opening them keeps "Set up AI" and Continue
+            // in the window (D13) instead of making the whole window scroll under its title bar.
+            ScrollView {
+                LocalAiConfigView(showsSummary: false, presentsWizard: false, isCollapsible: false)
+                    .padding(.top, WrTheme.Space.s150)
+                    .padding(.trailing, WrTheme.Space.s150)
+            }
+            .frame(maxHeight: Self.manualHeight)
         } label: {
             Button {
                 withAnimation(.snappy) { showsManual.toggle() }
