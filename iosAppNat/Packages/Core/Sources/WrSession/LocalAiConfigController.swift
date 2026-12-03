@@ -103,8 +103,10 @@ public final class LocalAiConfigController {
         modelsTask = Task { await loadModels() }
     }
 
-    public func loadModels() async {
-        models = .loading
+    /// Asks the server for its models. `showsLoading` false keeps what is shown until the answer
+    /// comes, for the quiet checks while the server isn't running.
+    public func loadModels(showsLoading: Bool = true) async {
+        if showsLoading { models = .loading }
         do {
             let installed = try await makeAPI(url).models().map(\.model)
             guard !Task.isCancelled else { return }

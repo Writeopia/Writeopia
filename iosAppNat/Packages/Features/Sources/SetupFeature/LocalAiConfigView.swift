@@ -124,18 +124,33 @@ public struct LocalAiConfigView: View {
                     }
                 }
             case .failed(let message):
+                // No Retry: the server is asked again every few seconds (`waitsForServer`), so
+                // the models appear on their own once Ollama runs.
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Error when requesting models. Did you start Local AI?")
                         .foregroundStyle(.red)
                     Text(message)
                         .font(.footnote)
                         .foregroundStyle(WrColors.textLighter)
-                    HStack {
-                        Link("Get Ollama", destination: URL(string: "https://ollama.com")!)
-                        Button("Retry", action: config.retryModels)
+                    Text("Checking again automatically.")
+                        .font(.footnote)
+                        .foregroundStyle(WrColors.textLighter)
+                    Link(destination: URL(string: "https://ollama.com")!) {
+                        Label("Get Ollama", systemImage: "arrow.up.right")
                     }
+                    .buttonStyle(WrButtonStyle(kind: .secondary))
                 }
+                .task(id: config.url) { await waitsForServer() }
             }
+        }
+    }
+
+    /// While the server doesn't answer, asks it again quietly until it does.
+    private func waitsForServer() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, case .failed = config.models else { return }
+            await config.loadModels(showsLoading: false)
         }
     }
 
