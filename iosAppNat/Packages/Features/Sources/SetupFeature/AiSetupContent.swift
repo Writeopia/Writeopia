@@ -18,7 +18,10 @@ public struct AiSetupContent: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: WrTheme.Space.s150) {
-            appleIntelligenceCard
+            // Only offered when it can answer (D1/M6): no "not ready" row to explain.
+            if appleStatus.isAvailable {
+                appleIntelligenceCard
+            }
 
             // Ollama and llmman run on a computer; iPhone and iPad only have Apple Intelligence.
             #if os(macOS)
@@ -34,6 +37,7 @@ public struct AiSetupContent: View {
         .onAppear {
             #if os(macOS)
             if case .idle = config.models { config.retryModels() }
+            choosesAvailableProvider()
             #else
             // The only choice here: a local AI picked on another device doesn't apply.
             if session.aiProvider == .ollama { session.aiProvider = .appleIntelligence }
@@ -41,7 +45,12 @@ public struct AiSetupContent: View {
         }
         .onChange(of: scenePhase) { _, phase in
             // Back from the system settings: the user may have turned Apple Intelligence on.
-            if phase == .active { appleStatus = AppleIntelligenceAi.status }
+            if phase == .active {
+                appleStatus = AppleIntelligenceAi.status
+                #if os(macOS)
+                choosesAvailableProvider()
+                #endif
+            }
         }
         .sheet(isPresented: Binding(get: { config.wizard != .closed }, set: { if !$0 { config.closeWizard() } })) {
             LocalAiWizardSheet(controller: config)
@@ -66,17 +75,9 @@ public struct AiSetupContent: View {
             description: Self.appleDescription,
             systemImage: Self.appleSystemImage,
             isSelected: session.aiProvider == .appleIntelligence,
-            status: appleStatus.isAvailable ? WrPill("Ready", kind: .success) : WrPill("Not ready yet", kind: .warning),
-            meta: appleStatus.isAvailable ? nil : Text(verbatim: appleStatus.message),
+            status: WrPill("Ready", kind: .success),
             onSelect: { session.aiProvider = .appleIntelligence }
-        ) {
-            if appleStatus == .notEnabled, let url = SystemSettings.appleIntelligenceURL {
-                Link("Open Settings", destination: url)
-                    .buttonStyle(WrButtonStyle(kind: .ghost))
-            } else if !appleStatus.isAvailable {
-                WrButton("Try again", kind: .ghost) { appleStatus = AppleIntelligenceAi.status }
-            }
-        }
+        )
         .accessibilityIdentifier("setup.ai.appleIntelligence")
     }
 
@@ -112,6 +113,15 @@ public struct AiSetupContent: View {
         }
         return nil
     }
+
+    #if os(macOS)
+    /// Apple Intelligence chosen but not available here: the only choice left is the local AI.
+    private func choosesAvailableProvider() {
+        if session.aiProvider == .appleIntelligence, !appleStatus.isAvailable {
+            session.aiProvider = .ollama
+        }
+    }
+    #endif
 
     // MARK: Download and manual setup
 
