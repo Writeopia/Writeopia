@@ -296,7 +296,7 @@ private struct SpaceChoiceLayout: View {
         WrSpaceCard(
             eyebrow: "Private space",
             title: "Nothing ever leaves the room.",
-            description: "Your notes stay on this device. No account, no telemetry, no cloud.",
+            description: Self.privateDescription,
             systemImage: "lock",
             tone: .neutral,
             status: WrPill("Offline", kind: .neutral),
@@ -317,12 +317,12 @@ private struct SpaceChoiceLayout: View {
         WrSpaceCard(
             eyebrow: "Open space",
             title: "Bring in the big brains.",
-            description: "Sync your notes, work with your team and use frontier models for the drafts that deserve them.",
+            description: Self.openDescription,
             systemImage: "cloud",
             tone: .accent,
             status: WrPill("Connected", kind: .success),
             models: ["claude", "gemini", "gpt"],
-            benefits: ["Sync across all your devices", "Shared workspaces for teams", "Publish documents to the web"],
+            benefits: Self.openBenefits,
             actionTitle: "Enter open space",
             footnote: "Sign in or create an account",
             isHighlighted: hovered == .openSpace,
@@ -341,9 +341,18 @@ private struct SpaceChoiceLayout: View {
     #if os(macOS)
     private static let privateModels = ["llama3", "mistral", "deepseek-r1"]
     private static let privateBenefits: [LocalizedStringKey] = ["Works fully offline", "Plain files in a folder you pick", "AI runs on this computer"]
+    private static let privateDescription: LocalizedStringKey = "Your notes stay on this device. No account, no telemetry, no cloud."
+    private static let openDescription: LocalizedStringKey = "Sync your notes, work with your team and use frontier models for the drafts that deserve them."
+    private static let openBenefits: [LocalizedStringKey] = ["Sync across all your devices", "Shared workspaces for teams", "Publish documents to the web"]
     #else
+    // iOS (M2): label, title, a short description and one footer (the status and the action);
+    // the benefit lists said again what the descriptions say, and the footer already says
+    // "No account needed".
     private static let privateModels = ["apple intelligence"]
-    private static let privateBenefits: [LocalizedStringKey] = ["Works fully offline", "Documents stay on this device", "AI runs on this device"]
+    private static let privateBenefits: [LocalizedStringKey] = []
+    private static let privateDescription: LocalizedStringKey = "Your notes stay on this device. No telemetry, no cloud."
+    private static let openDescription: LocalizedStringKey = "Sync across devices, work with your team and use frontier models."
+    private static let openBenefits: [LocalizedStringKey] = []
     #endif
 
     private func hover(_ space: HoveredSpace, _ isHovering: Bool) {

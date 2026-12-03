@@ -1331,7 +1331,7 @@ public struct WrSpaceCard: View {
             // off the screen.
             if spreadsHeight { Spacer(minLength: 0) }
 
-            if !isCompact {
+            if !isCompact, !benefits.isEmpty {
                 WrDivider()
                     .padding(.vertical, WrTheme.Space.s300)
 

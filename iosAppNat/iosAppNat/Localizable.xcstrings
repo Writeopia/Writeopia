@@ -40156,6 +40156,134 @@
         }
       }
     },
+    "Your notes stay on this device. No telemetry, no cloud." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Notizen bleiben auf diesem Gerät. Keine Telemetrie, keine Cloud."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus notas se quedan en este dispositivo. Sin telemetría, sin nube."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos notes restent sur cet appareil. Aucune télémétrie, aucun cloud."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tue note restano su questo dispositivo. Nessuna telemetria, nessun cloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ノートはこのデバイスに保存されます。テレメトリもクラウドもなし。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "노트는 이 기기에만 저장됩니다. 텔레메트리도, 클라우드도 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je notities blijven op dit apparaat. Geen telemetrie, geen cloud."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suas notas ficam neste dispositivo. Sem telemetria, sem nuvem."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши заметки остаются на этом устройстве. Без телеметрии, без облака."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的笔记只保存在这台设备上。没有遥测，没有云端。"
+          }
+        }
+      }
+    },
+    "Sync across devices, work with your team and use frontier models." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisiere über Geräte hinweg, arbeite mit deinem Team und nutze Spitzenmodelle."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincroniza entre dispositivos, trabaja con tu equipo y usa modelos de vanguardia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisez vos appareils, travaillez en équipe et utilisez des modèles de pointe."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizza tra i dispositivi, lavora con il tuo team e usa i modelli più avanzati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイス間で同期し、チームで作業し、最先端のモデルを使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기 간에 동기화하고, 팀과 함께 작업하고, 최첨단 모델을 사용하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniseer tussen apparaten, werk samen met je team en gebruik toonaangevende modellen."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronize entre dispositivos, trabalhe com sua equipe e use modelos de ponta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация между устройствами, работа в команде и передовые модели."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在设备间同步，与团队协作，并使用前沿模型。"
+          }
+        }
+      }
+    },
     "Your role" : {
       "extractionState" : "stale",
       "localizations" : {
