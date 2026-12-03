@@ -228,30 +228,38 @@ public struct LocalAiConfigView: View {
                 .accessibilityIdentifier("localAi.download")
             }
 
-            switch config.download {
-            case .idle:
-                EmptyView()
-            case .loading:
-                ProgressView()
-                    .controlSize(.small)
-            case .loaded(let progress):
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(progress.model)
-                            .font(.footnote.weight(.semibold))
-                        Spacer()
-                        Text(progressInfo(progress))
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(WrColors.textLighter)
-                    }
-                    ProgressView(value: progress.fraction ?? 0)
-                        .tint(WrColors.accent)
-                }
-            case .failed(let message):
-                Text("Error when downloading model. \(message)")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+            // Set up AI shows the download under the Local AI card already: once is enough.
+            if isCollapsible {
+                downloadStatus
             }
+        }
+    }
+
+    @ViewBuilder
+    private var downloadStatus: some View {
+        switch config.download {
+        case .idle:
+            EmptyView()
+        case .loading:
+            ProgressView()
+                .controlSize(.small)
+        case .loaded(let progress):
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(progress.model)
+                        .font(.footnote.weight(.semibold))
+                    Spacer()
+                    Text(progressInfo(progress))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(WrColors.textLighter)
+                }
+                ProgressView(value: progress.fraction ?? 0)
+                    .tint(WrColors.accent)
+            }
+        case .failed(let message):
+            Text("Error when downloading model. \(message)")
+                .font(.footnote)
+                .foregroundStyle(.red)
         }
     }
 
