@@ -265,20 +265,37 @@ private struct SpaceChoiceLayout: View {
     private func header(_ size: HeaderSize) -> some View {
         switch size {
         case .large:
-            VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
-                WrBrandMark()
-                titleBlock(isWideLayout ? .displayLarge : .headingXL)
+            #if os(iOS)
+            // The large title only where it fits on one line: on a narrow phone (SE) it would
+            // wrap and push the cards down, so the medium header is drawn instead (M1).
+            ViewThatFits(in: .horizontal) {
+                largeHeader
+                mediumHeader
             }
+            #else
+            largeHeader
+            #endif
         case .medium:
-            VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
-                WrBrandMark(size: 28)
-                titleBlock(.headingLarge)
-            }
+            mediumHeader
         case .small:
             HStack(alignment: .top, spacing: WrTheme.Space.s200) {
                 WrBrandMark(size: 28)
                 titleBlock(.headingMedium)
             }
+        }
+    }
+
+    private var largeHeader: some View {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+            WrBrandMark()
+            titleBlock(isWideLayout ? .displayLarge : .headingXL)
+        }
+    }
+
+    private var mediumHeader: some View {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+            WrBrandMark(size: 28)
+            titleBlock(.headingLarge)
         }
     }
 
