@@ -93,7 +93,8 @@ public struct AiSetupContent: View {
             onSelect: { session.aiProvider = .ollama }
         ) {
             WrButton("Configure…", kind: .secondary, action: config.openWizard)
-                .disabled(config.wizard != .closed)
+                // One download at a time: the wizard would start a second one.
+                .disabled(config.wizard != .closed || config.isDownloading)
                 .accessibilityIdentifier("localAi.autoConfigure")
         }
         .accessibilityIdentifier("localAi.status")

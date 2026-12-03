@@ -40,7 +40,8 @@ public struct LocalAiConfigView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(WrColors.accent)
-                .disabled(config.wizard != .closed)
+                // One download at a time: the wizard would start a second one.
+                .disabled(config.wizard != .closed || config.isDownloading)
                 .accessibilityIdentifier("localAi.autoConfigure")
             }
 
@@ -391,7 +392,8 @@ struct LocalAiWizardSheet: View {
                         controller.confirmWizard(providerURL: url, tier: tier)
                     }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(chosenURL == nil || chosenTier == nil)
+                    // A download started elsewhere (the manual configuration) runs: one at a time.
+                    .disabled(chosenURL == nil || chosenTier == nil || controller.isDownloading)
                     .accessibilityIdentifier("localAi.wizard.confirm")
                 }
             }
