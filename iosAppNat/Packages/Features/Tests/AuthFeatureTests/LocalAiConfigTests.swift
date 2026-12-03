@@ -117,7 +117,7 @@ private func settle() async {
     }
 
     @Test func cancellingTheWizardDownloadGoesBackToTheChoices() async {
-        let (controller, _) = controller(FakeOllama(["http://localhost:11434": []]))
+        let (controller, recorder) = controller(FakeOllama(["http://localhost:11434": []]), model: "llama3.2")
 
         controller.openWizard()
         await settle()
@@ -127,10 +127,15 @@ private func settle() async {
         }
 
         controller.confirmWizard(providerURL: providers[0].url, tier: config.defaultTier!)
+        #expect(controller.selectedModel == config.defaultTier!.modelName)
         controller.cancelWizardDownload()
 
         #expect(controller.wizard == .selecting(config, providers))
         #expect(controller.download == .idle)
+        // The model that didn't download isn't left selected: the earlier choice is back.
+        #expect(controller.selectedModel == "llama3.2")
+        #expect(controller.url == OllamaAPI.defaultURL)
+        #expect(recorder.changes.last?.1 == "llama3.2")
     }
 
     @Test func wizardFailsWhenNothingRuns() async {

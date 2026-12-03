@@ -69,6 +69,8 @@ public final class LocalAiConfigController {
     @ObservationIgnored private var modelsTask: Task<Void, Never>?
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
     @ObservationIgnored private var urlEditTask: Task<Void, Never>?
+    /// The provider and model saved before the wizard's download, put back if it's cancelled.
+    @ObservationIgnored private var beforeWizardDownload: (url: URL, model: String?)?
 
     public init(
         url: URL,
@@ -221,6 +223,7 @@ public final class LocalAiConfigController {
     /// Saves the provider and the model and starts downloading it. The wizard stays open on
     /// the download and closes when it ends; closing it earlier leaves the download running.
     public func confirmWizard(providerURL: URL, tier: LocalAiAutoConfig.ModelTier, onDownloadStarted: () -> Void = {}) {
+        beforeWizardDownload = (url, selectedModel)
         set(url: providerURL)
         selectedModel = tier.modelName
         onChange(url, selectedModel)
@@ -233,14 +236,25 @@ public final class LocalAiConfigController {
         onDownloadStarted()
     }
 
-    /// Stops the download of the wizard and goes back to the choices.
+    /// Stops the download of the wizard and goes back to the choices. Cancelling the request
+    /// closes the connection, which makes Ollama stop the transfer (it keeps the part already
+    /// downloaded and resumes it on the next pull). The model being downloaded isn't there, so
+    /// the provider and model chosen before the wizard come back.
     public func cancelWizardDownload() {
         downloadTask?.cancel()
         downloadTask = nil
         download = .idle
         if case .downloading(let config, let providers, _, _) = wizard {
             wizard = .selecting(config, providers)
+            if let before = beforeWizardDownload {
+                set(url: before.url)
+                if selectedModel != before.model {
+                    selectedModel = before.model
+                    onChange(url, selectedModel)
+                }
+            }
         }
+        beforeWizardDownload = nil
     }
 
     public func closeWizard() {
