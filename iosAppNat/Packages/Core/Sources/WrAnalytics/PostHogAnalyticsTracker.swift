@@ -8,7 +8,11 @@ public final class PostHogAnalyticsTracker: AnalyticsTracker {
     private var isSetUp = false
     /// Off until `AppSession` confirms the open space, so nothing is sent while "no telemetry"
     /// is still true (private space, or before the space is known at cold start).
-    private var isEnabled = false
+    private var isOnlineSpace = false
+    /// Off until the signed-in user agreed to tracking (`TrackingConsentController`).
+    private var hasConsent = false
+
+    private var isEnabled: Bool { isOnlineSpace && hasConsent }
 
     private init() {}
 
@@ -20,8 +24,8 @@ public final class PostHogAnalyticsTracker: AnalyticsTracker {
         isSetUp = true
 
         // Capturing starts opted out, and the SDK's own automatic events (lifecycle, screen
-        // views) are disabled outright: setup() runs before AppSession resolves the space, and
-        // none of that is gated by the isEnabled check in capture()/identify() below.
+        // views) are disabled outright: setup() runs before AppSession resolves the space and the
+        // user's consent, and none of that is gated by the isEnabled check in capture()/identify() below.
         let config = PostHogConfig(
             projectToken: projectToken,
             host: "https://eu.i.posthog.com"
@@ -46,9 +50,18 @@ public final class PostHogAnalyticsTracker: AnalyticsTracker {
     }
 
     public func setEnabled(_ enabled: Bool) {
-        isEnabled = enabled
+        isOnlineSpace = enabled
+        applyGate()
+    }
+
+    public func setConsent(_ granted: Bool) {
+        hasConsent = granted
+        applyGate()
+    }
+
+    private func applyGate() {
         guard isSetUp else { return }
-        if enabled {
+        if isEnabled {
             PostHogSDK.shared.optIn()
         } else {
             PostHogSDK.shared.optOut()

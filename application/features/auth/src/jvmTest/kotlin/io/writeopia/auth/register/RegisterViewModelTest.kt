@@ -4,6 +4,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.writeopia.analytics.InMemoryTrackingConsentStore
+import io.writeopia.analytics.TrackingConsentController
+import io.writeopia.analytics.TrackingConsentState
 import io.writeopia.analytics.testing.FakeAnalyticsTracker
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
@@ -34,6 +37,7 @@ class RegisterViewModelTest {
     private lateinit var authRepository: AuthRepository
     private lateinit var authApi: AuthApi
     private lateinit var analyticsTracker: FakeAnalyticsTracker
+    private lateinit var trackingConsent: TrackingConsentController
 
     private val registerResponse = RegisterResponse(
         writeopiaUser = WriteopiaUserApi(
@@ -52,6 +56,7 @@ class RegisterViewModelTest {
         authRepository = mockk(relaxed = true)
         authApi = mockk(relaxed = true)
         analyticsTracker = FakeAnalyticsTracker()
+        trackingConsent = TrackingConsentController(analyticsTracker, InMemoryTrackingConsentStore())
         coEvery { authApi.isUsernameAvailable(any()) } returns ResultData.Complete(true)
         coEvery { authApi.legalDocument(any()) } answers {
             ResultData.Complete(LegalDocumentResponse(firstArg(), "v1", "2026-11-12", "Doc", emptyList()))
@@ -63,7 +68,7 @@ class RegisterViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun filledViewModel() = RegisterViewModel(authRepository, authApi, analyticsTracker).apply {
+    private fun filledViewModel() = RegisterViewModel(authRepository, authApi, analyticsTracker, trackingConsent).apply {
         setVerifiedEmail("test@example.com", "123456")
         nameChanged("Test User")
         usernameChanged("testuser")
@@ -115,6 +120,19 @@ class RegisterViewModelTest {
 
         assertEquals(1, analyticsTracker.capturedEvents.size)
         assertEquals("user_signed_up", analyticsTracker.capturedEvents.single().event)
+    }
+
+    @Test
+    fun `a new account is asked about tracking before anything is sent`() = runTest {
+        coEvery { authApi.register(any(), any(), any(), any(), any(), any(), any()) } returns
+            ResultData.Complete(registerResponse)
+
+        val viewModel = filledViewModel()
+        viewModel.onRegister()
+        advanceUntilIdle()
+
+        assertEquals(TrackingConsentState.Undecided("user-123"), trackingConsent.state.value)
+        assertEquals(false, analyticsTracker.hasConsent)
     }
 
     @Test
@@ -194,7 +212,7 @@ class RegisterViewModelTest {
 
     @Test
     fun `only the username typed last is checked`() = runTest {
-        val viewModel = RegisterViewModel(authRepository, authApi)
+        val viewModel = RegisterViewModel(authRepository, authApi, analyticsTracker, trackingConsent)
         viewModel.usernameChanged("ana")
         viewModel.usernameChanged("ana_b")
         viewModel.usernameChanged("ana_bo")
@@ -206,7 +224,7 @@ class RegisterViewModelTest {
 
     @Test
     fun `an invalid username is not checked`() = runTest {
-        val viewModel = RegisterViewModel(authRepository, authApi)
+        val viewModel = RegisterViewModel(authRepository, authApi, analyticsTracker, trackingConsent)
         viewModel.usernameChanged("ab")
         advanceUntilIdle()
 
@@ -245,7 +263,7 @@ class RegisterViewModelTest {
     fun `opening a legal document loads it and closing hides it`() = runTest {
         val terms = LegalDocumentResponse("terms", "v1", "2026-11-12", "Terms of Service", emptyList())
         coEvery { authApi.legalDocument("terms") } returns ResultData.Complete(terms)
-        val viewModel = RegisterViewModel(authRepository, authApi)
+        val viewModel = RegisterViewModel(authRepository, authApi, analyticsTracker, trackingConsent)
 
         viewModel.openLegalDocument("terms")
         assertEquals(LegalDocumentState.Loading("terms"), viewModel.legalDocument.value)
@@ -263,7 +281,7 @@ class RegisterViewModelTest {
             ResultData.Error(Exception("offline")),
             ResultData.Complete(privacy)
         )
-        val viewModel = RegisterViewModel(authRepository, authApi)
+        val viewModel = RegisterViewModel(authRepository, authApi, analyticsTracker, trackingConsent)
 
         viewModel.openLegalDocument("privacy")
         advanceUntilIdle()

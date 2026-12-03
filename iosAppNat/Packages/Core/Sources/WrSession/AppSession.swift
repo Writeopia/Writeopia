@@ -90,6 +90,9 @@ public final class AppSession {
     public let appleIntelligence: AppleIntelligenceAi
     public let preferences: Preferences
     public let analytics: AnalyticsTracker
+    /// The usage-tracking opt-in of the online user, asked once per user (`RootView`) and
+    /// changed in the account settings.
+    public let trackingConsent: TrackingConsentController
     private let tokenStore: TokenStore
     @ObservationIgnored private let isAppleIntelligenceAvailable: () -> Bool
     private var localDocuments: LocalDocumentsRepository
@@ -109,13 +112,15 @@ public final class AppSession {
         localDocuments: LocalDocumentsRepository? = nil,
         offlineSetupSteps: [OfflineSetupStep] = [],
         isAppleIntelligenceAvailable: @escaping () -> Bool = { AppleIntelligenceAi.isAvailable },
-        analytics: AnalyticsTracker = Analytics.shared
+        analytics: AnalyticsTracker = Analytics.shared,
+        trackingConsentStore: TrackingConsentStore = UserDefaultsTrackingConsentStore()
     ) {
         self.tokenStore = tokenStore
         self.isAppleIntelligenceAvailable = isAppleIntelligenceAvailable
         self.preferences = preferences
         self.offlineSetupSteps = offlineSetupSteps
         self.analytics = analytics
+        trackingConsent = TrackingConsentController(tracker: analytics, store: trackingConsentStore)
         if let localDocuments {
             self.localDocuments = localDocuments
         } else {
@@ -155,6 +160,7 @@ public final class AppSession {
         // The private space promises "no telemetry"; only the open space is tracked, and only
         // once cold start has resolved which one this is.
         analytics.setEnabled(spaceType == .online)
+        refreshTrackingConsent()
         loadWorkspaceFolder()
 
         client.onSessionExpired = { [weak self] in
@@ -525,6 +531,12 @@ public final class AppSession {
         spaceType = space
         preferences.set(space?.rawValue, for: .spaceType)
         analytics.setEnabled(space == .online)
+        refreshTrackingConsent()
+    }
+
+    /// Loads the decision of the user of the open space; none in the private space.
+    private func refreshTrackingConsent() {
+        trackingConsent.userChanged(spaceType == .online ? user?.id : nil)
     }
 
     /// Whether the account that asked something of the backend in `generation` is still the one
@@ -545,8 +557,10 @@ public final class AppSession {
     }
 
     private func setUser(_ user: User?) {
+        let changed = self.user?.id != user?.id
         self.user = user
         preferences.setCodable(user, for: .currentUser)
+        if changed { refreshTrackingConsent() }
     }
 
     /// The private space from the folder saved before, or the default one when there is none

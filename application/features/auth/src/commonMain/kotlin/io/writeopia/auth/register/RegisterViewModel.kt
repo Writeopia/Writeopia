@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.analytics.Analytics
 import io.writeopia.analytics.AnalyticsTracker
+import io.writeopia.analytics.TrackingConsent
+import io.writeopia.analytics.TrackingConsentController
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.utils.PasswordStrength
@@ -59,6 +61,7 @@ internal class RegisterViewModel(
     private val authRepository: AuthRepository,
     private val authApi: AuthApi,
     private val analyticsTracker: AnalyticsTracker = Analytics,
+    private val trackingConsent: TrackingConsentController = TrackingConsent.controller,
 ) : ViewModel() {
 
     private val _name = MutableStateFlow("")
@@ -245,6 +248,8 @@ internal class RegisterViewModel(
 
                         authRepository.saveUser(user = user, selected = true)
                         analyticsTracker.setEnabled(true)
+                        // A new account was never asked: this is only sent once it says yes.
+                        trackingConsent.userChanged(user.id)
                         analyticsTracker.capture("user_signed_up")
 
                         // The email was verified before registering, so the

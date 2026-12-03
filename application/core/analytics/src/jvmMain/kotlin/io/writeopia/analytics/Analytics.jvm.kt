@@ -2,13 +2,14 @@ package io.writeopia.analytics
 
 import com.posthog.java.PostHog
 import java.util.UUID
+import java.util.prefs.Preferences
 
 actual object Analytics : AnalyticsTracker {
     private var client: PostHog? = null
 
-    // Off until the app confirms the user is in the open/online space: the private space
-    // promises "no telemetry" in its own UI copy.
-    private var isEnabled = false
+    // Closed until the app confirms the user is in the open/online space (the private space
+    // promises "no telemetry" in its own UI copy) and the user agreed to tracking.
+    private val gate = TrackingGate()
 
     // The Java SDK has no built-in anonymous id (unlike the JS/mobile SDKs): one is kept for
     // the process, and replaced by the real id once `identify` is called.
@@ -26,20 +27,44 @@ actual object Analytics : AnalyticsTracker {
     }
 
     actual override fun capture(event: String, properties: Map<String, Any?>) {
-        if (!isEnabled) return
+        if (!gate.isOpen) return
         client?.capture(distinctId, event, properties.filterValuesNotNull())
     }
 
     actual override fun identify(distinctId: String, properties: Map<String, Any?>) {
-        if (!isEnabled) return
+        if (!gate.isOpen) return
         this.distinctId = distinctId
         client?.identify(distinctId, properties.filterValuesNotNull())
     }
 
     actual override fun setEnabled(enabled: Boolean) {
-        isEnabled = enabled
+        gate.onlineSpace = enabled
+    }
+
+    actual override fun setConsent(granted: Boolean) {
+        gate.consent = granted
     }
 }
 
 private fun Map<String, Any?>.filterValuesNotNull(): Map<String, Any> =
     entries.mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
+
+/** The decisions in the Java preferences (node `io/writeopia/analytics`), like the tabs. */
+class PrefsTrackingConsentStore(
+    private val prefs: Preferences = Preferences.userRoot().node("io/writeopia/analytics"),
+) : TrackingConsentStore {
+    override fun load(userId: String): TrackingDecision? =
+        runCatching { prefs.get(key(userId), null) }.getOrNull()?.let(TrackingDecision::decode)
+
+    override fun save(userId: String, decision: TrackingDecision) {
+        runCatching {
+            prefs.put(key(userId), decision.encode())
+            prefs.flush()
+        }
+    }
+
+    // Keys are at most 80 characters; user ids are far shorter.
+    private fun key(userId: String) = "consent.${userId.take(60)}"
+}
+
+actual fun platformTrackingConsentStore(): TrackingConsentStore = PrefsTrackingConsentStore()

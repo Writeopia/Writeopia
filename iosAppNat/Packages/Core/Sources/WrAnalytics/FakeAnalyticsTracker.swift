@@ -31,4 +31,11 @@ public final class FakeAnalyticsTracker: AnalyticsTracker {
     public func setEnabled(_ enabled: Bool) {
         isEnabled = enabled
     }
+
+    /// Mirrors what was set, like `isEnabled`.
+    public private(set) var hasConsent = false
+
+    public func setConsent(_ granted: Bool) {
+        hasConsent = granted
+    }
 }

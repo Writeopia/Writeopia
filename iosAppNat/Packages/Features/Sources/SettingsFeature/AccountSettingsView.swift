@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import WrAnalytics
 import WrDesign
 import WrModels
 import WrNetwork
@@ -135,6 +136,16 @@ struct AccountSettingsView: View {
                 session.switchSpace()
             }
             .accessibilityIdentifier("account.switchSpace")
+        }
+
+        Section {
+            Toggle("Share usage data", isOn: Binding(
+                get: { session.trackingConsent.isGranted },
+                set: { session.trackingConsent.decide($0) }
+            ))
+            .accessibilityIdentifier("account.shareUsageData")
+        } footer: {
+            Text("Can Writeopia record how you use the app? These are usage events, such as creating a document or a folder or using an AI command, never what you write. They are sent to PostHog (servers in the EU), and only from the online space. You can change this at any time in the settings.")
         }
 
         Section {

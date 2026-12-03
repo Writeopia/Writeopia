@@ -458,4 +458,9 @@
   <string name="claude_code_writing">Claude Code가 작성 중입니다…</string>
   <string name="claude_code_working">Claude Code가 작업 중입니다…</string>
   <string name="claude_code_stop">중지</string>
+  <string name="tracking_consent_title">Writeopia 개선에 도움을 주세요</string>
+  <string name="tracking_consent_text">Writeopia가 앱 사용 방식을 기록해도 될까요? 문서나 폴더 만들기, AI 명령 사용 같은 사용 이벤트이며, 작성한 내용은 절대 기록하지 않습니다. 이벤트는 PostHog(EU 서버)로 전송되며 온라인 공간에서만 전송됩니다. 설정에서 언제든지 변경할 수 있습니다.</string>
+  <string name="tracking_consent_allow">허용</string>
+  <string name="tracking_consent_deny">허용 안 함</string>
+  <string name="tracking_consent_setting">사용 데이터 공유</string>
 </resources>

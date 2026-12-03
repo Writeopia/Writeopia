@@ -1,5 +1,6 @@
 package io.writeopia.mobile
 
+import io.writeopia.account.ui.TrackingConsentDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
@@ -70,5 +71,8 @@ fun AppMobile(
                 )
             }
         }
+
+        // The usage-tracking opt-in, asked once per online user.
+        TrackingConsentDialog()
     }
 }

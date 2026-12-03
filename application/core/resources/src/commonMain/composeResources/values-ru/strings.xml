@@ -458,4 +458,9 @@
   <string name="claude_code_writing">Claude Code пишет…</string>
   <string name="claude_code_working">Claude Code работает…</string>
   <string name="claude_code_stop">Остановить</string>
+  <string name="tracking_consent_title">Помогите улучшить Writeopia</string>
+  <string name="tracking_consent_text">Может ли Writeopia записывать, как вы пользуетесь приложением? Это события использования, например создание документа или папки или команда ИИ, но никогда не то, что вы пишете. Они отправляются в PostHog (серверы в ЕС) и только из онлайн-пространства. Это можно изменить в любой момент в настройках.</string>
+  <string name="tracking_consent_allow">Разрешить</string>
+  <string name="tracking_consent_deny">Не разрешать</string>
+  <string name="tracking_consent_setting">Делиться данными об использовании</string>
 </resources>

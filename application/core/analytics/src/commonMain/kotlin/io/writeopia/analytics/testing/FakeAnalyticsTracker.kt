@@ -26,4 +26,12 @@ class FakeAnalyticsTracker : AnalyticsTracker {
     override fun setEnabled(enabled: Boolean) {
         isEnabled = enabled
     }
+
+    // Mirrors what was set, like isEnabled.
+    var hasConsent = false
+        private set
+
+    override fun setConsent(granted: Boolean) {
+        hasConsent = granted
+    }
 }

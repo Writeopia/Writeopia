@@ -12,6 +12,11 @@ import writeopia.application.core.resources.generated.resources.claude_code_enab
 import writeopia.application.core.resources.generated.resources.claude_code_command_hint
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
+import writeopia.application.core.resources.generated.resources.tracking_consent_title
+import writeopia.application.core.resources.generated.resources.tracking_consent_text
+import writeopia.application.core.resources.generated.resources.tracking_consent_allow
+import writeopia.application.core.resources.generated.resources.tracking_consent_deny
+import writeopia.application.core.resources.generated.resources.tracking_consent_setting
 import writeopia.application.core.resources.generated.resources.Res
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
@@ -1769,4 +1774,19 @@ object WrStrings {
 
     @Composable
     fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
+
+    @Composable
+    fun trackingConsentTitle() = stringResource(Res.string.tracking_consent_title)
+
+    @Composable
+    fun trackingConsentText() = stringResource(Res.string.tracking_consent_text)
+
+    @Composable
+    fun trackingConsentAllow() = stringResource(Res.string.tracking_consent_allow)
+
+    @Composable
+    fun trackingConsentDeny() = stringResource(Res.string.tracking_consent_deny)
+
+    @Composable
+    fun trackingConsentSetting() = stringResource(Res.string.tracking_consent_setting)
 }

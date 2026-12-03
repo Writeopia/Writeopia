@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
 import io.writeopia.analytics.Analytics
 import io.writeopia.analytics.AnalyticsTracker
+import io.writeopia.analytics.TrackingConsent
+import io.writeopia.analytics.TrackingConsentController
 import io.writeopia.api.LocalAiApi
 import io.writeopia.auth.core.data.AccountDeletionPendingException
 import io.writeopia.auth.core.data.AuthApi
@@ -55,6 +57,7 @@ class AuthMenuViewModel(
     private val localAiRepository: LocalAiRepository,
     private val json: Json = writeopiaJson,
     private val analyticsTracker: AnalyticsTracker = Analytics,
+    private val trackingConsent: TrackingConsentController = TrackingConsent.controller,
 ) : ViewModel() {
 
     private val _email = MutableStateFlow("")
@@ -128,6 +131,7 @@ class AuthMenuViewModel(
         }
         if (status == LoginStatus.ONLINE) {
             analyticsTracker.setEnabled(true)
+            trackingConsent.userChanged(user.id)
         }
         emit(status)
     }
@@ -136,6 +140,7 @@ class AuthMenuViewModel(
         viewModelScope.launch {
             authRepository.useOffline()
             analyticsTracker.setEnabled(false)
+            trackingConsent.userChanged(null)
 
             val userId = WriteopiaUser.disconnectedUser().id
             val workspace = Workspace.disconnectedWorkspace()
@@ -173,8 +178,10 @@ class AuthMenuViewModel(
     fun onLoginRequest() {
         _loginState.value = ResultData.Loading()
         _accountDeletionPending.value = false
-        // Enabled here, before the request, so a failed attempt's login_failed is observable too.
         analyticsTracker.setEnabled(true)
+        // Whoever signs in now hasn't been identified yet, so no earlier user's consent covers
+        // this attempt: its events wait until the signed-in user's own decision is loaded.
+        trackingConsent.userChanged(null)
 
         viewModelScope.launch {
             try {
@@ -359,6 +366,7 @@ class AuthMenuViewModel(
                         user = user,
                         selected = true
                     )
+                    trackingConsent.userChanged(user.id)
                     analyticsTracker.capture("user_logged_in")
                     val accessToken = result.data.accessToken
                     val refreshToken = result.data.refreshToken

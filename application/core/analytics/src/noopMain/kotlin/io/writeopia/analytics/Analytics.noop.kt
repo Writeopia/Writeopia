@@ -12,4 +12,10 @@ actual object Analytics : AnalyticsTracker {
     actual override fun setEnabled(enabled: Boolean) {
         // No-op: nothing is ever sent from this target, so there is nothing to gate.
     }
+
+    actual override fun setConsent(granted: Boolean) {
+        // No-op: nothing is ever sent from this target, so there is nothing to gate.
+    }
 }
+
+actual fun platformTrackingConsentStore(): TrackingConsentStore = InMemoryTrackingConsentStore()

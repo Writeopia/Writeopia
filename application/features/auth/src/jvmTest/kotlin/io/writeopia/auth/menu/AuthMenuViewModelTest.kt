@@ -6,6 +6,9 @@ import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
 import io.writeopia.LocalAiRepository
+import io.writeopia.analytics.InMemoryTrackingConsentStore
+import io.writeopia.analytics.TrackingConsentController
+import io.writeopia.analytics.TrackingConsentState
 import io.writeopia.analytics.testing.FakeAnalyticsTracker
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.data.AccountDeletionPendingException
@@ -47,6 +50,8 @@ class AuthMenuViewModelTest {
     private lateinit var notesUseCase: NotesUseCase
     private lateinit var localAiRepository: LocalAiRepository
     private lateinit var analyticsTracker: FakeAnalyticsTracker
+    private lateinit var consentStore: InMemoryTrackingConsentStore
+    private lateinit var trackingConsent: TrackingConsentController
 
     @BeforeTest
     fun setUp() {
@@ -57,6 +62,8 @@ class AuthMenuViewModelTest {
         notesUseCase = mockk(relaxed = true)
         localAiRepository = mockk(relaxed = true)
         analyticsTracker = FakeAnalyticsTracker()
+        consentStore = InMemoryTrackingConsentStore()
+        trackingConsent = TrackingConsentController(analyticsTracker, consentStore)
     }
 
     @AfterTest
@@ -90,7 +97,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("test@example.com")
         viewModel.passwordChanged("password123")
@@ -117,7 +125,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("test@example.com")
         viewModel.passwordChanged("wrong-password")
@@ -141,7 +150,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("test@example.com")
         viewModel.passwordChanged("password123")
@@ -176,7 +186,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("another@example.com")
         viewModel.passwordChanged("secure-pass")
@@ -213,7 +224,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("notoken@example.com")
         viewModel.passwordChanged("password")
@@ -250,7 +262,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("my_username")
         viewModel.passwordChanged("password123")
@@ -269,7 +282,9 @@ class AuthMenuViewModelTest {
         authApi = authApi,
         configRepository = configRepository,
         notesUseCase = notesUseCase,
-        localAiRepository = localAiRepository
+        localAiRepository = localAiRepository,
+        analyticsTracker = analyticsTracker,
+        trackingConsent = trackingConsent
     )
 
     private val googleUser = WriteopiaUserApi(id = "google-user", name = "Ana", email = "ana@example.com")
@@ -455,6 +470,8 @@ class AuthMenuViewModelTest {
         assertEquals(GoogleSignUpError.USERNAME_TAKEN, signUp.error)
         assertFalse(signUp.inProgress)
         coVerify(exactly = 0) { authRepository.saveUser(any(), any()) }
+    }
+
     @Test
     fun `onLoginRequest should track user_logged_in on successful login`() = runTest {
         // Given
@@ -477,7 +494,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("test@example.com")
         viewModel.passwordChanged("password123")
@@ -502,7 +520,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("test@example.com")
         viewModel.passwordChanged("wrong-password")
@@ -543,7 +562,8 @@ class AuthMenuViewModelTest {
             configRepository = configRepository,
             notesUseCase = notesUseCase,
             localAiRepository = localAiRepository,
-            analyticsTracker = analyticsTracker
+            analyticsTracker = analyticsTracker,
+            trackingConsent = trackingConsent
         )
         viewModel.emailChanged("my_username")
         viewModel.passwordChanged("password123")
@@ -554,5 +574,71 @@ class AuthMenuViewModelTest {
 
         // Then - unconfirmed email is neither a successful login nor a failure
         assertEquals(emptyList(), analyticsTracker.capturedEvents)
+    }
+
+    @Test
+    fun `a login loads the consent the user gave on this device`() = runTest {
+        val previous = TrackingConsentController(analyticsTracker, consentStore)
+        previous.userChanged("user-123")
+        previous.decide(granted = true)
+        coEvery { authApi.login(any(), any()) } returns ResultData.Complete(
+            AuthResponse(
+                writeopiaUser = WriteopiaUserApi(id = "user-123", name = "Ana", email = "ana@example.com"),
+                accessToken = "a",
+                refreshToken = "r"
+            )
+        )
+        val viewModel = viewModel()
+
+        viewModel.onLoginRequest()
+        advanceUntilIdle()
+
+        assertEquals(TrackingConsentState.Decided("user-123", granted = true), trackingConsent.state.value)
+        assertTrue(analyticsTracker.hasConsent)
+    }
+
+    @Test
+    fun `a user who never answered is asked and not tracked`() = runTest {
+        coEvery { authApi.login(any(), any()) } returns ResultData.Complete(
+            AuthResponse(
+                writeopiaUser = WriteopiaUserApi(id = "user-new", name = "Bia", email = "bia@example.com"),
+                accessToken = "a",
+                refreshToken = "r"
+            )
+        )
+        val viewModel = viewModel()
+
+        viewModel.onLoginRequest()
+        advanceUntilIdle()
+
+        assertEquals(TrackingConsentState.Undecided("user-new"), trackingConsent.state.value)
+        assertFalse(analyticsTracker.hasConsent)
+    }
+
+    @Test
+    fun `a login attempt is not covered by the consent of the previous user`() = runTest {
+        trackingConsent.userChanged("someone-else")
+        trackingConsent.decide(granted = true)
+        coEvery { authApi.login(any(), any()) } returns ResultData.Error(Exception("Login failed"))
+        val viewModel = viewModel()
+
+        viewModel.onLoginRequest()
+        advanceUntilIdle()
+
+        assertEquals(TrackingConsentState.NoUser, trackingConsent.state.value)
+        assertFalse(analyticsTracker.hasConsent)
+    }
+
+    @Test
+    fun `choosing the offline space turns consent off`() = runTest {
+        trackingConsent.userChanged("user-123")
+        trackingConsent.decide(granted = true)
+        val viewModel = viewModel()
+
+        viewModel.useOffline {}
+        advanceUntilIdle()
+
+        assertEquals(TrackingConsentState.NoUser, trackingConsent.state.value)
+        assertFalse(analyticsTracker.hasConsent)
     }
 }
