@@ -286,7 +286,7 @@ private struct SpaceChoiceLayout: View {
         WrTitleBlock(
             eyebrow: "Choose your space",
             title: "Where are you writing today?",
-            subtitle: "You can have both and switch anytime in Settings › Account.",
+            subtitle: Self.subtitle,
             titleStyle: style
         )
     }
@@ -338,6 +338,13 @@ private struct SpaceChoiceLayout: View {
 
     // The private space's AI is Ollama or llmman on the Mac and Apple Intelligence on iPhone
     // and iPad, which have no folder to pick either.
+    #if os(macOS)
+    private static let subtitle: LocalizedStringKey = "You can have both and switch anytime in Settings › Account."
+    #else
+    // M1: one line on every supported iPhone, the action kept.
+    private static let subtitle: LocalizedStringKey = "Switch anytime in Settings › Account."
+    #endif
+
     #if os(macOS)
     private static let privateModels = ["llama3", "mistral", "deepseek-r1"]
     private static let privateBenefits: [LocalizedStringKey] = ["Works fully offline", "Plain files in a folder you pick", "AI runs on this computer"]
