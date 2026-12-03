@@ -708,27 +708,43 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     /// the keyboard shows it is pinned above it instead, so it stays in sight.
     private var compact: some View {
         GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let back {
-                        WrBackButton(back.title, action: back.action)
-                            .padding(.bottom, WrTheme.Space.s200)
-                    }
-                    content
-                    if hasFooter, !pinsFooter {
-                        VStack(spacing: WrTheme.Space.s100) {
-                            footer
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let back {
+                            WrBackButton(back.title, action: back.action)
+                                .padding(.bottom, WrTheme.Space.s200)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, footerSpacing + WrTheme.Space.s100)
+                        content
+                        if hasFooter, !pinsFooter {
+                            VStack(spacing: WrTheme.Space.s100) {
+                                footer
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, footerSpacing + WrTheme.Space.s100)
+                        }
+                    }
+                    .padding(.horizontal, Self.compactMargin)
+                    .padding(.vertical, WrTheme.Space.s300)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                    .background { KeyboardDismissArea() }
+                }
+                .keyboardDismissing()
+                #if os(iOS)
+                // A step whose main action is in its content (Welcome back) marks it with
+                // `wrKeyboardAnchor()`: when the keyboard opens, it is scrolled into sight above it,
+                // under the focused field (M7).
+                .onChange(of: isKeyboardShown) { _, isShown in
+                    guard isShown else { return }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            scroller.scrollTo(WrKeyboardAnchor.id, anchor: .bottom)
+                        }
                     }
                 }
-                .padding(.horizontal, Self.compactMargin)
-                .padding(.vertical, WrTheme.Space.s300)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
-                .background { KeyboardDismissArea() }
+                #endif
             }
-            .keyboardDismissing()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if hasFooter, pinsFooter {
@@ -762,6 +778,18 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     }
 
     private static var compactMargin: CGFloat { WrTheme.Space.s200 + WrTheme.Space.s50 }
+}
+
+/// Marks the main action of an onboarding step that sits in its content, so the phone keeps it
+/// in sight above the keyboard (see `WrOnboardingScreen`).
+public enum WrKeyboardAnchor {
+    public static let id = "wr.keyboardAnchor"
+}
+
+public extension View {
+    func wrKeyboardAnchor() -> some View {
+        id(WrKeyboardAnchor.id)
+    }
 }
 
 /// The empty part of an onboarding step: a tap there puts the keyboard away, like tapping

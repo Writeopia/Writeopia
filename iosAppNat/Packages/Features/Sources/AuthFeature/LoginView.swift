@@ -205,6 +205,7 @@ struct LoginView: View {
                 WrPrimaryButton("Sign in", isLoading: viewModel.isLoading, action: logIn)
                     .disabled(!viewModel.canLogIn)
                     .accessibilityIdentifier("login.submit")
+                    .wrKeyboardAnchor()
 
                 if viewModel.isGoogleAvailable {
                     orDivider
