@@ -14,6 +14,8 @@ public extension EnvironmentValues {
     /// Whether the keyboard is up over a phone's onboarding step and leaves too little room for
     /// it, as on an iPhone SE (see `WrOnboardingScreen`).
     @Entry var wrOnboardingCrowdedByKeyboard: Bool = false
+    /// Where a phone's onboarding step keeps the bottom of its main action (`wrKeyboardAnchor()`).
+    @Entry var wrKeyboardAnchorBox: WrKeyboardAnchorBox? = nil
 }
 
 public extension View {
@@ -613,6 +615,7 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
     @State private var contentHeight: CGFloat = 0
     @State private var restingHeight: CGFloat = 0
     @State private var restingBottomInset: CGFloat = 0
+    @State private var anchorBox = WrKeyboardAnchorBox()
     #endif
 
     public init(
@@ -740,6 +743,8 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         if !isKeyboardShown { contentHeight = height }
                     }
+                    .coordinateSpace(.named(WrKeyboardAnchor.space))
+                    .environment(\.wrKeyboardAnchorBox, anchorBox)
                     #endif
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
                     .background { KeyboardDismissArea() }
@@ -787,7 +792,10 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
             if !isKeyboardShown {
                 let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
                 let keyboard = max(0, (frame?.height ?? 0) - restingBottomInset)
-                isCrowdedByKeyboard = contentHeight > restingHeight - keyboard
+                // What must fit is the step down to its main action (Sign in), not the links
+                // under it, which may stay under the keyboard.
+                let needed = anchorBox.bottom.map { $0 + WrTheme.Space.s200 } ?? contentHeight
+                isCrowdedByKeyboard = needed > restingHeight - keyboard
             }
             isKeyboardShown = true
         }
@@ -821,11 +829,17 @@ public struct WrOnboardingScreen<Content: View, Footer: View>: View {
 /// in sight above the keyboard (see `WrOnboardingScreen`).
 public enum WrKeyboardAnchor {
     public static let id = "wr.keyboardAnchor"
+    static let space = "wr.onboardingStep"
+}
+
+/// The bottom of the step's main action, measured while the keyboard is down.
+public final class WrKeyboardAnchorBox: @unchecked Sendable {
+    var bottom: CGFloat?
 }
 
 public extension View {
     func wrKeyboardAnchor() -> some View {
-        id(WrKeyboardAnchor.id)
+        modifier(KeyboardAnchor())
     }
 
     /// Leaves out a decoration of an onboarding step (the logo) while the keyboard is up and the
@@ -833,6 +847,20 @@ public extension View {
     /// instead of scrolling the logo under the bar. Larger phones keep it.
     func wrHiddenWhenCrowdedByKeyboard() -> some View {
         modifier(HiddenWhenCrowdedByKeyboard())
+    }
+}
+
+private struct KeyboardAnchor: ViewModifier {
+    @Environment(\.wrKeyboardAnchorBox) private var box
+
+    func body(content: Content) -> some View {
+        content
+            .id(WrKeyboardAnchor.id)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(WrKeyboardAnchor.space)).maxY
+            } action: { bottom in
+                box?.bottom = bottom
+            }
     }
 }
 
