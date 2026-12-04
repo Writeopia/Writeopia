@@ -29,9 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.writeopia.auth.paywall.APPS_DOWNLOAD_URL
 import io.writeopia.auth.paywall.PaywallState
 import io.writeopia.auth.workspace.CreateWorkspaceDialog
 import io.writeopia.auth.workspace.WorkspaceSyncState
@@ -55,11 +57,13 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Asks a signed in user who isn't premium to subscribe, after the native apps' paywall: what the
- * subscription brings, the price, "check again" and "Sign out" (back to the space choice).
+ * subscription brings, the price, "check again" and "Sign out" (back to the space choice). The
+ * web, which has no free offline space, points to the apps instead ([isWeb]).
  */
 @Composable
 fun PaywallV4Screen(
     darkTheme: Boolean,
+    isWeb: Boolean = false,
     stateFlow: StateFlow<PaywallState>,
     onPremium: () -> Unit,
     onCheckAgain: () -> Unit,
@@ -110,6 +114,7 @@ fun PaywallV4Screen(
                     Benefit(WrIcons.cloudSync, WrStrings.paywallBenefitBackup(), WrStrings.paywallBenefitBackupDesc())
                 }
                 Messages(state)
+                if (isWeb) NativeAppsAlternative()
             },
             footer = {
                 WrV4Button(
@@ -147,6 +152,32 @@ private fun Benefit(icon: ImageVector, title: String, detail: String) {
             Text(title, style = WrV4.type.labelLarge, color = WrV4.colors.textPrimary)
             Text(detail, style = WrV4.type.bodySmall, color = WrV4.colors.textSecondary)
         }
+    }
+}
+
+/** On the web: the free private space is in the apps, with the link to download them. */
+@Composable
+private fun NativeAppsAlternative() {
+    val uriHandler = LocalUriHandler.current
+    val shape = RoundedCornerShape(WrV4.radius.lg)
+
+    Column(
+        modifier = Modifier
+            .padding(top = WrV4.space.s300)
+            .fillMaxWidth()
+            .border(1.dp, WrV4.colors.borderDefault, shape)
+            .padding(WrV4.space.s200),
+        verticalArrangement = Arrangement.spacedBy(WrV4.space.s100)
+    ) {
+        Text(WrStrings.paywallFreeTitle(), style = WrV4.type.labelLarge, color = WrV4.colors.textPrimary)
+        Text(WrStrings.paywallFreeWeb(), style = WrV4.type.bodySmall, color = WrV4.colors.textSecondary)
+        WrV4Button(
+            text = WrStrings.paywallDownloadApps(),
+            onClick = { uriHandler.openUri(APPS_DOWNLOAD_URL) },
+            kind = WrV4ButtonKind.SECONDARY,
+            fillsWidth = true,
+            modifier = Modifier.padding(top = WrV4.space.s50).testTag("v4.paywall.downloadApps")
+        )
     }
 }
 

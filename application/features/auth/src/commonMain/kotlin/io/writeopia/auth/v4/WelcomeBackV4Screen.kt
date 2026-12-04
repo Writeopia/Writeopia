@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 
 /**
  * "Welcome back": the sign in of the open space, on v4. The arrow of the bar (and the system
- * back) goes back to the space choice. A failed sign in shows under the button instead of a
+ * back) goes back to the space choice; the web, which has none, passes no [navigateUp]. A failed sign in shows under the button instead of a
  * snackbar, like the native apps.
  */
 @Composable
@@ -59,7 +59,7 @@ fun WelcomeBackV4Screen(
     onGoogleSignInFailed: (Throwable) -> Unit,
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
-    navigateUp: () -> Unit,
+    navigateUp: (() -> Unit)?,
     navigateNext: () -> Unit,
     navigateToAccountDeletionPending: () -> Unit,
     modifier: Modifier = Modifier,

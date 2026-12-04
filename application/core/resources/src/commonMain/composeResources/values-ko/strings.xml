@@ -512,4 +512,27 @@
   <plurals name="v4_workspace_documents">
     <item quantity="other">%1$s · 문서 %2$d개</item>
   </plurals>
+  <string name="v4_set_up_ai">AI 설정</string>
+  <string name="v4_private_step_1">프라이빗 스페이스 · 1/2단계</string>
+  <string name="v4_private_step_2">프라이빗 스페이스 · 2/2단계</string>
+  <string name="v4_set_up_ai_subtitle">이 컴퓨터에서 AI를 실행할 방식을 선택하세요. 텍스트는 기기를 떠나지 않으며, 나중에 설정에서 바꿀 수 있습니다.</string>
+  <string name="v4_skip_set_up_later">건너뛰고 나중에 설정</string>
+  <string name="v4_local_ai">로컬 AI</string>
+  <string name="v4_local_ai_description">이 컴퓨터의 Ollama 또는 llmman으로 실행됩니다.</string>
+  <string name="v4_configure">구성…</string>
+  <string name="v4_status_not_configured">구성되지 않음</string>
+  <string name="v4_status_detecting">감지 중</string>
+  <string name="v4_status_downloading">다운로드 중</string>
+  <string name="v4_status_ready">준비됨</string>
+  <string name="v4_looking_for_local_ai">Ollama 또는 llmman을 찾는 중…</string>
+  <string name="v4_download_continues">계속 진행해도 됩니다. 다운로드는 백그라운드에서 계속됩니다.</string>
+  <string name="v4_manual_configuration">수동 구성</string>
+  <string name="v4_choose_space">공간 선택</string>
+  <string name="v4_choose_local_folder">로컬 폴더 선택</string>
+  <string name="v4_choose_local_folder_subtitle">문서는 여기에 일반 파일로 저장됩니다. 건너뛰고 나중에 설정에서 폴더를 선택할 수도 있습니다.</string>
+  <string name="v4_folder">폴더</string>
+  <string name="v4_choose_folder">선택…</string>
+  <string name="v4_ready_to_use">사용할 준비가 되었습니다.</string>
+  <string name="v4_start_writing">글쓰기 시작</string>
+  <string name="v4_no_folder_chosen">선택한 폴더 없음</string>
 </resources>

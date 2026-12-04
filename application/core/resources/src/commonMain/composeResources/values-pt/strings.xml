@@ -513,4 +513,27 @@
     <item quantity="one">%1$s · %2$d documento</item>
     <item quantity="other">%1$s · %2$d documentos</item>
   </plurals>
+  <string name="v4_set_up_ai">Configurar a IA</string>
+  <string name="v4_private_step_1">Espaço privado · Passo 1 de 2</string>
+  <string name="v4_private_step_2">Espaço privado · Passo 2 de 2</string>
+  <string name="v4_set_up_ai_subtitle">Escolha o que roda a IA neste computador. Seu texto nunca sai do dispositivo, e você pode mudar isso depois em Ajustes.</string>
+  <string name="v4_skip_set_up_later">Pular, configurar depois</string>
+  <string name="v4_local_ai">IA local</string>
+  <string name="v4_local_ai_description">Roda com Ollama ou llmman neste computador.</string>
+  <string name="v4_configure">Configurar…</string>
+  <string name="v4_status_not_configured">Não configurada</string>
+  <string name="v4_status_detecting">Detectando</string>
+  <string name="v4_status_downloading">Baixando</string>
+  <string name="v4_status_ready">Pronta</string>
+  <string name="v4_looking_for_local_ai">Procurando Ollama ou llmman…</string>
+  <string name="v4_download_continues">Você pode continuar. O download segue em segundo plano.</string>
+  <string name="v4_manual_configuration">Configuração manual</string>
+  <string name="v4_choose_space">Escolher espaço</string>
+  <string name="v4_choose_local_folder">Escolha uma pasta local</string>
+  <string name="v4_choose_local_folder_subtitle">Seus documentos ficam salvos aqui como arquivos simples. Você pode pular e escolher uma pasta depois em Ajustes.</string>
+  <string name="v4_folder">Pasta</string>
+  <string name="v4_choose_folder">Escolher…</string>
+  <string name="v4_ready_to_use">Pronto para usar.</string>
+  <string name="v4_start_writing">Começar a escrever</string>
+  <string name="v4_no_folder_chosen">Nenhuma pasta escolhida</string>
 </resources>

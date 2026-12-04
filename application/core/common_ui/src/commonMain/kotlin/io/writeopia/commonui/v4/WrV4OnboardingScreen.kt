@@ -1,6 +1,15 @@
 package io.writeopia.commonui.v4
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import io.writeopia.common.utils.env.EnvUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +56,9 @@ val WR_V4_COMPACT_WIDTH: Dp = 600.dp
  * focused field stays in sight. On a tablet or a phone on its side the step sits in a card under
  * the bar, at most [width] wide, anchored at the top like iPad's.
  *
+ * With a pointer ([LocalWrV4Input], desktop and web) there is no app bar: the way back is a link
+ * at the top left of the window, the arrow and [backLabel] (else [backDescription]) like the Mac
+ * app's "← Choose space", below the window buttons of macOS, and the card sits in the middle.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +66,7 @@ fun WrV4OnboardingScreen(
     modifier: Modifier = Modifier,
     back: (() -> Unit)? = null,
     backDescription: String = "Back",
+    backLabel: String? = null,
     title: String? = null,
     width: Dp = 520.dp,
     actions: (@Composable RowScope.() -> Unit)? = null,
@@ -73,7 +86,14 @@ fun WrV4OnboardingScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .imePadding()
         ) {
-            if (back != null || title != null || actions != null) {
+            if (LocalWrV4Input.current == WrV4Input.POINTER) {
+                WrV4PointerBar(
+                    back = back,
+                    backLabel = backLabel ?: backDescription,
+                    title = title,
+                    actions = actions,
+                )
+            } else if (back != null || title != null || actions != null) {
                 TopAppBar(
                     title = {
                         if (title != null) {
@@ -156,6 +176,53 @@ fun WrV4OnboardingScreen(
     }
 }
 
+/**
+ * The top of a step on desktop and web: "← [backLabel]" at the left, [title] and [actions] at the
+ * right. On macOS the window's content runs under the title bar, so the bar starts below it.
+ */
+@Composable
+private fun WrV4PointerBar(
+    back: (() -> Unit)?,
+    backLabel: String,
+    title: String?,
+    actions: (@Composable RowScope.() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (EnvUtils.isMacOs()) MAC_TITLE_BAR_HEIGHT else 0.dp)
+            .padding(horizontal = WrV4.space.s300, vertical = WrV4.space.s200)
+            .heightIn(min = WrV4.size.controlLg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WrV4.space.s100)
+    ) {
+        if (back != null) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(WrV4.radius.md))
+                    .clickable(role = Role.Button, onClickLabel = backLabel, onClick = back)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .padding(horizontal = WrV4.space.s100, vertical = WrV4.space.s50),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(WrV4.space.s100)
+            ) {
+                Icon(
+                    imageVector = WrIcons.arrowBack,
+                    contentDescription = null,
+                    tint = WrV4.colors.iconPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(text = backLabel, style = WrV4.type.labelMedium, color = WrV4.colors.textPrimary)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (title != null) {
+            Text(text = title, style = WrV4.type.headingSmall, color = WrV4.colors.textPrimary)
+        }
+        actions?.invoke(this)
+    }
+}
+
 /** A full-screen state of a step (loading, waiting): centered, no card. */
 @Composable
 fun WrV4CenteredStep(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -192,6 +259,9 @@ private fun WrV4CenteredContent(modifier: Modifier, content: @Composable ColumnS
         }
     }
 }
+
+/** The title bar of a macOS window, which the desktop app draws its content under. */
+private val MAC_TITLE_BAR_HEIGHT = 28.dp
 
 /** 20 dp, the readable margin of a phone step (16 + 4, like the Apple apps). */
 private val COMPACT_MARGIN = 20.dp
