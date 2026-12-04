@@ -15,14 +15,9 @@ import io.writeopia.api.core.auth.utils.requirePremiumUserId
 import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.api.documents.documents.DocumentsService
 import io.writeopia.api.documents.documents.LinkCardDescription
-import io.writeopia.api.documents.documents.PresentationsService
 import io.writeopia.api.documents.documents.TutorialsService
 import io.writeopia.api.documents.documents.repository.allDocumentTagsByWorkspaceId
 import io.writeopia.api.documents.documents.repository.allFoldersByWorkspaceId
-import io.writeopia.api.documents.documents.repository.deletePresentation
-import io.writeopia.api.documents.documents.repository.getPresentationById
-import io.writeopia.api.documents.documents.repository.getPresentationsByDocumentId
-import io.writeopia.api.documents.documents.repository.searchPresentations
 import io.writeopia.api.documents.documents.repository.getDocumentsByParentId
 import io.writeopia.api.documents.documents.repository.getDocumentsPreviewByParentId
 import io.writeopia.api.documents.documents.repository.getFoldersByParentId
@@ -31,6 +26,9 @@ import io.writeopia.api.documents.documents.repository.getSyncEventsAfterTime
 import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.backend.models.ImageStorageService
+import io.writeopia.backend.models.WebPresentationStorage
+import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.api.documents.webpresentation.webPresentationsRoute
 import io.writeopia.buckets.GcpBucketImageStorageService
 import io.writeopia.connection.ResultData
 import io.writeopia.connection.logger
@@ -47,7 +45,6 @@ import io.writeopia.sdk.serialization.request.CreateFolderRequest
 import io.writeopia.sdk.serialization.request.DeleteDocumentsRequest
 import io.writeopia.sdk.serialization.request.EventDiffRequest
 import io.writeopia.sdk.serialization.request.FavoriteDocumentRequest
-import io.writeopia.sdk.serialization.request.GeneratePresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateSummaryRequest
 import io.writeopia.sdk.serialization.request.ImageUploadRequest
 import io.writeopia.sdk.serialization.request.LinkCardDescriptionRequest
@@ -61,10 +58,8 @@ import io.writeopia.sdk.serialization.request.UpsertDocumentRequest
 import io.writeopia.sdk.serialization.request.WorkspaceDiffRequest
 import io.writeopia.sdk.serialization.response.EventDiffResponse
 import io.writeopia.sdk.serialization.response.FolderContentResponse
-import io.writeopia.sdk.serialization.response.GeneratePresentationResponse
 import io.writeopia.sdk.serialization.response.GenerateSummaryResponse
 import io.writeopia.sdk.serialization.response.LinkCardDescriptionResponse
-import io.writeopia.sdk.serialization.response.PresentationsResponse
 import io.writeopia.sdk.serialization.response.SearchResponse
 import io.writeopia.sdk.serialization.response.SyncEventApi
 import io.writeopia.sdk.serialization.response.WorkspaceDiffResponse
@@ -82,8 +77,12 @@ fun Routing.documentsRoute(
     debug: Boolean = false,
     imageStorageService: ImageStorageService = GcpBucketImageStorageService,
     genAiService: GenAiService? = null,
-    embeddingService: DocumentEmbeddingService? = null
+    embeddingService: DocumentEmbeddingService? = null,
+    webPresentationStorage: WebPresentationStorage = WebPresentationStorages.of(debug),
 ) {
+    // Presentations written as web pages (by Claude Code or the cloud AI), published to their own bucket.
+    webPresentationsRoute(writeopiaDb, webPresentationStorage, debug, genAiService)
+
     // Public site endpoint - no authentication required
     get("/api/site/{documentId}") {
         val documentId = call.pathParameters["documentId"] ?: ""
@@ -205,16 +204,10 @@ fun Routing.documentsRoute(
                     }
 
                 if (result is ResultData.Complete) {
-                    val presentations = writeopiaDb.searchPresentations(query, workspaceId)
-                    logger.info(
-                        "Search completed - returning ${result.data.size} documents and ${presentations.size} presentations"
-                    )
+                    logger.info("Search completed - returning ${result.data.size} documents")
                     call.respond(
                         status = HttpStatusCode.OK,
-                        message = SearchResponse(
-                            documents = result.data,
-                            presentations = presentations.map { it.toApi() }
-                        )
+                        message = SearchResponse(documents = result.data)
                     )
                 } else {
                     logger.error("Search failed - internal error")
@@ -1383,107 +1376,6 @@ fun Routing.documentsRoute(
                 HttpStatusCode.OK,
                 mapOf("headerImage" to imageUrl, "documentId" to documentId)
             )
-        }
-    }
-
-    // Presentations: the AI writes the slides, the backend parses and saves them, the apps show them.
-    post<GeneratePresentationRequest>("/api/docs/workspace/{workspaceId}/document/{documentId}/presentations") { request ->
-        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
-        val workspaceId = call.pathParameters["workspaceId"] ?: ""
-        val documentId = call.pathParameters["documentId"] ?: ""
-
-        runIfMember(userId, workspaceId, writeopiaDb, debug) {
-            if (genAiService == null) {
-                call.respond(
-                    status = HttpStatusCode.ServiceUnavailable,
-                    message = GeneratePresentationResponse(error = "GenAI service is not available")
-                )
-                return@runIfMember
-            }
-
-            try {
-                val result = PresentationsService.generatePresentation(
-                    documentId = documentId,
-                    workspaceId = workspaceId,
-                    userId = userId,
-                    model = request.model,
-                    genAiService = genAiService,
-                    writeopiaDb = writeopiaDb
-                )
-
-                when (result) {
-                    is PresentationsService.GenerateResult.Success -> call.respond(
-                        status = HttpStatusCode.Created,
-                        message = GeneratePresentationResponse(presentation = result.presentation.toApi())
-                    )
-                    is PresentationsService.GenerateResult.NotFound -> call.respond(
-                        status = HttpStatusCode.NotFound,
-                        message = GeneratePresentationResponse(error = result.message)
-                    )
-                    is PresentationsService.GenerateResult.InvalidRequest -> call.respond(
-                        status = HttpStatusCode.BadRequest,
-                        message = GeneratePresentationResponse(error = result.message)
-                    )
-                    is PresentationsService.GenerateResult.Error -> {
-                        // The detail (the AI's or the parser's message) stays in the logs.
-                        logger.error("Presentation generation failed for document $documentId: ${result.message}")
-                        call.respond(
-                            status = HttpStatusCode.InternalServerError,
-                            message = GeneratePresentationResponse(error = "Failed to generate presentation")
-                        )
-                    }
-                    PresentationsService.GenerateResult.GenAiUnavailable -> call.respond(
-                        status = HttpStatusCode.ServiceUnavailable,
-                        message = GeneratePresentationResponse(error = "GenAI service is not configured")
-                    )
-                }
-            } catch (e: Exception) {
-                logger.error("Error generating presentation for document $documentId", e)
-                call.respond(
-                    status = HttpStatusCode.InternalServerError,
-                    message = GeneratePresentationResponse(error = "Failed to generate presentation")
-                )
-            }
-        }
-    }
-
-    get("/api/docs/workspace/{workspaceId}/document/{documentId}/presentations") {
-        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
-        val workspaceId = call.pathParameters["workspaceId"] ?: ""
-        val documentId = call.pathParameters["documentId"] ?: ""
-
-        runIfMember(userId, workspaceId, writeopiaDb, debug) {
-            val presentations = writeopiaDb.getPresentationsByDocumentId(documentId, workspaceId)
-            call.respond(HttpStatusCode.OK, PresentationsResponse(presentations.map { it.toApi() }))
-        }
-    }
-
-    get("/api/docs/workspace/{workspaceId}/presentation/{presentationId}") {
-        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
-        val workspaceId = call.pathParameters["workspaceId"] ?: ""
-        val presentationId = call.pathParameters["presentationId"] ?: ""
-
-        runIfMember(userId, workspaceId, writeopiaDb, debug) {
-            val presentation = writeopiaDb.getPresentationById(presentationId, workspaceId)
-            if (presentation != null) {
-                call.respond(HttpStatusCode.OK, presentation.toApi())
-            } else {
-                call.respond(HttpStatusCode.NotFound, "Presentation not found")
-            }
-        }
-    }
-
-    delete("/api/docs/workspace/{workspaceId}/presentation/{presentationId}") {
-        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@delete
-        val workspaceId = call.pathParameters["workspaceId"] ?: ""
-        val presentationId = call.pathParameters["presentationId"] ?: ""
-
-        runIfMember(userId, workspaceId, writeopiaDb, debug) {
-            if (writeopiaDb.deletePresentation(presentationId, workspaceId)) {
-                call.respond(HttpStatusCode.OK)
-            } else {
-                call.respond(HttpStatusCode.NotFound, "Presentation not found")
-            }
         }
     }
 }

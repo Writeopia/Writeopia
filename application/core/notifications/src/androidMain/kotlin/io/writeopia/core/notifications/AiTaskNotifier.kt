@@ -35,8 +35,11 @@ class AiTaskNotifier(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** What was last shown for each task, so an unchanged task doesn't re-notify. */
-    private val shown = mutableMapOf<String, Pair<AiTaskStatus, Float?>>()
+    /**
+     * What was last shown for each task, so an unchanged task doesn't re-notify. The description
+     * counts too: a task that tells its stage as it goes (a presentation being made) changes it.
+     */
+    private val shown = mutableMapOf<String, Triple<AiTaskStatus, Float?, String>>()
 
     /**
      * The notification of each task. Handed out in order instead of hashing the task id, so two
@@ -60,7 +63,7 @@ class AiTaskNotifier(
     }
 
     private fun show(task: AiTask) {
-        val state = task.status to task.progress
+        val state = Triple(task.status, task.progress, task.description)
         if (shown[task.id] == state) return
         shown[task.id] = state
 

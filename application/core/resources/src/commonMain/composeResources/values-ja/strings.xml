@@ -104,6 +104,8 @@
   <string name="image">画像</string>
   <string name="links">リンク</string>
   <string name="page">ページ</string>
+  <string name="page_link">ページリンク</string>
+  <string name="page_card">ページカード</string>
   <string name="ask_ai">AIに聞く</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -446,4 +448,14 @@
   <string name="google_signup_message">%1$s で Writeopia に初めてサインインします。アカウントを作成するユーザー名を選んでください。</string>
   <string name="new_to_writeopia">Writeopiaは初めてですか？</string>
   <string name="create_an_account">アカウントを作成</string>
+  <string name="claude_code_title">Claude Code</string>
+  <string name="claude_code_description">Claude Code にこのアプリのドキュメントを検索・閲覧・作成させます。書かれていく文字がその場で表示されます。ドキュメントの作成と追記はできますが、既存の内容の変更や削除はできません。</string>
+  <string name="claude_code_privacy">オンの間、Claude Code はアプリで開いているスペース（プライベートスペースを含む）のドキュメントを検索・閲覧・作成できます。読み取った内容は Claude Code が使う AI サービス（別のサービスを設定していなければ Anthropic）に送信されるため、それらのドキュメントは非公開ではなくなります。非公開のままにするにはオフにしてください。</string>
+  <string name="claude_code_enable">Claude Code に書き込みを許可</string>
+  <string name="claude_code_command_hint">Claude Code を接続するには、ターミナルでこれを一度実行してください：</string>
+  <string name="claude_code_copy">コピー</string>
+  <string name="claude_code_copied">コピーしました</string>
+  <string name="claude_code_writing">Claude Code が書いています…</string>
+  <string name="claude_code_working">Claude Code が作業中です…</string>
+  <string name="claude_code_stop">停止</string>
 </resources>

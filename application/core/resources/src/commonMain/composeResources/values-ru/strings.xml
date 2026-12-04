@@ -104,6 +104,8 @@
   <string name="image">Изображение</string>
   <string name="links">Ссылки</string>
   <string name="page">Страница</string>
+  <string name="page_link">Ссылка на страницу</string>
+  <string name="page_card">Карточка страницы</string>
   <string name="ask_ai">Спросить ИИ</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -446,4 +448,14 @@
   <string name="google_signup_message">%1$s впервые входит в Writeopia. Выберите имя пользователя, чтобы создать аккаунт.</string>
   <string name="new_to_writeopia">Впервые в Writeopia?</string>
   <string name="create_an_account">Создать учётную запись</string>
+  <string name="claude_code_title">Claude Code</string>
+  <string name="claude_code_description">Разрешите Claude Code искать, читать и писать документы в этом приложении: текст появляется по мере написания. Он может создавать документы и дополнять их, но не изменять и не удалять существующее.</string>
+  <string name="claude_code_privacy">Пока это включено, Claude Code может искать, читать и писать документы пространства, открытого в приложении, в том числе личного. Прочитанное отправляется в ИИ-сервис, который использует Claude Code (Anthropic, если вы не настроили другой), поэтому эти документы перестают быть личными. Выключите, чтобы сохранить их личными.</string>
+  <string name="claude_code_enable">Разрешить Claude Code писать</string>
+  <string name="claude_code_command_hint">Выполните это один раз в терминале, чтобы подключить Claude Code:</string>
+  <string name="claude_code_copy">Копировать</string>
+  <string name="claude_code_copied">Скопировано</string>
+  <string name="claude_code_writing">Claude Code пишет…</string>
+  <string name="claude_code_working">Claude Code работает…</string>
+  <string name="claude_code_stop">Остановить</string>
 </resources>

@@ -44,6 +44,8 @@ struct StoryStepDrawer: View {
             content
         } else {
             content
+                // Indentation: the whole row moves, handle, bullet and checkbox included.
+                .padding(.leading, EditorLayout.indent(of: step))
                 .reorderFrame(stepId: step.id)
                 .opacity(reorder?.active?.stepId == step.id ? 0.35 : 1)
         }
@@ -95,6 +97,10 @@ struct StoryStepDrawer: View {
         case StoryType.documentLink.number:
             DraggableStep(step: step, position: draw.position, manager: manager, block: draw.block) {
                 DocumentLinkDrawer(step: step, manager: manager)
+            }
+        case StoryType.documentCard.number:
+            DraggableStep(step: step, position: draw.position, manager: manager, block: draw.block) {
+                DocumentCardDrawer(step: step, manager: manager)
             }
         case StoryType.linkCard.number:
             DraggableStep(step: step, position: draw.position, manager: manager, block: draw.block) {
@@ -171,6 +177,12 @@ struct DraggableStep<Content: View>: View {
 
 enum EditorLayout {
     static let gutter: CGFloat = 20
+    /// The room each level of `StoryStep.depth` adds on the left of a row.
+    static let depthIndent: CGFloat = 24
+
+    static func indent(of step: StoryStep) -> CGFloat {
+        CGFloat(step.depth) * depthIndent
+    }
 }
 
 /// The title of the document, with its colored header when it has one, like `HeaderDrawer` of
@@ -870,6 +882,89 @@ struct DocumentLinkDrawer: View {
         }
         .buttonStyle(.plain)
         .disabled(step.documentLink == nil)
+    }
+}
+
+/// A link to another document drawn as a wide, short card, like the cards of the documents list and
+/// `DocumentLinkDrawer` of the Compose app for `DOCUMENT_CARD`: the header of the document (its
+/// picture, or its color) on top, then the title and the first two lines of text. While the
+/// preview loads, or when the document is not on this device, it shows the title of the link.
+struct DocumentCardDrawer: View {
+    let step: StoryStep
+    let manager: WriteopiaStateManager
+    @State private var preview: DocumentCardPreview?
+
+    private static let width: CGFloat = 280
+    private static let height: CGFloat = 132
+    private static let headerHeight: CGFloat = 48
+
+    private var title: String {
+        if let title = preview?.title, !title.isEmpty { return title }
+        if let title = step.documentLink?.title ?? step.text, !title.isEmpty { return title }
+        return String(localized: "Linked document")
+    }
+
+    var body: some View {
+        Button {
+            if let link = step.documentLink {
+                manager.onDocumentLinkClick?(link)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                    .frame(width: Self.width, height: Self.headerHeight)
+                    .clipped()
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(WrColors.textLight)
+                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+
+                    if let lines = preview?.lines, !lines.isEmpty {
+                        Text(lines.joined(separator: "\n"))
+                            .font(.footnote)
+                            .foregroundStyle(WrColors.textLighter)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+
+                Spacer(minLength: 0)
+            }
+            .frame(width: Self.width, height: Self.height, alignment: .topLeading)
+            .background(WrColors.secondaryFill)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(step.documentLink == nil)
+        .accessibilityLabel(Text("Document card \(title)"))
+        .accessibilityIdentifier("documentCard")
+        .task(id: step.documentLink) {
+            guard let id = step.documentLink?.id else { return }
+            let loaded = await manager.documentCardPreview?(id)
+            guard !Task.isCancelled else { return }
+            preview = loaded
+        }
+    }
+
+    @ViewBuilder
+    private var header: some View {
+        if let url = preview?.headerImageURL {
+            HeaderImageView(url: url)
+        } else if let color = preview?.headerColor {
+            Color(argb: color)
+        } else {
+            WrColors.secondaryFill
+                .overlay(Image(systemName: "doc.text").font(.title2).foregroundStyle(WrColors.textLighter))
+                .brightness(-0.03)
+        }
     }
 }
 

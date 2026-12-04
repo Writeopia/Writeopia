@@ -110,7 +110,11 @@ struct StepTextViewRepresentable: NSViewRepresentable {
     func updateNSView(_ textView: StepNSTextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        textView.isEditable = manager.isEditable
+        textView.isEditable = manager.isEditable && !manager.isInputLocked
+        // AI mode: no caret in the text, so the keys do nothing here.
+        if manager.isInputLocked, textView.window?.firstResponder === textView {
+            DispatchQueue.main.async { textView.window?.makeFirstResponder(nil) }
+        }
         textView.onFocusChange = { [weak manager, stepId = step.id] hasFocus in
             manager?.onFocusChange(stepId: stepId, hasFocus: hasFocus)
         }
@@ -253,10 +257,19 @@ struct StepTextViewRepresentable: NSViewRepresentable {
                 return true
 
             case #selector(NSResponder.insertTab(_:)):
-                // Tab accepts the AI suggestions, like the Compose app; it never indents.
+                // Tab accepts the AI suggestions, like the Compose app; otherwise it indents the
+                // line, except in a code block, which keeps its tab characters. Never another field.
                 if manager.hasAiSuggestions {
                     manager.acceptAiSuggestions()
+                } else if parent.step.type == .codeBlock {
+                    textView.insertText("\t", replacementRange: textView.selectedRange())
+                } else {
+                    manager.changeDepth(by: 1, stepId: parent.step.id)
                 }
+                return true
+
+            case #selector(NSResponder.insertBacktab(_:)):
+                manager.changeDepth(by: -1, stepId: parent.step.id)
                 return true
 
             case #selector(NSResponder.cancelOperation(_:)):

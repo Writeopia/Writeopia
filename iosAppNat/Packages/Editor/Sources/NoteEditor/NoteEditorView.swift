@@ -40,10 +40,7 @@ public struct NoteEditorView: View {
     @State private var aiCursorStepId: String?
     @State private var showMenu = false
     @State private var showPresentations = false
-    /// The presentation shown full screen (the phones; the Mac opens a window).
-    @State private var presentationShown: Presentation?
     #if os(macOS)
-    @Environment(\.openWindow) private var openWindow
     #endif
     @State private var showPublish = false
     @State private var showPremium = false
@@ -57,12 +54,16 @@ public struct NoteEditorView: View {
     @Environment(\.dismiss) private var dismiss
     /// Landscape: no navigation bar nor bottom menu, the side options instead.
     @Environment(\.isWideLayout) private var isWideLayout
+    @Environment(\.toolbarTabs) private var toolbarTabs
     @Environment(\.openEditors) private var openEditors
     /// Selection waiting for a URL. Kept here because the alert takes the focus from the text.
     @State private var sideTab: EditorSideOptions.SideTab?
     /// The command field of the AI panel has the keyboard focus (the Mac).
     @State private var aiCommandFocused = false
     @State private var linkSelection: StepSelection?
+    /// `open` finished (load and merge with the cloud): a later load ("Try again") registers the
+    /// editor with Claude Code at once.
+    @State private var openFinished = false
     @State private var linkURL = ""
     private let fallbackTitle: String
     /// The name of the root folder in "Move to", like the documents list shows it.
@@ -77,7 +78,7 @@ public struct NoteEditorView: View {
         publishing: DocumentPublishing? = nil,
         imageUploader: ImageUploading? = nil,
         isPremium: Bool = false,
-        presentations: PresentationsSource? = nil,
+        webPresentations: WebPresentationPublishing? = nil,
         writingAgent: WritingAgentServing? = nil,
         imageGenerator: AiImageGenerating? = nil,
         headerImages: HeaderImagesAPI? = nil,
@@ -94,7 +95,7 @@ public struct NoteEditorView: View {
             publishing: publishing,
             imageUploader: imageUploader,
             isPremium: isPremium,
-            presentations: presentations,
+            webPresentations: webPresentations,
             writingAgent: writingAgent,
             imageGenerator: imageGenerator,
             headerImages: headerImages.map(HeaderImagesService.init(api:)),
@@ -240,7 +241,8 @@ public struct NoteEditorView: View {
     /// the history of the document (the text views have no history of their own).
     private var keyboardShortcuts: some View {
         let manager = viewModel.writeopiaManager
-        let canEdit = viewModel.hasLoaded && !viewModel.isLocked
+        // While Claude Code writes (AI mode) the shortcuts don't edit; the writer still does.
+        let canEdit = viewModel.hasLoaded && !viewModel.isLocked && !manager.isInputLocked
         return ZStack {
             Button("Undo") { manager.undo() }
                 .keyboardShortcut("z", modifiers: .command)
@@ -253,7 +255,7 @@ public struct NoteEditorView: View {
                 viewModel.runAi(.prompt, mode: .cursor)
             }
             .keyboardShortcut("k", modifiers: .command)
-            .disabled(!viewModel.hasLoaded || !viewModel.isAiAvailable || viewModel.isLocked || viewModel.isAiRunning)
+            .disabled(!canEdit || !viewModel.isAiAvailable || viewModel.isAiRunning)
 
             Button("Stop AI") {
                 if viewModel.isSearchVisible {
@@ -293,6 +295,9 @@ public struct NoteEditorView: View {
             Button("Link to page") { Task { await viewModel.linkSelectionToNewPage() } }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(!canEdit || !manager.hasSelectedLines)
+            Button("Link to page as card") { Task { await viewModel.linkSelectionToNewPage(asCard: true) } }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(!canEdit || !manager.hasSelectedLines)
             // Backspace and Delete remove the selected lines wherever the keyboard focus is,
             // except in the AI command field, where they edit the command; without a selection
             // they reach the text as usual.
@@ -330,13 +335,13 @@ public struct NoteEditorView: View {
         }
     }
 
-    /// A presentation opens in its own window on the Mac, and over the whole screen on the phones.
-    private func openPresentation(_ presentation: Presentation) {
-        #if os(macOS)
-        openWindow(value: PresentationWindowRef(presentationId: presentation.id))
-        #else
-        presentationShown = presentation
-        #endif
+    /// The presentation sheet, or the premium notice for an account the backend would refuse.
+    private func presentationsClick() {
+        if viewModel.presentationsNeedPremium {
+            showPremium = true
+        } else {
+            showPresentations = true
+        }
     }
 
     private func deleteDocument() {
@@ -432,6 +437,7 @@ public struct NoteEditorView: View {
                 showsAi: viewModel.isAiAvailable,
                 onAiClick: { showSelectedLinesAiDialog = true },
                 onLinkToPage: { Task { await viewModel.linkSelectionToNewPage() } },
+                onLinkToPageCard: { Task { await viewModel.linkSelectionToNewPage(asCard: true) } },
                 onCopy: { viewModel.copySelectedLines(to: SystemLinePasteboard()) },
                 onCut: { withAnimation(.snappy) { viewModel.cutSelectedLines(to: SystemLinePasteboard()) } }
             )
@@ -472,7 +478,7 @@ public struct NoteEditorView: View {
                 onImageFilePicked: addImage(fileURL:),
                 onPublishClick: publishClick,
                 onDelete: deleteDocument,
-                onPresentationClick: { showPresentations = true },
+                onPresentationClick: presentationsClick,
                 rootTitle: rootTitle,
                 tab: $sideTab
             )
@@ -561,13 +567,17 @@ public struct NoteEditorView: View {
             .navigationTitle(viewModel.hasLoaded ? viewModel.title : fallbackTitle)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    TitleView(
-                        title: viewModel.hasLoaded ? viewModel.title : fallbackTitle,
-                        isLocked: viewModel.isLocked,
-                        isFavorite: viewModel.isFavorite,
-                        isPublished: viewModel.isPublished
-                    )
+                if let toolbarTabs {
+                    ToolbarTabsItem(toolbarTabs)
+                } else {
+                    ToolbarItem(placement: .principal) {
+                        TitleView(
+                            title: viewModel.hasLoaded ? viewModel.title : fallbackTitle,
+                            isLocked: viewModel.isLocked,
+                            isFavorite: viewModel.isFavorite,
+                            isPublished: viewModel.isPublished
+                        )
+                    }
                 }
                 if viewModel.hasLoaded {
                     ToolbarItem(placement: .primaryAction) {
@@ -595,7 +605,7 @@ public struct NoteEditorView: View {
                     viewModel: viewModel,
                     onPublishClick: publishClick,
                     onDelete: deleteDocument,
-                    onPresentationsClick: { showPresentations = true },
+                    onPresentationsClick: presentationsClick,
                     rootTitle: rootTitle
                 )
                     .wrSheetSize(width: 440, height: 560)
@@ -606,23 +616,10 @@ public struct NoteEditorView: View {
             }
             .sheet(isPresented: $showPresentations) {
                 if let presentations = viewModel.presentations {
-                    PresentationsSheet(viewModel: presentations, onOpen: openPresentation)
-                        .wrSheetSize(width: 440, height: 480)
+                    PresentationsSheet(viewModel: presentations)
+                        .wrSheetSize(width: 440, height: 360)
                 }
             }
-            #if os(iOS)
-            .fullScreenCover(item: $presentationShown) { presentation in
-                NavigationStack {
-                    PresentationView(presentation: presentation)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { presentationShown = nil }
-                                    .accessibilityIdentifier("presentation.done")
-                            }
-                        }
-                }
-            }
-            #endif
             .alert("Premium Feature", isPresented: $showPremium) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -741,6 +738,7 @@ public struct NoteEditorView: View {
             }
             .onAppear { openEditors?.opened() }
             .onDisappear {
+                LiveEditors.shared.detach(viewModel.writeopiaManager)
                 openEditors?.closed()
                 viewModel.editorClosed()
                 // Save and send what's pending before leaving.
@@ -771,13 +769,39 @@ public struct NoteEditorView: View {
                         viewModel.writeopiaManager.focusTitle()
                     }
                 }
+                // Loaded and merged with the cloud: Claude Code can write into it now, unless the
+                // screen went away meanwhile.
+                guard !Task.isCancelled else { return }
+                openFinished = true
+                attachToClaudeCode()
                 await viewModel.loadPublishState()
             }
             .onChange(of: viewModel.writeopiaManager.changeCount) {
                 viewModel.documentChanged()
             }
+            // A load that failed and was tried again: the editor shows the document now.
+            .onChange(of: viewModel.hasLoaded) { _, loaded in
+                if loaded, openFinished { attachToClaudeCode() }
+            }
+            // AI mode starts: the suggestions and offers of the writing agent go away.
+            .onChange(of: viewModel.writeopiaManager.isInputLocked) { _, locked in
+                if locked { viewModel.writingAgent?.dismiss() }
+            }
     }
 }
+extension NoteEditorView {
+    /// Lets Claude Code write into this editor, once its document is shown.
+    fileprivate func attachToClaudeCode() {
+        guard viewModel.hasLoaded else { return }
+        LiveEditors.shared.attach(
+            documentId: viewModel.documentId,
+            manager: viewModel.writeopiaManager,
+            tagger: viewModel,
+            owner: openEditors
+        )
+    }
+}
+
 /// The screen's side of the writing agent: the image picker and the drawing editor.
 private final class EditorWritingAgentUI: WritingAgentUI {
     private let onPickImage: () -> Void

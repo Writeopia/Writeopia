@@ -2,6 +2,16 @@ package io.writeopia.resources
 
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.stringResource
+import writeopia.application.core.resources.generated.resources.claude_code_writing
+import writeopia.application.core.resources.generated.resources.claude_code_working
+import writeopia.application.core.resources.generated.resources.claude_code_stop
+import writeopia.application.core.resources.generated.resources.claude_code_title
+import writeopia.application.core.resources.generated.resources.claude_code_description
+import writeopia.application.core.resources.generated.resources.claude_code_privacy
+import writeopia.application.core.resources.generated.resources.claude_code_enable
+import writeopia.application.core.resources.generated.resources.claude_code_command_hint
+import writeopia.application.core.resources.generated.resources.claude_code_copy
+import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
@@ -280,6 +290,8 @@ import writeopia.application.core.resources.generated.resources.local_folder_set
 import writeopia.application.core.resources.generated.resources.local_folder_setup_title
 import writeopia.application.core.resources.generated.resources.or_word
 import writeopia.application.core.resources.generated.resources.page
+import writeopia.application.core.resources.generated.resources.page_card
+import writeopia.application.core.resources.generated.resources.page_link
 import writeopia.application.core.resources.generated.resources.password
 import writeopia.application.core.resources.generated.resources.reset_password
 import writeopia.application.core.resources.generated.resources.recent
@@ -648,6 +660,12 @@ object WrStrings {
 
     @Composable
     fun page() = stringResource(Res.string.page)
+
+    @Composable
+    fun pageLink() = stringResource(Res.string.page_link)
+
+    @Composable
+    fun pageCard() = stringResource(Res.string.page_card)
 
     @Composable
     fun askAi() = stringResource(Res.string.ask_ai)
@@ -1721,4 +1739,34 @@ object WrStrings {
 
     @Composable
     fun googleSignUpMessage(email: String) = stringResource(Res.string.google_signup_message, email)
+
+    @Composable
+    fun claudeCodeTitle() = stringResource(Res.string.claude_code_title)
+
+    @Composable
+    fun claudeCodeDescription() = stringResource(Res.string.claude_code_description)
+
+    @Composable
+    fun claudeCodeEnable() = stringResource(Res.string.claude_code_enable)
+
+    @Composable
+    fun claudeCodePrivacy() = stringResource(Res.string.claude_code_privacy)
+
+    @Composable
+    fun claudeCodeCommandHint() = stringResource(Res.string.claude_code_command_hint)
+
+    @Composable
+    fun claudeCodeCopy() = stringResource(Res.string.claude_code_copy)
+
+    @Composable
+    fun claudeCodeCopied() = stringResource(Res.string.claude_code_copied)
+
+    @Composable
+    fun claudeCodeWriting() = stringResource(Res.string.claude_code_writing)
+
+    @Composable
+    fun claudeCodeWorking() = stringResource(Res.string.claude_code_working)
+
+    @Composable
+    fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
 }

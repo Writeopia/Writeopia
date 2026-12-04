@@ -101,8 +101,8 @@ public final class NoteEditorViewModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var pushTask: Task<Void, Never>?
     public private(set) var isSyncing = false
-    /// The presentations of the document; nil when the AI in use can't make them (only the cloud
-    /// AI and Ollama do).
+    /// The presentation button: the cloud AI publishes a deck of the document as a web page; nil
+    /// outside an online workspace.
     public private(set) var presentations: PresentationsViewModel?
     /// The writing agent, which suggests actions while the user writes; nil outside an online
     /// workspace, since only the backend answers it. The text it generates comes from the AI the
@@ -128,7 +128,7 @@ public final class NoteEditorViewModel {
     static let fontKey = "wr.editor.font"
 
     /// `aiClient` and `publishing` are nil in the private space, where there's no backend.
-    /// `presentations` says who makes the presentations of the document; nil hides the feature.
+    /// `webPresentations` publishes the presentations of the document; nil hides the feature.
     public init(
         documentId: String,
         repository: DocumentsRepository,
@@ -136,7 +136,7 @@ public final class NoteEditorViewModel {
         publishing: DocumentPublishing? = nil,
         imageUploader: ImageUploading? = nil,
         isPremium: Bool = false,
-        presentations: PresentationsSource? = nil,
+        webPresentations: WebPresentationPublishing? = nil,
         writingAgent: WritingAgentServing? = nil,
         imageGenerator: AiImageGenerating? = nil,
         headerImages: HeaderImageServing? = nil,
@@ -161,6 +161,10 @@ public final class NoteEditorViewModel {
         writeopiaManager.onEquationEdit = { [weak self] step in self?.editEquation(stepId: step.id) }
         writeopiaManager.fontFamily = defaults.string(forKey: Self.fontKey).flatMap(EditorFont.init(rawValue:)) ?? .system
         writeopiaManager.customDrawableTypes = [StoryType.drawing.number]
+        writeopiaManager.documentCardPreview = { [repository] id in
+            guard let document = try? await repository.document(id: id), !document.deleted else { return nil }
+            return document.cardPreview()
+        }
 
         if aiClient != nil {
             writeopiaManager.onGenerateSection = { [weak self] stepId in self?.generateSection(stepId: stepId) }
@@ -177,30 +181,14 @@ public final class NoteEditorViewModel {
                 onApproved: { [weak writeopiaManager] url in writeopiaManager?.setHeaderImage(url) }
             )
         }
-        switch presentations {
-        case .cloud(let api):
-            // The backend reads the document it has: the pending edits go first.
+        // The cloud AI writes the presentations and the backend publishes them; the backend
+        // reads the document it has, so the pending edits go first.
+        if let generator = webPresentations as? WebPresentationGenerating {
             self.presentations = PresentationsViewModel(
                 documentId: documentId,
-                repository: api,
-                generator: api,
+                generator: generator,
                 beforeGenerate: { [weak self] in await self?.flush() }
             )
-        case .local:
-            if let aiClient, let store = repository as? PresentationsStore {
-                self.presentations = PresentationsViewModel(
-                    documentId: documentId,
-                    repository: store,
-                    generator: LocalPresentationGenerator(
-                        aiClient: aiClient,
-                        store: store,
-                        documentTitle: { [weak self] in self?.writeopiaManager.title ?? "" },
-                        documentMarkdown: { [weak self] in self?.exportMarkdown() ?? "" }
-                    )
-                )
-            }
-        case nil:
-            break
         }
 
         if let writingAgent {
@@ -243,6 +231,9 @@ public final class NoteEditorViewModel {
     }
 
     public var showsPresentations: Bool { presentations != nil }
+
+    /// Presentations are published on the backend, which takes them from premium accounts only.
+    public var presentationsNeedPremium: Bool { presentations != nil && !isPremium }
 
     /// The document moved to another folder (by the writing agent), so what's saved next keeps
     /// the new folder.
@@ -340,8 +331,9 @@ public final class NoteEditorViewModel {
     }
 
     /// Creates a document named after the last selected line and links it right below, like
-    /// "Link to page" of the Compose selection menu.
-    public func linkSelectionToNewPage() async {
+    /// "Link to page" of the Compose selection menu. With `asCard`, the link is drawn as a card
+    /// with the first lines of the new document ("Page card").
+    public func linkSelectionToNewPage(asCard: Bool = false) async {
         guard writeopiaManager.isEditable, let last = writeopiaManager.selectedLines.last else { return }
         let title = (last.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -350,7 +342,7 @@ public final class NoteEditorViewModel {
                 title: title.isEmpty ? "Untitled" : title,
                 parentId: loadedDocument?.parentId ?? Folder.rootId
             )
-            writeopiaManager.addDocumentLinkAfterSelection(documentId: page.id, title: page.displayTitle)
+            writeopiaManager.addDocumentLinkAfterSelection(documentId: page.id, title: page.displayTitle, asCard: asCard)
         } catch {
             linkError = error.userMessage
         }
@@ -1025,7 +1017,8 @@ public final class NoteEditorViewModel {
     public func documentChanged() {
         guard hasLoaded else { return }
 
-        writingAgent?.storyChanged()
+        // While Claude Code writes (AI mode) the writing agent stays quiet.
+        if !writeopiaManager.isInputLocked { writingAgent?.storyChanged() }
         saveNow()
 
         guard syncing != nil else { return }
@@ -1190,4 +1183,9 @@ public struct EquationEdition: Equatable {
         self.stepId = stepId
         self.latex = latex
     }
+}
+
+/// Claude Code tags the document through its view model, like the tag menu of the editor.
+extension NoteEditorViewModel: LiveTagger {
+    public var documentTagIds: [String] { tagIds }
 }

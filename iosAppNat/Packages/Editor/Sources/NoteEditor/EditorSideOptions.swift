@@ -21,7 +21,7 @@ struct EditorSideOptions: View {
     let onImageFilePicked: (URL) -> Void
     let onPublishClick: () -> Void
     let onDelete: () -> Void
-    /// Opens the presentations of the document (with the cloud AI, or Ollama on the Mac).
+    /// Opens the presentation sheet: the cloud AI publishes a deck of the document (online workspaces).
     var onPresentationClick: () -> Void = {}
     /// The name of the root folder in "Move to".
     var rootTitle: String = String(localized: "Documents")
@@ -343,6 +343,7 @@ private struct SideTextPanel: View {
                 typeButton(.checkItem, systemImage: "checkmark.square", label: "Checkbox")
                 typeButton(.unorderedListItem, systemImage: "list.bullet", label: "List item")
                 typeButton(.codeBlock, systemImage: "chevron.left.forwardslash.chevron.right", label: "Code block")
+                DepthButtons(manager: manager, identifierPrefix: "side")
             }
             chips([
                 (String(localized: "Box"), manager.blocksHave(.box), { manager.toggleTag(.box) }),
@@ -386,8 +387,11 @@ private struct SideTextPanel: View {
         if manager.hasSelectedLines {
             PanelSection("\(manager.selectedPositions.count) lines selected") {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                    MenuButton(systemImage: "doc.badge.plus", label: "Link to page") {
+                    MenuButton(systemImage: "doc.badge.plus", label: "Page link") {
                         Task { await viewModel.linkSelectionToNewPage() }
+                    }
+                    MenuButton(systemImage: "doc.richtext", label: "Page card") {
+                        Task { await viewModel.linkSelectionToNewPage(asCard: true) }
                     }
                     MenuButton(systemImage: "doc.on.doc", label: "Copy") {
                         viewModel.copySelectedLines(to: SystemLinePasteboard())

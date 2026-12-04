@@ -104,6 +104,8 @@
   <string name="image">Bild</string>
   <string name="links">Links</string>
   <string name="page">Seite</string>
+  <string name="page_link">Seitenlink</string>
+  <string name="page_card">Seitenkarte</string>
   <string name="ask_ai">KI fragen</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -446,4 +448,14 @@
   <string name="google_signup_message">%1$s meldet sich zum ersten Mal bei Writeopia an. Wähle einen Benutzernamen, um dein Konto zu erstellen.</string>
   <string name="new_to_writeopia">Neu bei Writeopia?</string>
   <string name="create_an_account">Konto erstellen</string>
+  <string name="claude_code_title">Claude Code</string>
+  <string name="claude_code_description">Lass Claude Code Dokumente in dieser App durchsuchen, lesen und schreiben: Du siehst den Text erscheinen, während er geschrieben wird. Es kann Dokumente erstellen und ergänzen, nie Vorhandenes ändern oder löschen.</string>
+  <string name="claude_code_privacy">Solange dies aktiv ist, kann Claude Code die Dokumente des in der App geöffneten Bereichs durchsuchen, lesen und schreiben, auch die des privaten Bereichs. Was es liest, wird an den KI-Dienst gesendet, den Claude Code nutzt (Anthropic, sofern du keinen anderen eingerichtet hast). Diese Dokumente sind dann nicht mehr privat. Schalte es aus, um sie privat zu halten.</string>
+  <string name="claude_code_enable">Claude Code schreiben lassen</string>
+  <string name="claude_code_command_hint">Führe dies einmal in einem Terminal aus, um Claude Code zu verbinden:</string>
+  <string name="claude_code_copy">Kopieren</string>
+  <string name="claude_code_copied">Kopiert</string>
+  <string name="claude_code_writing">Claude Code schreibt…</string>
+  <string name="claude_code_working">Claude Code arbeitet…</string>
+  <string name="claude_code_stop">Stoppen</string>
 </resources>

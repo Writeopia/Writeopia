@@ -14,20 +14,8 @@ struct ComposeDatabase {
         var folders: [Folder] = []
         var documents: [WrDocument] = []
         var tags: [DocumentTag] = []
-        var presentations: [Presentation] = []
-        var presentationSteps: [PresentationStepRow] = []
 
-        var isEmpty: Bool { folders.isEmpty && documents.isEmpty && tags.isEmpty && presentations.isEmpty }
-    }
-
-    /// A slide step as the Compose app stores it: the step is JSON of `StoryStepApi`, which the
-    /// Swift `StoryStep` decodes, so it's copied as it is.
-    struct PresentationStepRow: Equatable {
-        let id: String
-        let presentationId: String
-        let slideIndex: Int64
-        let position: Int
-        let content: String
+        var isEmpty: Bool { folders.isEmpty && documents.isEmpty && tags.isEmpty }
     }
 
     #if os(macOS)
@@ -61,12 +49,6 @@ struct ComposeDatabase {
         }
         if tables.contains("documentTagEntity") {
             contents.tags = try tags(workspaceId: workspaceId)
-        }
-        if tables.contains("presentationEntity") {
-            contents.presentations = try presentations()
-            if tables.contains("presentationStepEntity") {
-                contents.presentationSteps = try presentationSteps()
-            }
         }
         return contents
     }
@@ -138,7 +120,7 @@ struct ComposeDatabase {
         let rows = try db.query(
             """
             SELECT id, document_id, \(c("type")), \(c("parent_id")), \(c("url")), \(c("path")), \(c("text")), \(c("checked")),
-            \(c("position")), \(c("background_color")), \(c("tags")), \(c("spans")), \(c("link_to_document")), \(c("last_updated_at"))
+            \(c("position")), \(c("background_color")), \(c("tags")), \(c("spans")), \(c("link_to_document")), \(c("last_updated_at")), \(c("depth"))
             FROM storyStepEntity ORDER BY position
             """
         ) { row -> (documentId: String, step: StoryStep)? in
@@ -158,7 +140,8 @@ struct ComposeDatabase {
                 documentLink: row.text(12).map { DocumentLink(id: $0) },
                 parentId: row.text(3),
                 decoration: row.integer(9).map { Decoration(backgroundColor: Int($0)) },
-                lastUpdatedAt: row.integer(13)
+                lastUpdatedAt: row.integer(13),
+                depth: Int(row.integer(14) ?? 0)
             )
             return (documentId, step)
         }
@@ -207,26 +190,6 @@ struct ComposeDatabase {
                 createdAt: createdAt,
                 lastUpdatedAt: row.integer(4) ?? createdAt,
                 deleted: row.bool(5)
-            )
-        }
-    }
-
-    private func presentations() throws -> [Presentation] {
-        try db.query("SELECT id, document_id, title, created_at FROM presentationEntity") { row in
-            guard let id = row.text(0) else { return nil }
-            return Presentation(id: id, documentId: row.text(1) ?? "", title: row.text(2) ?? "", createdAt: row.integer(3) ?? 0, slides: [])
-        }
-    }
-
-    private func presentationSteps() throws -> [PresentationStepRow] {
-        try db.query("SELECT id, presentation_id, slide_index, position, content FROM presentationStepEntity") { row in
-            guard let id = row.text(0), let presentationId = row.text(1), let content = row.text(4) else { return nil }
-            return PresentationStepRow(
-                id: id,
-                presentationId: presentationId,
-                slideIndex: row.integer(2) ?? 0,
-                position: Int((row.real(3) ?? 0).rounded(.down)),
-                content: content
             )
         }
     }

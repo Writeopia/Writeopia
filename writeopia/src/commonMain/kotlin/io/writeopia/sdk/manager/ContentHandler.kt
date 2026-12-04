@@ -249,12 +249,13 @@ class ContentHandler(
         currentStory: Map<String, StoryStep>,
         position: String,
         documentId: String,
-        text: String
+        text: String,
+        asCard: Boolean = false
     ): Map<String, StoryStep> {
         val mutable = currentStory.toSortedMutableMap()
         mutable[position] =
             StoryStep(
-                type = StoryTypes.DOCUMENT_LINK.type,
+                type = if (asCard) StoryTypes.DOCUMENT_CARD.type else StoryTypes.DOCUMENT_LINK.type,
                 documentLink = DocumentLink(documentId, text),
             )
 
@@ -369,7 +370,9 @@ class ContentHandler(
                 type = lineBreakMap(storyStep.type),
                 text = text,
                 tags = carryOverTags,
-                spans = splitSpans.getOrElse(index + 1) { emptySet() }
+                spans = splitSpans.getOrElse(index + 1) { emptySet() },
+                // A new line stays as far to the right as the line it came from.
+                depth = storyStep.depth
             )
         }
 

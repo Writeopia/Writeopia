@@ -150,6 +150,16 @@ public struct WriteopiaManager {
         }
     }
 
+    /// Moves each step at `positions` `delta` levels of indentation to the right (to the left when
+    /// negative), within `0...StoryStep.maxDepth`. The title never moves.
+    public func changeDepth(by delta: Int, positions: [String], state: StoryState) -> StoryState {
+        mapSteps(positions, state: state) { step in
+            var step = step
+            step.depth = StoryStep.clampedDepth(step.depth + delta)
+            return step
+        }
+    }
+
     /// Adds `tag` to each step at `positions`, or removes it from the steps that have it, like
     /// `toggleTagForStories` of the SDK.
     public func toggleTag(_ tag: BlockTag, positions: [String], state: StoryState) -> StoryState {
@@ -194,15 +204,22 @@ public struct WriteopiaManager {
     public func text(of positions: [String], state: StoryState) -> String {
         positions.sorted()
             .compactMap { state.stories[$0] }
-            .filter { $0.isTextStep || $0.type.number == StoryType.documentLink.number }
+            .filter { $0.isTextStep || $0.isDocumentLink }
             .compactMap(\.text)
             .joined(separator: "\n")
     }
 
-    /// Adds a link to the document `documentId` right after `position`.
-    public func addDocumentLink(after position: String, documentId: String, title: String, state: StoryState) -> StoryState {
+    /// Adds a link to the document `documentId` right after `position`; with `asCard`, drawn as a
+    /// card with the first lines of the document (`StoryType.documentCard`).
+    public func addDocumentLink(
+        after position: String,
+        documentId: String,
+        title: String,
+        asCard: Bool = false,
+        state: StoryState
+    ) -> StoryState {
         let link = StoryStep(
-            type: .documentLink,
+            type: asCard ? .documentCard : .documentLink,
             text: title,
             position: Rank.first,
             documentLink: DocumentLink(id: documentId, title: title)

@@ -60,9 +60,7 @@ import io.writeopia.navigation.notes.navigateToFolder
 import io.writeopia.navigation.notes.navigateToNewNote
 import io.writeopia.navigation.notes.navigateToNote
 import io.writeopia.navigation.notes.navigateToNoteMobile
-import io.writeopia.navigation.notes.navigateToNoteWithPresentation
 import io.writeopia.navigation.notes.navigateToNoteWithSearch
-import io.writeopia.navigation.presentation.navigateToPresentation
 import io.writeopia.navigation.search.navigateToSearch
 import io.writeopia.notemenu.di.NotesMenuInjection
 import io.writeopia.notemenu.navigation.navigateToNotes
@@ -200,7 +198,6 @@ fun Navigation(
                 isDarkTheme = isDarkTheme,
                 navigateBack = navController::navigateUp,
                 editorInjector = editorInjector,
-                navigateToPresentation = navController::navigateToPresentation,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 nestedScrollConnection = nestedScrollConnection,
                 isToolbarVisible = isToolbarVisible,
@@ -288,7 +285,6 @@ fun Navigation(
                     searchInjection,
                     navigateToDocument = navController::navigateToNote,
                     navigateToFolder = navController::navigateToFolder,
-                    navigateToPresentation = navController::navigateToNoteWithPresentation,
                     navigateToDocumentWithSearch = navController::navigateToNoteWithSearch,
                     navigationClick = navController::navigateUp,
                     nestedScrollConnection = nestedScrollConnection,

@@ -68,6 +68,11 @@ UPDATE workspace_entity
 SET name = ?
 WHERE id = ?;
 
+selectStatus:
+SELECT status
+FROM workspace_entity
+WHERE id = ?;
+
 -- Idempotent: a no-op UPDATE (0 rows affected) if already DELETION_PENDING.
 setStatusDeletionPending:
 UPDATE workspace_entity

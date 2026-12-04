@@ -38,6 +38,8 @@ enum CardSize {
 final class FolderContentsViewModel {
     private(set) var folders: [Folder] = []
     private(set) var documents: [WrDocument] = []
+    /// The presentations Claude Code published into this folder (or favorited, in Favorites).
+    private(set) var presentations: [WebPresentation] = []
     private(set) var isLoading = false
     private(set) var isSyncing = false
     private(set) var errorMessage: String?
@@ -66,6 +68,8 @@ final class FolderContentsViewModel {
     /// document favorited elsewhere, say) arrives here, or just this folder, like before.
     let syncScope: SyncScope
     private let aiClient: AiStreaming?
+    /// The local copy of the published presentations; nil outside an online workspace.
+    private let cards: WebPresentationsRepository?
 
     init(
         folderId: String,
@@ -74,8 +78,10 @@ final class FolderContentsViewModel {
         repository: DocumentsRepository,
         aiClient: AiStreaming? = nil,
         settings: FolderDisplaySettings = FolderDisplaySettings(preferences: nil),
-        syncScope: SyncScope = .workspace
+        syncScope: SyncScope = .workspace,
+        presentations: WebPresentationsRepository? = nil
     ) {
+        self.cards = presentations
         self.folderId = folderId
         // The folder that was opened, so its menu works before the stored copy is read.
         self.folder = folder?.id == folderId ? folder : nil
@@ -103,9 +109,13 @@ final class FolderContentsViewModel {
 
     var hasSelection: Bool { !selectedIds.isEmpty }
     var canSummarize: Bool { aiClient != nil }
-    /// Folders can be selected, but not duplicated nor summarized: with one in the selection,
-    /// only favorite and delete are offered, like the Compose app.
-    var selectionHasFolders: Bool { folders.contains { selectedIds.contains($0.id) } }
+    /// Folders and published presentations can be selected, but not duplicated nor summarized:
+    /// with one in the selection, only favorite, move and delete are offered, like the Compose app.
+    var selectionHasFolders: Bool {
+        folders.contains { selectedIds.contains($0.id) } || presentations.contains { selectedIds.contains($0.id) }
+    }
+
+    private var presentationIds: Set<String> { Set(presentations.map(\.id)) }
 
     func select(_ id: String, _ selected: Bool) {
         if selected {
@@ -137,17 +147,27 @@ final class FolderContentsViewModel {
 
     /// Copies the selected documents and folders, like "Copy" of the Compose selection menu.
     func copySelected() async {
-        let ids = Array(selectedIds)
+        let ids = Array(selectedIds.subtracting(presentationIds))
         clearSelection()
         await perform { try await self.repository.duplicate(ids: ids) }
     }
 
     /// Favorites the selection, or removes it from the favorites when it's all favorites already.
     func favoriteSelected() async {
-        let ids = Array(selectedIds)
+        let published = selectedIds.intersection(presentationIds)
+        let ids = Array(selectedIds.subtracting(published))
         let favorite = !selectionIsFavorite
         clearSelection()
-        await perform { try await self.repository.setFavorite(ids: ids, favorite: favorite) }
+        if !published.isEmpty, let cards {
+            // Kept here first, sent with the presentations' sync (later, when offline).
+            cards.setFavorite(ids: Array(published), favorite: favorite)
+            await loadLocal()
+            await cards.sync()
+        }
+        if !ids.isEmpty {
+            await perform { try await self.repository.setFavorite(ids: ids, favorite: favorite) }
+        }
+        await loadLocal()
     }
 
     /// The selected folders, which the picker mustn't offer as a destination.
@@ -164,11 +184,18 @@ final class FolderContentsViewModel {
         guard !ids.isEmpty else { return }
 
         let movingFolders = Set(folders.map(\.id)).intersection(ids)
+        let movingPresentations = presentationIds.intersection(ids)
         folders.removeAll { ids.contains($0.id) }
         documents.removeAll { ids.contains($0.id) }
+        presentations.removeAll { ids.contains($0.id) }
+
+        if !movingPresentations.isEmpty, let cards {
+            cards.move(ids: Array(movingPresentations), to: folderId)
+            await cards.sync()
+        }
 
         var failure: String?
-        for id in ids {
+        for id in ids.subtracting(movingPresentations) {
             do {
                 if movingFolders.contains(id) {
                     try await repository.moveFolder(id: id, toFolder: folderId)
@@ -187,11 +214,29 @@ final class FolderContentsViewModel {
 
     /// Deletes the selection (folders with everything inside).
     func deleteSelected() async {
-        let ids = selectedIds
+        let published = selectedIds.intersection(presentationIds)
+        let ids = selectedIds.subtracting(published)
         clearSelection()
         folders.removeAll { ids.contains($0.id) }
         documents.removeAll { ids.contains($0.id) }
-        await perform { try await self.repository.deleteItems(ids: Array(ids)) }
+        // Deleting a published presentation unpublishes it: its link stops working.
+        if !published.isEmpty {
+            await unpublish(ids: Array(published))
+        }
+        if !ids.isEmpty {
+            await perform { try await self.repository.deleteItems(ids: Array(ids)) }
+        }
+    }
+
+    /// Takes the presentations' pages down. Needs the network.
+    func unpublish(ids: [String]) async {
+        guard let cards else { return }
+        do {
+            try await cards.unpublish(ids: ids)
+        } catch {
+            actionError = error.localizedDescription
+        }
+        await loadLocal()
     }
 
     /// Dropped image files become one note each in this folder, an untitled document with the
@@ -279,11 +324,13 @@ final class FolderContentsViewModel {
         }
     }
 
-    var isEmpty: Bool { folders.isEmpty && documents.isEmpty }
+    var isEmpty: Bool { folders.isEmpty && documents.isEmpty && presentations.isEmpty }
 
-    /// Folders and documents shown together, sorted as one list in the order chosen in the menu.
+    /// Folders, documents and published presentations shown together, sorted as one list in the
+    /// order chosen in the menu.
     var items: [FolderItem] {
-        (folders.map(FolderItem.folder) + documents.map(FolderItem.document)).sorted(by: settings.order)
+        (folders.map(FolderItem.folder) + documents.map(FolderItem.document) + presentations.map(FolderItem.presentation))
+            .sorted(by: settings.order)
     }
 
     /// The load in progress, so the appearance of the view and the return from a document
@@ -308,6 +355,10 @@ final class FolderContentsViewModel {
         defer { isLoading = false }
 
         await loadLocal()
+
+        // The published presentations are a backend resource of their own: they sync whether or
+        // not the documents can.
+        await refreshPresentations()
 
         guard let syncing = repository as? DocumentSyncing else { return }
         isSyncing = true
@@ -342,6 +393,7 @@ final class FolderContentsViewModel {
             }
             folders = contents.folders
             documents = contents.documents
+            presentations = await shownPresentations()
             if !isRoot, !isFavorites, !isTag {
                 setPath(try await repository.folderPath(to: folderId))
             }
@@ -350,6 +402,26 @@ final class FolderContentsViewModel {
             return
         } catch {
             errorMessage = error.userMessage
+        }
+    }
+
+    /// Reads the published presentations again from the backend and shows them, e.g. after this
+    /// app published or unpublished one.
+    func refreshPresentations() async {
+        guard let cards else { return }
+        await cards.sync()
+        presentations = await shownPresentations()
+    }
+
+    /// The published presentations this screen shows, from the local copy.
+    private func shownPresentations() async -> [WebPresentation] {
+        guard let cards, !isTag else { return [] }
+        let all = cards.presentations()
+        if isFavorites { return all.filter(\.favorite) }
+        let repository = repository
+        return await FolderPresentations.of(folderId: folderId, in: all) { id in
+            guard let folder = try? await repository.folder(id: id) else { return false }
+            return !folder.deleted
         }
     }
 
@@ -411,12 +483,14 @@ final class FolderContentsViewModel {
         switch dragged.kind {
         case .folder: folders.removeAll { $0.id == dragged.id }
         case .document: documents.removeAll { $0.id == dragged.id }
+        case .presentation: presentations.removeAll { $0.id == dragged.id }
         }
 
         do {
             switch dragged.kind {
             case .folder: try await repository.moveFolder(id: dragged.id, toFolder: folder.id)
             case .document: try await repository.moveDocument(id: dragged.id, toFolder: folder.id)
+            case .presentation: await movePresentation(dragged.id, to: folder.id)
             }
             if let source {
                 lastDrop = DroppedMove(
@@ -452,7 +526,18 @@ final class FolderContentsViewModel {
             let found = documents.first { $0.id == dragged.id }
             let document: WrDocument? = if let found { found } else { try? await repository.document(id: dragged.id) }
             return document.map { ($0.displayTitle, $0.parentId) }
+        case .presentation:
+            let found = presentations.first { $0.id == dragged.id }
+                ?? cards?.presentations().first { $0.id == dragged.id }
+            return found.map { ($0.title, $0.folderId) }
         }
+    }
+
+    /// Moves a published presentation here first, then sends it (later, when offline).
+    private func movePresentation(_ id: String, to folderId: String) async {
+        guard let cards else { return }
+        cards.move(ids: [id], to: folderId)
+        await cards.sync()
     }
 
     /// The drop being undone, so a second tap doesn't move it again.
@@ -469,6 +554,7 @@ final class FolderContentsViewModel {
             switch drop.item.kind {
             case .folder: try await repository.moveFolder(id: drop.item.id, toFolder: drop.previousParentId)
             case .document: try await repository.moveDocument(id: drop.item.id, toFolder: drop.previousParentId)
+            case .presentation: await movePresentation(drop.item.id, to: drop.previousParentId)
             }
             dismiss(drop)
         } catch {
@@ -665,7 +751,7 @@ private struct DocumentsNavigation: View {
                             publishing: session.publishing,
                             imageUploader: session.imageUploader,
                             isPremium: session.user?.isPremium ?? false,
-                            presentations: session.presentationsSource,
+                            webPresentations: session.webPresentations,
                             writingAgent: session.writingAgent,
                             imageGenerator: session.writingAgent,
                             headerImages: session.headerImages,
@@ -682,8 +768,9 @@ private struct DocumentsNavigation: View {
         }
     }
 
-    private func folderView(id: String, folder: Folder? = nil, tag: DocumentTag? = nil, title: String, rootTitle: String) -> FolderContentsView {
-        FolderContentsView(
+    private func folderView(id: String, folder: Folder? = nil, tag: DocumentTag? = nil, title: String, rootTitle: String) -> some View {
+        let isFolder = tag == nil && id != FolderContentsViewModel.favoritesId
+        return FolderContentsView(
             folderId: id,
             folder: folder,
             tag: tag,
@@ -695,14 +782,31 @@ private struct DocumentsNavigation: View {
             path: $router.path,
             contentsVersion: router.contentsVersion,
             onItemsChange: router.treeChanged,
-            transitionNamespace: zoomNamespace
+            transitionNamespace: zoomNamespace,
+            presentations: session.presentationCards,
+            presentationEditor: session.webPresentations as? WebPresentationEditing,
+            aiTasks: session.aiTasks
         )
+        // Shown again when the person comes back to it: the last one shown is the one open.
+        .onAppear { router.folderShown(id, isFolder: isFolder) }
     }
 }
 
 struct FolderContentsView: View {
     @State private var viewModel: FolderContentsViewModel
-    @Binding private var path: NavigationPath
+    /// The published presentation whose unpublishing waits for a confirmation.
+    @State private var unpublishing: WebPresentation?
+    /// The presentation whose texts are being edited ("Edit" in the menu of its card).
+    @State private var editingPresentation: WebPresentation?
+    /// Edits the texts of the presentations; nil outside an online workspace.
+    private let presentationEditor: WebPresentationEditing?
+    /// The AI work running in the background, for the indicator of the toolbar.
+    private let aiTasks: AiTasks
+    @Environment(\.openURL) private var openURL
+    @Binding private var path: [DocumentsRoute]
+    /// Set on the Mac, where each window is a tab: Cmd+click and the right-click menu use it.
+    @Environment(\.openInNewTab) private var openInNewTab
+    @Environment(\.toolbarTabs) private var toolbarTabs
     /// New folders use `FolderEditSheet`, to pick an icon; new documents open right away.
     @State private var showsNewFolder = false
     @State private var showsMoveSelection = false
@@ -740,14 +844,20 @@ struct FolderContentsView: View {
         repository: DocumentsRepository,
         aiClient: AiStreaming? = nil,
         settings: FolderDisplaySettings,
-        path: Binding<NavigationPath>,
+        path: Binding<[DocumentsRoute]>,
         contentsVersion: Int = 0,
         onItemsChange: @escaping () -> Void = {},
-        transitionNamespace: Namespace.ID? = nil
+        transitionNamespace: Namespace.ID? = nil,
+        presentations: WebPresentationsRepository? = nil,
+        presentationEditor: WebPresentationEditing? = nil,
+        aiTasks: AiTasks = AiTasks()
     ) {
+        self.presentationEditor = presentationEditor
+        self.aiTasks = aiTasks
         _viewModel = State(
             initialValue: FolderContentsViewModel(
-                folderId: folderId, folder: folder, tag: tag, repository: repository, aiClient: aiClient, settings: settings
+                folderId: folderId, folder: folder, tag: tag, repository: repository, aiClient: aiClient, settings: settings,
+                presentations: presentations
             )
         )
         _path = path
@@ -805,6 +915,8 @@ struct FolderContentsView: View {
         // On the scroll view only: applied to the whole screen, the sheets would inherit it and
         // get a pull to refresh of their own.
         .refreshable { await viewModel.load() }
+        // Kept in a modifier of its own: one chain this long is more than the CI's Xcode type-checks in time.
+        .modifier(presentationSheets)
         .background(WrColors.background)
         .modifier(folderMenuPresentations)
         // A folder of the list, edited from the "more" button of its card, like the edition
@@ -818,56 +930,7 @@ struct FolderContentsView: View {
             .presentationDetents([.medium, .large])
             .wrSheetSize(width: 440, height: 440)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if viewModel.hasSelection {
-                DocumentsSelectionMenu(
-                    count: viewModel.selectedIds.count,
-                    isFavorite: viewModel.selectionIsFavorite,
-                    showsCopy: !viewModel.selectionHasFolders,
-                    showsSummary: viewModel.canSummarize && !viewModel.selectionHasFolders,
-                    onCopy: { Task { await viewModel.copySelected() } },
-                    onFavorite: { Task { await viewModel.favoriteSelected() } },
-                    onSummary: { viewModel.summarizeSelected() },
-                    onMove: { showsMoveSelection = true },
-                    onDelete: { Task { await viewModel.deleteSelected() } },
-                    onClose: { withAnimation(.snappy) { viewModel.clearSelection() } }
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if viewModel.isSummarizing {
-                HStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Label("Summarizing…", systemImage: "sparkles")
-                        .font(.subheadline.weight(.semibold))
-                    Button {
-                        withAnimation(.snappy) { viewModel.cancelSummary() }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.footnote.weight(.bold))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("Cancel summary")
-                    .accessibilityLabel("Cancel summary")
-                    .accessibilityIdentifier("documents.summary.cancel")
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 6)
-                .frame(height: 44)
-                .background(.regularMaterial, in: Capsule())
-                .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let drop = viewModel.lastDrop {
-                DropUndoBanner(
-                    drop: drop,
-                    onUndo: { Task { await viewModel.undo(drop) } },
-                    onTimeout: { withAnimation(.snappy) { viewModel.dismiss(drop) } }
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .animation(.snappy, value: viewModel.hasSelection)
         .animation(.snappy, value: viewModel.isSummarizing)
         .animation(.snappy, value: viewModel.lastDrop)
@@ -898,54 +961,7 @@ struct FolderContentsView: View {
         .navigationTitle(viewModel.folder?.displayTitle ?? title)
         // A large title can't show an icon, so inside a folder the title is inline, with the icon.
         .toolbarTitleDisplayMode(viewModel.isRoot ? .automatic : .inline)
-        .toolbar {
-            if !viewModel.isRoot, !viewModel.isFavorites, !viewModel.isTag {
-                ToolbarItem(placement: .principal) {
-                    folderTitle
-                }
-            }
-            if viewModel.isRoot {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        path.append(DocumentsRoute.graph)
-                    } label: {
-                        Label("Documents graph", systemImage: "point.3.connected.trianglepath.dotted")
-                    }
-                    .accessibilityIdentifier("documents.graph")
-                }
-            }
-            if !viewModel.isTag {
-                ToolbarItem(placement: .primaryAction) {
-                    folderMenu
-                }
-            }
-            ToolbarItem(placement: .wrTrailing) {
-                if viewModel.isSyncing {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel("Syncing")
-                }
-            }
-            if viewModel.canCreateItems {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            createDocument()
-                        } label: {
-                            Label("New document", systemImage: "doc.badge.plus")
-                        }
-                        Button {
-                            showsNewFolder = true
-                        } label: {
-                            Label("New folder", systemImage: "folder.badge.plus")
-                        }
-                    } label: {
-                        Label("Add", systemImage: "plus")
-                    }
-                    .accessibilityIdentifier("documents.add")
-                }
-            }
-        }
+        .toolbar { toolbarItems }
         .task {
             depth = path.count
             await viewModel.load()
@@ -989,6 +1005,115 @@ struct FolderContentsView: View {
         }
     }
 
+    /// The title of a folder, the graph, the folder menu, the sync state and the add menu.
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        if let toolbarTabs {
+            ToolbarTabsItem(toolbarTabs)
+        } else if !viewModel.isRoot, !viewModel.isFavorites, !viewModel.isTag {
+            ToolbarItem(placement: .principal) {
+                folderTitle
+            }
+        }
+        if viewModel.isRoot {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    path.append(DocumentsRoute.graph)
+                } label: {
+                    Label("Documents graph", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                .accessibilityIdentifier("documents.graph")
+            }
+        }
+        if !viewModel.isTag {
+            ToolbarItem(placement: .primaryAction) {
+                folderMenu
+            }
+        }
+        ToolbarItem(placement: .wrTrailing) {
+            AiTasksIndicator(tasks: aiTasks)
+        }
+        ToolbarItem(placement: .wrTrailing) {
+            if viewModel.isSyncing {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Syncing")
+            }
+        }
+        if viewModel.canCreateItems {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button {
+                        createDocument()
+                    } label: {
+                        Label("New document", systemImage: "doc.badge.plus")
+                    }
+                    Button {
+                        showsNewFolder = true
+                    } label: {
+                        Label("New folder", systemImage: "folder.badge.plus")
+                    }
+                } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                .accessibilityIdentifier("documents.add")
+            }
+        }
+    }
+
+    /// The bar at the bottom: the selection menu, the summary in progress or the undo of a drop.
+    @ViewBuilder
+    private var bottomBar: some View {
+        if viewModel.hasSelection {
+            DocumentsSelectionMenu(
+                count: viewModel.selectedIds.count,
+                isFavorite: viewModel.selectionIsFavorite,
+                showsCopy: !viewModel.selectionHasFolders,
+                showsSummary: viewModel.canSummarize && !viewModel.selectionHasFolders,
+                onCopy: { Task { await viewModel.copySelected() } },
+                onFavorite: { Task { await viewModel.favoriteSelected() } },
+                onSummary: { viewModel.summarizeSelected() },
+                onMove: { showsMoveSelection = true },
+                onDelete: { Task { await viewModel.deleteSelected() } },
+                onClose: { withAnimation(.snappy) { viewModel.clearSelection() } }
+            )
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if viewModel.isSummarizing {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                Label("Summarizing…", systemImage: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                Button {
+                    withAnimation(.snappy) { viewModel.cancelSummary() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Cancel summary")
+                .accessibilityLabel("Cancel summary")
+                .accessibilityIdentifier("documents.summary.cancel")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 6)
+            .frame(height: 44)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let drop = viewModel.lastDrop {
+            DropUndoBanner(
+                drop: drop,
+                onUndo: { Task { await viewModel.undo(drop) } },
+                onTimeout: { withAnimation(.snappy) { viewModel.dismiss(drop) } }
+            )
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
     // MARK: - Layouts
 
     /// The items as a list, a grid or a staggered grid, like the arrangements of the Compose app.
@@ -999,7 +1124,8 @@ struct FolderContentsView: View {
             // Folders and documents in sections of their own, each in the order chosen.
             LazyVStack(alignment: .leading, spacing: 8) {
                 listSection("Folders", items: viewModel.items.filter(\.isFolder))
-                listSection("Documents", items: viewModel.items.filter { !$0.isFolder })
+                listSection("Documents", items: viewModel.items.filter { !$0.isFolder && !$0.isPresentation })
+                listSection("Presentations", items: viewModel.items.filter(\.isPresentation))
             }
         case .grid:
             LazyVGrid(columns: columns, spacing: 12) {
@@ -1050,7 +1176,7 @@ struct FolderContentsView: View {
     }
 
     private func cell(_ item: FolderItem, style: ItemCard.Style) -> some View {
-        NavigationLink(value: item.route) {
+        opener(of: item) {
             ItemCard(
                 item: item,
                 isDropTarget: dropTargetId == item.id,
@@ -1058,11 +1184,18 @@ struct FolderContentsView: View {
                 style: style,
                 showsSyncState: viewModel.showsSyncState,
                 onFolderIconPick: item.isFolder ? { icon in changeIcon(of: item.id, to: icon) } : nil,
-                onFolderEdit: folderOf(item).map { folder in { editingFolder = folder } }
+                onFolderEdit: folderOf(item).map { folder in { editingFolder = folder } },
+                presentationActions: presentationActions
             )
         }
         .buttonStyle(.plain)
-        .folderContextMenu(item) { folder in editingFolder = folder }
+        .openInNewTabOnCommandClick(item.tabPlace.flatMap { place in openInNewTab.map { open in { open(place) } } })
+        .itemContextMenu(
+            item,
+            openInNewTab: item.tabPlace.flatMap { place in openInNewTab.map { open in { open(place) } } },
+            onEdit: { folder in editingFolder = folder }
+        )
+        .presentationContextMenu(item, actions: presentationActions)
         .zoomTransitionSource(id: item.id, in: transitionNamespace, enabled: !item.isFolder)
         // Slide a card sideways to select it, like the Compose notes list.
         .slideToSelect { viewModel.toggleSelection(item.id) }
@@ -1124,6 +1257,49 @@ struct FolderContentsView: View {
         .accessibilityIdentifier("documents.folderMenu")
     }
 
+    /// A folder or a document pushes its screen; a published presentation opens in the browser
+    /// (or is selected, while selecting).
+    @ViewBuilder
+    private func opener<Label: View>(of item: FolderItem, @ViewBuilder label: () -> Label) -> some View {
+        if case .presentation(let presentation) = item {
+            Button {
+                if viewModel.hasSelection {
+                    viewModel.toggleSelection(presentation.id)
+                } else {
+                    openPresentation(presentation)
+                }
+            } label: {
+                label()
+            }
+        } else if let route = item.route {
+            NavigationLink(value: route) { label() }
+        }
+    }
+
+    /// Unpublishing and editing the presentations, outside of `body` so it type-checks in time.
+    private var presentationSheets: PresentationUnpublishing {
+        PresentationUnpublishing(
+            viewModel: viewModel,
+            unpublishing: $unpublishing,
+            editing: $editingPresentation,
+            editor: presentationEditor,
+            aiTasks: aiTasks
+        )
+    }
+
+    /// The actions of the presentation cards of this folder.
+    private var presentationActions: PresentationActions {
+        PresentationActions(
+            open: openPresentation,
+            edit: presentationEditor.map { _ in { presentation in editingPresentation = presentation } },
+            unpublish: { unpublishing = $0 }
+        )
+    }
+
+    private func openPresentation(_ presentation: WebPresentation) {
+        if let url = URL(string: presentation.url) { openURL(url) }
+    }
+
     private func folderOf(_ item: FolderItem) -> Folder? {
         if case .folder(let folder) = item { folder } else { nil }
     }
@@ -1157,7 +1333,7 @@ struct FolderContentsView: View {
                 Task {
                     if let newPath = await viewModel.moveFolder(to: targetId) {
                         // The back button now goes through the folders it's in after the move.
-                        path = NavigationPath(newPath.map(DocumentsRoute.folder))
+                        path = newPath.map(DocumentsRoute.folder)
                         // Its place in the side menu tree changed, not the items it shows.
                         onItemsChange()
                     }
@@ -1176,10 +1352,10 @@ struct FolderContentsView: View {
     /// Goes back to a folder of the breadcrumb; nil is the root.
     private func navigate(toAncestor folder: Folder?) {
         guard let folder, let index = viewModel.ancestors.firstIndex(where: { $0.id == folder.id }) else {
-            path = NavigationPath()
+            path = []
             return
         }
-        path = NavigationPath(viewModel.ancestors.prefix(through: index).map(DocumentsRoute.folder))
+        path = viewModel.ancestors.prefix(through: index).map(DocumentsRoute.folder)
     }
 
     /// Creates an untitled document and opens it, straight into the editor.
@@ -1195,12 +1371,29 @@ struct FolderContentsView: View {
 enum FolderItem: Identifiable {
     case folder(Folder)
     case document(WrDocument)
+    /// A presentation Claude Code published: selected, moved and favorited like a document,
+    /// opened in the browser.
+    case presentation(WebPresentation)
+
+    /// What a new tab opens on to show this item; nil for a presentation, opened in the browser.
+    var tabPlace: TabPlace? {
+        switch self {
+        case .folder(let folder): .folder(id: folder.id)
+        case .document(let document): .document(id: document.id, title: document.displayTitle)
+        case .presentation: nil
+        }
+    }
 
     var id: String {
         switch self {
         case .folder(let folder): folder.id
         case .document(let document): document.id
+        case .presentation(let presentation): presentation.id
         }
+    }
+
+    var isPresentation: Bool {
+        if case .presentation = self { true } else { false }
     }
 
     /// What is carried while dragging an item around the grid.
@@ -1208,6 +1401,7 @@ enum FolderItem: Identifiable {
         enum Kind: String {
             case folder
             case document
+            case presentation
         }
 
         private static let prefix = "writeopia-item"
@@ -1236,6 +1430,7 @@ enum FolderItem: Identifiable {
         switch self {
         case .folder(let folder): Payload(kind: .folder, id: folder.id)
         case .document(let document): Payload(kind: .document, id: document.id)
+        case .presentation(let presentation): Payload(kind: .presentation, id: presentation.id)
         }
     }
 
@@ -1247,13 +1442,16 @@ enum FolderItem: Identifiable {
         switch self {
         case .folder(let folder): folder.favorite
         case .document(let document): document.isFavorite
+        case .presentation(let presentation): presentation.favorite
         }
     }
 
-    var route: DocumentsRoute {
+    /// Where opening the item goes; nil for a presentation, opened in the browser.
+    var route: DocumentsRoute? {
         switch self {
         case .folder(let folder): .folder(folder)
         case .document(let document): .document(id: document.id, title: document.displayTitle)
+        case .presentation: nil
         }
     }
 }
@@ -1279,6 +1477,9 @@ struct ItemCard: View {
     /// With it, a folder card shows the "more" button at its top right that opens the edition
     /// sheet of the folder, like the one of `FolderItem` in the Compose app.
     var onFolderEdit: (() -> Void)?
+    /// With it, a presentation card shows the "more" button at its top right with its actions
+    /// (open, copy link, edit, unpublish), like the menu of a presentation card in the Compose app.
+    var presentationActions: PresentationActions?
 
     var body: some View {
         Group {
@@ -1404,6 +1605,32 @@ struct ItemCard: View {
             favoriteStar
             syncIndicator
             editButton
+            presentationMenu
+        }
+    }
+
+    /// The actions of a presentation, behind its "more" button. Hidden while the card is selected.
+    @ViewBuilder
+    private var presentationMenu: some View {
+        if case .presentation(let presentation) = item, let presentationActions {
+            Menu {
+                PresentationActionButtons(presentation: presentation, actions: presentationActions)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(WrColors.textLighter)
+                    .frame(width: 28, height: 24)
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .opacity(isSelected ? 0 : 1)
+            .disabled(isSelected)
+            .help("Presentation options")
+            .accessibilityLabel("Presentation options")
+            .accessibilityIdentifier("presentationCard.more")
         }
     }
 
@@ -1496,6 +1723,9 @@ struct ItemCard: View {
             }
         case .document(let document):
             DocumentIconImage(icon: document.icon)
+        case .presentation:
+            Image(systemName: "play.rectangle.fill")
+                .foregroundStyle(WrColors.accent)
         }
     }
 
@@ -1503,15 +1733,11 @@ struct ItemCard: View {
         switch item {
         case .folder(let folder): folder.displayTitle
         case .document(let document): document.displayTitle
+        case .presentation(let presentation): presentation.title.isEmpty ? String(localized: "Untitled presentation") : presentation.title
         }
     }
 
-    private var isFavorite: Bool {
-        switch item {
-        case .folder(let folder): folder.favorite
-        case .document(let document): document.isFavorite
-        }
-    }
+    private var isFavorite: Bool { item.isFavorite }
 
     /// A document of a synced space with changes made since its last sync.
     var needsSync: Bool {
@@ -1520,7 +1746,11 @@ struct ItemCard: View {
     }
 
     private var preview: String? {
-        if case .document(let document) = item { document.preview } else { nil }
+        switch item {
+        case .document(let document): document.preview
+        case .presentation: String(localized: "Presentation · on the web")
+        case .folder: nil
+        }
     }
 
     private var headerColor: Color? {
@@ -1544,6 +1774,10 @@ struct ItemCard: View {
             if document.lastUpdatedAt > 0 {
                 Text(document.lastUpdatedDate, format: .relative(presentation: .named))
             }
+        case .presentation(let presentation):
+            if presentation.updatedAt > 0 {
+                Text(Date(timeIntervalSince1970: TimeInterval(presentation.updatedAt) / 1000), format: .relative(presentation: .named))
+            }
         }
     }
 }
@@ -1553,6 +1787,7 @@ extension FolderItem {
         switch self {
         case .folder(let folder): folder.title
         case .document(let document): document.title
+        case .presentation(let presentation): presentation.title
         }
     }
 
@@ -1561,6 +1796,7 @@ extension FolderItem {
         switch self {
         case .folder(let folder): folder.createdAt?.millis ?? 0
         case .document(let document): document.createdAt
+        case .presentation(let presentation): presentation.createdAt
         }
     }
 
@@ -1568,6 +1804,7 @@ extension FolderItem {
         switch self {
         case .folder(let folder): folder.lastUpdatedAt?.millis ?? 0
         case .document(let document): document.lastUpdatedAt
+        case .presentation(let presentation): presentation.updatedAt
         }
     }
 }
@@ -1597,7 +1834,7 @@ extension FolderItem {
     /// Rough height of the card in the staggered grid, to balance its columns.
     var estimatedStaggeredHeight: Int {
         switch self {
-        case .folder: 100
+        case .folder, .presentation: 100
         case .document(let document): 100 + min(document.preview.count, 400) / 2
         }
     }
@@ -1635,19 +1872,47 @@ extension View {
         #endif
     }
 
-    /// On the Mac, a right click on a folder card offers to edit it, like the edition dialog of
-    /// a folder card in the Compose desktop app. On iOS a long press starts a drag instead.
+    /// On the Mac, a right click on a card offers to open it in a new tab, and on a folder to
+    /// edit it, like the edition dialog of a folder card in the Compose desktop app. On iOS a long
+    /// press starts a drag instead.
     @ViewBuilder
-    func folderContextMenu(_ item: FolderItem, onEdit: @escaping (Folder) -> Void) -> some View {
+    func itemContextMenu(
+        _ item: FolderItem,
+        openInNewTab: (() -> Void)?,
+        onEdit: ((Folder) -> Void)? = nil
+    ) -> some View {
         #if os(macOS)
-        if case .folder(let folder) = item {
+        if (item.isFolder && onEdit != nil) || openInNewTab != nil {
             contextMenu {
-                Button {
-                    onEdit(folder)
-                } label: {
-                    Label("Edit folder…", systemImage: "pencil")
+                if let openInNewTab {
+                    Button {
+                        openInNewTab()
+                    } label: {
+                        Label("Open in New Tab", systemImage: "plus.square.on.square")
+                    }
+                }
+                if case .folder(let folder) = item, let onEdit {
+                    Button {
+                        onEdit(folder)
+                    } label: {
+                        Label("Edit folder…", systemImage: "pencil")
+                    }
                 }
             }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// Cmd+click opens in a new tab, like a browser, instead of the plain click's navigation.
+    @ViewBuilder
+    func openInNewTabOnCommandClick(_ openInNewTab: (() -> Void)?) -> some View {
+        #if os(macOS)
+        if let openInNewTab {
+            highPriorityGesture(TapGesture().modifiers(.command).onEnded { openInNewTab() })
         } else {
             self
         }
@@ -1746,5 +2011,82 @@ private struct TagHeaderView: View {
         .padding(.horizontal)
         .padding(.top, 12)
         .accessibilityIdentifier("tagHeader")
+    }
+}
+
+/// What can be done with a published presentation from its card: its "more" menu and its
+/// context menu show the same actions. `edit` is nil where the texts can't be edited (offline).
+struct PresentationActions {
+    var open: (WebPresentation) -> Void
+    var edit: ((WebPresentation) -> Void)?
+    var unpublish: (WebPresentation) -> Void
+}
+
+/// Open, copy the link, edit and unpublish, in the order of the Compose app's menu.
+struct PresentationActionButtons: View {
+    let presentation: WebPresentation
+    let actions: PresentationActions
+
+    var body: some View {
+        Button("Open in the browser", systemImage: "safari") { actions.open(presentation) }
+        Button("Copy link", systemImage: "link") {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(presentation.url, forType: .string)
+            #else
+            UIPasteboard.general.string = presentation.url
+            #endif
+        }
+        if let edit = actions.edit {
+            Button("Edit", systemImage: "pencil") { edit(presentation) }
+        }
+        Button("Unpublish", systemImage: "trash", role: .destructive) { actions.unpublish(presentation) }
+    }
+}
+
+extension View {
+    /// The actions of a published presentation, on the right-click / long press of its card.
+    @ViewBuilder
+    func presentationContextMenu(_ item: FolderItem, actions: PresentationActions) -> some View {
+        if case .presentation(let presentation) = item {
+            contextMenu { PresentationActionButtons(presentation: presentation, actions: actions) }
+        } else {
+            self
+        }
+    }
+}
+
+/// Follows the presentations published or unpublished from this app (by Claude Code or in a
+/// menu), and asks before taking one down.
+private struct PresentationUnpublishing: ViewModifier {
+    let viewModel: FolderContentsViewModel
+    @Binding var unpublishing: WebPresentation?
+    /// The presentation whose texts are being edited, with the API that edits them.
+    @Binding var editing: WebPresentation?
+    let editor: WebPresentationEditing?
+    let aiTasks: AiTasks
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .webPresentationsChanged)) { _ in
+                Task { await viewModel.refreshPresentations() }
+            }
+            .confirmationDialog(
+                "Unpublish this presentation?",
+                isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
+                titleVisibility: .visible,
+                presenting: unpublishing
+            ) { presentation in
+                Button("Unpublish", role: .destructive) {
+                    Task { await viewModel.unpublish(ids: [presentation.id]) }
+                }
+            } message: { presentation in
+                Text("The link of \"\(presentation.title)\" will stop working for everyone who has it.")
+            }
+            .sheet(item: $editing) { presentation in
+                if let editor {
+                    PresentationEditView(presentation: presentation, api: editor, aiTasks: aiTasks)
+                }
+            }
     }
 }

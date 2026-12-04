@@ -17,7 +17,10 @@ CREATE TABLE story_step_entity (
   link_to_document TEXT,
   -- Epoch milliseconds. BIGINT: as INTEGER the value was truncated to 32 bits on write
   -- (production migration in WriteopiaScripts2/db-migrations/story_step_timestamps/).
-  last_updated_at BIGINT
+  last_updated_at BIGINT,
+  -- How far the step is shifted to the right, 0 to 2 (StoryStep.depth). Production migration in
+  -- WriteopiaScripts2/db-migrations/story_step_depth/.
+  depth INTEGER NOT NULL DEFAULT 0
 );
 
 selectByDocumentId:
@@ -36,14 +39,14 @@ FROM story_step_entity
 WHERE id = ?;
 
 insert:
-INSERT INTO story_step_entity(id, local_id, type, parent_id, url, path, text, checked, position, document_id, is_group, has_inner_steps, background_color, tags, spans, link_to_document, last_updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO story_step_entity(id, local_id, type, parent_id, url, path, text, checked, position, document_id, is_group, has_inner_steps, background_color, tags, spans, link_to_document, last_updated_at, depth)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO
 UPDATE SET id=excluded.id, local_id=excluded.local_id, type=excluded.type, parent_id=excluded.parent_id,
 url=excluded.url, path=excluded.path, text=excluded.text, checked=excluded.checked, position=excluded.position,
 document_id=excluded.document_id, is_group=excluded.is_group, has_inner_steps=excluded.has_inner_steps,
 background_color=excluded.background_color, tags=excluded.tags, spans=excluded.spans, link_to_document=excluded.link_to_document,
-last_updated_at=excluded.last_updated_at;
+last_updated_at=excluded.last_updated_at, depth=excluded.depth;
 
 deleteByDocumentId:
 DELETE

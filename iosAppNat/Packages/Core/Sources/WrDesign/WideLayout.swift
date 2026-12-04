@@ -4,6 +4,29 @@ public extension EnvironmentValues {
     /// True while the window is wider than it is tall (landscape), like `isWideScreen` of the
     /// Compose app: the tab bar gives way to a side menu and the editor uses its side options.
     @Entry var isWideLayout: Bool = false
+    /// The tabs of the Mac window, which the screens put in the middle of their toolbar in place
+    /// of their title (the active tab names them). Each screen places them, since a pushed
+    /// screen's toolbar replaces the middle item of the views around the navigation stack.
+    @Entry var toolbarTabs: (@MainActor () -> AnyView)? = nil
+}
+
+/// Puts the tabs of the window in the middle of the toolbar.
+public struct ToolbarTabsItem: ToolbarContent {
+    let tabs: @MainActor () -> AnyView
+
+    public init(_ tabs: @escaping @MainActor () -> AnyView) {
+        self.tabs = tabs
+    }
+
+    public var body: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            tabs()
+        }
+        #if os(macOS)
+        // Each tab is a glass capsule of its own.
+        .sharedBackgroundVisibility(.hidden)
+        #endif
+    }
 }
 
 public extension View {

@@ -31,7 +31,8 @@ fun StoryStep.toApi(position: String): StoryStepApi =
         decoration = this.decoration.toApi(),
         position = position,
         documentLink = this.documentLink?.toApi(),
-        lastUpdatedAt = this.lastUpdatedAt
+        lastUpdatedAt = this.lastUpdatedAt,
+        depth = StoryStep.clampDepth(this.depth)
     )
 
 fun StoryStepApi.toModel(): StoryStep =
@@ -50,7 +51,8 @@ fun StoryStepApi.toModel(): StoryStep =
         decoration = decoration.toModel(),
         documentLink = this.documentLink?.toModel(),
         dbPosition = position,
-        lastUpdatedAt = lastUpdatedAt
+        lastUpdatedAt = lastUpdatedAt,
+        depth = StoryStep.clampDepth(depth)
     )
 
 fun StoryType.toApi(): StoryTypeApi =

@@ -273,6 +273,31 @@ val MIGRATION_39_40 = object : Migration(39, 40) {
     }
 }
 
+/** How far each step is shifted to the right, 0 to 2 (StoryStep.depth); existing steps keep no shift. */
+val MIGRATION_40_41 = object : Migration(40, 41) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE STORY_UNIT_ENTITY_TABLE ADD COLUMN depth INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** The local copy of the published presentations (WebPresentationRoomEntity). */
+val MIGRATION_41_42 = object : Migration(41, 42) {
+    override fun migrate(connection: SQLiteConnection) {
+        // What Room generates for WebPresentationRoomEntity, word for word.
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `WEB_PRESENTATION_ENTITY_TABLE` (`id` TEXT NOT NULL, " +
+                "`workspace_id` TEXT NOT NULL, `document_id` TEXT NOT NULL, `folder_id` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `url` TEXT NOT NULL, `favorite` INTEGER NOT NULL, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pending_folder` INTEGER NOT NULL, " +
+                "`pending_favorite` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+        )
+        connection.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_WEB_PRESENTATION_ENTITY_TABLE_workspace_id` " +
+                "ON `WEB_PRESENTATION_ENTITY_TABLE` (`workspace_id`)"
+        )
+    }
+}
+
 /** What Room generates for StoryStepFtsEntity (`createAllTables`), word for word, so the schema check passes. */
 private const val STORY_STEP_FTS_CREATE =
     "CREATE VIRTUAL TABLE IF NOT EXISTS `STORY_STEP_FTS_TABLE` USING FTS4(`text` TEXT NOT NULL, `id` TEXT NOT NULL, `document_id` TEXT NOT NULL, `position` TEXT NOT NULL, tokenize=unicode61, notindexed=`id`, notindexed=`document_id`, notindexed=`position`)"

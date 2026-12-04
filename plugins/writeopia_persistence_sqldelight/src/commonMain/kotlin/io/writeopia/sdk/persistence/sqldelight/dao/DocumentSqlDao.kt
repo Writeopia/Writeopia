@@ -174,7 +174,8 @@ class DocumentSqlDao(
                 tags = tags.joinToString(separator = ",") { it.tag.label },
                 spans = spans.joinToString(separator = ",") { it.toText() },
                 link_to_document = documentLink?.id,
-                last_updated_at = lastUpdatedAt
+                last_updated_at = lastUpdatedAt,
+                depth = StoryStep.clampDepth(depth).toLong()
             )
 
             // Recursively save nested steps with parent_id set to this step's id
@@ -218,7 +219,7 @@ class DocumentSqlDao(
                 StoryStep(
                     id = entity.id,
                     localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type.toInt()).type,
+                    type = StoryTypes.storyTypeOf(entity.type.toInt()),
                     parentId = entity.parent_id,
                     url = entity.url,
                     path = entity.path,
@@ -244,7 +245,8 @@ class DocumentSqlDao(
                         DocumentLink(docId, title)
                     },
                     dbPosition = entity.position,
-                    lastUpdatedAt = entity.last_updated_at
+                    lastUpdatedAt = entity.last_updated_at,
+                    depth = StoryStep.clampDepth(entity.depth.toInt())
                 )
             } ?: emptyList()
     }
@@ -370,7 +372,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -398,7 +400,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -451,7 +454,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -479,7 +482,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -535,7 +539,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -563,7 +567,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -619,7 +624,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -647,7 +652,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -701,7 +707,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -729,7 +735,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -830,7 +837,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -858,7 +865,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -909,7 +917,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -937,7 +945,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -991,7 +1000,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -1019,7 +1028,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -1070,7 +1080,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -1098,7 +1108,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -1201,7 +1212,7 @@ class DocumentSqlDao(
                 val storyStep = StoryStep(
                     id = innerContent.id,
                     localId = innerContent.local_id,
-                    type = StoryTypes.fromNumber(innerContent.type.toInt()).type,
+                    type = StoryTypes.storyTypeOf(innerContent.type.toInt()),
                     parentId = innerContent.parent_id,
                     url = innerContent.url,
                     path = innerContent.path,
@@ -1227,7 +1238,8 @@ class DocumentSqlDao(
 
                         DocumentLink(documentId, title)
                     },
-                    lastUpdatedAt = innerContent.last_updated_at
+                    lastUpdatedAt = innerContent.last_updated_at,
+                    depth = StoryStep.clampDepth(innerContent.depth.toInt())
                 )
 
                 storyStep
