@@ -702,6 +702,16 @@ private struct DocumentsNavigation: View {
 
 struct FolderContentsView: View {
     @State private var viewModel: FolderContentsViewModel
+    /// Set while the Mac sidebar is hidden: the canvas header shows the button to bring it back.
+    @Environment(\.showSidebar) private var showSidebar
+    /// Set on the iPhone, where the search is one step back in the sidebar: Home offers it in
+    /// its bar too.
+    @Environment(\.openSearch) private var openSearch
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+    /// Whether the big title scrolled under the navigation bar, which then shows it (iPhone).
+    @State private var titleIsUnderBar = false
     @Binding private var path: NavigationPath
     /// New folders use `FolderEditSheet`, to pick an icon; new documents open right away.
     @State private var showsNewFolder = false
@@ -723,10 +733,6 @@ struct FolderContentsView: View {
     /// Namespace of the zoom into the editor; nil where the cards don't push the editor.
     private let transitionNamespace: Namespace.ID?
 
-    private static var minCardWidth: CGFloat { CardSize.minWidth }
-
-    private static let gridSpacing: CGFloat = 12
-    private let columns = [GridItem(.adaptive(minimum: FolderContentsView.minCardWidth), spacing: FolderContentsView.gridSpacing)]
     @State private var contentWidth: CGFloat = 0
     /// How deep in the navigation stack this folder is, to notice when it is on top again.
     @State private var depth: Int?
@@ -764,22 +770,8 @@ struct FolderContentsView: View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let tag = viewModel.tag {
-                        TagHeaderView(tag: tag)
-                    }
-                    // Inside the scroll view, not in a top inset: an inset hides the large title on iOS 26+.
-                    if !viewModel.isRoot, !viewModel.isTag {
-                        FolderBreadcrumb(
-                            rootTitle: rootTitle,
-                            ancestors: viewModel.ancestors,
-                            current: viewModel.folder?.displayTitle ?? title,
-                            onSelect: navigate(toAncestor:)
-                        )
-                    }
-                    arrangedItems
+                    v4Content
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
-                        .padding([.horizontal, .bottom])
-                        .padding(.top, viewModel.isRoot ? 16 : 4)
                         .background { SwipeSelectionInstaller(coordinator: swipeSelection) }
                         .environment(\.swipeSelection, swipeSelection)
                 }
@@ -801,11 +793,16 @@ struct FolderContentsView: View {
                     if let scrollView = swipeSelection.scrollView { dragSelection.scrollView = scrollView }
                 }
             }
+            .modifier(TitleUnderBarReader(isUnder: $titleIsUnderBar, enabled: isCompact))
         }
         // On the scroll view only: applied to the whole screen, the sheets would inherit it and
         // get a pull to refresh of their own.
         .refreshable { await viewModel.load() }
-        .background(WrColors.background)
+        // The v4 canvas: its own header instead of the window toolbar, on a rounded card. The
+        // iPhone has no room for it: the navigation bar takes the title and the actions.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !isCompact { canvasHeader }
+        }
         .modifier(folderMenuPresentations)
         // A folder of the list, edited from the "more" button of its card, like the edition
         // dialog of a folder card in the Compose app.
@@ -888,64 +885,38 @@ struct FolderContentsView: View {
         .overlay {
             WrStateOverlay(
                 isLoading: viewModel.isLoading,
-                isEmpty: viewModel.isEmpty,
+                isEmpty: viewModel.isEmpty && !Self.drawsOwnEmptyState,
                 errorMessage: viewModel.errorMessage,
                 emptyTitle: viewModel.isTag ? "No documents carry this tag yet." : "This folder is empty",
                 emptyImage: viewModel.isTag ? "tag" : "folder",
                 retry: { Task { await viewModel.load() } }
             )
         }
-        .navigationTitle(viewModel.folder?.displayTitle ?? title)
-        // A large title can't show an icon, so inside a folder the title is inline, with the icon.
-        .toolbarTitleDisplayMode(viewModel.isRoot ? .automatic : .inline)
+        .navigationTitle(canvasTitle)
+        #if os(iOS)
+        // The big title is in the canvas; the bar shows it once it scrolls away (iPhone).
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            if !viewModel.isRoot, !viewModel.isFavorites, !viewModel.isTag {
+            if isCompact {
                 ToolbarItem(placement: .principal) {
-                    folderTitle
+                    Text(canvasTitle)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .opacity(titleIsUnderBar ? 1 : 0)
+                        .animation(.easeOut(duration: 0.15), value: titleIsUnderBar)
+                        .accessibilityHidden(!titleIsUnderBar)
                 }
-            }
-            if viewModel.isRoot {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        path.append(DocumentsRoute.graph)
-                    } label: {
-                        Label("Documents graph", systemImage: "point.3.connected.trianglepath.dotted")
-                    }
-                    .accessibilityIdentifier("documents.graph")
-                }
-            }
-            if !viewModel.isTag {
-                ToolbarItem(placement: .primaryAction) {
-                    folderMenu
-                }
-            }
-            ToolbarItem(placement: .wrTrailing) {
-                if viewModel.isSyncing {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel("Syncing")
-                }
-            }
-            if viewModel.canCreateItems {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            createDocument()
-                        } label: {
-                            Label("New document", systemImage: "doc.badge.plus")
-                        }
-                        Button {
-                            showsNewFolder = true
-                        } label: {
-                            Label("New folder", systemImage: "folder.badge.plus")
-                        }
-                    } label: {
-                        Label("Add", systemImage: "plus")
-                    }
-                    .accessibilityIdentifier("documents.add")
-                }
+                compactToolbar
             }
         }
+        // Mac and iPad: the canvas header is the bar, and the breadcrumb and its back button
+        // the way back.
+        .toolbar(isCompact ? .automatic : .hidden, for: .navigationBar)
+        // Hiding the bar also turns off the swipe from the left edge that goes back; the iPad
+        // keeps it, like every other screen of the system.
+        .background { if !isCompact { EdgeSwipeBack() } }
+        .toolbarBackground(WrTheme.Colors.bgCanvas, for: .navigationBar)
+        #endif
         .task {
             depth = path.count
             await viewModel.load()
@@ -987,79 +958,36 @@ struct FolderContentsView: View {
         } message: {
             Text(viewModel.actionError ?? "")
         }
+        .modifier(CanvasChrome(isCompact: isCompact, insetsLeading: showSidebar != nil))
+        #if os(macOS)
+        .ignoresSafeArea(.container, edges: .top)
+        // The breadcrumb of the canvas header is the way back.
+        .navigationBarBackButtonHidden(true)
+        // The window keeps its title bar for the traffic lights, but shows nothing in it: the
+        // canvas header has the title and the actions.
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        #endif
+        .wrV4()
     }
 
-    // MARK: - Layouts
-
-    /// The items as a list, a grid or a staggered grid, like the arrangements of the Compose app.
-    @ViewBuilder
-    private var arrangedItems: some View {
-        switch settings.arrangement {
-        case .list:
-            // Folders and documents in sections of their own, each in the order chosen.
-            LazyVStack(alignment: .leading, spacing: 8) {
-                listSection("Folders", items: viewModel.items.filter(\.isFolder))
-                listSection("Documents", items: viewModel.items.filter { !$0.isFolder })
-            }
-        case .grid:
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(viewModel.items) { cell($0, style: .grid) }
-            }
-        case .staggeredGrid:
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(Array(staggeredColumns.enumerated()), id: \.offset) { _, column in
-                    LazyVStack(spacing: 12) {
-                        ForEach(column) { cell($0, style: .staggered) }
-                    }
-                }
-            }
-        }
+    /// The iPhone, or an iPad window as narrow as one.
+    var isCompact: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
     }
 
-    @ViewBuilder
-    private func listSection(_ title: LocalizedStringKey, items: [FolderItem]) -> some View {
-        if !items.isEmpty {
-            Section {
-                ForEach(items) { cell($0, style: .row) }
-            } header: {
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WrColors.textLighter)
-                    .textCase(.uppercase)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-                    .accessibilityAddTraits(.isHeader)
-            }
-        }
-    }
+    /// The v4 empty state is drawn inside the canvas, under the title of the folder.
+    private static let drawsOwnEmptyState = true
 
-    /// Items spread over the columns of the staggered grid, each going to the shortest column so
-    /// they stay balanced.
-    private var staggeredColumns: [[FolderItem]] {
-        // As many columns as cards of the minimum width fit, at least two.
-        let fitting = Int((contentWidth + Self.gridSpacing) / (Self.minCardWidth + Self.gridSpacing))
-        let count = max(2, fitting)
-        var columns = Array(repeating: [FolderItem](), count: count)
-        var heights = Array(repeating: 0, count: count)
-        for item in viewModel.items {
-            let shortest = heights.indices.min { heights[$0] < heights[$1] } ?? 0
-            columns[shortest].append(item)
-            heights[shortest] += item.estimatedStaggeredHeight
-        }
-        return columns
-    }
-
-    private func cell(_ item: FolderItem, style: ItemCard.Style) -> some View {
+    /// An item of the folder that opens on a click, selects by sliding or by a drag box, drags
+    /// into folders and takes items dropped on it when it's a folder.
+    private func interactiveItem<Label: View>(_ item: FolderItem, @ViewBuilder label: () -> Label) -> some View {
         NavigationLink(value: item.route) {
-            ItemCard(
-                item: item,
-                isDropTarget: dropTargetId == item.id,
-                isSelected: viewModel.isSelected(item.id),
-                style: style,
-                showsSyncState: viewModel.showsSyncState,
-                onFolderIconPick: item.isFolder ? { icon in changeIcon(of: item.id, to: icon) } : nil,
-                onFolderEdit: folderOf(item).map { folder in { editingFolder = folder } }
-            )
+            label()
         }
         .buttonStyle(.plain)
         .folderContextMenu(item) { folder in editingFolder = folder }
@@ -1087,41 +1015,6 @@ struct FolderContentsView: View {
                 dropTargetId = nil
             }
         }
-    }
-
-    /// The icon and the name of the folder shown, in the navigation bar.
-    private var folderTitle: some View {
-        HStack(spacing: 6) {
-            FolderIconButton(icon: viewModel.folder?.icon) { icon in
-                Task {
-                    // The icon shows in the side menu tree too.
-                    if await viewModel.changeIcon(icon) { onItemsChange() }
-                }
-            }
-            Text(viewModel.folder?.displayTitle ?? title)
-                .fontWeight(.semibold)
-                .lineLimit(1)
-        }
-        #if os(macOS)
-        // The toolbar of macOS draws a capsule around the item, tight on its content.
-        .padding(.horizontal, 10)
-        #endif
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("documents.folderTitle")
-    }
-
-    // MARK: - Edition menu of the folder
-
-    /// Opens the bottom sheet with how the folder is shown and sorted and, inside a folder,
-    /// editing, moving and deleting it, like the edition menu of the Compose notes list.
-    private var folderMenu: some View {
-        Button {
-            folderSheet = .options
-        } label: {
-            Label("Folder options", systemImage: "ellipsis.circle")
-        }
-        .accessibilityIdentifier("documents.folderMenu")
     }
 
     private func folderOf(_ item: FolderItem) -> Folder? {
@@ -1174,7 +1067,7 @@ struct FolderContentsView: View {
     }
 
     /// Goes back to a folder of the breadcrumb; nil is the root.
-    private func navigate(toAncestor folder: Folder?) {
+    func navigate(toAncestor folder: Folder?) {
         guard let folder, let index = viewModel.ancestors.firstIndex(where: { $0.id == folder.id }) else {
             path = NavigationPath()
             return
@@ -1183,7 +1076,7 @@ struct FolderContentsView: View {
     }
 
     /// Creates an untitled document and opens it, straight into the editor.
-    private func createDocument() {
+    func createDocument() {
         Task {
             if let document = await viewModel.createDocument() {
                 path.append(DocumentsRoute.document(id: document.id, title: document.displayTitle))
@@ -1723,28 +1616,664 @@ public struct DocumentRow: View {
     }
 }
 
-/// Which tag's documents the screen lists: its name and its explanation.
-private struct TagHeaderView: View {
-    let tag: DocumentTag
+// MARK: - v4 canvas
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Circle()
-                .fill(Color(red: 1, green: 0.76, blue: 0.03))
-                .frame(width: 12, height: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tag").font(.caption).foregroundStyle(.secondary)
-                Text(tag.name).font(.title3.weight(.bold)).lineLimit(1)
-                if !tag.description.isEmpty {
-                    Text(tag.description).font(.footnote).foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .truncationMode(.tail)
+extension FolderContentsView {
+    /// The header of the canvas (Figma "Canvas header"): where the folder is, how the items
+    /// are shown and sorted, and "New document".
+    var canvasHeader: some View {
+        HStack(spacing: WrTheme.Space.s50) {
+            if let showSidebar {
+                WrIconButton("Show sidebar", systemImage: "sidebar.left", action: showSidebar)
+                    .accessibilityIdentifier("documents.showSidebar")
+            }
+            #if os(iOS)
+            // A finger can't count on the small crumbs alone: one step back, like the v4 "←"
+            // of the onboarding on the iPad.
+            if !path.isEmpty {
+                WrIconButton("Back", systemImage: "chevron.left") { path.removeLast() }
+                    .accessibilityIdentifier("documents.back")
+            }
+            #endif
+            canvasBreadcrumb
+            Spacer(minLength: WrTheme.Space.s100)
+            if viewModel.isSyncing {
+                WrSpinner(size: 14)
+                    .padding(.trailing, WrTheme.Space.s100)
+                    .accessibilityLabel("Syncing")
+            }
+            Menu {
+                Picker("View", selection: Bindable(settings).arrangement) {
+                    ForEach(DocumentsArrangement.allCases, id: \.self) { arrangement in
+                        Label(arrangement.title, systemImage: arrangement.systemImage).tag(arrangement)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                WrIconButtonLabel(systemImage: settings.arrangement.v4SystemImage, isSelected: true)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("View")
+            .accessibilityIdentifier("documents.arrangement")
+            Menu {
+                Picker("Sort by", selection: Bindable(settings).order) {
+                    ForEach(DocumentsOrder.allCases, id: \.self) { order in
+                        Label(order.title, systemImage: order.systemImage).tag(order)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                WrIconButtonLabel(systemImage: "arrow.up.arrow.down")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Sort by")
+            .accessibilityIdentifier("documents.order")
+            if isRealFolder {
+                WrIconButton("Folder options", systemImage: "ellipsis") { folderSheet = .options }
+                    .accessibilityIdentifier("documents.folderMenu")
+            }
+            if viewModel.canCreateItems {
+                WrIconButton("New folder", systemImage: "folder.badge.plus") { showsNewFolder = true }
+                    .accessibilityIdentifier("documents.newFolder")
+                Group {
+                    if isNarrowCanvas {
+                        // A portrait iPad beside the sidebar: the button keeps only its "+",
+                        // so the breadcrumb has room.
+                        Button(action: createDocument) {
+                            Image(systemName: "plus")
+                                .imageScale(.small)
+                        }
+                        .buttonStyle(WrButtonStyle(kind: .primary))
+                        .help("New document")
+                        .accessibilityLabel(Text("New document"))
+                    } else {
+                        WrButton("New document", systemImage: "plus", kind: .primary) { createDocument() }
+                    }
+                }
+                .fixedSize()
+                .padding(.leading, WrTheme.Space.s100)
+                .accessibilityIdentifier("documents.newDocument")
+            }
+        }
+        .padding(.leading, headerLeadingPadding)
+        .padding(.trailing, WrTheme.Space.s150)
+        .frame(height: WrTheme.Size.header)
+        .background(WrTheme.Colors.bgCanvas)
+    }
+
+    /// With the sidebar hidden, the traffic lights of the Mac window sit at the left of the
+    /// header. The iPad has none, and its icon buttons are already wider than they look.
+    private var headerLeadingPadding: CGFloat {
+        #if os(macOS)
+        showSidebar == nil ? WrTheme.Space.s200 : 72
+        #else
+        WrTheme.Space.s100
+        #endif
+    }
+
+    /// The actions of the canvas header in the navigation bar of the iPhone: Search on Home,
+    /// everything about the view in one menu, and New document (the compose button of Notes).
+    @ToolbarContentBuilder
+    var compactToolbar: some ToolbarContent {
+        if viewModel.isSyncing {
+            ToolbarItem(placement: .wrTrailing) {
+                WrSpinner(size: 14)
+                    .accessibilityLabel("Syncing")
+            }
+        }
+        if viewModel.isRoot, let openSearch {
+            ToolbarItem(placement: .wrTrailing) {
+                Button(action: openSearch) {
+                    Label("Search", systemImage: "magnifyingglass")
+                }
+                .accessibilityIdentifier("documents.search")
+            }
+        }
+        ToolbarItem(placement: .wrTrailing) {
+            // What the canvas header offers as buttons: creating and the folder first, like the
+            // "…" of Files, then how the items are shown, each choice in a submenu.
+            Menu {
+                if viewModel.canCreateItems {
+                    Button { showsNewFolder = true } label: {
+                        Label("New folder", systemImage: "folder.badge.plus")
+                    }
+                    .accessibilityIdentifier("documents.newFolder")
+                }
+                if isRealFolder {
+                    Button { folderSheet = .options } label: {
+                        Label("Folder options", systemImage: "folder")
+                    }
+                    .accessibilityIdentifier("documents.folderMenu")
+                }
+                if viewModel.canCreateItems || isRealFolder {
+                    Divider()
+                }
+                Picker(selection: Bindable(settings).arrangement) {
+                    ForEach(DocumentsArrangement.allCases, id: \.self) { arrangement in
+                        Label(arrangement.title, systemImage: arrangement.systemImage).tag(arrangement)
+                    }
+                } label: {
+                    Label("View", systemImage: settings.arrangement.v4SystemImage)
+                }
+                .pickerStyle(.menu)
+                Picker(selection: Bindable(settings).order) {
+                    ForEach(DocumentsOrder.allCases, id: \.self) { order in
+                        Label(order.title, systemImage: order.systemImage).tag(order)
+                    }
+                } label: {
+                    Label("Sort by", systemImage: "arrow.up.arrow.down")
+                }
+                .pickerStyle(.menu)
+            } label: {
+                Label("More", systemImage: "ellipsis")
+            }
+            .accessibilityIdentifier("documents.more")
+        }
+        if viewModel.canCreateItems {
+            ToolbarItem(placement: .wrTrailing) {
+                Button(action: createDocument) {
+                    Label("New document", systemImage: "square.and.pencil")
+                }
+                .accessibilityIdentifier("documents.newDocument")
+            }
+        }
+    }
+
+    private var isRealFolder: Bool { !viewModel.isRoot && !viewModel.isFavorites && !viewModel.isTag }
+
+    /// "Home  /  Work": each folder above this one goes back to it.
+    private var canvasBreadcrumb: some View {
+        HStack(spacing: 6) {
+            if viewModel.isRoot {
+                crumbText(String(localized: "Home"), isCurrent: true)
+            } else {
+                Button { navigate(toAncestor: nil) } label: { crumbText(String(localized: "Home"), isCurrent: false) }
+                    .buttonStyle(.plain)
+                ForEach(isRealFolder ? viewModel.ancestors : []) { folder in
+                    crumbSeparator
+                    Button { navigate(toAncestor: folder) } label: { crumbText(folder.displayTitle, isCurrent: false) }
+                        .buttonStyle(.plain)
+                }
+                crumbSeparator
+                crumbText(canvasTitle, isCurrent: true)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Folder path"))
+        .accessibilityIdentifier("documents.breadcrumb")
+    }
+
+    private func crumbText(_ title: String, isCurrent: Bool) -> some View {
+        Text(title)
+            .wrTextStyle(isCurrent ? .labelLarge : .bodyMedium)
+            .foregroundStyle(isCurrent ? WrTheme.Colors.textPrimary : WrTheme.Colors.textTertiary)
+            .lineLimit(1)
+    }
+
+    private var crumbSeparator: some View {
+        Text(verbatim: "/")
+            .wrTextStyle(.bodyMedium)
+            .foregroundStyle(WrTheme.Colors.textTertiary)
+            .accessibilityHidden(true)
+    }
+
+    /// The name of what the canvas shows.
+    var canvasTitle: String {
+        if viewModel.isRoot { return String(localized: "Home") }
+        if let tag = viewModel.tag { return "#\(tag.name)" }
+        return viewModel.folder?.displayTitle ?? title
+    }
+
+    /// The title, how many documents and folders there are, the folders as tiles and the
+    /// documents in the arrangement chosen; or the empty state.
+    var v4Content: some View {
+        let folders = viewModel.items.filter(\.isFolder)
+        let documents = viewModel.items.filter { !$0.isFolder }
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(canvasTitle)
+                .wrTextStyle(.displayMedium)
+                .foregroundStyle(WrTheme.Colors.textPrimary)
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("documents.folderTitle")
+            if !viewModel.isLoading || !viewModel.isEmpty {
+                countsText(folders: folders.count, documents: documents.count)
+                    .wrTextStyle(.bodySmall)
+                    .foregroundStyle(WrTheme.Colors.textTertiary)
+                    .padding(.top, 6)
+            }
+
+            if !folders.isEmpty {
+                WrSectionLabel("Folders")
+                    .padding(.top, 28)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: isCompact ? 150 : 200), spacing: WrTheme.Space.s150)], spacing: WrTheme.Space.s150) {
+                    ForEach(folders) { item in
+                        interactiveItem(item) {
+                            V4FolderTile(
+                                item: item,
+                                isDropTarget: dropTargetId == item.id,
+                                isSelected: viewModel.isSelected(item.id),
+                                onIconPick: { icon in changeIcon(of: item.id, to: icon) }
+                            )
+                        }
+                        .accessibilityIdentifier("folderTile.\(item.title)")
+                    }
+                }
+                .padding(.top, 10)
+            }
+
+            if !documents.isEmpty {
+                WrSectionLabel(documentsSectionTitle) {
+                    Text(settings.order.title)
+                        .wrTextStyle(.bodyXSmall)
+                        .foregroundStyle(WrTheme.Colors.textTertiary)
+                }
+                .padding(.top, folders.isEmpty ? 28 : 32)
+                v4Documents(documents)
+                    .padding(.top, 10)
+            }
+
+            if viewModel.isEmpty, !viewModel.isLoading, viewModel.errorMessage == nil {
+                v4EmptyState
+            }
+        }
+        .padding(.horizontal, canvasMargin)
+        .padding(.top, isCompact ? WrTheme.Space.s100 : WrTheme.Space.s200)
+        .padding(.bottom, WrTheme.Space.s500)
+    }
+
+    /// The side margin of the canvas content: 48 pt on the Mac and the iPad, the 16 pt of the
+    /// system lists on the iPhone.
+    /// A canvas beside the sidebar that is narrower than a Mac window ever gets (a portrait iPad).
+    var isNarrowCanvas: Bool { !isCompact && contentWidth > 0 && contentWidth < 640 }
+
+    /// A narrow canvas keeps 24 pt, so two columns of cards fit.
+    private var canvasMargin: CGFloat {
+        if isCompact { return WrTheme.Space.s200 }
+        return isNarrowCanvas ? WrTheme.Space.s300 : WrTheme.Space.s600
+    }
+
+    /// The iPhone has no sidebar beside the canvas to drag from.
+    private var emptyFolderDescription: LocalizedStringKey {
+        isCompact ? "Create a document to start writing." : "Create a document here or drag one in from the sidebar."
+    }
+
+    /// The narrowest document card: two columns on any iPhone, like the cards before v4.
+    /// In a narrow canvas 200 pt, so two columns fit beside a 320 pt sidebar.
+    private var minDocumentWidth: CGFloat { isCompact ? 150 : (isNarrowCanvas ? 200 : 220) }
+
+    /// "Recent" on Home sorted by the last edit, like the design; "Documents" otherwise.
+    private var documentsSectionTitle: LocalizedStringKey {
+        viewModel.isRoot && settings.order == .updated ? "Recent" : "Documents"
+    }
+
+    private func countsText(folders: Int, documents: Int) -> Text {
+        if folders == 0, documents == 0 { return Text("Empty") }
+        if folders == 0 { return Text("\(documents) documents") }
+        if documents == 0 { return Text("\(folders) folders") }
+        return Text("\(documents) documents") + Text(verbatim: " · ") + Text("\(folders) folders")
+    }
+
+    @ViewBuilder
+    private func v4Documents(_ documents: [FolderItem]) -> some View {
+        switch settings.arrangement {
+        case .list:
+            LazyVStack(spacing: WrTheme.Space.s50) {
+                ForEach(documents) { item in
+                    interactiveItem(item) {
+                        V4DocumentCard(item: item, style: .row, isDropTarget: false, isSelected: viewModel.isSelected(item.id), showsSyncState: viewModel.showsSyncState)
+                    }
                 }
             }
-            Spacer()
+        case .grid:
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: minDocumentWidth), spacing: gridSpacing)], spacing: gridSpacing) {
+                ForEach(documents) { item in
+                    interactiveItem(item) {
+                        V4DocumentCard(item: item, style: .grid, isDropTarget: false, isSelected: viewModel.isSelected(item.id), showsSyncState: viewModel.showsSyncState)
+                    }
+                }
+            }
+        case .staggeredGrid:
+            HStack(alignment: .top, spacing: gridSpacing) {
+                ForEach(Array(v4StaggeredColumns(documents).enumerated()), id: \.offset) { _, column in
+                    LazyVStack(spacing: gridSpacing) {
+                        ForEach(column) { item in
+                            interactiveItem(item) {
+                                V4DocumentCard(item: item, style: .staggered, isDropTarget: false, isSelected: viewModel.isSelected(item.id), showsSyncState: viewModel.showsSyncState)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        .padding(.horizontal)
-        .padding(.top, 12)
-        .accessibilityIdentifier("tagHeader")
+    }
+
+    /// The gap between document cards: 16 pt, 12 on the iPhone where two columns share 360 pt.
+    private var gridSpacing: CGFloat { isCompact ? WrTheme.Space.s150 : WrTheme.Space.s200 }
+
+    private func v4StaggeredColumns(_ items: [FolderItem]) -> [[FolderItem]] {
+        let minWidth = minDocumentWidth
+        let spacing = gridSpacing
+        let count = max(2, Int((contentWidth - 2 * canvasMargin + spacing) / (minWidth + spacing)))
+        var columns = Array(repeating: [FolderItem](), count: count)
+        var heights = Array(repeating: 0, count: count)
+        for item in items {
+            let shortest = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            columns[shortest].append(item)
+            heights[shortest] += item.estimatedStaggeredHeight
+        }
+        return columns
+    }
+
+    /// `v4/EmptyState` of a folder, of the favorites and of a tag. An empty folder takes the
+    /// documents and folders dragged from the sidebar.
+    @ViewBuilder
+    private var v4EmptyState: some View {
+        if viewModel.isTag {
+            WrEmptyState(systemImage: "number", title: "No documents carry this tag yet.")
+        } else if viewModel.isFavorites {
+            WrEmptyState(systemImage: "star", title: "No favorites yet", description: "Documents you mark as favorite show up here.")
+        } else if let folder = viewModel.folder, isRealFolder {
+            WrEmptyState(
+                systemImage: "folder",
+                title: "This folder is empty",
+                description: emptyFolderDescription
+            ) {
+                WrButton("New document", systemImage: "plus", kind: .primary) { createDocument() }
+            }
+            .background(
+                dropTargetId == folder.id ? WrTheme.Colors.accentSubtle : .clear,
+                in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg)
+            )
+            .dropDestination(for: String.self) { payloads, _ in
+                guard let payload = payloads.first else { return false }
+                Task {
+                    if await viewModel.move(payload, into: folder) {
+                        movedCount += 1
+                        onItemsChange()
+                    }
+                }
+                return true
+            } isTargeted: { targeted in
+                dropTargetId = targeted ? folder.id : nil
+            }
+            .padding(.top, WrTheme.Space.s300)
+        } else {
+            WrEmptyState(systemImage: "doc.text", title: "No documents yet", description: "Create a document to start writing.") {
+                WrButton("New document", systemImage: "plus", kind: .primary) { createDocument() }
+            }
+            .padding(.top, WrTheme.Space.s300)
+        }
     }
 }
+
+extension DocumentsArrangement {
+    /// The icon of the view button of the v4 canvas.
+    var v4SystemImage: String {
+        switch self {
+        case .list: "list.bullet"
+        case .grid: "square.grid.2x2"
+        case .staggeredGrid: "rectangle.3.group"
+        }
+    }
+}
+
+/// A folder of the v4 canvas (Figma "Folder tile"): its icon, name and how many items it holds.
+struct V4FolderTile: View {
+    let item: FolderItem
+    let isDropTarget: Bool
+    let isSelected: Bool
+    var onIconPick: ((IconInfo?) -> Void)?
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: WrTheme.Space.s150) {
+            if case .folder(let folder) = item {
+                Group {
+                    if let onIconPick {
+                        FolderIconButton(icon: folder.icon, isDropTarget: isDropTarget, onPick: onIconPick)
+                    } else {
+                        FolderIconImage(icon: folder.icon, isDropTarget: isDropTarget)
+                    }
+                }
+                .font(.system(size: 16))
+                .foregroundStyle(WrTheme.Colors.iconSecondary)
+                .frame(width: 20, height: 20)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(folder.displayTitle)
+                        .wrTextStyle(.labelLarge)
+                        .foregroundStyle(WrTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                    Text("\(folder.itemCount) items")
+                        .wrTextStyle(.bodyXSmall)
+                        .foregroundStyle(WrTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(WrTheme.Colors.accent)
+                    .transition(.scale.combined(with: .opacity))
+            } else if item.isFavorite {
+                Image(systemName: "star")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(WrTheme.Colors.iconSecondary)
+                    .accessibilityLabel("Favorite")
+            }
+        }
+        .padding(.leading, WrTheme.Space.s150)
+        .padding(.trailing, WrTheme.Space.s200)
+        .frame(height: 60)
+        .modifier(V4CardChrome(
+            isHighlighted: isDropTarget || isSelected,
+            isHovered: isHovered,
+            background: WrTheme.Colors.bgCanvas
+        ))
+        .scaleEffect(isDropTarget ? 1.03 : 1)
+        .onHover { isHovered = $0 }
+        .animation(.snappy, value: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A document of the v4 canvas (Figma "Document card"): title, preview and when it was edited,
+/// with the favorite star; or, in the list arrangement, the same on one row.
+struct V4DocumentCard: View {
+    let item: FolderItem
+    let style: ItemCard.Style
+    let isDropTarget: Bool
+    let isSelected: Bool
+    var showsSyncState = false
+    @State private var isHovered = false
+
+    var body: some View {
+        Group {
+            if style == .row { row } else { card }
+        }
+        .modifier(V4CardChrome(
+            isHighlighted: isDropTarget || isSelected,
+            isHovered: isHovered,
+            background: WrTheme.Colors.bgSubtle
+        ))
+        .overlay(alignment: style == .row ? .trailing : .topTrailing) {
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(WrTheme.Colors.accent)
+                    .padding(WrTheme.Space.s150)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .onHover { isHovered = $0 }
+        .animation(.snappy, value: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var document: WrDocument? {
+        if case .document(let document) = item { document } else { nil }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s100) {
+            Text(document?.displayTitle ?? "")
+                .wrTextStyle(.headingSmall)
+                .foregroundStyle(WrTheme.Colors.textPrimary)
+                .lineLimit(style == .staggered ? 3 : 1)
+                .multilineTextAlignment(.leading)
+            if let preview = document?.preview, !preview.isEmpty {
+                Text(preview)
+                    .wrTextStyle(.bodySmall)
+                    .foregroundStyle(WrTheme.Colors.textSecondary)
+                    .lineLimit(style == .staggered ? 10 : 3)
+                    .multilineTextAlignment(.leading)
+            }
+            if style == .grid {
+                Spacer(minLength: 0)
+            }
+            meta
+        }
+        .padding(.horizontal, WrTheme.Space.s200)
+        .padding(.top, WrTheme.Space.s200)
+        .padding(.bottom, WrTheme.Space.s150)
+        .frame(maxWidth: .infinity, minHeight: style == .grid ? 156 : nil, maxHeight: style == .grid ? 156 : nil, alignment: .topLeading)
+    }
+
+    private var row: some View {
+        HStack(spacing: WrTheme.Space.s150) {
+            Text(document?.displayTitle ?? "")
+                .wrTextStyle(.labelLarge)
+                .foregroundStyle(WrTheme.Colors.textPrimary)
+                .lineLimit(1)
+            if let preview = document?.preview, !preview.isEmpty {
+                Text(preview)
+                    .wrTextStyle(.bodySmall)
+                    .foregroundStyle(WrTheme.Colors.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: WrTheme.Space.s100)
+            meta
+                .fixedSize()
+                .opacity(isSelected ? 0 : 1)
+        }
+        .padding(.horizontal, WrTheme.Space.s200)
+        .frame(height: 44)
+    }
+
+    /// When it was edited, whether it still has to be sent and the favorite star.
+    private var meta: some View {
+        HStack(spacing: WrTheme.Space.s50) {
+            if let document, document.lastUpdatedAt > 0 {
+                Text(document.lastUpdatedDate, format: .relative(presentation: .named))
+                    .wrTextStyle(.bodyXSmall)
+                    .foregroundStyle(WrTheme.Colors.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if showsSyncState, document?.isOutdated == true {
+                Image(systemName: "icloud.and.arrow.up")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(WrTheme.Colors.iconTertiary)
+                    .accessibilityLabel("Not synced")
+            }
+            if item.isFavorite, !(isSelected && style != .row) {
+                Image(systemName: "star")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(WrTheme.Colors.iconSecondary)
+                    .accessibilityLabel("Favorite")
+            }
+        }
+    }
+}
+
+/// The border and background of the v4 tiles and cards; accent while selected or under a drag.
+private struct V4CardChrome: ViewModifier {
+    let isHighlighted: Bool
+    let isHovered: Bool
+    let background: Color
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                isHighlighted ? WrTheme.Colors.accentSubtle : background,
+                in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: WrTheme.Radius.lg)
+                    .strokeBorder(
+                        isHighlighted ? WrTheme.Colors.accent : (isHovered ? WrTheme.Colors.borderDefault : WrTheme.Colors.borderSubtle),
+                        lineWidth: isHighlighted ? 2 : 1
+                    )
+            }
+            .contentShape(RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
+    }
+}
+
+/// Notices when the big title of the canvas has scrolled under the navigation bar, so the bar
+/// can show it instead, like a large title of the system. Without iOS 18 the bar stays empty.
+private struct TitleUnderBarReader: ViewModifier {
+    @Binding var isUnder: Bool
+    let enabled: Bool
+
+    /// About where the baseline of the 40 pt title line leaves the top of the content.
+    private static let threshold: CGFloat = 36
+
+    func body(content: Content) -> some View {
+        if enabled {
+            if #available(iOS 18, macOS 15, *) {
+                content.onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > Self.threshold
+                } action: { _, isUnder in
+                    self.isUnder = isUnder
+                }
+            } else {
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// The surface the folders and documents sit on. Mac and iPad: the v4 canvas, a rounded card on
+/// the app background next to the sidebar. iPhone: the whole screen in the canvas color, since
+/// an inset card would only take width from two columns of cards.
+private struct CanvasChrome: ViewModifier {
+    let isCompact: Bool
+    let insetsLeading: Bool
+
+    func body(content: Content) -> some View {
+        if isCompact {
+            content.background(WrTheme.Colors.bgCanvas)
+        } else {
+            content.wrCanvas(insetsLeading: insetsLeading)
+        }
+    }
+}
+
+#if os(iOS)
+/// Turns the swipe from the left edge back on for a screen whose navigation bar is hidden:
+/// UIKit only allows it while the bar's back button is there.
+private struct EdgeSwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = self
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+#endif

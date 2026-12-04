@@ -16,6 +16,9 @@ public extension EnvironmentValues {
     @Entry var wrOnboardingCrowdedByKeyboard: Bool = false
     /// Where a phone's onboarding step keeps the bottom of its main action (`wrKeyboardAnchor()`).
     @Entry var wrKeyboardAnchorBox: WrKeyboardAnchorBox? = nil
+    /// True where folder and document icons are all drawn in the icon gray, whatever color was
+    /// picked for them, like the tree of the v4 sidebar.
+    @Entry var wrMonochromeIcons: Bool = false
 }
 
 public extension View {
@@ -1219,7 +1222,7 @@ public struct WrEmptyState<Actions: View>: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(WrTheme.Colors.iconSecondary)
                 .frame(width: 48, height: 48)
-                .background(WrTheme.Colors.bgHover, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
+                .background(WrTheme.Colors.bgSubtle, in: RoundedRectangle(cornerRadius: WrTheme.Radius.lg))
                 .padding(.bottom, WrTheme.Space.s100)
             Text(title)
                 .wrTextStyle(.headingSmall)

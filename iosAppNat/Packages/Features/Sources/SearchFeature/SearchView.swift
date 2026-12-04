@@ -186,6 +186,7 @@ struct SearchView: View {
             .navigationTitle("Search")
             .searchable(text: $viewModel.query, prompt: "Search documents")
             .searchFieldFocused($isSearchFocused)
+            .searchKeepsBar()
             .autocorrectionDisabled()
             // The shortcut brought the search up: the cursor goes in the field. On the Mac the
             // screen itself is the search, so showing it does the same (a turn later, once the
@@ -193,6 +194,10 @@ struct SearchView: View {
             .onChange(of: searchFocusRequest) { _, _ in focusField() }
             #if os(macOS)
             .onAppear { focusField() }
+            #else
+            // Opened by the search button of Home (iPhone): the screen is new, so the request
+            // arrives already raised and `onChange` never sees it.
+            .onAppear { if searchFocusRequest > 0 { focusField() } }
             #endif
             .task(id: viewModel.trimmedQuery) {
                 await viewModel.search()
@@ -299,6 +304,21 @@ struct SearchView: View {
 }
 
 private extension View {
+    /// While the field is active the bar keeps its title and the way back to the sidebar
+    /// (iPhone), instead of the system hiding it and leaving only the cancel button.
+    @ViewBuilder
+    func searchKeepsBar() -> some View {
+        #if os(iOS)
+        if #available(iOS 17.1, *) {
+            searchPresentationToolbarBehavior(.avoidHidingContent)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     /// `searchFocused`, where the system has it (iOS 18, macOS 15); older systems keep the
     /// field as it is.
     @ViewBuilder
