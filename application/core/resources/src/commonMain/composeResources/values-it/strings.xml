@@ -487,12 +487,12 @@
   <string name="v4_confirm_email">Conferma la tua email</string>
   <string name="v4_confirm_email_subtitle">Inserisci il codice che abbiamo inviato a %1$s.</string>
   <string name="v4_confirmation_code">Codice di conferma</string>
-  <string name="v4_forgot_subtitle">Inserisci l\'email del tuo account e ti invieremo un codice.</string>
+  <string name="v4_forgot_subtitle">Inserisci l'email del tuo account e ti invieremo un codice.</string>
   <string name="v4_check_inbox">Controlla la tua posta</string>
   <string name="v4_forgot_code_subtitle">Se %1$s ha un account, abbiamo inviato un codice a questo indirizzo.</string>
   <string name="v4_reset_password_action">Reimposta password</string>
   <string name="v4_paywall_title">Abbonati per usare il tuo account cloud</string>
-  <string name="v4_paywall_checking">Verifica dell\'abbonamento in corso…</string>
+  <string name="v4_paywall_checking">Verifica dell'abbonamento in corso…</string>
   <string name="v4_sign_out">Esci</string>
   <string name="v4_sign_out_question">Uscire da Writeopia?</string>
   <string name="v4_try_again">Riprova</string>

@@ -474,7 +474,7 @@
   <string name="v4_welcome_back_subtitle">Sign in to sync your documents across devices.</string>
   <string name="v4_or">or</string>
   <string name="v4_new_to_writeopia">New to Writeopia?</string>
-  <string name="v4_register_email_subtitle">First, verify your email. We\'ll send you a code.</string>
+  <string name="v4_register_email_subtitle">First, verify your email. We'll send you a code.</string>
   <string name="v4_send_code">Send code</string>
   <string name="v4_verify_email">Verify your email</string>
   <string name="v4_register_code_subtitle">If %1$s can be used to register, we sent a code to it.</string>
@@ -487,7 +487,7 @@
   <string name="v4_confirm_email">Confirm your email</string>
   <string name="v4_confirm_email_subtitle">Enter the code we sent to %1$s.</string>
   <string name="v4_confirmation_code">Confirmation code</string>
-  <string name="v4_forgot_subtitle">Enter the email of your account and we\'ll send you a code.</string>
+  <string name="v4_forgot_subtitle">Enter the email of your account and we'll send you a code.</string>
   <string name="v4_check_inbox">Check your inbox</string>
   <string name="v4_forgot_code_subtitle">If %1$s has an account, we sent a code to it.</string>
   <string name="v4_reset_password_action">Reset password</string>
@@ -501,10 +501,10 @@
   <string name="v4_loading_workspaces">Loading your workspaces…</string>
   <string name="v4_new_workspace">New workspace</string>
   <string name="v4_new_workspace_message">Create a team workspace and invite people to it from Settings.</string>
-  <string name="v4_no_team_title">You\'re not in any team yet</string>
+  <string name="v4_no_team_title">You're not in any team yet</string>
   <string name="v4_bringing_documents">Bringing your documents…</string>
   <string name="v4_sync_subtitle">Your documents are being brought to this device. You can start writing while the rest arrives.</string>
-  <string name="v4_sync_failed_title">The sync didn\'t finish</string>
+  <string name="v4_sync_failed_title">The sync didn't finish</string>
   <string name="v4_sync_failed_subtitle">It will be tried again when you open your documents.</string>
   <string name="v4_continue">Continue</string>
   <string name="v4_show_password">Show password</string>
