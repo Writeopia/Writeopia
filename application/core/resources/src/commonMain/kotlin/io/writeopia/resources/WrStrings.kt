@@ -13,6 +13,56 @@ import writeopia.application.core.resources.generated.resources.claude_code_comm
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
+import writeopia.application.core.resources.generated.resources.v4_back
+import writeopia.application.core.resources.generated.resources.v4_choose_space_subtitle
+import writeopia.application.core.resources.generated.resources.v4_private_space
+import writeopia.application.core.resources.generated.resources.v4_open_space
+import writeopia.application.core.resources.generated.resources.v4_private_space_description
+import writeopia.application.core.resources.generated.resources.v4_open_space_description
+import writeopia.application.core.resources.generated.resources.v4_status_offline
+import writeopia.application.core.resources.generated.resources.v4_status_connected
+import writeopia.application.core.resources.generated.resources.v4_enter_private_space
+import writeopia.application.core.resources.generated.resources.v4_enter_open_space
+import writeopia.application.core.resources.generated.resources.v4_no_account_needed
+import writeopia.application.core.resources.generated.resources.v4_sign_in_or_create
+import writeopia.application.core.resources.generated.resources.v4_welcome_back
+import writeopia.application.core.resources.generated.resources.v4_welcome_back_subtitle
+import writeopia.application.core.resources.generated.resources.v4_or
+import writeopia.application.core.resources.generated.resources.v4_new_to_writeopia
+import writeopia.application.core.resources.generated.resources.v4_register_email_subtitle
+import writeopia.application.core.resources.generated.resources.v4_send_code
+import writeopia.application.core.resources.generated.resources.v4_verify_email
+import writeopia.application.core.resources.generated.resources.v4_register_code_subtitle
+import writeopia.application.core.resources.generated.resources.v4_code
+import writeopia.application.core.resources.generated.resources.v4_verify_code
+import writeopia.application.core.resources.generated.resources.v4_resend_code
+import writeopia.application.core.resources.generated.resources.v4_resend_code_in
+import writeopia.application.core.resources.generated.resources.v4_register_details_subtitle
+import writeopia.application.core.resources.generated.resources.v4_team_workspace_name
+import writeopia.application.core.resources.generated.resources.v4_confirm_email
+import writeopia.application.core.resources.generated.resources.v4_confirm_email_subtitle
+import writeopia.application.core.resources.generated.resources.v4_confirmation_code
+import writeopia.application.core.resources.generated.resources.v4_forgot_subtitle
+import writeopia.application.core.resources.generated.resources.v4_check_inbox
+import writeopia.application.core.resources.generated.resources.v4_forgot_code_subtitle
+import writeopia.application.core.resources.generated.resources.v4_reset_password_action
+import writeopia.application.core.resources.generated.resources.v4_paywall_title
+import writeopia.application.core.resources.generated.resources.v4_paywall_checking
+import writeopia.application.core.resources.generated.resources.v4_sign_out
+import writeopia.application.core.resources.generated.resources.v4_sign_out_question
+import writeopia.application.core.resources.generated.resources.v4_try_again
+import writeopia.application.core.resources.generated.resources.v4_choose_workspace
+import writeopia.application.core.resources.generated.resources.v4_choose_workspace_subtitle
+import writeopia.application.core.resources.generated.resources.v4_loading_workspaces
+import writeopia.application.core.resources.generated.resources.v4_new_workspace
+import writeopia.application.core.resources.generated.resources.v4_new_workspace_message
+import writeopia.application.core.resources.generated.resources.v4_no_team_title
+import writeopia.application.core.resources.generated.resources.v4_workspace_documents
+import writeopia.application.core.resources.generated.resources.v4_bringing_documents
+import writeopia.application.core.resources.generated.resources.v4_sync_subtitle
+import writeopia.application.core.resources.generated.resources.v4_sync_failed_title
+import writeopia.application.core.resources.generated.resources.v4_sync_failed_subtitle
+import writeopia.application.core.resources.generated.resources.v4_continue
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
 import writeopia.application.core.resources.generated.resources.settings_tags
@@ -1769,4 +1819,156 @@ object WrStrings {
 
     @Composable
     fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
+
+    // v4 onboarding (Android), the same copy as the native Apple apps.
+
+    @Composable
+    fun v4Back() = stringResource(Res.string.v4_back)
+
+    @Composable
+    fun v4ChooseSpaceSubtitle() = stringResource(Res.string.v4_choose_space_subtitle)
+
+    @Composable
+    fun v4PrivateSpace() = stringResource(Res.string.v4_private_space)
+
+    @Composable
+    fun v4OpenSpace() = stringResource(Res.string.v4_open_space)
+
+    @Composable
+    fun v4PrivateSpaceDescription() = stringResource(Res.string.v4_private_space_description)
+
+    @Composable
+    fun v4OpenSpaceDescription() = stringResource(Res.string.v4_open_space_description)
+
+    @Composable
+    fun v4StatusOffline() = stringResource(Res.string.v4_status_offline)
+
+    @Composable
+    fun v4StatusConnected() = stringResource(Res.string.v4_status_connected)
+
+    @Composable
+    fun v4EnterPrivateSpace() = stringResource(Res.string.v4_enter_private_space)
+
+    @Composable
+    fun v4EnterOpenSpace() = stringResource(Res.string.v4_enter_open_space)
+
+    @Composable
+    fun v4NoAccountNeeded() = stringResource(Res.string.v4_no_account_needed)
+
+    @Composable
+    fun v4SignInOrCreate() = stringResource(Res.string.v4_sign_in_or_create)
+
+    @Composable
+    fun v4WelcomeBack() = stringResource(Res.string.v4_welcome_back)
+
+    @Composable
+    fun v4WelcomeBackSubtitle() = stringResource(Res.string.v4_welcome_back_subtitle)
+
+    @Composable
+    fun v4Or() = stringResource(Res.string.v4_or)
+
+    @Composable
+    fun v4NewToWriteopia() = stringResource(Res.string.v4_new_to_writeopia)
+
+    @Composable
+    fun v4RegisterEmailSubtitle() = stringResource(Res.string.v4_register_email_subtitle)
+
+    @Composable
+    fun v4SendCode() = stringResource(Res.string.v4_send_code)
+
+    @Composable
+    fun v4VerifyEmail() = stringResource(Res.string.v4_verify_email)
+
+    @Composable
+    fun v4RegisterCodeSubtitle(arg1: String) = stringResource(Res.string.v4_register_code_subtitle, arg1)
+
+    @Composable
+    fun v4Code() = stringResource(Res.string.v4_code)
+
+    @Composable
+    fun v4VerifyCode() = stringResource(Res.string.v4_verify_code)
+
+    @Composable
+    fun v4ResendCode() = stringResource(Res.string.v4_resend_code)
+
+    @Composable
+    fun v4ResendCodeIn(arg1: Int) = stringResource(Res.string.v4_resend_code_in, arg1)
+
+    @Composable
+    fun v4RegisterDetailsSubtitle(arg1: String) = stringResource(Res.string.v4_register_details_subtitle, arg1)
+
+    @Composable
+    fun v4TeamWorkspaceName() = stringResource(Res.string.v4_team_workspace_name)
+
+    @Composable
+    fun v4ConfirmEmail() = stringResource(Res.string.v4_confirm_email)
+
+    @Composable
+    fun v4ConfirmEmailSubtitle(arg1: String) = stringResource(Res.string.v4_confirm_email_subtitle, arg1)
+
+    @Composable
+    fun v4ConfirmationCode() = stringResource(Res.string.v4_confirmation_code)
+
+    @Composable
+    fun v4ForgotSubtitle() = stringResource(Res.string.v4_forgot_subtitle)
+
+    @Composable
+    fun v4CheckInbox() = stringResource(Res.string.v4_check_inbox)
+
+    @Composable
+    fun v4ForgotCodeSubtitle(arg1: String) = stringResource(Res.string.v4_forgot_code_subtitle, arg1)
+
+    @Composable
+    fun v4ResetPasswordAction() = stringResource(Res.string.v4_reset_password_action)
+
+    @Composable
+    fun v4PaywallTitle() = stringResource(Res.string.v4_paywall_title)
+
+    @Composable
+    fun v4PaywallChecking() = stringResource(Res.string.v4_paywall_checking)
+
+    @Composable
+    fun v4SignOut() = stringResource(Res.string.v4_sign_out)
+
+    @Composable
+    fun v4SignOutQuestion() = stringResource(Res.string.v4_sign_out_question)
+
+    @Composable
+    fun v4TryAgain() = stringResource(Res.string.v4_try_again)
+
+    @Composable
+    fun v4ChooseWorkspace() = stringResource(Res.string.v4_choose_workspace)
+
+    @Composable
+    fun v4ChooseWorkspaceSubtitle() = stringResource(Res.string.v4_choose_workspace_subtitle)
+
+    @Composable
+    fun v4LoadingWorkspaces() = stringResource(Res.string.v4_loading_workspaces)
+
+    @Composable
+    fun v4NewWorkspace() = stringResource(Res.string.v4_new_workspace)
+
+    @Composable
+    fun v4NewWorkspaceMessage() = stringResource(Res.string.v4_new_workspace_message)
+
+    @Composable
+    fun v4NoTeamTitle() = stringResource(Res.string.v4_no_team_title)
+
+    @Composable
+    fun v4WorkspaceDocuments(arg1: String, arg2: Int) = stringResource(Res.string.v4_workspace_documents, arg1, arg2)
+
+    @Composable
+    fun v4BringingDocuments() = stringResource(Res.string.v4_bringing_documents)
+
+    @Composable
+    fun v4SyncSubtitle() = stringResource(Res.string.v4_sync_subtitle)
+
+    @Composable
+    fun v4SyncFailedTitle() = stringResource(Res.string.v4_sync_failed_title)
+
+    @Composable
+    fun v4SyncFailedSubtitle() = stringResource(Res.string.v4_sync_failed_subtitle)
+
+    @Composable
+    fun v4Continue() = stringResource(Res.string.v4_continue)
 }
