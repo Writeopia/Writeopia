@@ -49,10 +49,15 @@ public final class LocalAiConfigController {
         case closed
         case detecting
         case selecting(LocalAiAutoConfig, [ProviderInfo])
+        /// The chosen model is downloading with the wizard still open; the choices stay shown.
+        case downloading(LocalAiAutoConfig, [ProviderInfo], providerURL: URL, tier: LocalAiAutoConfig.ModelTier)
         case error(WizardError)
     }
 
     public static let suggestedModels = ["deepseek-r1:7b", "llama3.2"]
+
+    /// The least time between two redraws of the download progress.
+    static let progressInterval: Duration = .milliseconds(250)
 
     public private(set) var url: URL
     public private(set) var selectedModel: String?
@@ -67,6 +72,8 @@ public final class LocalAiConfigController {
     @ObservationIgnored private var modelsTask: Task<Void, Never>?
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
     @ObservationIgnored private var urlEditTask: Task<Void, Never>?
+    /// The provider and model saved before the wizard's download, put back if it's cancelled.
+    @ObservationIgnored private var beforeWizardDownload: (url: URL, model: String?)?
 
     public init(
         url: URL,
@@ -99,8 +106,10 @@ public final class LocalAiConfigController {
         modelsTask = Task { await loadModels() }
     }
 
-    public func loadModels() async {
-        models = .loading
+    /// Asks the server for its models. `showsLoading` false keeps what is shown until the answer
+    /// comes, for the quiet checks while the server isn't running.
+    public func loadModels(showsLoading: Bool = true) async {
+        if showsLoading { models = .loading }
         do {
             let installed = try await makeAPI(url).models().map(\.model)
             guard !Task.isCancelled else { return }
@@ -144,20 +153,35 @@ public final class LocalAiConfigController {
         download = .loading
         downloadTask = Task {
             do {
+                var shownAt = ContinuousClock.now
                 for try await progress in makeAPI(url).pull(model: model) {
-                    download = .loaded(DownloadProgress(
+                    let next = DownloadProgress(
                         model: model,
                         status: progress.status ?? "",
                         completed: progress.completed,
                         total: progress.total
-                    ))
+                    )
+                    // Ollama sends many lines a second: the bar and the size are redrawn a few
+                    // times a second only (D4), and right away when the step or layer changes.
+                    let now = ContinuousClock.now
+                    if let shown = download.value,
+                       shown.status == next.status, shown.total == next.total,
+                       now - shownAt < Self.progressInterval {
+                        continue
+                    }
+                    shownAt = now
+                    download = .loaded(next)
                 }
                 guard !Task.isCancelled else { return }
                 download = .idle
                 await loadModels()
-                if selectedModel == nil || selectedModel?.isEmpty == true {
-                    select(model: model)
+                // The model just downloaded becomes the choice when the current one can't
+                // answer (none, or one that isn't installed, e.g. after deleting it).
+                if !isConfigured {
+                    select(model: installedName(of: model))
                 }
+                // The wizard was left open on the download: it's done.
+                if case .downloading = wizard { wizard = .closed }
                 onComplete()
             } catch is CancellationError {
                 download = .idle
@@ -168,6 +192,13 @@ public final class LocalAiConfigController {
                 }
             }
         }
+    }
+
+    /// The name the server lists for a model asked by `name`: Ollama installs "all-minilm" as
+    /// "all-minilm:latest", and a choice must be the listed name to count as installed.
+    func installedName(of name: String) -> String {
+        guard let installed = models.value, !installed.contains(name), !name.contains(":") else { return name }
+        return installed.first { $0 == "\(name):latest" } ?? name
     }
 
     public func delete(model: String) {
@@ -214,14 +245,41 @@ public final class LocalAiConfigController {
         }
     }
 
-    /// Saves the provider and the model, starts downloading it and closes the wizard.
+    /// Saves the provider and the model and starts downloading it. The wizard stays open on
+    /// the download and closes when it ends; closing it earlier leaves the download running.
     public func confirmWizard(providerURL: URL, tier: LocalAiAutoConfig.ModelTier, onDownloadStarted: () -> Void = {}) {
+        beforeWizardDownload = (url, selectedModel)
         set(url: providerURL)
         selectedModel = tier.modelName
         onChange(url, selectedModel)
-        wizard = .closed
+        if case .selecting(let config, let providers) = wizard {
+            wizard = .downloading(config, providers, providerURL: providerURL, tier: tier)
+        } else {
+            wizard = .closed
+        }
         download(model: tier.modelName)
         onDownloadStarted()
+    }
+
+    /// Stops the download of the wizard and goes back to the choices. Cancelling the request
+    /// closes the connection, which makes Ollama stop the transfer (it keeps the part already
+    /// downloaded and resumes it on the next pull). The model being downloaded isn't there, so
+    /// the provider and model chosen before the wizard come back.
+    public func cancelWizardDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+        download = .idle
+        if case .downloading(let config, let providers, _, _) = wizard {
+            wizard = .selecting(config, providers)
+            if let before = beforeWizardDownload {
+                set(url: before.url)
+                if selectedModel != before.model {
+                    selectedModel = before.model
+                    onChange(url, selectedModel)
+                }
+            }
+        }
+        beforeWizardDownload = nil
     }
 
     public func closeWizard() {

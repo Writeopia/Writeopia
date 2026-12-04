@@ -82,43 +82,48 @@ public struct EmailConfirmationView: View {
         _viewModel = State(initialValue: EmailConfirmationViewModel(email: email, session: session))
     }
 
+    @FocusState private var isFocused: Bool
+
     public var body: some View {
         NavigationStack {
-            AuthFormContainer(
+            AuthStepScreen(
                 title: "Confirm your email",
-                subtitle: "Enter the code we sent to \(viewModel.email)."
+                subtitle: Text("Enter the code we sent to \(viewModel.email)."),
+                back: ("Back to sign in", viewModel.cancel)
             ) {
-                #if os(macOS)
-                WrBackButton("Back to sign in", action: viewModel.cancel)
-                #endif
-
-                WrTextField("Confirmation code", text: $viewModel.code, systemImage: "number", kind: .code)
-                    .accessibilityIdentifier("confirm.code")
+                AuthField("Confirmation code") {
+                    WrTextField("Confirmation code", text: $viewModel.code, systemImage: "number", kind: .code)
+                        .focused($isFocused)
+                        .submitLabel(.done)
+                        .onSubmit(confirm)
+                        .accessibilityIdentifier("confirm.code")
+                } trailing: {
+                    ResendButton(cooldown: viewModel.resendCooldown) {
+                        Task { await viewModel.resend() }
+                    }
+                }
 
                 WrErrorText(viewModel.errorMessage)
 
                 if let info = viewModel.infoMessage {
                     Text(info)
-                        .font(.footnote)
-                        .foregroundStyle(WrColors.textLighter)
+                        .wrTextStyle(.bodySmall)
+                        .foregroundStyle(WrTheme.Colors.textTertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-
-                WrPrimaryButton("Confirm", isLoading: viewModel.isLoading) {
-                    Task { await viewModel.confirm() }
-                }
-                .disabled(!viewModel.canConfirm)
-
-                ResendButton(cooldown: viewModel.resendCooldown) {
-                    Task { await viewModel.resend() }
-                }
+            } footer: {
+                WrPrimaryButton("Confirm", isLoading: viewModel.isLoading, action: confirm)
+                    .disabled(!viewModel.canConfirm)
+                    .accessibilityIdentifier("confirm.submit")
             }
-            .background(WrColors.background)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Back to sign in", action: viewModel.cancel)
-                }
-            }
+            .defaultFocus($isFocused, true)
+            .animation(.default, value: viewModel.errorMessage)
         }
+    }
+
+    private func confirm() {
+        guard viewModel.canConfirm else { return }
+        isFocused = false
+        Task { await viewModel.confirm() }
     }
 }

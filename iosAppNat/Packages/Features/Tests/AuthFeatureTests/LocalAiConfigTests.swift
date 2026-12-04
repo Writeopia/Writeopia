@@ -10,6 +10,8 @@ private final class FakeOllama: HTTPTransport, LineStreamingTransport {
     var installed: [String: [String]]
     var pullLines: [String] = [#"{"status":"pulling","total":10,"completed":5}"#, #"{"status":"success"}"#]
     private(set) var pulled: [String] = []
+    /// Like Ollama: a model pulled without a tag is installed as "<name>:latest".
+    var installsWithTag = false
 
     init(_ installed: [String: [String]]) {
         self.installed = installed
@@ -29,7 +31,7 @@ private final class FakeOllama: HTTPTransport, LineStreamingTransport {
         let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
         let model = body["model"] as! String
         pulled.append(model)
-        installed[host(request), default: []].append(model)
+        installed[host(request), default: []].append(installsWithTag && !model.contains(":") ? "\(model):latest" : model)
         let lines = pullLines
         return (200, AsyncThrowingStream { continuation in
             lines.forEach { continuation.yield($0) }
@@ -101,17 +103,41 @@ private func settle() async {
         var started = false
         controller.confirmWizard(providerURL: providers[1].url, tier: config.defaultTier!) { started = true }
         #expect(started)
-        #expect(controller.wizard == .closed)
+        // The wizard stays open on the download, with the choices kept.
+        #expect(controller.wizard == .downloading(config, providers, providerURL: providers[1].url, tier: config.defaultTier!))
         #expect(controller.url == OllamaAPI.llmmanURL)
         #expect(controller.selectedModel == "gpt-oss:20b")
         await settle()
 
+        #expect(controller.wizard == .closed)
         #expect(ollama.pulled == ["gpt-oss:20b"])
         #expect(controller.download == .idle)
         #expect(controller.models == .loaded(["gpt-oss:20b"]))
         #expect(controller.isConfigured)
         #expect(recorder.changes.last?.0 == OllamaAPI.llmmanURL)
         #expect(recorder.changes.last?.1 == "gpt-oss:20b")
+    }
+
+    @Test func cancellingTheWizardDownloadGoesBackToTheChoices() async {
+        let (controller, recorder) = controller(FakeOllama(["http://localhost:11434": []]), model: "llama3.2")
+
+        controller.openWizard()
+        await settle()
+        guard case .selecting(let config, let providers) = controller.wizard else {
+            Issue.record("wizard is \(controller.wizard)")
+            return
+        }
+
+        controller.confirmWizard(providerURL: providers[0].url, tier: config.defaultTier!)
+        #expect(controller.selectedModel == config.defaultTier!.modelName)
+        controller.cancelWizardDownload()
+
+        #expect(controller.wizard == .selecting(config, providers))
+        #expect(controller.download == .idle)
+        // The model that didn't download isn't left selected: the earlier choice is back.
+        #expect(controller.selectedModel == "llama3.2")
+        #expect(controller.url == OllamaAPI.defaultURL)
+        #expect(recorder.changes.last?.1 == "llama3.2")
     }
 
     @Test func wizardFailsWhenNothingRuns() async {
@@ -123,6 +149,44 @@ private func settle() async {
         #expect(controller.wizard == .error(.noProviderDetected))
         controller.closeWizard()
         #expect(controller.wizard == .closed)
+    }
+
+    @Test func aDownloadedModelReplacesAChoiceThatIsntInstalled() async {
+        // The chosen model was deleted (or never downloaded): downloading one makes it the choice.
+        let (controller, recorder) = controller(FakeOllama(["http://localhost:11434": ["llama3.2", "mistral"]]), model: "gone")
+        await controller.loadModels()
+        #expect(!controller.isConfigured)
+
+        controller.download(model: "all-minilm")
+        await settle()
+
+        #expect(controller.selectedModel == "all-minilm")
+        #expect(controller.isConfigured)
+        #expect(recorder.changes.last?.1 == "all-minilm")
+    }
+
+    @Test func aDownloadIsChosenByTheNameTheServerLists() async {
+        // Ollama installs a model asked without a tag as "<name>:latest".
+        let ollama = FakeOllama(["http://localhost:11434": ["llama3.2:latest", "mistral:latest"]])
+        ollama.installsWithTag = true
+        let (controller, _) = controller(ollama, model: "gone")
+        await controller.loadModels()
+
+        controller.download(model: "all-minilm")
+        await settle()
+
+        #expect(controller.selectedModel == "all-minilm:latest")
+        #expect(controller.isConfigured)
+    }
+
+    @Test func aDownloadKeepsAWorkingChoice() async {
+        let (controller, _) = controller(FakeOllama(["http://localhost:11434": ["llama3.2", "mistral"]]), model: "mistral")
+        await controller.loadModels()
+
+        controller.download(model: "all-minilm")
+        await settle()
+
+        #expect(controller.selectedModel == "mistral")
     }
 
     @Test func failedDownloadIsReported() async {
