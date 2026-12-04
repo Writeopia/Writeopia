@@ -45,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -137,9 +139,13 @@ fun SpaceChoiceV4Screen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    // On a tablet the choice sits in the middle of the screen, scrolling when it
+                    // doesn't fit; a phone keeps it at the top.
+                    .heightIn(min = maxHeight)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(if (isCompact) WrV4.space.s300 else WrV4.space.s500),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (isCompact) Arrangement.Top else Arrangement.Center
             ) {
                 Column(
                     modifier = Modifier.widthIn(max = if (isCompact) 640.dp else 1024.dp).fillMaxWidth(),
@@ -321,7 +327,7 @@ private fun SpaceCard(
                         WrV4IconTile(icon = icon, accent = accent)
                         Column(verticalArrangement = Arrangement.spacedBy(WrV4.space.s50)) {
                             Text(eyebrow.uppercase(), style = WrV4.type.overline, color = eyebrowColor)
-                            Text(title, style = WrV4.type.headingSmall, color = colors.textPrimary)
+                            Text(title, style = WrV4.type.headingSmall.copy(lineBreak = LineBreak.Heading), color = colors.textPrimary)
                         }
                     }
                     Spacer(Modifier.height(WrV4.space.s200))
@@ -357,7 +363,7 @@ private fun SpaceCard(
                     title = title,
                     subtitle = description,
                     eyebrowColor = eyebrowColor,
-                    titleStyle = WrV4.type.headingLarge,
+                    titleStyle = WrV4.type.headingLarge.copy(lineBreak = LineBreak.Heading),
                 )
                 Spacer(Modifier.height(WrV4.space.s400))
                 Spacer(Modifier.weight(1f))

@@ -101,11 +101,13 @@ fun WrV4OnboardingScreen(
                 Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val viewportHeight = maxHeight
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
                 if (isCompact) {
                     Column(
                         modifier = Modifier
@@ -125,12 +127,14 @@ fun WrV4OnboardingScreen(
                         }
                     }
                 } else {
+                    // On a tablet the card sits in the middle of the screen while it fits,
+                    // like the iPad, and scrolls from the top when it doesn't.
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = WrV4.space.s300)
-                            .padding(top = WrV4.space.s300, bottom = WrV4.space.s600),
-                        contentAlignment = Alignment.TopCenter
+                            .heightIn(min = viewportHeight)
+                            .padding(horizontal = WrV4.space.s300, vertical = WrV4.space.s400),
+                        contentAlignment = Alignment.Center
                     ) {
                         WrV4Card(modifier = Modifier.widthIn(max = width)) {
                             content()
@@ -146,6 +150,7 @@ fun WrV4OnboardingScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
