@@ -75,6 +75,9 @@ import io.writeopia.resources.WrStrings
 import io.writeopia.theme.v4.WrV4
 import io.writeopia.theme.v4.WrV4Theme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.foundation.interaction.PressInteraction
 
 const val V4_PRIVATE_SPACE_CARD_TAG = "v4.space.private"
 const val V4_OPEN_SPACE_CARD_TAG = "v4.space.open"
@@ -242,21 +245,40 @@ private fun SpaceCard(
     val shape = RoundedCornerShape(WrV4.radius.xl)
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    // Whether the current (or last) press became a hold: its own click is dropped, once.
+    // Whether the press that just ended became a hold: its own click is dropped, once. A press
+    // that is cancelled (the finger slid off) brings no click, so it clears this at once.
     var pressWasHold by remember { mutableStateOf(false) }
     var previewing by remember { mutableStateOf(false) }
     val currentOnHold by rememberUpdatedState(onHold)
 
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
-            pressWasHold = false
-            delay(HOLD_MILLIS)
-            pressWasHold = true
-            previewing = true
-            currentOnHold(true)
-        } else if (previewing) {
-            previewing = false
-            currentOnHold(false)
+    LaunchedEffect(interaction) {
+        var holdJob: Job? = null
+
+        fun endPreview() {
+            holdJob?.cancel()
+            if (previewing) {
+                previewing = false
+                currentOnHold(false)
+            }
+        }
+        interaction.interactions.collect { event ->
+            when (event) {
+                is PressInteraction.Press -> {
+                    pressWasHold = false
+                    holdJob?.cancel()
+                    holdJob = launch {
+                        delay(HOLD_MILLIS)
+                        pressWasHold = true
+                        previewing = true
+                        currentOnHold(true)
+                    }
+                }
+                is PressInteraction.Release -> endPreview()
+                is PressInteraction.Cancel -> {
+                    endPreview()
+                    pressWasHold = false
+                }
+            }
         }
     }
 

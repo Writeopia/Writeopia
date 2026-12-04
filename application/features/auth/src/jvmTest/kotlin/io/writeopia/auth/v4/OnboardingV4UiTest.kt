@@ -3,11 +3,14 @@ package io.writeopia.auth.v4
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -66,6 +69,38 @@ class OnboardingV4UiTest {
         mainClock.advanceTimeBy(500)
 
         assertEquals(0, privateEntered)
+    }
+
+    @Test
+    fun `a click after a cancelled hold still enters`() = runComposeUiTest {
+        var privateEntered = 0
+
+        setContent {
+            Box(Modifier.size(412.dp, 892.dp)) {
+                SpaceChoiceV4Screen(
+                    darkTheme = false,
+                    onOfflineSelected = { privateEntered++ },
+                    onOnlineSelected = {},
+                )
+            }
+        }
+
+        // Hold, then slide off the card: the press is cancelled, no click.
+        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+        }
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performTouchInput {
+            moveTo(Offset(center.x, -2_000f))
+            up()
+        }
+        mainClock.advanceTimeBy(500)
+        assertEquals(0, privateEntered)
+
+        // An accessibility click (no press) enters.
+        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, privateEntered)
     }
 
     @Test
