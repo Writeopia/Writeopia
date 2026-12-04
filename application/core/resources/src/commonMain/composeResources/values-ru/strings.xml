@@ -502,10 +502,17 @@
   <string name="v4_new_workspace">Новое рабочее пространство</string>
   <string name="v4_new_workspace_message">Создайте командное рабочее пространство и пригласите в него людей из Настроек.</string>
   <string name="v4_no_team_title">Вы пока не состоите ни в одной команде</string>
-  <string name="v4_workspace_documents">%1$s · %2$d документов</string>
   <string name="v4_bringing_documents">Загружаем ваши документы…</string>
   <string name="v4_sync_subtitle">Документы переносятся на это устройство. Можно начать писать, пока загружается остальное.</string>
   <string name="v4_sync_failed_title">Синхронизация не завершилась</string>
   <string name="v4_sync_failed_subtitle">Попытка повторится, когда вы откроете документы.</string>
   <string name="v4_continue">Продолжить</string>
+  <string name="v4_show_password">Показать пароль</string>
+  <string name="v4_hide_password">Скрыть пароль</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="one">%1$s · %2$d документ</item>
+    <item quantity="few">%1$s · %2$d документа</item>
+    <item quantity="many">%1$s · %2$d документов</item>
+    <item quantity="other">%1$s · %2$d документа</item>
+  </plurals>
 </resources>

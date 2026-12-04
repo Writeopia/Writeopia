@@ -50,12 +50,17 @@ class AuthInjection private constructor(
 
     /**
      * Signs the online account out on this device, like the paywall's sign out, without checking
-     * the subscription first. Calls [onSignedOut] once done.
+     * the subscription first. Calls [onSignedOut] once done, or [onFailed] when the session could
+     * not be ended, in which case nothing has changed on this device.
      */
-    internal suspend fun signOut(onSignedOut: () -> Unit) {
+    internal suspend fun signOut(onFailed: () -> Unit, onSignedOut: () -> Unit) {
         val authRepository = authCoreInjection.provideAuthRepository()
-        authRepository.unselectAllWorkspaces()
-        if (authRepository.logout() is ResultData.Complete) onSignedOut()
+        if (authRepository.logout() is ResultData.Complete) {
+            authRepository.unselectAllWorkspaces()
+            onSignedOut()
+        } else {
+            onFailed()
+        }
     }
 
     @Composable

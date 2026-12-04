@@ -502,10 +502,15 @@
   <string name="v4_new_workspace">Nova área de trabalho</string>
   <string name="v4_new_workspace_message">Crie uma área de trabalho de time e convide pessoas pelas Configurações.</string>
   <string name="v4_no_team_title">Você ainda não está em nenhum time</string>
-  <string name="v4_workspace_documents">%1$s · %2$d documentos</string>
   <string name="v4_bringing_documents">Trazendo seus documentos…</string>
   <string name="v4_sync_subtitle">Seus documentos estão chegando a este dispositivo. Você pode começar a escrever enquanto o resto chega.</string>
   <string name="v4_sync_failed_title">A sincronização não terminou</string>
   <string name="v4_sync_failed_subtitle">Será tentado de novo quando você abrir seus documentos.</string>
   <string name="v4_continue">Continuar</string>
+  <string name="v4_show_password">Mostrar senha</string>
+  <string name="v4_hide_password">Ocultar senha</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="one">%1$s · %2$d documento</item>
+    <item quantity="other">%1$s · %2$d documentos</item>
+  </plurals>
 </resources>

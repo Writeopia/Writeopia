@@ -502,10 +502,15 @@
   <string name="v4_new_workspace">Nuovo spazio di lavoro</string>
   <string name="v4_new_workspace_message">Crea uno spazio di lavoro per il team e invita altre persone dalle Impostazioni.</string>
   <string name="v4_no_team_title">Non fai ancora parte di nessun team</string>
-  <string name="v4_workspace_documents">%1$s · %2$d documenti</string>
   <string name="v4_bringing_documents">Recupero dei tuoi documenti…</string>
   <string name="v4_sync_subtitle">I tuoi documenti stanno arrivando su questo dispositivo. Puoi iniziare a scrivere mentre arriva il resto.</string>
   <string name="v4_sync_failed_title">La sincronizzazione non è terminata</string>
   <string name="v4_sync_failed_subtitle">Verrà ritentata quando apri i tuoi documenti.</string>
   <string name="v4_continue">Continua</string>
+  <string name="v4_show_password">Mostra password</string>
+  <string name="v4_hide_password">Nascondi password</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="one">%1$s · %2$d documento</item>
+    <item quantity="other">%1$s · %2$d documenti</item>
+  </plurals>
 </resources>

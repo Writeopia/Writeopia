@@ -478,7 +478,7 @@
   <string name="v4_send_code">コードを送信</string>
   <string name="v4_verify_email">メールアドレスを確認</string>
   <string name="v4_register_code_subtitle">%1$sが登録に使用できる場合、そのアドレスにコードを送信しました。</string>
-  <string name="v4_code">コード</string>
+  <string name="v4_code">認証コード</string>
   <string name="v4_verify_code">コードを確認</string>
   <string name="v4_resend_code">コードを再送信</string>
   <string name="v4_resend_code_in">%1$d秒後に再送信できます</string>
@@ -502,10 +502,14 @@
   <string name="v4_new_workspace">新規ワークスペース</string>
   <string name="v4_new_workspace_message">設定からチームワークスペースを作成して、メンバーを招待しましょう。</string>
   <string name="v4_no_team_title">まだどのチームにも参加していません</string>
-  <string name="v4_workspace_documents">%1$s · ドキュメント%2$d件</string>
   <string name="v4_bringing_documents">書類を取得しています…</string>
   <string name="v4_sync_subtitle">書類をこのデバイスに取得しています。残りが届くまでの間に書きはじめられます。</string>
   <string name="v4_sync_failed_title">同期が完了しませんでした</string>
   <string name="v4_sync_failed_subtitle">書類を開いたときに再試行されます。</string>
   <string name="v4_continue">続ける</string>
+  <string name="v4_show_password">パスワードを表示</string>
+  <string name="v4_hide_password">パスワードを隠す</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="other">%1$s · ドキュメント%2$d件</item>
+  </plurals>
 </resources>

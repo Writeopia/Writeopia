@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -252,11 +254,14 @@ internal fun TermsAgreementV4(
             checked = accepted,
             onCheckedChange = onAcceptedChanged,
             // The box lines up with the fields; its touch target spills into the margin.
-            modifier = Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                val inset = ((placeable.width - 18.dp.roundToPx()) / 2).coerceAtLeast(0)
-                layout(placeable.width - inset, placeable.height) { placeable.place(-inset, 0) }
-            },
+            modifier = Modifier
+                // The agreement is its label; the two links in the text stay their own targets.
+                .semantics { contentDescription = text.text }
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val inset = ((placeable.width - 18.dp.roundToPx()) / 2).coerceAtLeast(0)
+                    layout(placeable.width - inset, placeable.height) { placeable.place(-inset, 0) }
+                },
             colors = CheckboxDefaults.colors(
                 checkedColor = WrV4.colors.accent,
                 uncheckedColor = WrV4.colors.borderStrong,

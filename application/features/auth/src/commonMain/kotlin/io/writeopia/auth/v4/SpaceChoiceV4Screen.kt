@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -240,19 +242,27 @@ private fun SpaceCard(
     val shape = RoundedCornerShape(WrV4.radius.xl)
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
+    // Whether the current (or last) press became a hold: its own click is dropped, once.
+    var pressWasHold by remember { mutableStateOf(false) }
     var previewing by remember { mutableStateOf(false) }
+    val currentOnHold by rememberUpdatedState(onHold)
 
     LaunchedEffect(isPressed) {
         if (isPressed) {
+            pressWasHold = false
             delay(HOLD_MILLIS)
+            pressWasHold = true
             previewing = true
-            onHold(true)
+            currentOnHold(true)
         } else if (previewing) {
-            // The release after a hold: the click that comes with it is dropped.
-            delay(50)
             previewing = false
-            onHold(false)
+            currentOnHold(false)
         }
+    }
+
+    // A card that leaves mid-preview (the layout switched between rows and cards) ends it.
+    DisposableEffect(Unit) {
+        onDispose { if (previewing) currentOnHold(false) }
     }
 
     val borderColor by animateColorAsState(if (isHighlighted) colors.accent else colors.borderDefault, tween(200))
@@ -275,7 +285,7 @@ private fun SpaceCard(
                 role = Role.Button,
                 onClickLabel = actionTitle,
             ) {
-                if (!previewing) onClick()
+                if (pressWasHold) pressWasHold = false else onClick()
             }
             .padding(WrV4.space.s300)
     ) {

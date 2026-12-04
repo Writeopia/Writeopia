@@ -478,7 +478,7 @@
   <string name="v4_send_code">发送验证码</string>
   <string name="v4_verify_email">验证你的邮箱</string>
   <string name="v4_register_code_subtitle">如果 %1$s 可用于注册，我们已向它发送了验证码。</string>
-  <string name="v4_code">代码</string>
+  <string name="v4_code">验证码</string>
   <string name="v4_verify_code">验证</string>
   <string name="v4_resend_code">重新发送验证码</string>
   <string name="v4_resend_code_in">%1$d 秒后可重新发送</string>
@@ -502,10 +502,14 @@
   <string name="v4_new_workspace">新建工作区</string>
   <string name="v4_new_workspace_message">在“设置”中创建团队工作区并邀请他人加入。</string>
   <string name="v4_no_team_title">你还没有加入任何团队</string>
-  <string name="v4_workspace_documents">%1$s · %2$d 篇文档</string>
   <string name="v4_bringing_documents">正在获取你的文稿…</string>
   <string name="v4_sync_subtitle">你的文稿正在同步到此设备，其余内容到达前即可开始写作。</string>
   <string name="v4_sync_failed_title">同步未完成</string>
   <string name="v4_sync_failed_subtitle">打开文稿时会再次尝试。</string>
   <string name="v4_continue">继续</string>
+  <string name="v4_show_password">显示密码</string>
+  <string name="v4_hide_password">隐藏密码</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="other">%1$s · %2$d 篇文档</item>
+  </plurals>
 </resources>

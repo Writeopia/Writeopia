@@ -163,19 +163,28 @@ fun WrV4CenteredStep(modifier: Modifier = Modifier, content: @Composable ColumnS
 
 @Composable
 private fun WrV4CenteredContent(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(WrV4.space.s300),
-        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.widthIn(max = 440.dp).heightIn(min = 0.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(WrV4.space.s200),
-            content = content
-        )
+        // Centered while it fits; scrolls when it doesn't (short landscape screen, large text).
+        val minHeight = maxHeight
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = minHeight)
+                .padding(WrV4.space.s300),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 440.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(WrV4.space.s200),
+                content = content
+            )
+        }
     }
 }
 

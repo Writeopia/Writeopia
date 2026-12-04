@@ -16,15 +16,16 @@ actual fun WrV4SystemBars(darkBackground: Boolean) {
     DisposableEffect(darkBackground) {
         val window = view.context.findActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val previousStatus = controller?.isAppearanceLightStatusBars
-        val previousNavigation = controller?.isAppearanceLightNavigationBars
+            ?: return@DisposableEffect onDispose {}
+        val previousStatus = controller.isAppearanceLightStatusBars
+        val previousNavigation = controller.isAppearanceLightNavigationBars
 
-        controller?.isAppearanceLightStatusBars = !darkBackground
-        controller?.isAppearanceLightNavigationBars = !darkBackground
+        controller.isAppearanceLightStatusBars = !darkBackground
+        controller.isAppearanceLightNavigationBars = !darkBackground
 
         onDispose {
-            if (previousStatus != null) controller.isAppearanceLightStatusBars = previousStatus
-            if (previousNavigation != null) controller.isAppearanceLightNavigationBars = previousNavigation
+            controller.isAppearanceLightStatusBars = previousStatus
+            controller.isAppearanceLightNavigationBars = previousNavigation
         }
     }
 }

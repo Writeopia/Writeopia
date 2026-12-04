@@ -1,6 +1,7 @@
 package io.writeopia.resources
 
 import androidx.compose.runtime.Composable
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import writeopia.application.core.resources.generated.resources.claude_code_writing
 import writeopia.application.core.resources.generated.resources.claude_code_working
@@ -14,6 +15,8 @@ import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
 import writeopia.application.core.resources.generated.resources.v4_back
+import writeopia.application.core.resources.generated.resources.v4_show_password
+import writeopia.application.core.resources.generated.resources.v4_hide_password
 import writeopia.application.core.resources.generated.resources.v4_choose_space_subtitle
 import writeopia.application.core.resources.generated.resources.v4_private_space
 import writeopia.application.core.resources.generated.resources.v4_open_space
@@ -1955,7 +1958,14 @@ object WrStrings {
     fun v4NoTeamTitle() = stringResource(Res.string.v4_no_team_title)
 
     @Composable
-    fun v4WorkspaceDocuments(arg1: String, arg2: Int) = stringResource(Res.string.v4_workspace_documents, arg1, arg2)
+    fun v4WorkspaceDocuments(arg1: String, arg2: Int) =
+        pluralStringResource(Res.plurals.v4_workspace_documents, arg2, arg1, arg2)
+
+    @Composable
+    fun v4ShowPassword() = stringResource(Res.string.v4_show_password)
+
+    @Composable
+    fun v4HidePassword() = stringResource(Res.string.v4_hide_password)
 
     @Composable
     fun v4BringingDocuments() = stringResource(Res.string.v4_bringing_documents)

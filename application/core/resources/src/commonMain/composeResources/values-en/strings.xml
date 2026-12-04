@@ -502,10 +502,15 @@
   <string name="v4_new_workspace">New workspace</string>
   <string name="v4_new_workspace_message">Create a team workspace and invite people to it from Settings.</string>
   <string name="v4_no_team_title">You\'re not in any team yet</string>
-  <string name="v4_workspace_documents">%1$s · %2$d documents</string>
   <string name="v4_bringing_documents">Bringing your documents…</string>
   <string name="v4_sync_subtitle">Your documents are being brought to this device. You can start writing while the rest arrives.</string>
   <string name="v4_sync_failed_title">The sync didn\'t finish</string>
   <string name="v4_sync_failed_subtitle">It will be tried again when you open your documents.</string>
   <string name="v4_continue">Continue</string>
+  <string name="v4_show_password">Show password</string>
+  <string name="v4_hide_password">Hide password</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="one">%1$s · %2$d document</item>
+    <item quantity="other">%1$s · %2$d documents</item>
+  </plurals>
 </resources>

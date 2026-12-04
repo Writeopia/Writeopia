@@ -38,6 +38,7 @@ import io.writeopia.auth.workspace.WorkspaceSyncState
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.commonui.v4.WrV4BrandMark
 import io.writeopia.commonui.v4.WrV4Button
+import io.writeopia.commonui.v4.WrV4ErrorText
 import io.writeopia.commonui.v4.WrV4ButtonKind
 import io.writeopia.commonui.v4.WrV4CenteredStep
 import io.writeopia.commonui.v4.WrV4Divider
@@ -191,6 +192,7 @@ fun ChooseWorkspaceV4Screen(
     canGoBack: Boolean,
     onSignOut: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    signOutFailed: Boolean = false,
 ) {
     val workspaces by workspacesState.collectAsState()
     var showCreate by remember { mutableStateOf(false) }
@@ -218,6 +220,10 @@ fun ChooseWorkspaceV4Screen(
                     subtitle = WrStrings.v4ChooseWorkspaceSubtitle(),
                     eyebrowColor = WrV4.colors.accent,
                 )
+                if (signOutFailed) {
+                    Spacer(Modifier.height(WrV4.space.s200))
+                    WrV4ErrorText(WrStrings.unknownError())
+                }
                 Spacer(Modifier.height(WrV4.space.s300))
 
                 when (val result = workspaces) {

@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.resources.WrStrings
 import io.writeopia.theme.v4.WrV4
 
 // Components of the v4 redesign, in Compose. Each one matches a component of the Figma library
@@ -579,7 +580,7 @@ fun WrV4TextField(
                     ) {
                         Icon(
                             imageVector = if (revealed) WrIcons.visibilityOff else WrIcons.visibilityOn,
-                            contentDescription = if (revealed) "Hide password" else "Show password",
+                            contentDescription = if (revealed) WrStrings.v4HidePassword() else WrStrings.v4ShowPassword(),
                             tint = colors.iconSecondary,
                             modifier = Modifier.size(20.dp)
                         )

@@ -98,9 +98,16 @@ class OnboardingV4UiTest {
 
         onNodeWithTag("v4.login.signIn").assertIsNotEnabled()
 
-        onNodeWithTag("v4.login.email").performTextInput("ana@writeopia.io")
+        // The password alone is not enough.
         onNodeWithTag("v4.login.password").performTextInput("secret!23")
+        onNodeWithTag("v4.login.signIn").assertIsNotEnabled()
 
+        // Nor the email alone.
+        password.value = ""
+        onNodeWithTag("v4.login.email").performTextInput("ana@writeopia.io")
+        onNodeWithTag("v4.login.signIn").assertIsNotEnabled()
+
+        onNodeWithTag("v4.login.password").performTextInput("secret!23")
         onNodeWithTag("v4.login.signIn").assertIsEnabled().performClick()
         assertEquals(1, requests)
     }

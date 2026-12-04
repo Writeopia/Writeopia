@@ -478,7 +478,7 @@
   <string name="v4_send_code">코드 보내기</string>
   <string name="v4_verify_email">이메일 인증</string>
   <string name="v4_register_code_subtitle">%1$s(으)로 가입할 수 있다면 해당 주소로 코드를 보냈습니다.</string>
-  <string name="v4_code">코드</string>
+  <string name="v4_code">인증 코드</string>
   <string name="v4_verify_code">코드 인증</string>
   <string name="v4_resend_code">코드 다시 보내기</string>
   <string name="v4_resend_code_in">%1$d초 후 코드 다시 보내기</string>
@@ -502,10 +502,14 @@
   <string name="v4_new_workspace">새 워크스페이스</string>
   <string name="v4_new_workspace_message">설정에서 팀 워크스페이스를 만들고 사람들을 초대하세요.</string>
   <string name="v4_no_team_title">아직 속한 팀이 없습니다</string>
-  <string name="v4_workspace_documents">%1$s · 문서 %2$d개</string>
   <string name="v4_bringing_documents">문서를 가져오는 중…</string>
   <string name="v4_sync_subtitle">문서를 이 기기로 가져오고 있습니다. 나머지가 도착하는 동안 글을 쓸 수 있습니다.</string>
   <string name="v4_sync_failed_title">동기화가 완료되지 않았습니다</string>
   <string name="v4_sync_failed_subtitle">문서를 열 때 다시 시도합니다.</string>
   <string name="v4_continue">계속</string>
+  <string name="v4_show_password">비밀번호 표시</string>
+  <string name="v4_hide_password">비밀번호 숨기기</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="other">%1$s · 문서 %2$d개</item>
+  </plurals>
 </resources>

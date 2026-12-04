@@ -464,6 +464,7 @@ fun NavGraphBuilder.authNavigation(
             if (useV4) {
                 val colorTheme by colorThemeOption.collectAsState()
                 val scope = rememberCoroutineScope()
+                var signOutFailed by remember { mutableStateOf(false) }
                 ChooseWorkspaceV4Screen(
                     darkTheme = colorTheme.isDarkTheme(),
                     workspacesState = workspacesViewModel.workspacesState,
@@ -480,12 +481,14 @@ fun NavGraphBuilder.authNavigation(
                     onBackClick = { navController.navigateUp() },
                     canGoBack = canGoBack,
                     onSignOut = {
+                        signOutFailed = false
                         scope.launch {
-                            authInjection.signOut {
+                            authInjection.signOut(onFailed = { signOutFailed = true }) {
                                 navController.navigateAndResetStack(Destinations.WORKSPACE_TYPE_CHOICE.id)
                             }
                         }
                     },
+                    signOutFailed = signOutFailed,
                 )
                 return@composable
             }

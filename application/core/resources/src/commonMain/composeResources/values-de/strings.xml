@@ -502,10 +502,15 @@
   <string name="v4_new_workspace">Neuer Arbeitsbereich</string>
   <string name="v4_new_workspace_message">Erstelle einen Team-Arbeitsbereich und lade in den Einstellungen Leute dazu ein.</string>
   <string name="v4_no_team_title">Du bist noch in keinem Team</string>
-  <string name="v4_workspace_documents">%1$s · %2$d Dokumente</string>
   <string name="v4_bringing_documents">Deine Dokumente werden geladen …</string>
   <string name="v4_sync_subtitle">Deine Dokumente werden auf dieses Gerät gebracht. Du kannst schon schreiben, während der Rest ankommt.</string>
   <string name="v4_sync_failed_title">Die Synchronisierung wurde nicht abgeschlossen</string>
   <string name="v4_sync_failed_subtitle">Es wird erneut versucht, wenn du deine Dokumente öffnest.</string>
   <string name="v4_continue">Weiter</string>
+  <string name="v4_show_password">Passwort anzeigen</string>
+  <string name="v4_hide_password">Passwort ausblenden</string>
+  <plurals name="v4_workspace_documents">
+    <item quantity="one">%1$s · %2$d Dokument</item>
+    <item quantity="other">%1$s · %2$d Dokumente</item>
+  </plurals>
 </resources>
