@@ -172,6 +172,12 @@ fun PortraitMobile(
                     route.startsWith(Destinations.AUTH_LOGIN.id) ||
                     route.startsWith(Destinations.CHOOSE_WORKSPACE.id) ||
                     route.startsWith(Destinations.WORKSPACE_TYPE_CHOICE.id) ||
+                    route.startsWith(Destinations.WORKSPACE_SYNC.id) ||
+                    route.startsWith(Destinations.EMAIL_CONFIRM.id) ||
+                    route.startsWith(Destinations.FORGOT_PASSWORD_EMAIL.id) ||
+                    route.startsWith(Destinations.FORGOT_PASSWORD_CODE.id) ||
+                    route.startsWith(Destinations.FORGOT_PASSWORD_NEW_PASSWORD.id) ||
+                    route.startsWith(Destinations.PAYWALL.id) ||
                     route.startsWith(Destinations.START_APP.id)
             } ?: true
 

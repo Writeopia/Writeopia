@@ -1,5 +1,6 @@
 @file:OptIn(ExperimentalWasmDsl::class)
 
+import org.jetbrains.compose.compose
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -109,6 +110,8 @@ kotlin {
                 implementation(libs.mockk)
                 implementation(libs.ktor.client.mock)
                 implementation(libs.ktor.client.content.negotiation)
+                implementation(compose("org.jetbrains.compose.ui:ui-test-junit4"))
+                implementation(compose.desktop.currentOs)
             }
         }
     }
