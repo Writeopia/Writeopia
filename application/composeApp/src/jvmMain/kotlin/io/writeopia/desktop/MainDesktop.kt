@@ -64,6 +64,8 @@ import io.writeopia.ui.image.ImageLoadConfig
 import io.writeopia.ui.keyboard.KeyboardEvent
 import io.writeopia.common.utils.ALLOW_BACKEND
 import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.commonui.v4.LocalWrV4Input
+import io.writeopia.commonui.v4.WrV4Input
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.sdk.persistence.core.di.RepositoryInjector
 import io.writeopia.sqldelight.di.SqlDelightDaoInjector
@@ -480,7 +482,8 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
 
                             authNavigation(
                                 navController = navigationController,
-                                colorThemeOption = colorTheme
+                                colorThemeOption = colorTheme,
+                                useV4 = true,
                             ) {
                                 navigationController.navigateToApp()
                             }
@@ -519,7 +522,10 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
                 }
             }
 
-            CompositionLocalProvider(LocalPlatform provides PlatformType.DESKTOP) {
+            CompositionLocalProvider(
+                LocalPlatform provides PlatformType.DESKTOP,
+                LocalWrV4Input provides WrV4Input.POINTER,
+            ) {
                 appFn()
             }
         }

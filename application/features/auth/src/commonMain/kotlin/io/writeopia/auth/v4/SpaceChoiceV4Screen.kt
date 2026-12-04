@@ -9,6 +9,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import io.writeopia.commonui.v4.LocalWrV4Input
+import io.writeopia.commonui.v4.WrV4Input
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -99,6 +108,10 @@ private const val HOLD_MILLIS = 400L
  *
  * Phones get one row per space, so both fit on the first screen; tablets and phones on their side
  * get the two cards side by side.
+ *
+ * With a pointer ([LocalWrV4Input], desktop and web) it is the Mac's: the pointer over a card (or
+ * the keyboard's focus on it) previews it, a click enters at once, and the lantern follows the
+ * pointer, a little behind it.
  */
 @Composable
 fun SpaceChoiceV4Screen(
@@ -109,6 +122,9 @@ fun SpaceChoiceV4Screen(
 ) {
     var held by remember { mutableStateOf(HeldSpace.NONE) }
     var lanternX by remember { mutableFloatStateOf(Float.NaN) }
+    // Where the pointer is across the screen, NaN without one (touch, or it left the window).
+    var pointerX by remember { mutableFloatStateOf(Float.NaN) }
+    val usesPointer = LocalWrV4Input.current == WrV4Input.POINTER
     val centers = remember { mutableMapOf<HeldSpace, Float>() }
     val darkRoom = held == HeldSpace.PRIVATE
 
@@ -131,7 +147,31 @@ fun SpaceChoiceV4Screen(
             modifier = modifier
                 .fillMaxSize()
                 .background(background)
-                .lantern(held = held, pointerX = lanternX, isDark = darkTheme || darkRoom)
+                .then(
+                    if (usesPointer) {
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    pointerX = if (event.type == PointerEventType.Exit) {
+                                        Float.NaN
+                                    } else {
+                                        event.changes.firstOrNull()?.position?.x ?: Float.NaN
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+                .lantern(
+                    held = held,
+                    // Over a card, the lantern follows the pointer; held by a finger, it swings
+                    // to the middle of the card.
+                    pointerX = if (usesPointer && held != HeldSpace.NONE && !pointerX.isNaN()) pointerX else lanternX,
+                    isDark = darkTheme || darkRoom
+                )
         ) {
             val isCompact = maxWidth < WR_V4_COMPACT_WIDTH
 
@@ -178,6 +218,7 @@ fun SpaceChoiceV4Screen(
                             footnote = WrStrings.v4NoAccountNeeded(),
                             isHighlighted = held == HeldSpace.PRIVATE,
                             isDimmed = held == HeldSpace.OPEN,
+                            usesPointer = usesPointer,
                             onHold = { hold(HeldSpace.PRIVATE, it) },
                             onClick = onOfflineSelected,
                         )
@@ -199,6 +240,7 @@ fun SpaceChoiceV4Screen(
                             footnote = WrStrings.v4SignInOrCreate(),
                             isHighlighted = held == HeldSpace.OPEN,
                             isDimmed = held == HeldSpace.PRIVATE,
+                            usesPointer = usesPointer,
                             onHold = { hold(HeldSpace.OPEN, it) },
                             onClick = onOnlineSelected,
                         )
@@ -227,6 +269,8 @@ fun SpaceChoiceV4Screen(
 /**
  * One space. The whole card is the button: a tap enters; holding it ([HOLD_MILLIS]) previews it
  * through [onHold] for as long as the finger stays, and lifting it then only ends the preview.
+ * With a pointer ([usesPointer]) the preview is the pointer over the card or the keyboard's focus
+ * on it, and every click enters: a slow click with a mouse is still a click.
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -244,6 +288,7 @@ private fun SpaceCard(
     footnote: String,
     isHighlighted: Boolean,
     isDimmed: Boolean,
+    usesPointer: Boolean,
     onHold: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
@@ -257,7 +302,21 @@ private fun SpaceCard(
     var previewing by remember { mutableStateOf(false) }
     val currentOnHold by rememberUpdatedState(onHold)
 
-    LaunchedEffect(interaction) {
+    val isHovered by interaction.collectIsHoveredAsState()
+    val isFocused by interaction.collectIsFocusedAsState()
+
+    LaunchedEffect(usesPointer, isHovered, isFocused) {
+        if (usesPointer) {
+            val previews = isHovered || isFocused
+            if (previews != previewing) {
+                previewing = previews
+                currentOnHold(previews)
+            }
+        }
+    }
+
+    LaunchedEffect(interaction, usesPointer) {
+        if (usesPointer) return@LaunchedEffect
         var holdJob: Job? = null
 
         fun endPreview() {
@@ -313,8 +372,9 @@ private fun SpaceCard(
                 role = Role.Button,
                 onClickLabel = actionTitle,
             ) {
-                if (pressWasHold) pressWasHold = false else onClick()
+                if (pressWasHold && !usesPointer) pressWasHold = false else onClick()
             }
+            .then(if (usesPointer) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .padding(WrV4.space.s300)
     ) {
         if (row) {

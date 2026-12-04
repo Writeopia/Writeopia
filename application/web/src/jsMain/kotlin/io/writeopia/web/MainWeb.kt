@@ -27,6 +27,8 @@ import io.writeopia.auth.navigation.startScreen
 import io.writeopia.common.utils.ALLOW_BACKEND
 import io.writeopia.common.utils.Destinations
 import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.commonui.v4.LocalWrV4Input
+import io.writeopia.commonui.v4.WrV4Input
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.core.folders.api.DocumentsApi
 import io.writeopia.editor.features.site.ui.SiteScreen
@@ -158,7 +160,10 @@ fun CreateAppInMemory() {
         navigationController.bindToBrowserNavigation()
     }
 
-    CompositionLocalProvider(LocalPlatform provides PlatformType.WEB) {
+    CompositionLocalProvider(
+        LocalPlatform provides PlatformType.WEB,
+        LocalWrV4Input provides WrV4Input.POINTER,
+    ) {
         WriteopiaTheme(
             darkTheme = colorTheme.value.isDarkTheme(),
             accentColor = accentColorValue ?: AccentColor.DYNAMIC
@@ -245,7 +250,8 @@ fun CreateAppInMemory() {
                     authNavigation(
                         navController = navigationController,
                         colorThemeOption = colorTheme,
-                        isWeb = true
+                        isWeb = true,
+                        useV4 = true,
                     ) {
                         navigationController.navigate(Destinations.MAIN_APP.id)
                     }

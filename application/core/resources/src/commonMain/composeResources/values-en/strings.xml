@@ -513,4 +513,27 @@
     <item quantity="one">%1$s · %2$d document</item>
     <item quantity="other">%1$s · %2$d documents</item>
   </plurals>
+  <string name="v4_set_up_ai">Set up AI</string>
+  <string name="v4_private_step_1">Private space · Step 1 of 2</string>
+  <string name="v4_private_step_2">Private space · Step 2 of 2</string>
+  <string name="v4_set_up_ai_subtitle">Choose what runs AI on this computer. Your text never leaves the device, and you can change this later in Settings.</string>
+  <string name="v4_skip_set_up_later">Skip, set up later</string>
+  <string name="v4_local_ai">Local AI</string>
+  <string name="v4_local_ai_description">Runs with Ollama or llmman on this computer.</string>
+  <string name="v4_configure">Configure…</string>
+  <string name="v4_status_not_configured">Not configured</string>
+  <string name="v4_status_detecting">Detecting</string>
+  <string name="v4_status_downloading">Downloading</string>
+  <string name="v4_status_ready">Ready</string>
+  <string name="v4_looking_for_local_ai">Looking for Ollama or llmman…</string>
+  <string name="v4_download_continues">You can go on. The download continues in the background.</string>
+  <string name="v4_manual_configuration">Manual configuration</string>
+  <string name="v4_choose_space">Choose space</string>
+  <string name="v4_choose_local_folder">Choose a local folder</string>
+  <string name="v4_choose_local_folder_subtitle">Your documents are saved here as plain files. You can skip this and pick a folder later in Settings.</string>
+  <string name="v4_folder">Folder</string>
+  <string name="v4_choose_folder">Choose…</string>
+  <string name="v4_ready_to_use">Ready to use.</string>
+  <string name="v4_start_writing">Start writing</string>
+  <string name="v4_no_folder_chosen">No folder chosen</string>
 </resources>

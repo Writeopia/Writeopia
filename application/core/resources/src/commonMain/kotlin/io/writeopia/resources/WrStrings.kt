@@ -4,6 +4,29 @@ import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import writeopia.application.core.resources.generated.resources.claude_code_writing
+import writeopia.application.core.resources.generated.resources.v4_set_up_ai
+import writeopia.application.core.resources.generated.resources.v4_private_step_1
+import writeopia.application.core.resources.generated.resources.v4_private_step_2
+import writeopia.application.core.resources.generated.resources.v4_set_up_ai_subtitle
+import writeopia.application.core.resources.generated.resources.v4_skip_set_up_later
+import writeopia.application.core.resources.generated.resources.v4_local_ai
+import writeopia.application.core.resources.generated.resources.v4_local_ai_description
+import writeopia.application.core.resources.generated.resources.v4_configure
+import writeopia.application.core.resources.generated.resources.v4_status_not_configured
+import writeopia.application.core.resources.generated.resources.v4_status_detecting
+import writeopia.application.core.resources.generated.resources.v4_status_downloading
+import writeopia.application.core.resources.generated.resources.v4_status_ready
+import writeopia.application.core.resources.generated.resources.v4_looking_for_local_ai
+import writeopia.application.core.resources.generated.resources.v4_download_continues
+import writeopia.application.core.resources.generated.resources.v4_manual_configuration
+import writeopia.application.core.resources.generated.resources.v4_choose_space
+import writeopia.application.core.resources.generated.resources.v4_choose_local_folder
+import writeopia.application.core.resources.generated.resources.v4_choose_local_folder_subtitle
+import writeopia.application.core.resources.generated.resources.v4_folder
+import writeopia.application.core.resources.generated.resources.v4_choose_folder
+import writeopia.application.core.resources.generated.resources.v4_ready_to_use
+import writeopia.application.core.resources.generated.resources.v4_start_writing
+import writeopia.application.core.resources.generated.resources.v4_no_folder_chosen
 import writeopia.application.core.resources.generated.resources.claude_code_working
 import writeopia.application.core.resources.generated.resources.claude_code_stop
 import writeopia.application.core.resources.generated.resources.claude_code_title
@@ -1981,4 +2004,75 @@ object WrStrings {
 
     @Composable
     fun v4Continue() = stringResource(Res.string.v4_continue)
+
+    // v4 setup of the private space (desktop), the same copy as the Mac app.
+
+    @Composable
+    fun v4SetUpAi() = stringResource(Res.string.v4_set_up_ai)
+
+    @Composable
+    fun v4PrivateStep1() = stringResource(Res.string.v4_private_step_1)
+
+    @Composable
+    fun v4PrivateStep2() = stringResource(Res.string.v4_private_step_2)
+
+    @Composable
+    fun v4SetUpAiSubtitle() = stringResource(Res.string.v4_set_up_ai_subtitle)
+
+    @Composable
+    fun v4SkipSetUpLater() = stringResource(Res.string.v4_skip_set_up_later)
+
+    @Composable
+    fun v4LocalAi() = stringResource(Res.string.v4_local_ai)
+
+    @Composable
+    fun v4LocalAiDescription() = stringResource(Res.string.v4_local_ai_description)
+
+    @Composable
+    fun v4Configure() = stringResource(Res.string.v4_configure)
+
+    @Composable
+    fun v4StatusNotConfigured() = stringResource(Res.string.v4_status_not_configured)
+
+    @Composable
+    fun v4StatusDetecting() = stringResource(Res.string.v4_status_detecting)
+
+    @Composable
+    fun v4StatusDownloading() = stringResource(Res.string.v4_status_downloading)
+
+    @Composable
+    fun v4StatusReady() = stringResource(Res.string.v4_status_ready)
+
+    @Composable
+    fun v4LookingForLocalAi() = stringResource(Res.string.v4_looking_for_local_ai)
+
+    @Composable
+    fun v4DownloadContinues() = stringResource(Res.string.v4_download_continues)
+
+    @Composable
+    fun v4ManualConfiguration() = stringResource(Res.string.v4_manual_configuration)
+
+    @Composable
+    fun v4ChooseSpace() = stringResource(Res.string.v4_choose_space)
+
+    @Composable
+    fun v4ChooseLocalFolder() = stringResource(Res.string.v4_choose_local_folder)
+
+    @Composable
+    fun v4ChooseLocalFolderSubtitle() = stringResource(Res.string.v4_choose_local_folder_subtitle)
+
+    @Composable
+    fun v4Folder() = stringResource(Res.string.v4_folder)
+
+    @Composable
+    fun v4ChooseFolder() = stringResource(Res.string.v4_choose_folder)
+
+    @Composable
+    fun v4ReadyToUse() = stringResource(Res.string.v4_ready_to_use)
+
+    @Composable
+    fun v4StartWriting() = stringResource(Res.string.v4_start_writing)
+
+    @Composable
+    fun v4NoFolderChosen() = stringResource(Res.string.v4_no_folder_chosen)
 }

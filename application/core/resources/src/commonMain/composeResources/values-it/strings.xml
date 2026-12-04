@@ -513,4 +513,27 @@
     <item quantity="one">%1$s · %2$d documento</item>
     <item quantity="other">%1$s · %2$d documenti</item>
   </plurals>
+  <string name="v4_set_up_ai">Configura l’IA</string>
+  <string name="v4_private_step_1">Spazio privato · Passo 1 di 2</string>
+  <string name="v4_private_step_2">Spazio privato · Passo 2 di 2</string>
+  <string name="v4_set_up_ai_subtitle">Scegli cosa esegue l’IA su questo computer. Il tuo testo non lascia mai il dispositivo e potrai cambiarlo più tardi in Impostazioni.</string>
+  <string name="v4_skip_set_up_later">Salta, configura più tardi</string>
+  <string name="v4_local_ai">AI locale</string>
+  <string name="v4_local_ai_description">Funziona con Ollama o llmman su questo computer.</string>
+  <string name="v4_configure">Configura…</string>
+  <string name="v4_status_not_configured">Non configurata</string>
+  <string name="v4_status_detecting">Rilevamento</string>
+  <string name="v4_status_downloading">Download in corso</string>
+  <string name="v4_status_ready">Pronta</string>
+  <string name="v4_looking_for_local_ai">Ricerca di Ollama o llmman…</string>
+  <string name="v4_download_continues">Puoi andare avanti. Il download continua in background.</string>
+  <string name="v4_manual_configuration">Configurazione manuale</string>
+  <string name="v4_choose_space">Scegli spazio</string>
+  <string name="v4_choose_local_folder">Scegli una cartella locale</string>
+  <string name="v4_choose_local_folder_subtitle">I tuoi documenti vengono salvati qui come file semplici. Puoi saltare questo passo e scegliere una cartella più tardi in Impostazioni.</string>
+  <string name="v4_folder">Cartella</string>
+  <string name="v4_choose_folder">Scegli…</string>
+  <string name="v4_ready_to_use">Pronto all’uso.</string>
+  <string name="v4_start_writing">Inizia a scrivere</string>
+  <string name="v4_no_folder_chosen">Nessuna cartella scelta</string>
 </resources>

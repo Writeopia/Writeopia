@@ -44,6 +44,8 @@ import io.writeopia.auth.workspace.ChooseWorkspace
 import io.writeopia.auth.v4.ChooseWorkspaceV4Screen
 import io.writeopia.auth.v4.CodeStepV4Screen
 import io.writeopia.auth.v4.EmailStepV4Screen
+import io.writeopia.auth.v4.LocalAiSetupV4Screen
+import io.writeopia.auth.v4.LocalFolderSetupV4Screen
 import io.writeopia.auth.v4.NewPasswordV4Screen
 import io.writeopia.auth.v4.PaywallV4Screen
 import io.writeopia.auth.v4.RegisterDetailsV4Screen
@@ -57,6 +59,7 @@ import io.writeopia.auth.workspace.WorkspaceSyncState
 import io.writeopia.common.utils.Destinations
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
+import io.writeopia.common.utils.file.directoryChooserSave
 import io.writeopia.localaiconfig.di.LocalAiConfigKmpInjector
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.model.isDarkTheme
@@ -131,7 +134,8 @@ fun NavGraphBuilder.authNavigation(
     colorThemeOption: StateFlow<ColorThemeOption?>,
     authInjection: AuthInjection = AuthInjection.singleton(),
     isWeb: Boolean = false,
-    // The v4 onboarding of the native apps, on Android. Desktop and web keep these screens.
+    // The v4 onboarding of the native apps: on Android, desktop and web. iOS (Compose) keeps the
+    // earlier screens.
     useV4: Boolean = false,
     toAppNavigation: () -> Unit,
 ) {
@@ -230,9 +234,17 @@ fun NavGraphBuilder.authNavigation(
                 onOfflineSelected = {
                     if (!offlineSelectionInProgress) {
                         offlineSelectionInProgress = true
-                        // Like the iPhone without Apple Intelligence: Android has no AI on the
-                        // device to set up and no folder to pick, so the private space opens.
-                        authMenuViewModel.useOffline(toAppNavigation)
+                        if (platform == PlatformType.DESKTOP) {
+                            // Like the Mac: the local AI, then the folder, then the documents.
+                            authMenuViewModel.useOffline {
+                                navController.navigate(Destinations.LOCAL_AI_SETUP.id)
+                            }
+                        } else {
+                            // Like the iPhone without Apple Intelligence: Android has no AI on
+                            // the device to set up and no folder to pick, so the private space
+                            // opens.
+                            authMenuViewModel.useOffline(toAppNavigation)
+                        }
                     }
                 },
                 onOnlineSelected = {
@@ -295,6 +307,7 @@ fun NavGraphBuilder.authNavigation(
         if (useV4) {
             PaywallV4Screen(
                 darkTheme = colorTheme.isDarkTheme(),
+                isWeb = isWeb,
                 stateFlow = paywallViewModel.state,
                 onPremium = navController::navigateToWorkspaceChoice,
                 onCheckAgain = paywallViewModel::checkAgain,
@@ -323,6 +336,16 @@ fun NavGraphBuilder.authNavigation(
         }
         val localAiConfigController = localAiConfigInjector.provideLocalAiConfigController()
 
+        if (useV4) {
+            LocalAiSetupV4Screen(
+                darkTheme = colorTheme.isDarkTheme(),
+                controller = localAiConfigController,
+                onContinue = { navController.navigate(Destinations.LOCAL_FOLDER_SETUP.id) },
+                navigateBack = navController::navigateUp,
+            )
+            return@composable
+        }
+
         WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             LocalAiSetupScreen(
                 controller = localAiConfigController,
@@ -337,6 +360,20 @@ fun NavGraphBuilder.authNavigation(
     composable(Destinations.LOCAL_FOLDER_SETUP.id) {
         val colorTheme by colorThemeOption.collectAsState()
         val localFolderSetupViewModel = authInjection.provideLocalFolderSetupViewModel()
+
+        if (useV4) {
+            val folderPath by localFolderSetupViewModel.workspaceLocalPath.collectAsState()
+            LocalFolderSetupV4Screen(
+                darkTheme = colorTheme.isDarkTheme(),
+                folderPath = folderPath,
+                chooseFolder = {
+                    directoryChooserSave()?.let(localFolderSetupViewModel::changeWorkspaceLocalPath)
+                },
+                onContinue = toAppNavigation,
+                navigateBack = navController::navigateUp,
+            )
+            return@composable
+        }
 
         WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             LocalFolderSetupScreen(
@@ -370,7 +407,8 @@ fun NavGraphBuilder.authNavigation(
                     onGoogleSignInFailed = authMenuViewModel::onGoogleSignInFailed,
                     navigateToRegister = navController::navigateAuthRegister,
                     navigateToForgotPassword = navController::navigateToForgotPasswordEmail,
-                    navigateUp = navController::navigateUp,
+                    // The web has no space choice: the sign in is its first screen.
+                    navigateUp = if (isWeb) null else ({ navController.navigateUp() }),
                     navigateNext = {
                         if (emailConfirmationRequired) {
                             navController.navigateToEmailConfirm()

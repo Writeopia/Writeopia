@@ -513,4 +513,27 @@
     <item quantity="one">%1$s · %2$d document</item>
     <item quantity="other">%1$s · %2$d documenten</item>
   </plurals>
+  <string name="v4_set_up_ai">AI instellen</string>
+  <string name="v4_private_step_1">Privéruimte · Stap 1 van 2</string>
+  <string name="v4_private_step_2">Privéruimte · Stap 2 van 2</string>
+  <string name="v4_set_up_ai_subtitle">Kies wat de AI op deze computer draait. Je tekst verlaat het apparaat nooit, en je kunt dit later wijzigen in Instellingen.</string>
+  <string name="v4_skip_set_up_later">Overslaan, later instellen</string>
+  <string name="v4_local_ai">Lokale AI</string>
+  <string name="v4_local_ai_description">Draait met Ollama of llmman op deze computer.</string>
+  <string name="v4_configure">Instellen…</string>
+  <string name="v4_status_not_configured">Niet ingesteld</string>
+  <string name="v4_status_detecting">Zoeken</string>
+  <string name="v4_status_downloading">Downloaden</string>
+  <string name="v4_status_ready">Klaar</string>
+  <string name="v4_looking_for_local_ai">Zoeken naar Ollama of llmman…</string>
+  <string name="v4_download_continues">Je kunt verder. De download gaat op de achtergrond door.</string>
+  <string name="v4_manual_configuration">Handmatige configuratie</string>
+  <string name="v4_choose_space">Ruimte kiezen</string>
+  <string name="v4_choose_local_folder">Kies een lokale map</string>
+  <string name="v4_choose_local_folder_subtitle">Je documenten worden hier als gewone bestanden bewaard. Je kunt dit overslaan en later een map kiezen in Instellingen.</string>
+  <string name="v4_folder">Map</string>
+  <string name="v4_choose_folder">Kiezen…</string>
+  <string name="v4_ready_to_use">Klaar voor gebruik.</string>
+  <string name="v4_start_writing">Begin met schrijven</string>
+  <string name="v4_no_folder_chosen">Geen map gekozen</string>
 </resources>

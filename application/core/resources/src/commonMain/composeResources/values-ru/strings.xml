@@ -515,4 +515,27 @@
     <item quantity="many">%1$s · %2$d документов</item>
     <item quantity="other">%1$s · %2$d документа</item>
   </plurals>
+  <string name="v4_set_up_ai">Настройка ИИ</string>
+  <string name="v4_private_step_1">Личное пространство · Шаг 1 из 2</string>
+  <string name="v4_private_step_2">Личное пространство · Шаг 2 из 2</string>
+  <string name="v4_set_up_ai_subtitle">Выберите, на чём будет работать ИИ на этом компьютере. Текст никогда не покидает устройство, а изменить выбор можно позже в настройках.</string>
+  <string name="v4_skip_set_up_later">Пропустить, настроить позже</string>
+  <string name="v4_local_ai">Локальный ИИ</string>
+  <string name="v4_local_ai_description">Работает через Ollama или llmman на этом компьютере.</string>
+  <string name="v4_configure">Настроить…</string>
+  <string name="v4_status_not_configured">Не настроено</string>
+  <string name="v4_status_detecting">Поиск</string>
+  <string name="v4_status_downloading">Загрузка</string>
+  <string name="v4_status_ready">Готово</string>
+  <string name="v4_looking_for_local_ai">Ищем Ollama или llmman…</string>
+  <string name="v4_download_continues">Можно продолжать. Загрузка идёт в фоне.</string>
+  <string name="v4_manual_configuration">Ручная настройка</string>
+  <string name="v4_choose_space">Выбрать пространство</string>
+  <string name="v4_choose_local_folder">Выберите локальную папку</string>
+  <string name="v4_choose_local_folder_subtitle">Документы сохраняются здесь как обычные файлы. Можно пропустить этот шаг и выбрать папку позже в настройках.</string>
+  <string name="v4_folder">Папка</string>
+  <string name="v4_choose_folder">Выбрать…</string>
+  <string name="v4_ready_to_use">Готово к работе.</string>
+  <string name="v4_start_writing">Начать писать</string>
+  <string name="v4_no_folder_chosen">Папка не выбрана</string>
 </resources>
