@@ -1,0 +1,201 @@
+package io.writeopia.auth.v4
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import io.writeopia.auth.google.GoogleCredential
+import io.writeopia.auth.google.GoogleSignInResult
+import io.writeopia.auth.google.rememberGoogleSignInLauncher
+import io.writeopia.auth.menu.GoogleLogo
+import io.writeopia.commonui.v4.WrV4Button
+import io.writeopia.commonui.v4.WrV4ButtonKind
+import io.writeopia.commonui.v4.WrV4ErrorText
+import io.writeopia.commonui.v4.WrV4Field
+import io.writeopia.commonui.v4.WrV4LabeledDivider
+import io.writeopia.commonui.v4.WrV4TextField
+import io.writeopia.commonui.v4.WrV4TextLink
+import io.writeopia.resources.WrStrings
+import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.theme.v4.WrV4
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * "Welcome back": the sign in of the open space, on v4. The arrow of the bar (and the system
+ * back) goes back to the space choice. A failed sign in shows under the button instead of a
+ * snackbar, like the native apps.
+ */
+@Composable
+fun WelcomeBackV4Screen(
+    darkTheme: Boolean,
+    emailState: StateFlow<String>,
+    passwordState: StateFlow<String>,
+    loginState: StateFlow<ResultData<Boolean>>,
+    accountDeletionPending: StateFlow<Boolean>,
+    emailChanged: (String) -> Unit,
+    passwordChanged: (String) -> Unit,
+    onLoginRequest: () -> Unit,
+    onGoogleLoginRequest: (GoogleCredential) -> Unit,
+    onGoogleSignInFailed: (Throwable) -> Unit,
+    navigateToRegister: () -> Unit,
+    navigateToForgotPassword: () -> Unit,
+    navigateUp: () -> Unit,
+    navigateNext: () -> Unit,
+    navigateToAccountDeletionPending: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val email by emailState.collectAsState()
+    val password by passwordState.collectAsState()
+    val login by loginState.collectAsState()
+    val deletionPending by accountDeletionPending.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val passwordFocus = remember { FocusRequester() }
+    val isLoading = login is ResultData.Loading || login is ResultData.InProgress
+    val canSignIn = email.isNotBlank() && password.isNotBlank() && !isLoading
+
+    LaunchedEffect(deletionPending) {
+        if (deletionPending) navigateToAccountDeletionPending()
+    }
+
+    LaunchedEffect(login) {
+        if ((login as? ResultData.Complete)?.data == true) navigateNext()
+    }
+
+    val signIn = {
+        if (canSignIn) {
+            focusManager.clearFocus()
+            onLoginRequest()
+        }
+    }
+
+    AuthStepV4(
+        darkTheme = darkTheme,
+        modifier = modifier,
+        title = WrStrings.v4WelcomeBack(),
+        subtitle = WrStrings.v4WelcomeBackSubtitle(),
+        back = navigateUp,
+        content = {
+            WrV4Field(label = WrStrings.emailOrUsername()) {
+                WrV4TextField(
+                    value = email,
+                    onValueChange = emailChanged,
+                    placeholder = WrStrings.email(),
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                    onImeAction = { passwordFocus.requestFocus() },
+                    modifier = Modifier.testTag("v4.login.email")
+                )
+            }
+
+            WrV4Field(
+                label = WrStrings.password(),
+                trailing = {
+                    WrV4TextLink(
+                        text = WrStrings.forgotPassword(),
+                        onClick = navigateToForgotPassword,
+                        modifier = Modifier.testTag("v4.login.forgot")
+                    )
+                }
+            ) {
+                WrV4TextField(
+                    value = password,
+                    onValueChange = passwordChanged,
+                    placeholder = WrStrings.password(),
+                    isPassword = true,
+                    imeAction = ImeAction.Go,
+                    onImeAction = signIn,
+                    modifier = Modifier.focusRequester(passwordFocus).testTag("v4.login.password")
+                )
+            }
+
+            WrV4Button(
+                text = WrStrings.singIn(),
+                onClick = signIn,
+                kind = WrV4ButtonKind.PRIMARY,
+                fillsWidth = true,
+                enabled = canSignIn || isLoading,
+                isLoading = isLoading,
+                modifier = Modifier.testTag("v4.login.signIn")
+            )
+
+            if (login is ResultData.Error && !deletionPending) {
+                WrV4ErrorText(WrStrings.loginFailed())
+            }
+
+            GoogleSignIn(onGoogleLoginRequest, onGoogleSignInFailed, enabled = !isLoading)
+
+            Row(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(WrStrings.v4NewToWriteopia(), style = WrV4.type.bodyMedium, color = WrV4.colors.textSecondary)
+                WrV4TextLink(
+                    text = WrStrings.createAnAccount(),
+                    onClick = navigateToRegister,
+                    style = WrV4.type.labelLarge,
+                    modifier = Modifier.testTag("v4.login.register")
+                )
+            }
+        },
+    )
+}
+
+/** "or", then "Continue with Google", when Google sign in is offered on this device. */
+@Composable
+private fun GoogleSignIn(
+    onGoogleLoginRequest: (GoogleCredential) -> Unit,
+    onGoogleSignInFailed: (Throwable) -> Unit,
+    enabled: Boolean,
+) {
+    val launcher = rememberGoogleSignInLauncher() ?: return
+    val scope = rememberCoroutineScope()
+    var inProgress by remember { mutableStateOf(false) }
+
+    WrV4LabeledDivider(WrStrings.v4Or())
+
+    WrV4Button(
+        text = WrStrings.continueWithGoogle(),
+        kind = WrV4ButtonKind.SECONDARY,
+        fillsWidth = true,
+        enabled = enabled,
+        isLoading = inProgress,
+        leading = { Image(GoogleLogo, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        modifier = Modifier.testTag("v4.login.google"),
+        onClick = {
+            // UNDISPATCHED keeps the platform call inside the click event.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                inProgress = true
+                try {
+                    when (val result = launcher.signIn()) {
+                        is GoogleSignInResult.Success -> onGoogleLoginRequest(result.credential)
+                        is GoogleSignInResult.Failure -> onGoogleSignInFailed(result.error)
+                        GoogleSignInResult.Cancelled -> Unit
+                    }
+                } finally {
+                    inProgress = false
+                }
+            }
+        },
+    )
+}

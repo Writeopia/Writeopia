@@ -1,0 +1,341 @@
+package io.writeopia.auth.v4
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.dp
+import io.writeopia.auth.register.LEGAL_PRIVACY
+import io.writeopia.auth.register.LEGAL_TERMS
+import io.writeopia.auth.register.LegalDocumentDialog
+import io.writeopia.auth.register.LegalDocumentState
+import io.writeopia.auth.register.UsernameAvailability
+import io.writeopia.auth.utils.PasswordValidationResult
+import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.commonui.v4.WrV4Button
+import io.writeopia.commonui.v4.WrV4ButtonKind
+import io.writeopia.commonui.v4.WrV4ErrorText
+import io.writeopia.commonui.v4.WrV4Field
+import io.writeopia.commonui.v4.WrV4Spinner
+import io.writeopia.commonui.v4.WrV4TextField
+import io.writeopia.resources.WrStrings
+import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.theme.v4.WrV4
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The last step of signing up, once the email is verified: name, username, team workspace,
+ * password and the Terms. The Terms are a checkbox, Material's control for agreeing (the iPhone
+ * uses a switch, which iOS has instead).
+ */
+@Composable
+fun RegisterDetailsV4Screen(
+    darkTheme: Boolean,
+    nameState: StateFlow<String>,
+    usernameState: StateFlow<String>,
+    emailState: StateFlow<String>,
+    companyState: StateFlow<String>,
+    passwordState: StateFlow<String>,
+    registerState: StateFlow<ResultData<Boolean>>,
+    usernameAvailabilityState: StateFlow<UsernameAvailability>,
+    passwordValidationState: StateFlow<PasswordValidationResult>,
+    canRegisterState: StateFlow<Boolean>,
+    termsAcceptedState: StateFlow<Boolean>,
+    legalDocumentState: StateFlow<LegalDocumentState>,
+    nameChanged: (String) -> Unit,
+    usernameChanged: (String) -> Unit,
+    companyChanged: (String) -> Unit,
+    passwordChanged: (String) -> Unit,
+    termsAcceptedChanged: (Boolean) -> Unit,
+    onOpenLegalDocument: (type: String) -> Unit,
+    onCloseLegalDocument: () -> Unit,
+    onRegisterRequest: () -> Unit,
+    onRegisterSuccess: () -> Unit,
+    navigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val name by nameState.collectAsState()
+    val username by usernameState.collectAsState()
+    val email by emailState.collectAsState()
+    val company by companyState.collectAsState()
+    val password by passwordState.collectAsState()
+    val register by registerState.collectAsState()
+    val availability by usernameAvailabilityState.collectAsState()
+    val validation by passwordValidationState.collectAsState()
+    val canRegister by canRegisterState.collectAsState()
+    val termsAccepted by termsAcceptedState.collectAsState()
+    val legalDocument by legalDocumentState.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val (usernameFocus, companyFocus, passwordFocus) = remember { FocusRequester.createRefs() }
+    val isLoading = register is ResultData.Loading || register is ResultData.InProgress
+
+    LaunchedEffect(register) {
+        if ((register as? ResultData.Complete)?.data == true) onRegisterSuccess()
+    }
+
+    val submit = {
+        if (canRegister && !isLoading) {
+            focusManager.clearFocus()
+            onRegisterRequest()
+        }
+    }
+
+    AuthStepV4(
+        darkTheme = darkTheme,
+        modifier = modifier,
+        title = WrStrings.createYourAccount(),
+        subtitle = WrStrings.v4RegisterDetailsSubtitle(email),
+        back = navigateBack,
+        content = {
+            WrV4Field(label = WrStrings.name()) {
+                WrV4TextField(
+                    value = name,
+                    onValueChange = nameChanged,
+                    placeholder = WrStrings.name(),
+                    onImeAction = { usernameFocus.requestFocus() },
+                    modifier = Modifier.testTag("v4.register.name")
+                )
+            }
+            WrV4Field(label = WrStrings.username()) {
+                WrV4TextField(
+                    value = username,
+                    onValueChange = usernameChanged,
+                    placeholder = WrStrings.username(),
+                    isError = availability == UsernameAvailability.TAKEN,
+                    onImeAction = { companyFocus.requestFocus() },
+                    trailing = if (availability == UsernameAvailability.CHECKING) {
+                        { WrV4Spinner(modifier = Modifier.padding(end = WrV4.space.s150)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.focusRequester(usernameFocus).testTag("v4.register.username")
+                )
+                if (availability == UsernameAvailability.TAKEN) {
+                    WrV4ErrorText(WrStrings.usernameTaken())
+                }
+            }
+            WrV4Field(label = WrStrings.v4TeamWorkspaceName()) {
+                WrV4TextField(
+                    value = company,
+                    onValueChange = companyChanged,
+                    placeholder = WrStrings.v4TeamWorkspaceName(),
+                    onImeAction = { passwordFocus.requestFocus() },
+                    modifier = Modifier.focusRequester(companyFocus).testTag("v4.register.workspace")
+                )
+            }
+            WrV4Field(label = WrStrings.password()) {
+                WrV4TextField(
+                    value = password,
+                    onValueChange = passwordChanged,
+                    placeholder = WrStrings.password(),
+                    isPassword = true,
+                    imeAction = ImeAction.Done,
+                    onImeAction = submit,
+                    modifier = Modifier.focusRequester(passwordFocus).testTag("v4.register.password")
+                )
+                if (password.isNotEmpty()) {
+                    PasswordRequirements(validation)
+                }
+            }
+
+            TermsAgreementV4(
+                accepted = termsAccepted,
+                onAcceptedChanged = termsAcceptedChanged,
+                onOpenLegalDocument = onOpenLegalDocument,
+            )
+
+            if (register is ResultData.Error) {
+                WrV4ErrorText(WrStrings.registrationFailed())
+            }
+        },
+        footer = {
+            WrV4Button(
+                text = WrStrings.createAccount(),
+                onClick = submit,
+                kind = WrV4ButtonKind.PRIMARY,
+                fillsWidth = true,
+                enabled = canRegister || isLoading,
+                isLoading = isLoading,
+                modifier = Modifier.testTag("v4.register.create")
+            )
+        }
+    )
+
+    LegalDocumentDialog(
+        state = legalDocument,
+        onRetry = onOpenLegalDocument,
+        onDismiss = onCloseLegalDocument,
+    )
+}
+
+/** What the password still needs, as v4 check items that turn green once met. */
+@Composable
+private fun PasswordRequirements(validation: PasswordValidationResult) {
+    Column(
+        modifier = Modifier.padding(top = WrV4.space.s50),
+        verticalArrangement = Arrangement.spacedBy(WrV4.space.s50)
+    ) {
+        Requirement(WrStrings.passwordReqMinLength(), validation.hasMinLength)
+        Requirement(WrStrings.passwordReqSpecialChar(), validation.hasSpecialChar)
+    }
+}
+
+@Composable
+private fun Requirement(text: String, isMet: Boolean) {
+    val color = if (isMet) WrV4.colors.success else WrV4.colors.textTertiary
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrV4.space.s100)) {
+        Icon(
+            imageVector = if (isMet) WrIcons.check else WrIcons.close,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(text, style = WrV4.type.bodySmall, color = color)
+    }
+}
+
+/** "I agree to the Terms of Service and the Privacy Policy", both names opening the document. */
+@Composable
+internal fun TermsAgreementV4(
+    accepted: Boolean,
+    onAcceptedChanged: (Boolean) -> Unit,
+    onOpenLegalDocument: (type: String) -> Unit,
+) {
+    val linkStyle = TextLinkStyles(SpanStyle(color = WrV4.colors.textLink, fontWeight = FontWeight.Medium))
+    val prefix = WrStrings.termsAgreePrefix()
+    val terms = WrStrings.termsOfService()
+    val and = WrStrings.termsAgreeAnd()
+    val privacy = WrStrings.privacyPolicy()
+
+    val text = buildAnnotatedString {
+        append("$prefix ")
+        withLink(LinkAnnotation.Clickable("terms", linkStyle) { onOpenLegalDocument(LEGAL_TERMS) }) {
+            append(terms)
+        }
+        // "l'" in Italian is glued to the word after it.
+        append(if (and.endsWith("'")) " $and" else " $and ")
+        withLink(LinkAnnotation.Clickable("privacy", linkStyle) { onOpenLegalDocument(LEGAL_PRIVACY) }) {
+            append(privacy)
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("v4.register.terms"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = accepted,
+            onCheckedChange = onAcceptedChanged,
+            // The box lines up with the fields; its touch target spills into the margin.
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val inset = ((placeable.width - 18.dp.roundToPx()) / 2).coerceAtLeast(0)
+                layout(placeable.width - inset, placeable.height) { placeable.place(-inset, 0) }
+            },
+            colors = CheckboxDefaults.colors(
+                checkedColor = WrV4.colors.accent,
+                uncheckedColor = WrV4.colors.borderStrong,
+                checkmarkColor = WrV4.colors.textOnAccent,
+            )
+        )
+        Text(text = text, style = WrV4.type.bodySmall, color = WrV4.colors.textSecondary)
+    }
+}
+
+/** The new password of a recovered account, typed twice. */
+@Composable
+fun NewPasswordV4Screen(
+    darkTheme: Boolean,
+    passwordState: StateFlow<String>,
+    repeatPasswordState: StateFlow<String>,
+    resetPasswordState: StateFlow<ResultData<Boolean>>,
+    passwordChanged: (String) -> Unit,
+    repeatPasswordChanged: (String) -> Unit,
+    onResetPassword: () -> Unit,
+    navigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val password by passwordState.collectAsState()
+    val repeat by repeatPasswordState.collectAsState()
+    val reset by resetPasswordState.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val repeatFocus = remember { FocusRequester() }
+    val isLoading = reset is ResultData.Loading || reset is ResultData.InProgress
+    val canReset = password.isNotEmpty() && password == repeat && !isLoading
+    val submit = {
+        if (canReset) {
+            focusManager.clearFocus()
+            onResetPassword()
+        }
+    }
+
+    AuthStepV4(
+        darkTheme = darkTheme,
+        modifier = modifier,
+        title = WrStrings.resetPassword(),
+        back = navigateBack,
+        content = {
+            WrV4Field(label = WrStrings.newPassword()) {
+                WrV4TextField(
+                    value = password,
+                    onValueChange = passwordChanged,
+                    placeholder = WrStrings.newPassword(),
+                    isPassword = true,
+                    onImeAction = { repeatFocus.requestFocus() },
+                    modifier = Modifier.testTag("v4.newPassword")
+                )
+            }
+            WrV4Field(label = WrStrings.repeatPassword()) {
+                WrV4TextField(
+                    value = repeat,
+                    onValueChange = repeatPasswordChanged,
+                    placeholder = WrStrings.repeatPassword(),
+                    isPassword = true,
+                    isError = repeat.isNotEmpty() && repeat != password,
+                    imeAction = ImeAction.Done,
+                    onImeAction = submit,
+                    modifier = Modifier.focusRequester(repeatFocus).testTag("v4.repeatPassword")
+                )
+            }
+            (reset as? ResultData.Error)?.let { error ->
+                WrV4ErrorText(error.exception?.message ?: WrStrings.unknownError())
+            }
+        },
+        footer = {
+            WrV4Button(
+                text = WrStrings.v4ResetPasswordAction(),
+                onClick = submit,
+                kind = WrV4ButtonKind.PRIMARY,
+                fillsWidth = true,
+                enabled = canReset || isLoading,
+                isLoading = isLoading,
+                modifier = Modifier.testTag("v4.resetPassword")
+            )
+        }
+    )
+}

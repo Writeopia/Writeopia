@@ -1,5 +1,7 @@
 package io.writeopia.auth.di
 
+import io.writeopia.sdk.models.utils.ResultData
+
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -45,6 +47,16 @@ class AuthInjection private constructor(
             clientProvider = { WriteopiaConnectionInjector.singleton().httpClient() },
             baseUrl = WriteopiaConnectionInjector.singleton().baseUrl()
         )
+
+    /**
+     * Signs the online account out on this device, like the paywall's sign out, without checking
+     * the subscription first. Calls [onSignedOut] once done.
+     */
+    internal suspend fun signOut(onSignedOut: () -> Unit) {
+        val authRepository = authCoreInjection.provideAuthRepository()
+        authRepository.unselectAllWorkspaces()
+        if (authRepository.logout() is ResultData.Complete) onSignedOut()
+    }
 
     @Composable
     internal fun provideRegisterViewModel(

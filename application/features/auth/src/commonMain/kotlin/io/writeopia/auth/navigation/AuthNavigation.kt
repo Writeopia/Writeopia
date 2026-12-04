@@ -41,6 +41,17 @@ import io.writeopia.auth.spacechoice.LocalAiSetupScreen
 import io.writeopia.auth.spacechoice.LocalFolderSetupScreen
 import io.writeopia.auth.spacechoice.SpaceChoiceScreen
 import io.writeopia.auth.workspace.ChooseWorkspace
+import io.writeopia.auth.v4.ChooseWorkspaceV4Screen
+import io.writeopia.auth.v4.CodeStepV4Screen
+import io.writeopia.auth.v4.EmailStepV4Screen
+import io.writeopia.auth.v4.NewPasswordV4Screen
+import io.writeopia.auth.v4.PaywallV4Screen
+import io.writeopia.auth.v4.RegisterDetailsV4Screen
+import io.writeopia.auth.v4.SpaceChoiceV4Screen
+import io.writeopia.auth.v4.WelcomeBackV4Screen
+import io.writeopia.auth.v4.WorkspaceSyncV4Screen
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import io.writeopia.auth.workspace.WorkspaceSyncScreen
 import io.writeopia.auth.workspace.WorkspaceSyncState
 import io.writeopia.common.utils.Destinations
@@ -120,6 +131,8 @@ fun NavGraphBuilder.authNavigation(
     colorThemeOption: StateFlow<ColorThemeOption?>,
     authInjection: AuthInjection = AuthInjection.singleton(),
     isWeb: Boolean = false,
+    // The v4 onboarding of the native apps, on Android. Desktop and web keep these screens.
+    useV4: Boolean = false,
     toAppNavigation: () -> Unit,
 ) {
     composable(Destinations.AUTH_RESET_PASSWORD.id) {
@@ -154,6 +167,32 @@ fun NavGraphBuilder.authNavigation(
             emailConfirmViewModel.loadPendingEmail()
         }
 
+        if (useV4) {
+            CodeStepV4Screen(
+                darkTheme = colorTheme.isDarkTheme(),
+                title = WrStrings.v4ConfirmEmail(),
+                subtitle = { email -> WrStrings.v4ConfirmEmailSubtitle(email) },
+                fieldLabel = WrStrings.v4ConfirmationCode(),
+                actionLabel = WrStrings.confirm(),
+                emailState = emailConfirmViewModel.email,
+                codeState = emailConfirmViewModel.code,
+                verifyState = emailConfirmViewModel.confirmState,
+                resendState = emailConfirmViewModel.resendState,
+                resendCooldownSeconds = emailConfirmViewModel.resendCooldownSeconds,
+                codeChanged = emailConfirmViewModel::codeChanged,
+                onVerify = {
+                    emailConfirmViewModel.onConfirm {
+                        navController.navigateToPaywall()
+                    }
+                },
+                onResend = emailConfirmViewModel::onResend,
+                navigateBack = {
+                    navController.navigateAndResetStack(Destinations.AUTH_MENU_INNER_NAVIGATION.id)
+                }
+            )
+            return@composable
+        }
+
         WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             EmailConfirmationScreen(
                 modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
@@ -184,6 +223,24 @@ fun NavGraphBuilder.authNavigation(
         // Guards against a fast double-tap firing useOffline()/navigate() twice before this
         // composable leaves composition, which would push a duplicate back stack entry.
         var offlineSelectionInProgress by remember { mutableStateOf(false) }
+
+        if (useV4) {
+            SpaceChoiceV4Screen(
+                darkTheme = colorTheme.isDarkTheme(),
+                onOfflineSelected = {
+                    if (!offlineSelectionInProgress) {
+                        offlineSelectionInProgress = true
+                        // Like the iPhone without Apple Intelligence: Android has no AI on the
+                        // device to set up and no folder to pick, so the private space opens.
+                        authMenuViewModel.useOffline(toAppNavigation)
+                    }
+                },
+                onOnlineSelected = {
+                    navController.navigate(Destinations.AUTH_MENU_INNER_NAVIGATION.id)
+                }
+            )
+            return@composable
+        }
 
         WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             SpaceChoiceScreen(
@@ -219,6 +276,33 @@ fun NavGraphBuilder.authNavigation(
         val colorTheme by colorThemeOption.collectAsState()
         var leaving by remember { mutableStateOf(false) }
 
+        val signOutOfPaywall = {
+            if (!leaving) {
+                leaving = true
+                paywallViewModel.signOut(onFailed = { leaving = false }) {
+                    // Back to choosing a space, like signing out from the settings. The web has
+                    // no offline space: its only choice is the login.
+                    val destination = if (isWeb) {
+                        Destinations.AUTH_MENU_INNER_NAVIGATION.id
+                    } else {
+                        Destinations.WORKSPACE_TYPE_CHOICE.id
+                    }
+                    navController.navigateAndResetStack(destination)
+                }
+            }
+        }
+
+        if (useV4) {
+            PaywallV4Screen(
+                darkTheme = colorTheme.isDarkTheme(),
+                stateFlow = paywallViewModel.state,
+                onPremium = navController::navigateToWorkspaceChoice,
+                onCheckAgain = paywallViewModel::checkAgain,
+                onSignOut = signOutOfPaywall,
+            )
+            return@composable
+        }
+
         WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             PaywallScreen(
                 modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
@@ -226,21 +310,7 @@ fun NavGraphBuilder.authNavigation(
                 isWeb = isWeb,
                 onPremium = navController::navigateToWorkspaceChoice,
                 onCheckAgain = paywallViewModel::checkAgain,
-                onSignOut = {
-                    if (!leaving) {
-                        leaving = true
-                        paywallViewModel.signOut(onFailed = { leaving = false }) {
-                            // Back to choosing a space, like signing out from the settings. The
-                            // web has no offline space: its only choice is the login.
-                            val destination = if (isWeb) {
-                                Destinations.AUTH_MENU_INNER_NAVIGATION.id
-                            } else {
-                                Destinations.WORKSPACE_TYPE_CHOICE.id
-                            }
-                            navController.navigateAndResetStack(destination)
-                        }
-                    }
-                }
+                onSignOut = signOutOfPaywall
             )
         }
     }
@@ -285,6 +355,54 @@ fun NavGraphBuilder.authNavigation(
             val authMenuViewModel: AuthMenuViewModel = authInjection.provideAuthMenuViewModel()
             val colorTheme by colorThemeOption.collectAsState()
             val emailConfirmationRequired by authMenuViewModel.emailConfirmationRequired.collectAsState()
+
+            if (useV4) {
+                WelcomeBackV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    emailState = authMenuViewModel.email,
+                    passwordState = authMenuViewModel.password,
+                    loginState = authMenuViewModel.loginState,
+                    accountDeletionPending = authMenuViewModel.accountDeletionPending,
+                    emailChanged = authMenuViewModel::emailChanged,
+                    passwordChanged = authMenuViewModel::passwordChanged,
+                    onLoginRequest = authMenuViewModel::onLoginRequest,
+                    onGoogleLoginRequest = authMenuViewModel::onGoogleLoginRequest,
+                    onGoogleSignInFailed = authMenuViewModel::onGoogleSignInFailed,
+                    navigateToRegister = navController::navigateAuthRegister,
+                    navigateToForgotPassword = navController::navigateToForgotPasswordEmail,
+                    navigateUp = navController::navigateUp,
+                    navigateNext = {
+                        if (emailConfirmationRequired) {
+                            navController.navigateToEmailConfirm()
+                        } else {
+                            navController.navigateToPaywall()
+                        }
+                    },
+                    navigateToAccountDeletionPending = navController::navigateToAccountDeletionPending
+                )
+
+                WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+                    val googleSignUp by authMenuViewModel.googleSignUp.collectAsState()
+                    googleSignUp?.let { signUp ->
+                        GoogleSignUpDialog(
+                            state = signUp,
+                            onUsernameChanged = authMenuViewModel::googleUsernameChanged,
+                            onTermsAcceptedChanged = authMenuViewModel::googleTermsAcceptedChanged,
+                            onOpenLegalDocument = authMenuViewModel::openLegalDocument,
+                            onConfirm = authMenuViewModel::confirmGoogleSignUp,
+                            onDismiss = authMenuViewModel::dismissGoogleSignUp,
+                        )
+                    }
+
+                    val legalDocument by authMenuViewModel.legalDocument.collectAsState()
+                    LegalDocumentDialog(
+                        state = legalDocument,
+                        onRetry = authMenuViewModel::openLegalDocument,
+                        onDismiss = authMenuViewModel::closeLegalDocument,
+                    )
+                }
+                return@composable
+            }
 
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 AuthMenuScreen(
@@ -343,6 +461,35 @@ fun NavGraphBuilder.authNavigation(
                 workspacesViewModel.loadWorkspaces()
             }
 
+            if (useV4) {
+                val colorTheme by colorThemeOption.collectAsState()
+                val scope = rememberCoroutineScope()
+                ChooseWorkspaceV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    workspacesState = workspacesViewModel.workspacesState,
+                    createWorkspaceState = workspacesViewModel.createWorkspaceState,
+                    onWorkspaceSelected = { workspace ->
+                        workspacesViewModel.chooseWorkspace(
+                            workspace.copy(selected = true),
+                            sideEffect = navController::navigateToWorkspaceSync
+                        )
+                    },
+                    onCreateWorkspace = { name -> workspacesViewModel.createWorkspace(name) },
+                    onResetCreateWorkspaceState = workspacesViewModel::resetCreateWorkspaceState,
+                    retry = workspacesViewModel::loadWorkspaces,
+                    onBackClick = { navController.navigateUp() },
+                    canGoBack = canGoBack,
+                    onSignOut = {
+                        scope.launch {
+                            authInjection.signOut {
+                                navController.navigateAndResetStack(Destinations.WORKSPACE_TYPE_CHOICE.id)
+                            }
+                        }
+                    },
+                )
+                return@composable
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -393,6 +540,12 @@ fun NavGraphBuilder.authNavigation(
                 if (state == WorkspaceSyncState.DONE) leave()
             }
 
+            if (useV4) {
+                val colorTheme by colorThemeOption.collectAsState()
+                WorkspaceSyncV4Screen(darkTheme = colorTheme.isDarkTheme(), state = state, onContinue = leave)
+                return@composable
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -407,6 +560,26 @@ fun NavGraphBuilder.authNavigation(
         composable(Destinations.AUTH_REGISTER_EMAIL.id) { backStackEntry ->
             val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
             val colorTheme by colorThemeOption.collectAsState()
+
+            if (useV4) {
+                EmailStepV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    title = WrStrings.createYourAccount(),
+                    subtitle = WrStrings.v4RegisterEmailSubtitle(),
+                    emailState = emailViewModel.email,
+                    sendCodeState = emailViewModel.sendCodeState,
+                    canSendState = emailViewModel.canSendCode,
+                    errorMessage = WrStrings.verificationCodeFailed(),
+                    emailChanged = emailViewModel::emailChanged,
+                    onSendCode = {
+                        emailViewModel.onSendCode {
+                            navController.navigate(Destinations.AUTH_REGISTER_CODE.id)
+                        }
+                    },
+                    navigateBack = navController::navigateUp
+                )
+                return@composable
+            }
 
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 RegisterEmailScreen(
@@ -428,6 +601,30 @@ fun NavGraphBuilder.authNavigation(
         composable(Destinations.AUTH_REGISTER_CODE.id) { backStackEntry ->
             val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
             val colorTheme by colorThemeOption.collectAsState()
+
+            if (useV4) {
+                CodeStepV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    title = WrStrings.v4VerifyEmail(),
+                    subtitle = { email -> WrStrings.v4RegisterCodeSubtitle(email) },
+                    fieldLabel = WrStrings.v4Code(),
+                    actionLabel = WrStrings.v4VerifyCode(),
+                    emailState = emailViewModel.email,
+                    codeState = emailViewModel.code,
+                    verifyState = emailViewModel.confirmState,
+                    resendState = emailViewModel.resendState,
+                    resendCooldownSeconds = emailViewModel.resendCooldownSeconds,
+                    codeChanged = emailViewModel::codeChanged,
+                    onVerify = {
+                        emailViewModel.onConfirm {
+                            navController.navigate(Destinations.AUTH_REGISTER.id)
+                        }
+                    },
+                    onResend = emailViewModel::onResend,
+                    navigateBack = navController::navigateUp
+                )
+                return@composable
+            }
 
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 EmailConfirmationScreen(
@@ -464,6 +661,34 @@ fun NavGraphBuilder.authNavigation(
                 )
             }
 
+            if (useV4) {
+                RegisterDetailsV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    nameState = registerViewModel.name,
+                    usernameState = registerViewModel.username,
+                    companyState = registerViewModel.company,
+                    emailState = registerViewModel.email,
+                    passwordState = registerViewModel.password,
+                    registerState = registerViewModel.register,
+                    usernameAvailabilityState = registerViewModel.usernameAvailability,
+                    passwordValidationState = registerViewModel.passwordValidation,
+                    canRegisterState = registerViewModel.canRegister,
+                    termsAcceptedState = registerViewModel.termsAccepted,
+                    legalDocumentState = registerViewModel.legalDocument,
+                    nameChanged = registerViewModel::nameChanged,
+                    usernameChanged = registerViewModel::usernameChanged,
+                    companyChanged = registerViewModel::workspaceChanged,
+                    passwordChanged = registerViewModel::passwordChanged,
+                    termsAcceptedChanged = registerViewModel::termsAcceptedChanged,
+                    onOpenLegalDocument = registerViewModel::openLegalDocument,
+                    onCloseLegalDocument = registerViewModel::closeLegalDocument,
+                    onRegisterRequest = registerViewModel::onRegister,
+                    onRegisterSuccess = navController::navigateToPaywall,
+                    navigateBack = navController::navigateUp
+                )
+                return@composable
+            }
+
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 RegisterScreen(
                     modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
@@ -498,6 +723,26 @@ fun NavGraphBuilder.authNavigation(
             val forgotPasswordViewModel = authInjection.provideForgotPasswordViewModel()
             val colorTheme by colorThemeOption.collectAsState()
 
+            if (useV4) {
+                EmailStepV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    title = WrStrings.resetPassword(),
+                    subtitle = WrStrings.v4ForgotSubtitle(),
+                    emailState = forgotPasswordViewModel.email,
+                    sendCodeState = forgotPasswordViewModel.sendCodeState,
+                    canSendState = null,
+                    errorMessage = WrStrings.verificationCodeFailed(),
+                    emailChanged = forgotPasswordViewModel::emailChanged,
+                    onSendCode = {
+                        forgotPasswordViewModel.onSendCode {
+                            navController.navigateToForgotPasswordCode()
+                        }
+                    },
+                    navigateBack = navController::navigateUp
+                )
+                return@composable
+            }
+
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 ForgotPasswordEmailScreen(
                     modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
@@ -520,6 +765,30 @@ fun NavGraphBuilder.authNavigation(
 
             LaunchedEffect(Unit) {
                 forgotPasswordViewModel.loadForgotPasswordData()
+            }
+
+            if (useV4) {
+                CodeStepV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    title = WrStrings.v4CheckInbox(),
+                    subtitle = { email -> WrStrings.v4ForgotCodeSubtitle(email) },
+                    fieldLabel = WrStrings.v4Code(),
+                    actionLabel = WrStrings.v4VerifyCode(),
+                    emailState = forgotPasswordViewModel.email,
+                    codeState = forgotPasswordViewModel.code,
+                    verifyState = forgotPasswordViewModel.verifyCodeState,
+                    resendState = forgotPasswordViewModel.sendCodeState,
+                    resendCooldownSeconds = forgotPasswordViewModel.resendCooldownSeconds,
+                    codeChanged = forgotPasswordViewModel::codeChanged,
+                    onVerify = {
+                        forgotPasswordViewModel.onVerifyCode {
+                            navController.navigateToForgotPasswordNewPassword()
+                        }
+                    },
+                    onResend = forgotPasswordViewModel::onResendCode,
+                    navigateBack = navController::navigateUp
+                )
+                return@composable
             }
 
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
@@ -548,6 +817,26 @@ fun NavGraphBuilder.authNavigation(
 
             LaunchedEffect(Unit) {
                 forgotPasswordViewModel.loadForgotPasswordData()
+            }
+
+            if (useV4) {
+                NewPasswordV4Screen(
+                    darkTheme = colorTheme.isDarkTheme(),
+                    passwordState = forgotPasswordViewModel.password,
+                    repeatPasswordState = forgotPasswordViewModel.repeatPassword,
+                    resetPasswordState = forgotPasswordViewModel.resetPasswordState,
+                    passwordChanged = forgotPasswordViewModel::passwordChanged,
+                    repeatPasswordChanged = forgotPasswordViewModel::repeatPasswordChanged,
+                    onResetPassword = {
+                        forgotPasswordViewModel.onResetPassword {
+                            navController.navigate(Destinations.AUTH_MENU.id) {
+                                popUpTo(Destinations.AUTH_MENU_INNER_NAVIGATION.id) { inclusive = false }
+                            }
+                        }
+                    },
+                    navigateBack = navController::navigateUp
+                )
+                return@composable
             }
 
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {

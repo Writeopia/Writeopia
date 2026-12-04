@@ -1,0 +1,172 @@
+package io.writeopia.auth.v4
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.sp
+import io.writeopia.commonui.v4.WrV4Button
+import io.writeopia.commonui.v4.WrV4ButtonKind
+import io.writeopia.commonui.v4.WrV4ErrorText
+import io.writeopia.commonui.v4.WrV4Field
+import io.writeopia.commonui.v4.WrV4TextField
+import io.writeopia.commonui.v4.WrV4TextLink
+import io.writeopia.resources.WrStrings
+import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.theme.v4.WrV4
+import kotlinx.coroutines.flow.StateFlow
+
+private const val CODE_LENGTH = 6
+
+/**
+ * Asks for an email and sends a code to it: the first step of signing up and of recovering a
+ * password. [canSend] says whether the email can be sent (valid and not already sending).
+ */
+@Composable
+fun EmailStepV4Screen(
+    darkTheme: Boolean,
+    title: String,
+    subtitle: String,
+    emailState: StateFlow<String>,
+    sendCodeState: StateFlow<ResultData<Boolean>>,
+    canSendState: StateFlow<Boolean>?,
+    errorMessage: String,
+    emailChanged: (String) -> Unit,
+    onSendCode: () -> Unit,
+    navigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val email by emailState.collectAsState()
+    val sendCode by sendCodeState.collectAsState()
+    val canSendFlow = canSendState?.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val isLoading = sendCode is ResultData.Loading || sendCode is ResultData.InProgress
+    val canSend = (canSendFlow?.value ?: email.isNotBlank()) && !isLoading
+    val send = {
+        if (canSend) {
+            focusManager.clearFocus()
+            onSendCode()
+        }
+    }
+
+    AuthStepV4(
+        darkTheme = darkTheme,
+        modifier = modifier,
+        title = title,
+        subtitle = subtitle,
+        back = navigateBack,
+        content = {
+            WrV4Field(label = WrStrings.email()) {
+                WrV4TextField(
+                    value = email,
+                    onValueChange = emailChanged,
+                    placeholder = WrStrings.email(),
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Send,
+                    onImeAction = send,
+                    modifier = Modifier.testTag("v4.email")
+                )
+            }
+            if (sendCode is ResultData.Error) {
+                WrV4ErrorText(errorMessage)
+            }
+        },
+        footer = {
+            WrV4Button(
+                text = WrStrings.v4SendCode(),
+                onClick = send,
+                kind = WrV4ButtonKind.PRIMARY,
+                fillsWidth = true,
+                enabled = canSend || isLoading,
+                isLoading = isLoading,
+                modifier = Modifier.testTag("v4.email.send")
+            )
+        }
+    )
+}
+
+/**
+ * Asks for the 6-digit code sent by email: confirming the email of an account, verifying it
+ * before signing up, or recovering a password. "Resend code" waits for [resendCooldownSeconds].
+ */
+@Composable
+fun CodeStepV4Screen(
+    darkTheme: Boolean,
+    title: String,
+    subtitle: @Composable (email: String) -> String,
+    fieldLabel: String,
+    actionLabel: String,
+    emailState: StateFlow<String>,
+    codeState: StateFlow<String>,
+    verifyState: StateFlow<ResultData<Boolean>>,
+    resendState: StateFlow<ResultData<Boolean>>,
+    resendCooldownSeconds: StateFlow<Int>,
+    codeChanged: (String) -> Unit,
+    onVerify: () -> Unit,
+    onResend: () -> Unit,
+    navigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val email by emailState.collectAsState()
+    val code by codeState.collectAsState()
+    val verify by verifyState.collectAsState()
+    val resend by resendState.collectAsState()
+    val cooldown by resendCooldownSeconds.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val isLoading = verify is ResultData.Loading || verify is ResultData.InProgress
+    val canVerify = code.length == CODE_LENGTH && !isLoading
+    val submit = {
+        if (canVerify) {
+            focusManager.clearFocus()
+            onVerify()
+        }
+    }
+
+    AuthStepV4(
+        darkTheme = darkTheme,
+        modifier = modifier,
+        title = title,
+        subtitle = subtitle(email),
+        back = navigateBack,
+        content = {
+            WrV4Field(label = fieldLabel) {
+                WrV4TextField(
+                    value = code,
+                    onValueChange = { typed -> codeChanged(typed.filter(Char::isDigit).take(CODE_LENGTH)) },
+                    placeholder = "000000",
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Done,
+                    onImeAction = submit,
+                    textStyle = WrV4.type.code.copy(fontSize = 20.sp, lineHeight = 28.sp, letterSpacing = 6.sp),
+                    modifier = Modifier.testTag("v4.code")
+                )
+            }
+            when {
+                verify is ResultData.Error -> WrV4ErrorText(WrStrings.invalidCode())
+                resend is ResultData.Error -> WrV4ErrorText(WrStrings.verificationCodeFailed())
+            }
+        },
+        footer = {
+            WrV4Button(
+                text = actionLabel,
+                onClick = submit,
+                kind = WrV4ButtonKind.PRIMARY,
+                fillsWidth = true,
+                enabled = canVerify || isLoading,
+                isLoading = isLoading,
+                modifier = Modifier.testTag("v4.code.verify")
+            )
+            WrV4TextLink(
+                text = if (cooldown > 0) WrStrings.v4ResendCodeIn(cooldown) else WrStrings.v4ResendCode(),
+                onClick = onResend,
+                enabled = cooldown == 0 && resend !is ResultData.Loading,
+                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("v4.code.resend")
+            )
+        }
+    )
+}
