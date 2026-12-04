@@ -34,7 +34,7 @@ const val FOLDER_BREADCRUMB_TEST_TAG = "folderBreadcrumb"
 
 /**
  * Where the folder shown is: the workspace, the folders it's inside and the folder itself, as the
- * iOS app shows it. Used by the header of the desktop app and by the folder screen of the mobile
+ * native apps show it: at the top of the folder screen, scrolled with its notes, on every Compose
  * app. Tapping one of them goes back to it.
  *
  * @param path the folders from the root down to the folder shown, the last one being current.

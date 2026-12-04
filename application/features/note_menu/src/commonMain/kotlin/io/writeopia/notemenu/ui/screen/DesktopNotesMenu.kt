@@ -34,6 +34,7 @@ import io.writeopia.common.utils.file.directoryChooserSave
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.resources.WrStrings
+import io.writeopia.notemenu.ui.screen.menu.FolderBreadcrumb
 import io.writeopia.notemenu.ui.screen.menu.TagHeader
 import io.writeopia.notemenu.ui.screen.actions.DesktopNoteActionsMenu
 import io.writeopia.notemenu.ui.screen.configuration.molecules.NotesConfigurationMenu
@@ -67,6 +68,8 @@ fun DesktopNotesMenu(
     onNoteClick: (String, String) -> Unit,
     navigateToNotes: (NotesNavigation) -> Unit,
     navigateToForceGraph: () -> Unit,
+    /** Goes back to a folder of the breadcrumb, popping the folders above it. */
+    navigateToAncestor: (NotesNavigation) -> Unit = navigateToNotes,
 //    addFolder: () -> Unit,
 //    editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
@@ -99,6 +102,7 @@ fun DesktopNotesMenu(
                     .background(MaterialTheme.colorScheme.background)
             ) {
                 val currentTag by chooseNoteViewModel.currentTag.collectAsState()
+                val folderPath by chooseNoteViewModel.folderPath.collectAsState()
                 currentTag?.let { tag -> TagHeader(tag, modifier = Modifier.padding(start = 24.dp)) }
 
                 Row(
@@ -106,6 +110,23 @@ fun DesktopNotesMenu(
                     modifier = Modifier.padding(start = 40.dp)
                 ) {
                     NotesCardsScreen(
+                        // Where the folder shown is, scrolled with the notes like the native
+                        // apps. The root and the favorites have nowhere to go back to.
+                        header = if (folderPath.isNotEmpty()) {
+                            {
+                                FolderBreadcrumb(
+                                    path = folderPath,
+                                    onSelect = { folder ->
+                                        navigateToAncestor(
+                                            folder?.let { NotesNavigation.Folder(it.id) }
+                                                ?: NotesNavigation.Root
+                                        )
+                                    }
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         showTapToStart = chooseNoteViewModel.currentFolderId == NotesNavigation.Root.id,
                         emptyMessage = if (currentTag != null) {
                             WrStrings.tagScreenEmpty()

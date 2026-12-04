@@ -44,7 +44,6 @@ import io.writeopia.model.UiConfiguration
 import io.writeopia.notemenu.data.usecase.NotesNavigationUseCase
 import io.writeopia.notemenu.viewmodel.FolderController
 import io.writeopia.notemenu.viewmodel.FolderStateController
-import io.writeopia.notemenu.viewmodel.pathTo
 import io.writeopia.repository.UiConfigurationRepository
 import io.writeopia.responses.DownloadModelResponse
 import io.writeopia.sdk.import.json.WriteopiaJsonParser
@@ -304,15 +303,6 @@ class GlobalShellKmpViewModel(
             itemsList.toMutableList().apply {
                 removeAt(0)
             }
-        }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
-    }
-
-    override val folderPath: StateFlow<List<Folder>> by lazy {
-        combine(
-            menuItemsPerFolderId,
-            notesNavigationUseCase.navigationState
-        ) { perFolder, navigation ->
-            perFolder.pathTo(navigation.id)
         }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     }
 
