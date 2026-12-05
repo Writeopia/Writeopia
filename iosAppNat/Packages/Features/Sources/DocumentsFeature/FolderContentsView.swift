@@ -789,6 +789,11 @@ private struct DocumentsNavigation: View {
         )
         // Shown again when the person comes back to it: the last one shown is the one open.
         .onAppear { router.folderShown(id, isFolder: isFolder) }
+        // The side menu replaces the path (`open(folder:)`), so a folder can take the place of
+        // another at the same depth of the stack. Without its own identity the macOS stack
+        // keeps the screen that was there: its view model is never loaded for the new folder
+        // and it reads "This folder is empty".
+        .id(id)
     }
 }
 
