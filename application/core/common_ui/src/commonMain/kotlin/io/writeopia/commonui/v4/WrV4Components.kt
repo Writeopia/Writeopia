@@ -580,7 +580,7 @@ fun WrV4TextField(
                     ) {
                         Icon(
                             imageVector = if (revealed) WrIcons.visibilityOff else WrIcons.visibilityOn,
-                            contentDescription = if (revealed) WrStrings.v4HidePassword() else WrStrings.v4ShowPassword(),
+                            contentDescription = if (revealed) WrStrings.onboardingHidePassword() else WrStrings.onboardingShowPassword(),
                             tint = colors.iconSecondary,
                             modifier = Modifier.size(20.dp)
                         )

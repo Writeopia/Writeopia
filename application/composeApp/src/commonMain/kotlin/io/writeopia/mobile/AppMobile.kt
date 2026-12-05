@@ -34,8 +34,6 @@ fun AppMobile(
     accentColorState: StateFlow<AccentColor?>,
     navController: NavHostController,
     onBackgroundColor: (Color) -> Unit = {},
-    // The v4 onboarding of the native apps (Android passes true).
-    v4Onboarding: Boolean = false,
 ) {
     val drawingInjection = DrawingInjection()
 
@@ -56,7 +54,7 @@ fun AppMobile(
         ) {
             startScreen(navController, colorThemeState)
 
-            authNavigation(navController, colorThemeState, useV4 = v4Onboarding) {
+            authNavigation(navController, colorThemeState) {
                 navController.navigateToNotes(NotesNavigation.Root)
             }
 

@@ -1,4 +1,4 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,7 +28,7 @@ private const val CODE_LENGTH = 6
  * password. [canSend] says whether the email can be sent (valid and not already sending).
  */
 @Composable
-fun EmailStepV4Screen(
+fun EmailStepScreen(
     darkTheme: Boolean,
     title: String,
     subtitle: String,
@@ -54,7 +54,7 @@ fun EmailStepV4Screen(
         }
     }
 
-    AuthStepV4(
+    AuthStep(
         darkTheme = darkTheme,
         modifier = modifier,
         title = title,
@@ -69,7 +69,7 @@ fun EmailStepV4Screen(
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Send,
                     onImeAction = send,
-                    modifier = Modifier.testTag("v4.email")
+                    modifier = Modifier.testTag("onboarding.email")
                 )
             }
             if (sendCode is ResultData.Error) {
@@ -78,13 +78,13 @@ fun EmailStepV4Screen(
         },
         footer = {
             WrV4Button(
-                text = WrStrings.v4SendCode(),
+                text = WrStrings.onboardingSendCode(),
                 onClick = send,
                 kind = WrV4ButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canSend || isLoading,
                 isLoading = isLoading,
-                modifier = Modifier.testTag("v4.email.send")
+                modifier = Modifier.testTag("onboarding.email.send")
             )
         }
     )
@@ -95,7 +95,7 @@ fun EmailStepV4Screen(
  * before signing up, or recovering a password. "Resend code" waits for [resendCooldownSeconds].
  */
 @Composable
-fun CodeStepV4Screen(
+fun CodeStepScreen(
     darkTheme: Boolean,
     title: String,
     subtitle: @Composable (email: String) -> String,
@@ -127,7 +127,7 @@ fun CodeStepV4Screen(
         }
     }
 
-    AuthStepV4(
+    AuthStep(
         darkTheme = darkTheme,
         modifier = modifier,
         title = title,
@@ -143,7 +143,7 @@ fun CodeStepV4Screen(
                     imeAction = ImeAction.Done,
                     onImeAction = submit,
                     textStyle = WrV4.type.code.copy(fontSize = 20.sp, lineHeight = 28.sp, letterSpacing = 6.sp),
-                    modifier = Modifier.testTag("v4.code")
+                    modifier = Modifier.testTag("onboarding.code")
                 )
             }
             when {
@@ -159,13 +159,13 @@ fun CodeStepV4Screen(
                 fillsWidth = true,
                 enabled = canVerify || isLoading,
                 isLoading = isLoading,
-                modifier = Modifier.testTag("v4.code.verify")
+                modifier = Modifier.testTag("onboarding.code.verify")
             )
             WrV4TextLink(
-                text = if (cooldown > 0) WrStrings.v4ResendCodeIn(cooldown) else WrStrings.v4ResendCode(),
+                text = if (cooldown > 0) WrStrings.onboardingResendCodeIn(cooldown) else WrStrings.resendCode(),
                 onClick = onResend,
                 enabled = cooldown == 0 && resend !is ResultData.Loading,
-                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("v4.code.resend")
+                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("onboarding.code.resend")
             )
         }
     )

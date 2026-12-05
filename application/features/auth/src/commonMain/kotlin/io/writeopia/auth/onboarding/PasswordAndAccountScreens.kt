@@ -1,4 +1,4 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,7 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
  * uses a switch, which iOS has instead).
  */
 @Composable
-fun RegisterDetailsV4Screen(
+fun RegisterDetailsScreen(
     darkTheme: Boolean,
     nameState: StateFlow<String>,
     usernameState: StateFlow<String>,
@@ -107,11 +107,11 @@ fun RegisterDetailsV4Screen(
         }
     }
 
-    AuthStepV4(
+    AuthStep(
         darkTheme = darkTheme,
         modifier = modifier,
         title = WrStrings.createYourAccount(),
-        subtitle = WrStrings.v4RegisterDetailsSubtitle(email),
+        subtitle = WrStrings.onboardingRegisterDetailsSubtitle(email),
         back = navigateBack,
         content = {
             WrV4Field(label = WrStrings.name()) {
@@ -120,7 +120,7 @@ fun RegisterDetailsV4Screen(
                     onValueChange = nameChanged,
                     placeholder = WrStrings.name(),
                     onImeAction = { usernameFocus.requestFocus() },
-                    modifier = Modifier.testTag("v4.register.name")
+                    modifier = Modifier.testTag("onboarding.register.name")
                 )
             }
             WrV4Field(label = WrStrings.username()) {
@@ -135,19 +135,19 @@ fun RegisterDetailsV4Screen(
                     } else {
                         null
                     },
-                    modifier = Modifier.focusRequester(usernameFocus).testTag("v4.register.username")
+                    modifier = Modifier.focusRequester(usernameFocus).testTag("onboarding.register.username")
                 )
                 if (availability == UsernameAvailability.TAKEN) {
                     WrV4ErrorText(WrStrings.usernameTaken())
                 }
             }
-            WrV4Field(label = WrStrings.v4TeamWorkspaceName()) {
+            WrV4Field(label = WrStrings.onboardingTeamWorkspaceName()) {
                 WrV4TextField(
                     value = company,
                     onValueChange = companyChanged,
-                    placeholder = WrStrings.v4TeamWorkspaceName(),
+                    placeholder = WrStrings.onboardingTeamWorkspaceName(),
                     onImeAction = { passwordFocus.requestFocus() },
-                    modifier = Modifier.focusRequester(companyFocus).testTag("v4.register.workspace")
+                    modifier = Modifier.focusRequester(companyFocus).testTag("onboarding.register.workspace")
                 )
             }
             WrV4Field(label = WrStrings.password()) {
@@ -158,14 +158,14 @@ fun RegisterDetailsV4Screen(
                     isPassword = true,
                     imeAction = ImeAction.Done,
                     onImeAction = submit,
-                    modifier = Modifier.focusRequester(passwordFocus).testTag("v4.register.password")
+                    modifier = Modifier.focusRequester(passwordFocus).testTag("onboarding.register.password")
                 )
                 if (password.isNotEmpty()) {
                     PasswordRequirements(validation)
                 }
             }
 
-            TermsAgreementV4(
+            TermsCheckbox(
                 accepted = termsAccepted,
                 onAcceptedChanged = termsAcceptedChanged,
                 onOpenLegalDocument = onOpenLegalDocument,
@@ -183,7 +183,7 @@ fun RegisterDetailsV4Screen(
                 fillsWidth = true,
                 enabled = canRegister || isLoading,
                 isLoading = isLoading,
-                modifier = Modifier.testTag("v4.register.create")
+                modifier = Modifier.testTag("onboarding.register.create")
             )
         }
     )
@@ -195,7 +195,7 @@ fun RegisterDetailsV4Screen(
     )
 }
 
-/** What the password still needs, as v4 check items that turn green once met. */
+/** What the password still needs, as check items that turn green once met. */
 @Composable
 private fun PasswordRequirements(validation: PasswordValidationResult) {
     Column(
@@ -223,7 +223,7 @@ private fun Requirement(text: String, isMet: Boolean) {
 
 /** "I agree to the Terms of Service and the Privacy Policy", both names opening the document. */
 @Composable
-internal fun TermsAgreementV4(
+internal fun TermsCheckbox(
     accepted: Boolean,
     onAcceptedChanged: (Boolean) -> Unit,
     onOpenLegalDocument: (type: String) -> Unit,
@@ -247,7 +247,7 @@ internal fun TermsAgreementV4(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().testTag("v4.register.terms"),
+        modifier = Modifier.fillMaxWidth().testTag("onboarding.register.terms"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
@@ -274,7 +274,7 @@ internal fun TermsAgreementV4(
 
 /** The new password of a recovered account, typed twice. */
 @Composable
-fun NewPasswordV4Screen(
+fun NewPasswordScreen(
     darkTheme: Boolean,
     passwordState: StateFlow<String>,
     repeatPasswordState: StateFlow<String>,
@@ -299,7 +299,7 @@ fun NewPasswordV4Screen(
         }
     }
 
-    AuthStepV4(
+    AuthStep(
         darkTheme = darkTheme,
         modifier = modifier,
         title = WrStrings.resetPassword(),
@@ -312,7 +312,7 @@ fun NewPasswordV4Screen(
                     placeholder = WrStrings.newPassword(),
                     isPassword = true,
                     onImeAction = { repeatFocus.requestFocus() },
-                    modifier = Modifier.testTag("v4.newPassword")
+                    modifier = Modifier.testTag("onboarding.newPassword")
                 )
             }
             WrV4Field(label = WrStrings.repeatPassword()) {
@@ -324,7 +324,7 @@ fun NewPasswordV4Screen(
                     isError = repeat.isNotEmpty() && repeat != password,
                     imeAction = ImeAction.Done,
                     onImeAction = submit,
-                    modifier = Modifier.focusRequester(repeatFocus).testTag("v4.repeatPassword")
+                    modifier = Modifier.focusRequester(repeatFocus).testTag("onboarding.repeatPassword")
                 )
             }
             (reset as? ResultData.Error)?.let { error ->
@@ -333,13 +333,13 @@ fun NewPasswordV4Screen(
         },
         footer = {
             WrV4Button(
-                text = WrStrings.v4ResetPasswordAction(),
+                text = WrStrings.onboardingResetPasswordAction(),
                 onClick = submit,
                 kind = WrV4ButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canReset || isLoading,
                 isLoading = isLoading,
-                modifier = Modifier.testTag("v4.resetPassword")
+                modifier = Modifier.testTag("onboarding.resetPassword")
             )
         }
     )

@@ -1,4 +1,4 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -41,12 +41,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * "Welcome back": the sign in of the open space, on v4. The arrow of the bar (and the system
+ * "Welcome back": the sign in of the open space. The arrow of the bar (and the system
  * back) goes back to the space choice. A failed sign in shows under the button instead of a
  * snackbar, like the native apps.
  */
 @Composable
-fun WelcomeBackV4Screen(
+fun WelcomeBackScreen(
     darkTheme: Boolean,
     emailState: StateFlow<String>,
     passwordState: StateFlow<String>,
@@ -88,11 +88,11 @@ fun WelcomeBackV4Screen(
         }
     }
 
-    AuthStepV4(
+    AuthStep(
         darkTheme = darkTheme,
         modifier = modifier,
-        title = WrStrings.v4WelcomeBack(),
-        subtitle = WrStrings.v4WelcomeBackSubtitle(),
+        title = WrStrings.onboardingWelcomeBack(),
+        subtitle = WrStrings.onboardingWelcomeBackSubtitle(),
         back = navigateUp,
         content = {
             WrV4Field(label = WrStrings.emailOrUsername()) {
@@ -103,7 +103,7 @@ fun WelcomeBackV4Screen(
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next,
                     onImeAction = { passwordFocus.requestFocus() },
-                    modifier = Modifier.testTag("v4.login.email")
+                    modifier = Modifier.testTag("onboarding.login.email")
                 )
             }
 
@@ -113,7 +113,7 @@ fun WelcomeBackV4Screen(
                     WrV4TextLink(
                         text = WrStrings.forgotPassword(),
                         onClick = navigateToForgotPassword,
-                        modifier = Modifier.testTag("v4.login.forgot")
+                        modifier = Modifier.testTag("onboarding.login.forgot")
                     )
                 }
             ) {
@@ -124,7 +124,7 @@ fun WelcomeBackV4Screen(
                     isPassword = true,
                     imeAction = ImeAction.Go,
                     onImeAction = signIn,
-                    modifier = Modifier.focusRequester(passwordFocus).testTag("v4.login.password")
+                    modifier = Modifier.focusRequester(passwordFocus).testTag("onboarding.login.password")
                 )
             }
 
@@ -135,7 +135,7 @@ fun WelcomeBackV4Screen(
                 fillsWidth = true,
                 enabled = canSignIn || isLoading,
                 isLoading = isLoading,
-                modifier = Modifier.testTag("v4.login.signIn")
+                modifier = Modifier.testTag("onboarding.login.signIn")
             )
 
             if (login is ResultData.Error && !deletionPending) {
@@ -149,12 +149,12 @@ fun WelcomeBackV4Screen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text(WrStrings.v4NewToWriteopia(), style = WrV4.type.bodyMedium, color = WrV4.colors.textSecondary)
+                Text(WrStrings.newToWriteopia(), style = WrV4.type.bodyMedium, color = WrV4.colors.textSecondary)
                 WrV4TextLink(
                     text = WrStrings.createAnAccount(),
                     onClick = navigateToRegister,
                     style = WrV4.type.labelLarge,
-                    modifier = Modifier.testTag("v4.login.register")
+                    modifier = Modifier.testTag("onboarding.login.register")
                 )
             }
         },
@@ -172,7 +172,7 @@ private fun GoogleSignIn(
     val scope = rememberCoroutineScope()
     var inProgress by remember { mutableStateOf(false) }
 
-    WrV4LabeledDivider(WrStrings.v4Or())
+    WrV4LabeledDivider(WrStrings.or())
 
     WrV4Button(
         text = WrStrings.continueWithGoogle(),
@@ -181,7 +181,7 @@ private fun GoogleSignIn(
         enabled = enabled,
         isLoading = inProgress,
         leading = { Image(GoogleLogo, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        modifier = Modifier.testTag("v4.login.google"),
+        modifier = Modifier.testTag("onboarding.login.google"),
         onClick = {
             // UNDISPATCHED keeps the platform call inside the click event.
             scope.launch(start = CoroutineStart.UNDISPATCHED) {

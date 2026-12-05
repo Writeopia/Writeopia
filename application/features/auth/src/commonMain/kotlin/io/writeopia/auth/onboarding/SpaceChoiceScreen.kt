@@ -1,4 +1,4 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -81,8 +81,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.PressInteraction
 
-const val V4_PRIVATE_SPACE_CARD_TAG = "v4.space.private"
-const val V4_OPEN_SPACE_CARD_TAG = "v4.space.open"
+const val PRIVATE_SPACE_CARD_TAG = "onboarding.space.private"
+const val OPEN_SPACE_CARD_TAG = "onboarding.space.open"
 
 private enum class HeldSpace { NONE, PRIVATE, OPEN }
 
@@ -90,7 +90,7 @@ private enum class HeldSpace { NONE, PRIVATE, OPEN }
 private const val HOLD_MILLIS = 400L
 
 /**
- * "Choose your space" on Android, after the native apps' v4: the private (offline) space or the
+ * "Choose your space", after the native apps: the private (offline) space or the
  * open (connected) space.
  *
  * A tap on a card enters. Holding it previews it, like the pointer over a card on the Mac: the
@@ -101,7 +101,7 @@ private const val HOLD_MILLIS = 400L
  * get the two cards side by side.
  */
 @Composable
-fun SpaceChoiceV4Screen(
+fun SpaceChoiceScreen(
     darkTheme: Boolean,
     onOfflineSelected: () -> Unit,
     onOnlineSelected: () -> Unit,
@@ -156,7 +156,7 @@ fun SpaceChoiceV4Screen(
                         WrV4TitleBlock(
                             eyebrow = WrStrings.chooseYourSpace(),
                             title = WrStrings.whereWritingToday(),
-                            subtitle = WrStrings.v4ChooseSpaceSubtitle(),
+                            subtitle = WrStrings.onboardingChooseSpaceSubtitle(),
                             titleStyle = if (isCompact) WrV4.type.headingXl else WrV4.type.displayLarge,
                         )
                     }
@@ -164,18 +164,18 @@ fun SpaceChoiceV4Screen(
                     val privateCard = @Composable { cardModifier: Modifier ->
                         SpaceCard(
                             modifier = cardModifier
-                                .testTag(V4_PRIVATE_SPACE_CARD_TAG)
+                                .testTag(PRIVATE_SPACE_CARD_TAG)
                                 .onGloballyPositioned { centers[HeldSpace.PRIVATE] = it.boundsInRoot().center.x },
                             row = isCompact,
-                            eyebrow = WrStrings.v4PrivateSpace(),
+                            eyebrow = WrStrings.onboardingPrivateSpace(),
                             title = WrStrings.privateSpaceTitle(),
-                            description = WrStrings.v4PrivateSpaceDescription(),
+                            description = WrStrings.onboardingPrivateSpaceDescription(),
                             icon = WrIcons.lock,
                             accent = false,
-                            status = WrStrings.v4StatusOffline(),
+                            status = WrStrings.onboardingStatusOffline(),
                             statusKind = WrV4PillKind.NEUTRAL,
-                            actionTitle = WrStrings.v4EnterPrivateSpace(),
-                            footnote = WrStrings.v4NoAccountNeeded(),
+                            actionTitle = WrStrings.onboardingEnterPrivateSpace(),
+                            footnote = WrStrings.onboardingNoAccountNeeded(),
                             isHighlighted = held == HeldSpace.PRIVATE,
                             isDimmed = held == HeldSpace.OPEN,
                             onHold = { hold(HeldSpace.PRIVATE, it) },
@@ -185,18 +185,18 @@ fun SpaceChoiceV4Screen(
                     val openCard = @Composable { cardModifier: Modifier ->
                         SpaceCard(
                             modifier = cardModifier
-                                .testTag(V4_OPEN_SPACE_CARD_TAG)
+                                .testTag(OPEN_SPACE_CARD_TAG)
                                 .onGloballyPositioned { centers[HeldSpace.OPEN] = it.boundsInRoot().center.x },
                             row = isCompact,
-                            eyebrow = WrStrings.v4OpenSpace(),
+                            eyebrow = WrStrings.onboardingOpenSpace(),
                             title = WrStrings.openSpaceTitle(),
-                            description = WrStrings.v4OpenSpaceDescription(),
+                            description = WrStrings.onboardingOpenSpaceDescription(),
                             icon = CloudIcon,
                             accent = true,
-                            status = WrStrings.v4StatusConnected(),
+                            status = WrStrings.onboardingStatusConnected(),
                             statusKind = WrV4PillKind.SUCCESS,
-                            actionTitle = WrStrings.v4EnterOpenSpace(),
-                            footnote = WrStrings.v4SignInOrCreate(),
+                            actionTitle = WrStrings.onboardingEnterOpenSpace(),
+                            footnote = WrStrings.onboardingSignInOrCreate(),
                             isHighlighted = held == HeldSpace.OPEN,
                             isDimmed = held == HeldSpace.PRIVATE,
                             onHold = { hold(HeldSpace.OPEN, it) },

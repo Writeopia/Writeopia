@@ -1,10 +1,13 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,22 +19,24 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import io.writeopia.auth.workspace.WorkspaceSyncState
+import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class OnboardingV4UiTest {
+class OnboardingUiTest {
 
     @Test
     fun `a tap on a space card enters that space`() = runComposeUiTest {
         var privateEntered = 0
         var openEntered = 0
 
-        setContent {
+        setMobileContent {
             Box(Modifier.size(412.dp, 892.dp)) {
-                SpaceChoiceV4Screen(
+                SpaceChoiceScreen(
                     darkTheme = false,
                     onOfflineSelected = { privateEntered++ },
                     onOnlineSelected = { openEntered++ },
@@ -39,8 +44,8 @@ class OnboardingV4UiTest {
             }
         }
 
-        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performClick()
-        onNodeWithTag(V4_OPEN_SPACE_CARD_TAG).performClick()
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).performClick()
+        onNodeWithTag(OPEN_SPACE_CARD_TAG).performClick()
 
         assertEquals(1, privateEntered)
         assertEquals(1, openEntered)
@@ -50,9 +55,9 @@ class OnboardingV4UiTest {
     fun `holding a space card only previews it`() = runComposeUiTest {
         var privateEntered = 0
 
-        setContent {
+        setMobileContent {
             Box(Modifier.size(412.dp, 892.dp)) {
-                SpaceChoiceV4Screen(
+                SpaceChoiceScreen(
                     darkTheme = false,
                     onOfflineSelected = { privateEntered++ },
                     onOnlineSelected = {},
@@ -60,12 +65,12 @@ class OnboardingV4UiTest {
             }
         }
 
-        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performTouchInput {
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).performTouchInput {
             down(center)
             advanceEventTime(1_000)
         }
         mainClock.advanceTimeBy(1_000)
-        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performTouchInput { up() }
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).performTouchInput { up() }
         mainClock.advanceTimeBy(500)
 
         assertEquals(0, privateEntered)
@@ -75,9 +80,9 @@ class OnboardingV4UiTest {
     fun `a click after a cancelled hold still enters`() = runComposeUiTest {
         var privateEntered = 0
 
-        setContent {
+        setMobileContent {
             Box(Modifier.size(412.dp, 892.dp)) {
-                SpaceChoiceV4Screen(
+                SpaceChoiceScreen(
                     darkTheme = false,
                     onOfflineSelected = { privateEntered++ },
                     onOnlineSelected = {},
@@ -86,12 +91,12 @@ class OnboardingV4UiTest {
         }
 
         // Hold, then slide off the card: the press is cancelled, no click.
-        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performTouchInput {
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).performTouchInput {
             down(center)
             advanceEventTime(1_000)
         }
         mainClock.advanceTimeBy(1_000)
-        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performTouchInput {
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).performTouchInput {
             moveTo(Offset(center.x, -2_000f))
             up()
         }
@@ -99,7 +104,7 @@ class OnboardingV4UiTest {
         assertEquals(0, privateEntered)
 
         // An accessibility click (no press) enters.
-        onNodeWithTag(V4_PRIVATE_SPACE_CARD_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, privateEntered)
     }
 
@@ -109,9 +114,9 @@ class OnboardingV4UiTest {
         val password = MutableStateFlow("")
         var requests = 0
 
-        setContent {
+        setMobileContent {
             Box(Modifier.size(412.dp, 892.dp)) {
-                WelcomeBackV4Screen(
+                WelcomeBackScreen(
                     darkTheme = false,
                     emailState = email,
                     passwordState = password,
@@ -131,19 +136,19 @@ class OnboardingV4UiTest {
             }
         }
 
-        onNodeWithTag("v4.login.signIn").assertIsNotEnabled()
+        onNodeWithTag("onboarding.login.signIn").assertIsNotEnabled()
 
         // The password alone is not enough.
-        onNodeWithTag("v4.login.password").performTextInput("secret!23")
-        onNodeWithTag("v4.login.signIn").assertIsNotEnabled()
+        onNodeWithTag("onboarding.login.password").performTextInput("secret!23")
+        onNodeWithTag("onboarding.login.signIn").assertIsNotEnabled()
 
         // Nor the email alone.
         password.value = ""
-        onNodeWithTag("v4.login.email").performTextInput("ana@writeopia.io")
-        onNodeWithTag("v4.login.signIn").assertIsNotEnabled()
+        onNodeWithTag("onboarding.login.email").performTextInput("ana@writeopia.io")
+        onNodeWithTag("onboarding.login.signIn").assertIsNotEnabled()
 
-        onNodeWithTag("v4.login.password").performTextInput("secret!23")
-        onNodeWithTag("v4.login.signIn").assertIsEnabled().performClick()
+        onNodeWithTag("onboarding.login.password").performTextInput("secret!23")
+        onNodeWithTag("onboarding.login.signIn").assertIsEnabled().performClick()
         assertEquals(1, requests)
     }
 
@@ -152,9 +157,9 @@ class OnboardingV4UiTest {
         val code = MutableStateFlow("")
         var verified = 0
 
-        setContent {
+        setMobileContent {
             Box(Modifier.size(412.dp, 892.dp)) {
-                CodeStepV4Screen(
+                CodeStepScreen(
                     darkTheme = false,
                     title = "Verify your email",
                     subtitle = { "If $it can be used to register, we sent a code to it." },
@@ -173,13 +178,13 @@ class OnboardingV4UiTest {
             }
         }
 
-        onNodeWithTag("v4.code").performTextInput("12a34")
+        onNodeWithTag("onboarding.code").performTextInput("12a34")
         assertEquals("1234", code.value)
-        onNodeWithTag("v4.code.verify").assertIsNotEnabled()
+        onNodeWithTag("onboarding.code.verify").assertIsNotEnabled()
 
-        onNodeWithTag("v4.code").performTextInput("5678")
+        onNodeWithTag("onboarding.code").performTextInput("5678")
         assertEquals("123456", code.value)
-        onNodeWithTag("v4.code.verify").assertIsEnabled().performClick()
+        onNodeWithTag("onboarding.code.verify").assertIsEnabled().performClick()
         assertEquals(1, verified)
     }
 
@@ -187,9 +192,9 @@ class OnboardingV4UiTest {
     fun `a failed sync still lets the person go on`() = runComposeUiTest {
         var continued = 0
 
-        setContent {
+        setMobileContent {
             Box(Modifier.size(412.dp, 892.dp)) {
-                WorkspaceSyncV4Screen(
+                WorkspaceSyncScreen(
                     darkTheme = true,
                     state = WorkspaceSyncState.FAILED,
                     onContinue = { continued++ },
@@ -197,7 +202,14 @@ class OnboardingV4UiTest {
             }
         }
 
-        onNodeWithTag("v4.sync.continue").performClick()
+        onNodeWithTag("onboarding.sync.continue").performClick()
         assertEquals(1, continued)
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.setMobileContent(content: @Composable () -> Unit) {
+    setContent {
+        CompositionLocalProvider(LocalPlatform provides PlatformType.MOBILE_PORTRAIT, content = content)
     }
 }

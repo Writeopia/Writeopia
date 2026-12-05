@@ -1,4 +1,4 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -46,6 +47,8 @@ import io.writeopia.commonui.v4.WrV4OnboardingScreen
 import io.writeopia.commonui.v4.WrV4ProgressBar
 import io.writeopia.commonui.v4.WrV4StatusBanner
 import io.writeopia.commonui.v4.WrV4TitleBlock
+import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
@@ -58,13 +61,14 @@ import kotlinx.coroutines.flow.StateFlow
  * subscription brings, the price, "check again" and "Sign out" (back to the space choice).
  */
 @Composable
-fun PaywallV4Screen(
+fun PaywallScreen(
     darkTheme: Boolean,
     stateFlow: StateFlow<PaywallState>,
     onPremium: () -> Unit,
     onCheckAgain: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    isWeb: Boolean = false,
 ) {
     val state by stateFlow.collectAsState()
 
@@ -77,7 +81,7 @@ fun PaywallV4Screen(
             // Nothing to offer until the first answer: a premium user only sees this.
             WrV4CenteredStep(modifier) {
                 WrV4BrandMark()
-                WrV4StatusBanner(WrStrings.v4PaywallChecking())
+                WrV4StatusBanner(WrStrings.paywallChecking())
             }
             return@WrV4Theme
         }
@@ -89,8 +93,8 @@ fun PaywallV4Screen(
                 WrV4BrandMark()
                 Spacer(Modifier.height(WrV4.space.s200 + WrV4.space.s50))
                 WrV4TitleBlock(
-                    eyebrow = WrStrings.v4OpenSpace(),
-                    title = WrStrings.v4PaywallTitle(),
+                    eyebrow = WrStrings.onboardingOpenSpace(),
+                    title = WrStrings.onboardingPaywallTitle(),
                     subtitle = WrStrings.paywallMessage(),
                     eyebrowColor = WrV4.colors.accent,
                 )
@@ -99,7 +103,7 @@ fun PaywallV4Screen(
                         WrStrings.paywallPrice(price),
                         style = WrV4.type.headingMedium,
                         color = WrV4.colors.accent,
-                        modifier = Modifier.padding(top = WrV4.space.s150).testTag("v4.paywall.price")
+                        modifier = Modifier.padding(top = WrV4.space.s150).testTag("onboarding.paywall.price")
                     )
                 }
                 WrV4Divider(Modifier.padding(vertical = WrV4.space.s300))
@@ -110,22 +114,23 @@ fun PaywallV4Screen(
                     Benefit(WrIcons.cloudSync, WrStrings.paywallBenefitBackup(), WrStrings.paywallBenefitBackupDesc())
                 }
                 Messages(state)
+                if (isWeb) NativeAppsAlternative()
             },
             footer = {
                 WrV4Button(
-                    text = if (state.failed) WrStrings.v4TryAgain() else WrStrings.paywallCheckAgain(),
+                    text = if (state.failed) WrStrings.onboardingTryAgain() else WrStrings.paywallCheckAgain(),
                     onClick = onCheckAgain,
                     kind = WrV4ButtonKind.PRIMARY,
                     fillsWidth = true,
                     isLoading = state.checking,
-                    modifier = Modifier.testTag("v4.paywall.checkAgain")
+                    modifier = Modifier.testTag("onboarding.paywall.checkAgain")
                 )
                 WrV4Button(
-                    text = WrStrings.v4SignOut(),
+                    text = WrStrings.onboardingSignOut(),
                     onClick = onSignOut,
                     kind = WrV4ButtonKind.GHOST,
                     fillsWidth = true,
-                    modifier = Modifier.testTag("v4.paywall.signOut")
+                    modifier = Modifier.testTag("onboarding.paywall.signOut")
                 )
             }
         )
@@ -150,6 +155,31 @@ private fun Benefit(icon: ImageVector, title: String, detail: String) {
     }
 }
 
+/** The web has no free offline space: it points to the native apps, which have one. */
+@Composable
+private fun NativeAppsAlternative() {
+    val uriHandler = LocalUriHandler.current
+    Column(
+        modifier = Modifier
+            .padding(top = WrV4.space.s300)
+            .fillMaxWidth()
+            .border(1.dp, WrV4.colors.borderDefault, RoundedCornerShape(WrV4.radius.lg))
+            .padding(WrV4.space.s200),
+        verticalArrangement = Arrangement.spacedBy(WrV4.space.s100)
+    ) {
+        Text(WrStrings.paywallFreeTitle(), style = WrV4.type.labelLarge, color = WrV4.colors.textPrimary)
+        Text(WrStrings.paywallFreeWeb(), style = WrV4.type.bodySmall, color = WrV4.colors.textSecondary)
+        WrV4Button(
+            text = WrStrings.paywallDownloadApps(),
+            onClick = { uriHandler.openUri(APPS_DOWNLOAD_URL) },
+            kind = WrV4ButtonKind.SECONDARY,
+            fillsWidth = true,
+        )
+    }
+}
+
+const val APPS_DOWNLOAD_URL = "https://writeopia.io/download"
+
 /** The error of the last check, or that the account still isn't premium. */
 @Composable
 private fun Messages(state: PaywallState) {
@@ -170,7 +200,7 @@ private fun Messages(state: PaywallState) {
             .fillMaxWidth()
             .background(background, RoundedCornerShape(WrV4.radius.lg))
             .padding(WrV4.space.s200)
-            .testTag("v4.paywall.message")
+            .testTag("onboarding.paywall.message")
     )
 }
 
@@ -180,7 +210,7 @@ private fun Messages(state: PaywallState) {
  * screen ([canGoBack]) the arrow goes back to them instead.
  */
 @Composable
-fun ChooseWorkspaceV4Screen(
+fun ChooseWorkspaceScreen(
     darkTheme: Boolean,
     workspacesState: StateFlow<ResultData<List<Workspace>>>,
     createWorkspaceState: StateFlow<ResultData<Unit>>,
@@ -201,13 +231,13 @@ fun ChooseWorkspaceV4Screen(
     WrV4Theme(darkTheme = darkTheme) {
         WrV4OnboardingScreen(
             modifier = modifier,
-            back = if (canGoBack) onBackClick else null,
-            backDescription = WrStrings.v4Back(),
+            back = if (canGoBack && LocalPlatform.current != PlatformType.WEB) onBackClick else null,
+            backDescription = WrStrings.back(),
             width = 520.dp,
             actions = if (!canGoBack && onSignOut != null) {
                 {
-                    TextButton(onClick = { confirmSignOut = true }, modifier = Modifier.testTag("v4.workspace.signOut")) {
-                        Text(WrStrings.v4SignOut(), style = WrV4.type.labelLarge, color = WrV4.colors.textPrimary)
+                    TextButton(onClick = { confirmSignOut = true }, modifier = Modifier.testTag("onboarding.workspace.signOut")) {
+                        Text(WrStrings.onboardingSignOut(), style = WrV4.type.labelLarge, color = WrV4.colors.textPrimary)
                     }
                 }
             } else {
@@ -215,9 +245,9 @@ fun ChooseWorkspaceV4Screen(
             },
             content = {
                 WrV4TitleBlock(
-                    eyebrow = WrStrings.v4OpenSpace(),
-                    title = WrStrings.v4ChooseWorkspace(),
-                    subtitle = WrStrings.v4ChooseWorkspaceSubtitle(),
+                    eyebrow = WrStrings.onboardingOpenSpace(),
+                    title = WrStrings.onboardingChooseWorkspace(),
+                    subtitle = WrStrings.onboardingChooseWorkspaceSubtitle(),
                     eyebrowColor = WrV4.colors.accent,
                 )
                 if (signOutFailed) {
@@ -231,19 +261,19 @@ fun ChooseWorkspaceV4Screen(
                     is ResultData.Error -> {
                         Text(WrStrings.errorLoadingWorkspaces(), style = WrV4.type.bodyMedium, color = WrV4.colors.danger)
                         Spacer(Modifier.height(WrV4.space.s150))
-                        WrV4Button(text = WrStrings.v4TryAgain(), onClick = retry, fillsWidth = true)
+                        WrV4Button(text = WrStrings.onboardingTryAgain(), onClick = retry, fillsWidth = true)
                     }
-                    else -> WrV4StatusBanner(WrStrings.v4LoadingWorkspaces())
+                    else -> WrV4StatusBanner(WrStrings.onboardingLoadingWorkspaces())
                 }
 
                 Spacer(Modifier.height(WrV4.space.s200))
                 WrV4Button(
-                    text = WrStrings.v4NewWorkspace(),
+                    text = WrStrings.onboardingNewWorkspace(),
                     onClick = { showCreate = true },
                     kind = WrV4ButtonKind.SECONDARY,
                     fillsWidth = true,
                     leading = { Icon(WrIcons.add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    modifier = Modifier.testTag("v4.workspace.new")
+                    modifier = Modifier.testTag("onboarding.workspace.new")
                 )
             },
         )
@@ -262,13 +292,13 @@ fun ChooseWorkspaceV4Screen(
         if (confirmSignOut && onSignOut != null) {
             AlertDialog(
                 onDismissRequest = { confirmSignOut = false },
-                title = { Text(WrStrings.v4SignOutQuestion()) },
+                title = { Text(WrStrings.onboardingSignOutQuestion()) },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmSignOut = false
                         onSignOut()
                     }) {
-                        Text(WrStrings.v4SignOut(), color = WrV4.colors.danger)
+                        Text(WrStrings.onboardingSignOut(), color = WrV4.colors.danger)
                     }
                 },
                 dismissButton = {
@@ -299,7 +329,7 @@ private fun WorkspaceList(workspaces: List<Workspace>, onWorkspaceSelected: (Wor
     }
 }
 
-/** `v4/WorkspaceRow`: the initial in the accent, the name, the role and the documents. */
+/** A workspace row: the initial in the accent, the name, the role and the documents. */
 @Composable
 private fun WorkspaceRow(workspace: Workspace, onClick: () -> Unit) {
     Row(
@@ -308,7 +338,7 @@ private fun WorkspaceRow(workspace: Workspace, onClick: () -> Unit) {
             .heightIn(min = 64.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = WrV4.space.s200, vertical = WrV4.space.s150)
-            .testTag("v4.workspace.row"),
+            .testTag("onboarding.workspace.row"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WrV4.space.s150)
     ) {
@@ -325,7 +355,7 @@ private fun WorkspaceRow(workspace: Workspace, onClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(workspace.name, style = WrV4.type.labelLarge, color = WrV4.colors.textPrimary)
             Text(
-                WrStrings.v4WorkspaceDocuments(
+                WrStrings.onboardingWorkspaceDocuments(
                     workspace.role.lowercase().replaceFirstChar { it.uppercase() },
                     workspace.documentCount
                 ),
@@ -339,7 +369,7 @@ private fun WorkspaceRow(workspace: Workspace, onClick: () -> Unit) {
 
 /** The first sync of the chosen workspace, before the documents. */
 @Composable
-fun WorkspaceSyncV4Screen(
+fun WorkspaceSyncScreen(
     darkTheme: Boolean,
     state: WorkspaceSyncState,
     onContinue: () -> Unit,
@@ -352,19 +382,19 @@ fun WorkspaceSyncV4Screen(
                     WrV4BrandMark()
                     WrV4TitleBlock(
                         title = WrStrings.workspaceSyncTitle(),
-                        subtitle = WrStrings.v4SyncSubtitle(),
+                        subtitle = WrStrings.onboardingSyncSubtitle(),
                         centered = true
                     )
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrV4.space.s100)) {
                         WrV4ProgressBar(value = null, indeterminate = true)
-                        Text(WrStrings.v4BringingDocuments(), style = WrV4.type.bodySmall, color = WrV4.colors.textSecondary)
+                        Text(WrStrings.onboardingBringingDocuments(), style = WrV4.type.bodySmall, color = WrV4.colors.textSecondary)
                     }
                     WrV4Button(
                         text = WrStrings.workspaceSyncInBackground(),
                         onClick = onContinue,
                         kind = WrV4ButtonKind.PRIMARY,
                         fillsWidth = true,
-                        modifier = Modifier.testTag("v4.sync.continue")
+                        modifier = Modifier.testTag("onboarding.sync.continue")
                     )
                 }
 
@@ -376,16 +406,16 @@ fun WorkspaceSyncV4Screen(
                         Text("!", style = WrV4.type.headingMedium, color = WrV4.colors.warning, textAlign = TextAlign.Center)
                     }
                     WrV4TitleBlock(
-                        title = WrStrings.v4SyncFailedTitle(),
-                        subtitle = WrStrings.v4SyncFailedSubtitle(),
+                        title = WrStrings.onboardingSyncFailedTitle(),
+                        subtitle = WrStrings.onboardingSyncFailedSubtitle(),
                         centered = true
                     )
                     WrV4Button(
-                        text = WrStrings.v4Continue(),
+                        text = WrStrings.workspaceSyncContinue(),
                         onClick = onContinue,
                         kind = WrV4ButtonKind.PRIMARY,
                         fillsWidth = true,
-                        modifier = Modifier.testTag("v4.sync.continue")
+                        modifier = Modifier.testTag("onboarding.sync.continue")
                     )
                 }
             }

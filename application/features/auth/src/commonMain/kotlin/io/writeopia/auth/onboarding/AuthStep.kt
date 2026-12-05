@@ -1,4 +1,4 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,23 +10,25 @@ import androidx.compose.ui.Modifier
 import io.writeopia.commonui.v4.WrV4BrandMark
 import io.writeopia.commonui.v4.WrV4OnboardingScreen
 import io.writeopia.commonui.v4.WrV4TitleBlock
+import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.v4.WrV4
 import io.writeopia.theme.v4.WrV4Theme
 
 /**
- * One step of the open space (sign in, sign up, password recovery, email confirmation) on the v4
+ * One step of the open space (sign in, sign up, password recovery, email confirmation), in the
  * look of "Welcome back": the mark, an eyebrow, a title and a subtitle, then the fields. The main
  * action goes in [footer]. [back] null: no way back from the bar (a step that is over); the
  * system back still pops the screen.
  */
 @Composable
-internal fun AuthStepV4(
+internal fun AuthStep(
     darkTheme: Boolean,
     title: String,
     back: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    eyebrow: String = WrStrings.v4OpenSpace(),
+    eyebrow: String = WrStrings.onboardingOpenSpace(),
     subtitle: String? = null,
     width: androidx.compose.ui.unit.Dp = WrV4.size.formWidth,
     content: @Composable ColumnScope.() -> Unit,
@@ -35,8 +37,9 @@ internal fun AuthStepV4(
     WrV4Theme(darkTheme = darkTheme) {
         WrV4OnboardingScreen(
             modifier = modifier,
-            back = back,
-            backDescription = WrStrings.v4Back(),
+            // The web has the browser's back, and the sign in is where it starts.
+            back = back.takeUnless { LocalPlatform.current == PlatformType.WEB },
+            backDescription = WrStrings.back(),
             width = width,
             content = {
                 WrV4BrandMark()

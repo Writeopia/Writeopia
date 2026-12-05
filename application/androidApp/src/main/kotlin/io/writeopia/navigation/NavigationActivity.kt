@@ -135,7 +135,6 @@ fun NavigationGraph(
         // flashes the system color during transitions.
         onBackgroundColor = { background ->
             window.setBackgroundDrawable(ColorDrawable(background.toArgb()))
-        },
-        v4Onboarding = true,
+        }
     )
 }

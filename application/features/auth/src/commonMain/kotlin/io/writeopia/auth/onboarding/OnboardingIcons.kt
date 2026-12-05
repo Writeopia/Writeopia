@@ -1,4 +1,4 @@
-package io.writeopia.auth.v4
+package io.writeopia.auth.onboarding
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
