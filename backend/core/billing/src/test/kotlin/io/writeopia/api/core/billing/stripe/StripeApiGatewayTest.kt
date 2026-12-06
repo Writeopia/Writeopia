@@ -17,6 +17,11 @@ class StripeApiGatewayTest {
     }
 
     @Test
+    fun `checkout takes promotion codes`() {
+        assertEquals(true, params["allow_promotion_codes"])
+    }
+
+    @Test
     fun `checkout is a subscription of the price, in the currency asked, for the user`() {
         assertEquals("subscription", params["mode"])
         assertEquals("cus_1", params["customer"])

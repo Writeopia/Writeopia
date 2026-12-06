@@ -111,7 +111,8 @@ class StripeApiGateway(
         /**
          * The Checkout page of a subscription in [currency]. The billing address is always asked
          * for and kept on the customer: it tells in which country each sale was made, which the
-         * taxes need (and Stripe Tax, should it be turned on), renewals included.
+         * taxes need (and Stripe Tax, should it be turned on), renewals included. The page takes
+         * promotion codes: they are made in the Stripe Dashboard (coupons), which checks them.
          */
         internal fun checkoutSessionParams(
             config: BillingConfig,
@@ -125,6 +126,7 @@ class StripeApiGateway(
             .setCurrency(currency.lowercase())
             .setClientReferenceId(userId)
             .setBillingAddressCollection(CheckoutSessionParams.BillingAddressCollection.REQUIRED)
+            .setAllowPromotionCodes(true)
             .setCustomerUpdate(
                 CheckoutSessionParams.CustomerUpdate.builder()
                     .setAddress(CheckoutSessionParams.CustomerUpdate.Address.AUTO)
