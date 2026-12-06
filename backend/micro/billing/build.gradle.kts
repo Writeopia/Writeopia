@@ -30,6 +30,7 @@ dependencies {
     implementation(project(":backend:core:auth"))
     implementation(project(":backend:core:billing"))
     implementation(project(":backend:core:connection"))
+    implementation(project(":backend:core:server"))
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:pubsub"))
 

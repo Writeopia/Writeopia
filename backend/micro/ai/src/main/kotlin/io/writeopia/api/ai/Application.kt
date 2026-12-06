@@ -7,7 +7,9 @@ import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.cors.routing.CORS
+import io.writeopia.api.core.server.configureSerialization
 import io.writeopia.connection.logger
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sql.WriteopiaDbBackend
 
 fun main() {
