@@ -228,6 +228,7 @@ jobs:
           :backend:core:ai:test
           :backend:core:auth:test
           :backend:core:billing:test
+          :backend:core:locale:test
           :backend:core:email:test
           :backend:core:equation:test
           :backend:core:genai_service:test

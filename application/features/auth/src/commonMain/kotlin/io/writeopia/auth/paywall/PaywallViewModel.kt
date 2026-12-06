@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.billing.BillingApi
+import io.writeopia.billing.formatPrice
+import io.writeopia.billing.suggestedPrice
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.Job
@@ -44,7 +47,8 @@ data class PaywallState(
 class PaywallViewModel(
     private val authRepository: AuthRepository,
     private val authApi: AuthApi,
-    /** The languages of the device, most preferred first, such as "pt-BR": they pick the currency. */
+    private val billingApi: BillingApi,
+    /** The languages of the device, most preferred first, such as "pt-BR": the server picks the currency from them. */
     private val languageTags: () -> List<String> = {
         LocaleList.current.localeList.map { it.toLanguageTag() }
     },
@@ -63,13 +67,8 @@ class PaywallViewModel(
     /** The price in the currency of the user's country. Without it, the price line is hidden. */
     private fun loadPrice() {
         viewModelScope.launch {
-            val prices = (authApi.billingPrices() as? ResultData.Complete)?.data ?: return@launch
-            val currency = preferredCurrency(
-                available = prices.prices.map { it.currency },
-                fallback = prices.defaultCurrency,
-                languageTags = languageTags(),
-            )
-            val price = prices.prices.find { it.currency == currency } ?: return@launch
+            val prices = (billingApi.prices(languageTags()) as? ResultData.Complete)?.data ?: return@launch
+            val price = prices.suggestedPrice() ?: return@launch
 
             _state.update { it.copy(monthlyPrice = formatPrice(price.monthlyAmountCents, price.currency)) }
         }
@@ -129,37 +128,5 @@ class PaywallViewModel(
                 onFailed()
             }
         }
-    }
-}
-
-/** ISO 4217 currencies whose minor unit is not a hundredth: the number of decimals they have. */
-private val CURRENCY_DECIMALS: Map<String, Int> =
-    "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(" ").associateWith { 0 } +
-        "BHD IQD JOD KWD LYD OMR TND".split(" ").associateWith { 3 }
-
-/**
- * Formats a price in the minor unit of [currency] (cents for USD, yen for JPY), such as `$5.00`,
- * `¥500` or `R$ 29.90`. Common code has no locale-aware currency formatter, so the symbol of the
- * most common currencies is used and the ISO code otherwise.
- */
-internal fun formatPrice(cents: Long, currency: String): String {
-    val code = currency.uppercase()
-    val decimals = CURRENCY_DECIMALS[code] ?: 2
-    val amount = if (decimals == 0) {
-        cents.toString()
-    } else {
-        var divisor = 1L
-        repeat(decimals) { divisor *= 10 }
-        val minor = (cents % divisor).toString().padStart(decimals, '0')
-        "${cents / divisor}.$minor"
-    }
-
-    return when (code) {
-        "USD" -> "$$amount"
-        "EUR" -> "€$amount"
-        "GBP" -> "£$amount"
-        "JPY" -> "¥$amount"
-        "BRL" -> "R$ $amount"
-        else -> "$amount $code"
     }
 }

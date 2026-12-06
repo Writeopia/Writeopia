@@ -35,7 +35,6 @@ import io.writeopia.sdk.serialization.data.auth.TokenRefreshResponse
 import io.writeopia.sdk.serialization.data.auth.UsernameAvailabilityResponse
 import io.writeopia.sdk.serialization.data.WriteopiaUserApi
 import io.writeopia.sdk.serialization.data.auth.ResetPasswordRequest
-import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.LegalDocumentResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import io.writeopia.app.endpoints.EndPoints
@@ -162,22 +161,6 @@ class AuthApi(
         }
     } catch (e: Exception) {
         println("subscription error: ${e.message}")
-        ResultData.Error(e)
-    }
-
-    /**
-     * The price of the monthly subscription in each currency, as Stripe has it. Public.
-     */
-    suspend fun billingPrices(): ResultData<BillingPricesResponse> = try {
-        val response = client.get("$baseUrl/${EndPoints.billingPrices()}")
-
-        if (response.status.isSuccess()) {
-            ResultData.Complete(response.body<BillingPricesResponse>())
-        } else {
-            ResultData.Error(Exception("Prices unavailable: ${response.status}"))
-        }
-    } catch (e: Exception) {
-        println("billing prices error: ${e.message}")
         ResultData.Error(e)
     }
 

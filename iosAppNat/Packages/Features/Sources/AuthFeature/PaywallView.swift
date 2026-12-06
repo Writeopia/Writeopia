@@ -16,20 +16,24 @@ final class PaywallViewModel {
     private(set) var prices: BillingPrices?
 
     private let session: AppSession
+    /// Writes the price ("R$ 24,90").
     private let locale: Locale
+    /// Sent to the server, which picks the currency from them.
+    private let languages: [String]
 
-    init(session: AppSession, locale: Locale = .current) {
+    init(session: AppSession, locale: Locale = .current, languages: [String] = Locale.preferredLanguages) {
         self.session = session
         self.locale = locale
+        self.languages = languages
     }
 
     /// The paywall waits for an answer of the backend before showing itself, so a premium user
     /// asked at launch only sees the check.
     var isWaitingForFirstAnswer: Bool { session.subscription == nil && errorMessage == nil }
 
-    /// "R$ 24,90": the price in the currency of the user's country, written for their locale;
-    /// nil while unknown, so the price line is hidden.
-    var monthlyPrice: String? { prices?.price(for: locale)?.formatted(locale: locale) }
+    /// "R$ 24,90": the price in the currency the server suggested for the user's languages,
+    /// written for their locale; nil while unknown, so the price line is hidden.
+    var monthlyPrice: String? { prices?.suggestedPrice?.formatted(locale: locale) }
 
     /// Reads the prices, and asks the backend about the subscription when nothing is known yet:
     /// at launch, or after a failed check at login.
@@ -42,7 +46,7 @@ final class PaywallViewModel {
 
     private func loadPrices() async {
         guard prices == nil else { return }
-        prices = try? await session.authAPI.billingPrices()
+        prices = try? await session.authAPI.billingPrices(languages: languages)
     }
 
     /// "I've subscribed – check again". Premium: the session goes on past the paywall.

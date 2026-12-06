@@ -54,13 +54,20 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         #expect(session.phase == .paywall)
     }
 
-    @Test func thePriceIsInTheCurrencyOfTheUsersCountry() async {
-        let (session, _) = await signedIn(subscription: (200, freeJson))
+    @Test func theLanguagesAreSentAndThePriceIsInTheSuggestedCurrency() async {
+        let (session, transport) = await signedIn(subscription: (200, freeJson))
+        transport.routes["/api/billing/prices"] = (200, pricesJson.replacingOccurrences(
+            of: #""suggestedCurrency":"USD""#, with: #""suggestedCurrency":"BRL""#
+        ))
 
-        let viewModel = PaywallViewModel(session: session, locale: Locale(identifier: "pt_BR"))
+        let viewModel = PaywallViewModel(session: session, locale: Locale(identifier: "pt_BR"), languages: ["pt-BR", "en-US"])
         await viewModel.start()
 
         #expect(viewModel.monthlyPrice?.contains("24,90") == true)
+        let url = transport.urls.last { $0.path() == "/api/billing/prices" }
+        let languages = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }?
+            .first { $0.name == "languages" }?.value
+        #expect(languages == "pt-BR,en-US")
     }
 
     @Test func withoutThePricesThePaywallStillShows() async {

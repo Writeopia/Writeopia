@@ -14,6 +14,8 @@ import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
+import io.writeopia.api.core.locale.LanguageTag
+import io.writeopia.api.core.locale.LocaleCurrency
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.decodePubsubPushData
@@ -44,7 +46,8 @@ class Billing(
 )
 
 /**
- * - `GET /api/billing/prices`: the price in each currency, from Stripe. Public.
+ * - `GET /api/billing/prices?languages=pt-BR,en`: the price in each currency, from Stripe, and
+ *   the currency to show first for those languages (`LocaleCurrency`). Public.
  * - `POST /api/billing/checkout`: the Checkout page where the signed-in user subscribes, in the
  *   currency of the body (`{"currency":"BRL"}`; no body: the default currency).
  * - `POST /api/billing/portal`: the Customer Portal of the signed-in user.
@@ -77,11 +80,19 @@ fun Routing.billingRoute(
             return@get
         }
 
+        // The languages are in the url, not in Accept-Language: each list is its own cache entry.
+        val suggested = LocaleCurrency.preferred(
+            languages = LanguageTag.parseList(call.request.queryParameters["languages"]),
+            available = price.amounts.keys,
+            fallback = price.defaultCurrency,
+        )
+
         call.response.header(HttpHeaders.CacheControl, "public, max-age=300")
         call.respond(
             HttpStatusCode.OK,
             BillingPricesResponse(
                 defaultCurrency = price.defaultCurrency,
+                suggestedCurrency = suggested,
                 prices = price.amounts.entries
                     .sortedBy { (currency, _) -> currency }
                     .map { (currency, cents) -> BillingPriceResponse(currency, cents) },

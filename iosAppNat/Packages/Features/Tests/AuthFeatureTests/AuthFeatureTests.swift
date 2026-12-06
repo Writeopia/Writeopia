@@ -9,6 +9,7 @@ import WrStorage
 
 final class StubTransport: HTTPTransport {
     private(set) var paths: [String] = []
+    private(set) var urls: [URL] = []
     private(set) var bodies: [String] = []
     /// Can be changed between calls, e.g. once the user subscribed.
     var routes: [String: (Int, String)]
@@ -20,6 +21,7 @@ final class StubTransport: HTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         let path = request.url!.path()
         paths.append(path)
+        urls.append(request.url!)
         bodies.append(String(decoding: request.httpBody ?? Data(), as: UTF8.self))
         let (status, body) = routes[path] ?? (404, "")
         return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
@@ -32,7 +34,7 @@ private let userJson = #"{"id":"u1","email":"ana@writeopia.io","name":"Ana"}"#
 
 let premiumJson = #"{"premium":true,"tier":"PREMIUM"}"#
 let freeJson = #"{"premium":false,"tier":"FREE"}"#
-let pricesJson = #"{"defaultCurrency":"USD","prices":[{"currency":"BRL","monthlyAmountCents":2490},{"currency":"EUR","monthlyAmountCents":500},{"currency":"USD","monthlyAmountCents":500}]}"#
+let pricesJson = #"{"defaultCurrency":"USD","suggestedCurrency":"USD","prices":[{"currency":"BRL","monthlyAmountCents":2490},{"currency":"EUR","monthlyAmountCents":500},{"currency":"USD","monthlyAmountCents":500}]}"#
 let premiumUser = User(id: "u1", email: "ana@writeopia.io", name: "Ana", tier: "PREMIUM")
 
 private func makeSession(

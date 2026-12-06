@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":backend:core:auth"))
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:pubsub"))
+    implementation(project(":backend:core:locale"))
 
     implementation(libs.stripe.java)
     implementation(libs.ktor.server.auth.jwt)

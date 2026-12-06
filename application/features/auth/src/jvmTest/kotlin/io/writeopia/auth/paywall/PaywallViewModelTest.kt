@@ -5,6 +5,7 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.billing.BillingApi
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
@@ -33,6 +34,7 @@ class PaywallViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var authRepository: AuthRepository
     private lateinit var authApi: AuthApi
+    private lateinit var billingApi: BillingApi
 
     private val user = WriteopiaUser(id = "user-1", email = "a@b.c", name = "A", tier = Tier.FREE)
 
@@ -43,8 +45,9 @@ class PaywallViewModelTest {
         )
     )
 
-    private val prices = BillingPricesResponse(
+    private fun prices(suggested: String = "USD") = BillingPricesResponse(
         defaultCurrency = "USD",
+        suggestedCurrency = suggested,
         prices = listOf(
             BillingPriceResponse("BRL", 2490),
             BillingPriceResponse("EUR", 500),
@@ -53,16 +56,17 @@ class PaywallViewModelTest {
     )
 
     private fun viewModel(languages: List<String> = listOf("en-US")) =
-        PaywallViewModel(authRepository, authApi, languageTags = { languages })
+        PaywallViewModel(authRepository, authApi, billingApi, languageTags = { languages })
 
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         authRepository = mockk(relaxed = true)
         authApi = mockk(relaxed = true)
+        billingApi = mockk(relaxed = true)
         coEvery { authRepository.getUser() } returns user
         coEvery { authRepository.logout() } returns ResultData.Complete(true)
-        coEvery { authApi.billingPrices() } returns ResultData.Complete(prices)
+        coEvery { billingApi.prices(any()) } returns ResultData.Complete(prices())
     }
 
     @AfterTest
@@ -96,23 +100,24 @@ class PaywallViewModelTest {
     }
 
     @Test
-    fun `the price is the Stripe price in the currency of the user's country`() = runTest {
+    fun `the device languages are sent, and the price is in the currency the server suggests`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(listOf("pt-BR", "en-US")) } returns ResultData.Complete(prices("BRL"))
+        coEvery { billingApi.prices(listOf("de-DE")) } returns ResultData.Complete(prices("EUR"))
 
         val brazil = viewModel(languages = listOf("pt-BR", "en-US"))
         val germany = viewModel(languages = listOf("de-DE"))
-        val japan = viewModel(languages = listOf("ja-JP"))
         advanceUntilIdle()
 
         assertEquals("R$ 24.90", brazil.state.value.monthlyPrice)
         assertEquals("€5.00", germany.state.value.monthlyPrice)
-        assertEquals("$5.00", japan.state.value.monthlyPrice)
+        coVerify { billingApi.prices(listOf("pt-BR", "en-US")) }
     }
 
     @Test
     fun `without the prices the paywall still shows, without a price`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
-        coEvery { authApi.billingPrices() } returns ResultData.Error(Exception("Stripe is down"))
+        coEvery { billingApi.prices(any()) } returns ResultData.Error(Exception("Stripe is down"))
 
         val viewModel = viewModel()
         advanceUntilIdle()
@@ -120,21 +125,6 @@ class PaywallViewModelTest {
         assertTrue(viewModel.state.value.answered)
         assertFalse(viewModel.state.value.failed)
         assertEquals(null, viewModel.state.value.monthlyPrice)
-    }
-
-    @Test
-    fun `the currency is guessed from the languages of the device`() {
-        val all = listOf("BRL", "EUR", "USD")
-
-        assertEquals("BRL", preferredCurrency(all, "USD", listOf("pt-BR")))
-        assertEquals("BRL", preferredCurrency(all, "USD", listOf("pt_BR")))
-        assertEquals("EUR", preferredCurrency(all, "USD", listOf("pt-PT")))
-        assertEquals("EUR", preferredCurrency(all, "USD", listOf("sr-Latn-ME")))
-        assertEquals("USD", preferredCurrency(all, "USD", listOf("es-MX", "es")))
-        assertEquals("EUR", preferredCurrency(all, "USD", listOf("en", "fr")))
-        assertEquals("BRL", preferredCurrency(all, "USD", listOf("pt")))
-        assertEquals("USD", preferredCurrency(all, "USD", listOf("en")))
-        assertEquals("USD", preferredCurrency(listOf("USD", "EUR"), "USD", listOf("pt-BR")))
     }
 
     @Test
@@ -209,20 +199,5 @@ class PaywallViewModelTest {
 
         assertFalse(viewModel.state.value.premium)
         coVerify(exactly = 0) { authRepository.saveUser(any(), any()) }
-    }
-
-    @Test
-    fun `prices are formatted with two decimals`() {
-        assertEquals("$5.00", formatPrice(500, "USD"))
-        assertEquals("€12.99", formatPrice(1299, "EUR"))
-        assertEquals("R$ 29.90", formatPrice(2990, "BRL"))
-        assertEquals("7.05 CHF", formatPrice(705, "CHF"))
-    }
-
-    @Test
-    fun `prices follow the minor unit of their currency`() {
-        assertEquals("¥500", formatPrice(500, "JPY"))
-        assertEquals("5000 KRW", formatPrice(5000, "KRW"))
-        assertEquals("1.500 KWD", formatPrice(1500, "KWD"))
     }
 }

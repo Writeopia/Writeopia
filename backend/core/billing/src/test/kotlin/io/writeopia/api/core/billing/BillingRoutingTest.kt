@@ -23,6 +23,7 @@ import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingUrlResponse
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -95,6 +96,7 @@ class BillingRoutingTest {
         assertEquals(
             BillingPricesResponse(
                 defaultCurrency = "USD",
+                suggestedCurrency = "USD",
                 prices = listOf(
                     BillingPriceResponse("BRL", 2490),
                     BillingPriceResponse("EUR", 500),
@@ -103,6 +105,21 @@ class BillingRoutingTest {
             ),
             Json.decodeFromString<BillingPricesResponse>(response.bodyAsText()),
         )
+    }
+
+    @Test
+    fun `the prices suggest the currency of the languages of the request`() = testApplication {
+        billingModule()
+
+        fun suggested(languages: String) = runBlocking {
+            Json.decodeFromString<BillingPricesResponse>(
+                client.get("/api/billing/prices?languages=$languages").bodyAsText()
+            ).suggestedCurrency
+        }
+
+        assertEquals("BRL", suggested("pt-BR,en"))
+        assertEquals("EUR", suggested("de"))
+        assertEquals("USD", suggested("ja-JP"))
     }
 
     @Test
