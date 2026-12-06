@@ -148,8 +148,8 @@ class AuthApi(
     }
 
     /**
-     * Whether the signed-in user is premium, and the monthly price. Asked right after signing in
-     * or signing up: a user who is not premium sees the paywall.
+     * Whether the signed-in user is premium. Asked right after signing in or signing up: a user
+     * who is not premium sees the paywall.
      */
     suspend fun subscription(): ResultData<SubscriptionResponse> = try {
         val response = client.get("$baseUrl/${EndPoints.subscription()}")

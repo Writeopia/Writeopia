@@ -3,8 +3,20 @@ package io.writeopia.app.endpoints
 object EndPoints {
     fun localAiGenerate() = "generate"
 
-    /** GET whether the signed-in user is premium, and the price of the monthly subscription. */
+    /** GET whether the signed-in user is premium. The price: [billingPrices]. */
     fun subscription() = "api/auth/subscription"
+
+    /** GET the price of the monthly subscription in each currency, from Stripe. */
+    fun billingPrices() = "api/billing/prices"
+
+    /** POST the Stripe Checkout page where the signed-in user subscribes: answers its url. */
+    fun billingCheckout() = "api/billing/checkout"
+
+    /** POST the Stripe Customer Portal where the signed-in user manages the subscription. */
+    fun billingPortal() = "api/billing/portal"
+
+    /** POST from Stripe: the subscription events, signed with the webhook secret. */
+    fun billingWebhook() = "api/billing/webhook"
 
     fun localAiModels() = "api/tags"
 

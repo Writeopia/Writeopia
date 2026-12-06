@@ -8,6 +8,7 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.cors.routing.CORS
 import io.writeopia.api.core.auth.utils.installAuth
+import io.writeopia.api.core.server.configureSerialization
 import io.writeopia.connection.logger
 
 fun main() {

@@ -12,26 +12,38 @@ final class PaywallViewModel {
     /// The user asked again and the backend still says the account isn't premium.
     private(set) var stillNotPremium = false
     private(set) var isLeaving = false
+    /// The Stripe prices; nil until read, or when they can't be, which hides the price line.
+    private(set) var prices: BillingPrices?
 
     private let session: AppSession
-    private let locale: Locale
+    /// Sent to the server, which picks the currency from them.
+    private let languages: [String]
 
-    init(session: AppSession, locale: Locale = .current) {
+    init(session: AppSession, languages: [String] = Locale.preferredLanguages) {
         self.session = session
-        self.locale = locale
+        self.languages = languages
     }
 
     /// The paywall waits for an answer of the backend before showing itself, so a premium user
     /// asked at launch only sees the check.
     var isWaitingForFirstAnswer: Bool { session.subscription == nil && errorMessage == nil }
 
-    /// "$5.00", written for the user's locale; nil while unknown, so the price line is hidden.
-    var monthlyPrice: String? { session.subscription?.formattedMonthlyPrice(locale: locale) }
+    /// "R$ 24,90": the price in the currency the server suggested for the user's languages, as
+    /// the server wrote it for them; nil while unknown, so the price line is hidden.
+    var monthlyPrice: String? { prices?.suggestedPrice?.formatted }
 
-    /// Asks the backend when nothing is known yet: at launch, or after a failed check at login.
+    /// Reads the prices, and asks the backend about the subscription when nothing is known yet:
+    /// at launch, or after a failed check at login.
     func start() async {
-        guard session.subscription == nil, !isChecking else { return }
-        await check()
+        if session.subscription == nil, !isChecking {
+            await check()
+        }
+        await loadPrices()
+    }
+
+    private func loadPrices() async {
+        guard prices == nil else { return }
+        prices = try? await session.authAPI.billingPrices(languages: languages)
     }
 
     /// "I've subscribed – check again". Premium: the session goes on past the paywall.

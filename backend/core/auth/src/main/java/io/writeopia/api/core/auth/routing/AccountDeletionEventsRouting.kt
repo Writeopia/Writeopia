@@ -42,6 +42,13 @@ fun Routing.accountDeletionEventsRoute(writeopiaDb: WriteopiaDbBackend) {
         call.respond(HttpStatusCode.OK)
     }
 
+    // Billing deleted the user's Stripe customer, which cancelled the subscription.
+    post("/api/auth/internal/events/billing-cancelled") {
+        val payload = receivePayload()
+        AccountDeletionService.handleBillingCompleted(payload.userId, writeopiaDb)
+        call.respond(HttpStatusCode.OK)
+    }
+
     post("/api/auth/internal/events/account-deletion-finalized") {
         val payload = receivePayload()
         val deletion = writeopiaDb.getAccountDeletionByUserId(payload.userId)

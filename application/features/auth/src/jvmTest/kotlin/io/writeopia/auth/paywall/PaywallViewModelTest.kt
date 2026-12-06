@@ -5,9 +5,12 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.billing.BillingApi
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.response.BillingPriceResponse
+import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +34,7 @@ class PaywallViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var authRepository: AuthRepository
     private lateinit var authApi: AuthApi
+    private lateinit var billingApi: BillingApi
 
     private val user = WriteopiaUser(id = "user-1", email = "a@b.c", name = "A", tier = Tier.FREE)
 
@@ -38,18 +42,31 @@ class PaywallViewModelTest {
         SubscriptionResponse(
             premium = premium,
             tier = if (premium) "PREMIUM" else "FREE",
-            monthlyPriceCents = 500,
-            currency = "USD"
         )
     )
+
+    private fun prices(suggested: String = "USD") = BillingPricesResponse(
+        defaultCurrency = "USD",
+        suggestedCurrency = suggested,
+        prices = listOf(
+            BillingPriceResponse("BRL", 2490, "R$ 24,90"),
+            BillingPriceResponse("EUR", 500, "5,00 €"),
+            BillingPriceResponse("USD", 500, "$5.00"),
+        ),
+    )
+
+    private fun viewModel(languages: List<String> = listOf("en-US")) =
+        PaywallViewModel(authRepository, authApi, billingApi, languageTags = { languages })
 
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         authRepository = mockk(relaxed = true)
         authApi = mockk(relaxed = true)
+        billingApi = mockk(relaxed = true)
         coEvery { authRepository.getUser() } returns user
         coEvery { authRepository.logout() } returns ResultData.Complete(true)
+        coEvery { billingApi.prices(any()) } returns ResultData.Complete(prices())
     }
 
     @AfterTest
@@ -61,7 +78,7 @@ class PaywallViewModelTest {
     fun `a premium user goes on and is stored as premium`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = true)
 
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.premium)
@@ -72,7 +89,7 @@ class PaywallViewModelTest {
     fun `a free user sees the paywall with the monthly price`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
 
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -83,10 +100,38 @@ class PaywallViewModelTest {
     }
 
     @Test
+    fun `the device languages are sent, and the price is the one the server wrote for the suggested currency`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(listOf("pt-BR", "en-US")) } returns ResultData.Complete(prices("BRL"))
+        coEvery { billingApi.prices(listOf("de-DE")) } returns ResultData.Complete(prices("EUR"))
+
+        val brazil = viewModel(languages = listOf("pt-BR", "en-US"))
+        val germany = viewModel(languages = listOf("de-DE"))
+        advanceUntilIdle()
+
+        assertEquals("R$ 24,90", brazil.state.value.monthlyPrice)
+        assertEquals("5,00 €", germany.state.value.monthlyPrice)
+        coVerify { billingApi.prices(listOf("pt-BR", "en-US")) }
+    }
+
+    @Test
+    fun `without the prices the paywall still shows, without a price`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(any()) } returns ResultData.Error(Exception("Stripe is down"))
+
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.answered)
+        assertFalse(viewModel.state.value.failed)
+        assertEquals(null, viewModel.state.value.monthlyPrice)
+    }
+
+    @Test
     fun `a failed check never lets the user through`() = runTest {
         coEvery { authApi.subscription() } returns ResultData.Error(Exception("offline"))
 
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.failed)
@@ -96,7 +141,7 @@ class PaywallViewModelTest {
     @Test
     fun `checking again tells when there is still no subscription, and goes on once there is`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         viewModel.checkAgain()
@@ -112,7 +157,7 @@ class PaywallViewModelTest {
     @Test
     fun `signing out logs the online account out`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         var signedOut = false
@@ -127,7 +172,7 @@ class PaywallViewModelTest {
     fun `a failed sign out keeps the user on the paywall`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
         coEvery { authRepository.logout() } returns ResultData.Error(Exception("disk"))
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         var signedOut = false
@@ -146,7 +191,7 @@ class PaywallViewModelTest {
             delay(1_000)
             subscription(premium = true)
         }
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         runCurrent()
 
         viewModel.signOut {}
@@ -154,20 +199,5 @@ class PaywallViewModelTest {
 
         assertFalse(viewModel.state.value.premium)
         coVerify(exactly = 0) { authRepository.saveUser(any(), any()) }
-    }
-
-    @Test
-    fun `prices are formatted with two decimals`() {
-        assertEquals("$5.00", formatPrice(500, "USD"))
-        assertEquals("€12.99", formatPrice(1299, "EUR"))
-        assertEquals("R$ 29.90", formatPrice(2990, "BRL"))
-        assertEquals("7.05 CHF", formatPrice(705, "CHF"))
-    }
-
-    @Test
-    fun `prices follow the minor unit of their currency`() {
-        assertEquals("¥500", formatPrice(500, "JPY"))
-        assertEquals("5000 KRW", formatPrice(5000, "KRW"))
-        assertEquals("1.500 KWD", formatPrice(1500, "KWD"))
     }
 }

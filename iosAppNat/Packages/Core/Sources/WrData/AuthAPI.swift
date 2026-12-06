@@ -380,10 +380,18 @@ public final class AuthAPI {
         try await client.get("api/auth/user/current")
     }
 
-    /// Whether the signed in user is premium, with the price of the monthly subscription. The
-    /// source of truth for the paywall after signing in, rather than the tier of the login answer.
+    /// Whether the signed in user is premium. The source of truth for the paywall after signing
+    /// in, rather than the tier of the login answer.
     public func subscription() async throws -> SubscriptionStatus {
         try await client.get("api/auth/subscription")
+    }
+
+    /// The price of the monthly subscription in each currency, as Stripe has it, and the currency
+    /// to show for `languages` (the device languages, most preferred first, e.g. "pt-BR"): the
+    /// server decides it, so every app shows the same one. Public.
+    public func billingPrices(languages: [String]) async throws -> BillingPrices {
+        let query = languages.isEmpty ? [] : [URLQueryItem(name: "languages", value: languages.joined(separator: ","))]
+        return try await client.get("api/billing/prices", query: query, authenticated: false)
     }
 
     /// Revokes the refresh token on the server and forgets the local tokens. Local tokens are

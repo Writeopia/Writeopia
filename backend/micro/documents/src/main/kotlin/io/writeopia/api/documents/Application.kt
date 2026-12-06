@@ -8,13 +8,15 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.cors.routing.CORS
 import io.writeopia.api.core.auth.utils.installAuth
+import io.writeopia.api.core.server.configureSerialization
 import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
 import io.writeopia.api.embeddings.Embedder
 import io.writeopia.api.embeddings.EmbeddingStore
 import io.writeopia.api.embeddings.EmbeddingsSetup
 import io.writeopia.api.genai.service.GenAiService
-import io.writeopia.databse.HikariCp
 import io.writeopia.connection.logger
+import io.writeopia.databse.HikariCp
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sql.WriteopiaDbBackend
 
 fun main() {
