@@ -98,9 +98,9 @@ class BillingRoutingTest {
                 defaultCurrency = "USD",
                 suggestedCurrency = "USD",
                 prices = listOf(
-                    BillingPriceResponse("BRL", 2490),
-                    BillingPriceResponse("EUR", 500),
-                    BillingPriceResponse("USD", 500),
+                    BillingPriceResponse("BRL", 2490, "R$24.90"),
+                    BillingPriceResponse("EUR", 500, "€5.00"),
+                    BillingPriceResponse("USD", 500, "$5.00"),
                 ),
             ),
             Json.decodeFromString<BillingPricesResponse>(response.bodyAsText()),
@@ -120,6 +120,18 @@ class BillingRoutingTest {
         assertEquals("BRL", suggested("pt-BR,en"))
         assertEquals("EUR", suggested("de"))
         assertEquals("USD", suggested("ja-JP"))
+    }
+
+    @Test
+    fun `the prices are written for the languages of the request`() = testApplication {
+        billingModule()
+
+        val prices = Json.decodeFromString<BillingPricesResponse>(
+            client.get("/api/billing/prices?languages=pt-BR,en").bodyAsText()
+        ).prices
+
+        assertEquals("R$\u00a024,90", prices.first { it.currency == "BRL" }.formatted)
+        assertEquals("US$\u00a05,00", prices.first { it.currency == "USD" }.formatted)
     }
 
     @Test

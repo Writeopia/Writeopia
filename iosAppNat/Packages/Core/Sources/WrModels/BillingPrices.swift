@@ -25,25 +25,12 @@ public struct BillingPrice: Decodable, Equatable, Sendable {
     public let currency: String
     /// In the minor unit of `currency` (centavos for BRL, yen for JPY).
     public let monthlyAmountCents: Int
+    /// The price as it is shown, written by the server for the languages sent, e.g. "R$ 24,90".
+    public let formatted: String
 
-    public init(currency: String, monthlyAmountCents: Int) {
+    public init(currency: String, monthlyAmountCents: Int, formatted: String) {
         self.currency = currency
         self.monthlyAmountCents = monthlyAmountCents
-    }
-
-    /// Written the way `locale` writes money (e.g. "R$ 24,90", "$5.00"); nil for an amount or a
-    /// currency that can't be right, so no wrong number is ever shown.
-    public func formatted(locale: Locale = .current) -> String? {
-        let code = currency.trimmingCharacters(in: .whitespaces).uppercased()
-        guard monthlyAmountCents >= 0, code.count == 3, code.allSatisfy({ $0.isASCII && $0.isLetter })
-        else { return nil }
-        // The digits of the minor unit of the currency (2 for USD, 0 for JPY, 3 for KWD).
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = code
-        var divisor = Decimal(1)
-        for _ in 0..<formatter.maximumFractionDigits { divisor *= 10 }
-        let amount = Decimal(monthlyAmountCents) / divisor
-        return amount.formatted(.currency(code: code).locale(locale))
+        self.formatted = formatted
     }
 }

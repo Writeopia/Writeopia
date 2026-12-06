@@ -11,12 +11,12 @@ class BillingCurrencyTest {
     private val prices = BillingPricesResponse(
         defaultCurrency = "USD",
         suggestedCurrency = "BRL",
-        prices = listOf(BillingPriceResponse("BRL", 2490), BillingPriceResponse("USD", 500)),
+        prices = listOf(BillingPriceResponse("BRL", 2490, "R$ 24,90"), BillingPriceResponse("USD", 500, "$5.00")),
     )
 
     @Test
     fun `the price shown is the one in the suggested currency`() {
-        assertEquals(BillingPriceResponse("BRL", 2490), prices.suggestedPrice())
+        assertEquals(BillingPriceResponse("BRL", 2490, "R$ 24,90"), prices.suggestedPrice())
         assertNull(prices.copy(suggestedCurrency = "EUR").suggestedPrice())
     }
 }

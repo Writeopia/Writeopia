@@ -49,9 +49,9 @@ class PaywallViewModelTest {
         defaultCurrency = "USD",
         suggestedCurrency = suggested,
         prices = listOf(
-            BillingPriceResponse("BRL", 2490),
-            BillingPriceResponse("EUR", 500),
-            BillingPriceResponse("USD", 500),
+            BillingPriceResponse("BRL", 2490, "R$ 24,90"),
+            BillingPriceResponse("EUR", 500, "5,00 €"),
+            BillingPriceResponse("USD", 500, "$5.00"),
         ),
     )
 
@@ -100,7 +100,7 @@ class PaywallViewModelTest {
     }
 
     @Test
-    fun `the device languages are sent, and the price is in the currency the server suggests`() = runTest {
+    fun `the device languages are sent, and the price is the one the server wrote for the suggested currency`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
         coEvery { billingApi.prices(listOf("pt-BR", "en-US")) } returns ResultData.Complete(prices("BRL"))
         coEvery { billingApi.prices(listOf("de-DE")) } returns ResultData.Complete(prices("EUR"))
@@ -109,8 +109,8 @@ class PaywallViewModelTest {
         val germany = viewModel(languages = listOf("de-DE"))
         advanceUntilIdle()
 
-        assertEquals("R$ 24.90", brazil.state.value.monthlyPrice)
-        assertEquals("€5.00", germany.state.value.monthlyPrice)
+        assertEquals("R$ 24,90", brazil.state.value.monthlyPrice)
+        assertEquals("5,00 €", germany.state.value.monthlyPrice)
         coVerify { billingApi.prices(listOf("pt-BR", "en-US")) }
     }
 

@@ -45,7 +45,7 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         #expect(session.phase == .paywall)
         #expect(tokens.accessToken == "a")
 
-        let viewModel = PaywallViewModel(session: session, locale: Locale(identifier: "en_US"))
+        let viewModel = PaywallViewModel(session: session)
         #expect(!viewModel.isWaitingForFirstAnswer)
         #expect(viewModel.monthlyPrice == nil)
         await viewModel.start()
@@ -60,10 +60,10 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
             of: #""suggestedCurrency":"USD""#, with: #""suggestedCurrency":"BRL""#
         ))
 
-        let viewModel = PaywallViewModel(session: session, locale: Locale(identifier: "pt_BR"), languages: ["pt-BR", "en-US"])
+        let viewModel = PaywallViewModel(session: session, languages: ["pt-BR", "en-US"])
         await viewModel.start()
 
-        #expect(viewModel.monthlyPrice?.contains("24,90") == true)
+        #expect(viewModel.monthlyPrice == "R$ 24,90")
         let url = transport.urls.last { $0.path() == "/api/billing/prices" }
         let languages = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }?
             .first { $0.name == "languages" }?.value
@@ -74,7 +74,7 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         let (session, transport) = await signedIn(subscription: (200, freeJson))
         transport.routes["/api/billing/prices"] = (503, "Stripe is down")
 
-        let viewModel = PaywallViewModel(session: session, locale: Locale(identifier: "en_US"))
+        let viewModel = PaywallViewModel(session: session)
         await viewModel.start()
 
         #expect(viewModel.monthlyPrice == nil)

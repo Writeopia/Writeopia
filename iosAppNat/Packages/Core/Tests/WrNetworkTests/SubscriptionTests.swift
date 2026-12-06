@@ -34,7 +34,7 @@ import WrStorage
 
     @Test func thePricesAreReadFromTheBillingRouteWithoutASession() async throws {
         let transport = StubTransport([{ _ in
-            (200, #"{"defaultCurrency":"USD","suggestedCurrency":"BRL","prices":[{"currency":"BRL","monthlyAmountCents":2490},{"currency":"USD","monthlyAmountCents":500}]}"#)
+            (200, #"{"defaultCurrency":"USD","suggestedCurrency":"BRL","prices":[{"currency":"BRL","monthlyAmountCents":2490,"formatted":"R$ 24,90"},{"currency":"USD","monthlyAmountCents":500,"formatted":"US$ 5,00"}]}"#)
         }])
         let tokens = InMemoryTokenStore(accessToken: "abc")
         let api = AuthAPI(client: APIClient(transport: transport, tokenStore: tokens, baseURL: baseURL), tokenStore: tokens)
@@ -42,10 +42,10 @@ import WrStorage
         let prices = try await api.billingPrices(languages: ["pt-BR", "en-US"])
 
         #expect(prices == BillingPrices(defaultCurrency: "USD", suggestedCurrency: "BRL", prices: [
-            BillingPrice(currency: "BRL", monthlyAmountCents: 2490),
-            BillingPrice(currency: "USD", monthlyAmountCents: 500),
+            BillingPrice(currency: "BRL", monthlyAmountCents: 2490, formatted: "R$ 24,90"),
+            BillingPrice(currency: "USD", monthlyAmountCents: 500, formatted: "US$ 5,00"),
         ]))
-        #expect(prices.suggestedPrice == BillingPrice(currency: "BRL", monthlyAmountCents: 2490))
+        #expect(prices.suggestedPrice == BillingPrice(currency: "BRL", monthlyAmountCents: 2490, formatted: "R$ 24,90"))
         let url = try #require(transport.requests[0].url)
         #expect(url.path() == "/api/billing/prices")
         let languages = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "languages" }?.value
@@ -55,34 +55,12 @@ import WrStorage
 
     @Test func thePriceShownIsTheOneInTheSuggestedCurrency() {
         let prices = BillingPrices(defaultCurrency: "USD", suggestedCurrency: "EUR", prices: [
-            BillingPrice(currency: "EUR", monthlyAmountCents: 500),
-            BillingPrice(currency: "USD", monthlyAmountCents: 500),
+            BillingPrice(currency: "EUR", monthlyAmountCents: 500, formatted: "5,00 €"),
+            BillingPrice(currency: "USD", monthlyAmountCents: 500, formatted: "$5.00"),
         ])
 
         #expect(prices.suggestedPrice?.currency == "EUR")
-        let missing = BillingPrices(defaultCurrency: "USD", suggestedCurrency: "BRL", prices: [BillingPrice(currency: "USD", monthlyAmountCents: 500)])
+        let missing = BillingPrices(defaultCurrency: "USD", suggestedCurrency: "BRL", prices: [BillingPrice(currency: "USD", monthlyAmountCents: 500, formatted: "$5.00")])
         #expect(missing.suggestedPrice == nil)
-    }
-
-    @Test func thePriceIsWrittenInTheLocaleOfTheUser() {
-        let dollars = BillingPrice(currency: "USD", monthlyAmountCents: 500)
-        #expect(dollars.formatted(locale: Locale(identifier: "en_US")) == "$5.00")
-
-        let reais = BillingPrice(currency: "BRL", monthlyAmountCents: 2490)
-        #expect(reais.formatted(locale: Locale(identifier: "pt_BR"))?.contains("24,90") == true)
-        #expect(reais.formatted(locale: Locale(identifier: "pt_BR"))?.contains("R$") == true)
-
-        let euros = BillingPrice(currency: "eur", monthlyAmountCents: 1299)
-        #expect(euros.formatted(locale: Locale(identifier: "de_DE"))?.contains("12,99") == true)
-    }
-
-    @Test func thePriceFollowsTheMinorUnitOfItsCurrency() {
-        #expect(BillingPrice(currency: "JPY", monthlyAmountCents: 500).formatted(locale: Locale(identifier: "en_US")) == "¥500")
-        #expect(BillingPrice(currency: "KWD", monthlyAmountCents: 1500).formatted(locale: Locale(identifier: "en_US"))?.contains("1.500") == true)
-    }
-
-    @Test func aBadCurrencyShowsNoPrice() {
-        #expect(BillingPrice(currency: "DOLLAR", monthlyAmountCents: 500).formatted() == nil)
-        #expect(BillingPrice(currency: "USD", monthlyAmountCents: -1).formatted() == nil)
     }
 }

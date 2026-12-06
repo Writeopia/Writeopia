@@ -30,8 +30,8 @@ class BillingApiTest {
     fun `the prices are read from the billing service`() = runTest {
         var url: String? = null
         val body = """{"defaultCurrency":"USD","suggestedCurrency":"BRL",""" +
-            """"prices":[{"currency":"BRL","monthlyAmountCents":2490},""" +
-            """{"currency":"USD","monthlyAmountCents":500}]}"""
+            """"prices":[{"currency":"BRL","monthlyAmountCents":2490,"formatted":"R$ 24,90"},""" +
+            """{"currency":"USD","monthlyAmountCents":500,"formatted":"US$ 5,00"}]}"""
 
         val result = api(HttpStatusCode.OK, body) { url = it }.prices(listOf("pt-BR", "en"))
 
@@ -41,7 +41,10 @@ class BillingApiTest {
                 BillingPricesResponse(
                     defaultCurrency = "USD",
                     suggestedCurrency = "BRL",
-                    prices = listOf(BillingPriceResponse("BRL", 2490), BillingPriceResponse("USD", 500)),
+                    prices = listOf(
+                        BillingPriceResponse("BRL", 2490, "R$ 24,90"),
+                        BillingPriceResponse("USD", 500, "US$ 5,00"),
+                    ),
                 )
             ),
             result,

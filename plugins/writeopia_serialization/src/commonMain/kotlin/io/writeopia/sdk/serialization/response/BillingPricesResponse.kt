@@ -20,11 +20,14 @@ data class BillingPricesResponse(
 /**
  * @property currency ISO 4217 code, such as "BRL".
  * @property monthlyAmountCents In the minor unit of [currency] (centavos for BRL).
+ * @property formatted The price as the apps show it, written by the server for the `languages`
+ * of the request, such as "R$ 24,90".
  */
 @Serializable
 data class BillingPriceResponse(
     val currency: String,
     val monthlyAmountCents: Long,
+    val formatted: String,
 )
 
 /**

@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.billing.BillingApi
-import io.writeopia.billing.formatPrice
 import io.writeopia.billing.suggestedPrice
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
@@ -23,8 +22,9 @@ import kotlinx.coroutines.launch
  * @property checking Asking the backend whether the user is premium.
  * @property answered The backend answered at least once: until then, there is nothing to show.
  * @property premium The backend said the user is premium: the sign-in goes on.
- * @property monthlyPrice The price of the subscription in the user's currency, formatted, from
- * Stripe; null while unknown (or when it can't be read), so the price line is hidden.
+ * @property monthlyPrice The price of the subscription in the user's currency, from Stripe, as
+ * the server wrote it for the user's languages ("R$ 24,90"); null while unknown (or when it can't
+ * be read), so the price line is hidden.
  * @property failed The check failed: the user can only retry, never go through.
  * @property stillNotPremium A check asked by the user ("check again") found no subscription yet.
  * @property signOutFailed Signing out failed: the user is still signed in.
@@ -70,7 +70,7 @@ class PaywallViewModel(
             val prices = (billingApi.prices(languageTags()) as? ResultData.Complete)?.data ?: return@launch
             val price = prices.suggestedPrice() ?: return@launch
 
-            _state.update { it.copy(monthlyPrice = formatPrice(price.monthlyAmountCents, price.currency)) }
+            _state.update { it.copy(monthlyPrice = price.formatted) }
         }
     }
 

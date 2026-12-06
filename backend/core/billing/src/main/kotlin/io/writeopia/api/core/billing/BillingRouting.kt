@@ -16,6 +16,7 @@ import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.api.core.locale.LanguageTag
 import io.writeopia.api.core.locale.LocaleCurrency
+import io.writeopia.api.core.locale.PriceFormat
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.decodePubsubPushData
@@ -47,7 +48,8 @@ class Billing(
 
 /**
  * - `GET /api/billing/prices?languages=pt-BR,en`: the price in each currency, from Stripe, and
- *   the currency to show first for those languages (`LocaleCurrency`). Public.
+ *   the currency to show first for those languages (`LocaleCurrency`), each price written for
+ *   them (`PriceFormat`). Public.
  * - `POST /api/billing/checkout`: the Checkout page where the signed-in user subscribes, in the
  *   currency of the body (`{"currency":"BRL"}`; no body: the default currency).
  * - `POST /api/billing/portal`: the Customer Portal of the signed-in user.
@@ -81,8 +83,9 @@ fun Routing.billingRoute(
         }
 
         // The languages are in the url, not in Accept-Language: each list is its own cache entry.
+        val languages = LanguageTag.parseList(call.request.queryParameters["languages"])
         val suggested = LocaleCurrency.preferred(
-            languages = LanguageTag.parseList(call.request.queryParameters["languages"]),
+            languages = languages,
             available = price.amounts.keys,
             fallback = price.defaultCurrency,
         )
@@ -95,7 +98,9 @@ fun Routing.billingRoute(
                 suggestedCurrency = suggested,
                 prices = price.amounts.entries
                     .sortedBy { (currency, _) -> currency }
-                    .map { (currency, cents) -> BillingPriceResponse(currency, cents) },
+                    .map { (currency, cents) ->
+                        BillingPriceResponse(currency, cents, PriceFormat.format(cents, currency, languages))
+                    },
             )
         )
     }

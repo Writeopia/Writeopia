@@ -34,7 +34,7 @@ private let userJson = #"{"id":"u1","email":"ana@writeopia.io","name":"Ana"}"#
 
 let premiumJson = #"{"premium":true,"tier":"PREMIUM"}"#
 let freeJson = #"{"premium":false,"tier":"FREE"}"#
-let pricesJson = #"{"defaultCurrency":"USD","suggestedCurrency":"USD","prices":[{"currency":"BRL","monthlyAmountCents":2490},{"currency":"EUR","monthlyAmountCents":500},{"currency":"USD","monthlyAmountCents":500}]}"#
+let pricesJson = #"{"defaultCurrency":"USD","suggestedCurrency":"USD","prices":[{"currency":"BRL","monthlyAmountCents":2490,"formatted":"R$ 24,90"},{"currency":"EUR","monthlyAmountCents":500,"formatted":"€5.00"},{"currency":"USD","monthlyAmountCents":500,"formatted":"$5.00"}]}"#
 let premiumUser = User(id: "u1", email: "ana@writeopia.io", name: "Ana", tier: "PREMIUM")
 
 private func makeSession(

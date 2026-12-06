@@ -16,14 +16,11 @@ final class PaywallViewModel {
     private(set) var prices: BillingPrices?
 
     private let session: AppSession
-    /// Writes the price ("R$ 24,90").
-    private let locale: Locale
     /// Sent to the server, which picks the currency from them.
     private let languages: [String]
 
-    init(session: AppSession, locale: Locale = .current, languages: [String] = Locale.preferredLanguages) {
+    init(session: AppSession, languages: [String] = Locale.preferredLanguages) {
         self.session = session
-        self.locale = locale
         self.languages = languages
     }
 
@@ -31,9 +28,9 @@ final class PaywallViewModel {
     /// asked at launch only sees the check.
     var isWaitingForFirstAnswer: Bool { session.subscription == nil && errorMessage == nil }
 
-    /// "R$ 24,90": the price in the currency the server suggested for the user's languages,
-    /// written for their locale; nil while unknown, so the price line is hidden.
-    var monthlyPrice: String? { prices?.suggestedPrice?.formatted(locale: locale) }
+    /// "R$ 24,90": the price in the currency the server suggested for the user's languages, as
+    /// the server wrote it for them; nil while unknown, so the price line is hidden.
+    var monthlyPrice: String? { prices?.suggestedPrice?.formatted }
 
     /// Reads the prices, and asks the backend about the subscription when nothing is known yet:
     /// at launch, or after a failed check at login.
