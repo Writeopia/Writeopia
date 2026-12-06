@@ -12,6 +12,8 @@ final class PaywallViewModel {
     /// The user asked again and the backend still says the account isn't premium.
     private(set) var stillNotPremium = false
     private(set) var isLeaving = false
+    /// The Stripe prices; nil until read, or when they can't be, which hides the price line.
+    private(set) var prices: BillingPrices?
 
     private let session: AppSession
     private let locale: Locale
@@ -25,13 +27,22 @@ final class PaywallViewModel {
     /// asked at launch only sees the check.
     var isWaitingForFirstAnswer: Bool { session.subscription == nil && errorMessage == nil }
 
-    /// "$5.00", written for the user's locale; nil while unknown, so the price line is hidden.
-    var monthlyPrice: String? { session.subscription?.formattedMonthlyPrice(locale: locale) }
+    /// "R$ 24,90": the price in the currency of the user's country, written for their locale;
+    /// nil while unknown, so the price line is hidden.
+    var monthlyPrice: String? { prices?.price(for: locale)?.formatted(locale: locale) }
 
-    /// Asks the backend when nothing is known yet: at launch, or after a failed check at login.
+    /// Reads the prices, and asks the backend about the subscription when nothing is known yet:
+    /// at launch, or after a failed check at login.
     func start() async {
-        guard session.subscription == nil, !isChecking else { return }
-        await check()
+        if session.subscription == nil, !isChecking {
+            await check()
+        }
+        await loadPrices()
+    }
+
+    private func loadPrices() async {
+        guard prices == nil else { return }
+        prices = try? await session.authAPI.billingPrices()
     }
 
     /// "I've subscribed – check again". Premium: the session goes on past the paywall.

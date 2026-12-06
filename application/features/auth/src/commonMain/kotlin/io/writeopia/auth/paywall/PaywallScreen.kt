@@ -61,7 +61,7 @@ fun PaywallScreen(
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        if (state.premium || (state.checking && state.monthlyPrice == null && !state.failed)) {
+        if (state.premium || (state.checking && !state.answered && !state.failed)) {
             // Nothing to offer until the first answer: a premium user only sees this.
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
         } else {

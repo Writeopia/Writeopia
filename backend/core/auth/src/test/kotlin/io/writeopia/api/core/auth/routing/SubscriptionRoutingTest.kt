@@ -14,7 +14,6 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.configureTestPersistence
-import io.writeopia.api.core.auth.subscription.SubscriptionPlan
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.serialization.json.Json
@@ -23,7 +22,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -31,7 +29,6 @@ class SubscriptionRoutingTest {
 
     private lateinit var db: WriteopiaDbBackend
     private val userId = "subscription-test-${UUID.randomUUID()}"
-    private val plan = SubscriptionPlan(monthlyPriceCents = 799, currency = "EUR")
     private val json = Json { ignoreUnknownKeys = true }
 
     @BeforeTest
@@ -65,7 +62,7 @@ class SubscriptionRoutingTest {
     }
 
     @Test
-    fun `a free user is not premium and gets the monthly price`() = testApplication {
+    fun `a free user is not premium`() = testApplication {
         subscriptionModule(debugMode = false)
 
         val response = client.get("/api/auth/subscription") {
@@ -77,8 +74,6 @@ class SubscriptionRoutingTest {
         val body = json.decodeFromString<SubscriptionResponse>(response.bodyAsText())
         assertFalse(body.premium)
         assertEquals("FREE", body.tier)
-        assertEquals(799, body.monthlyPriceCents)
-        assertEquals("EUR", body.currency)
     }
 
     @Test
@@ -106,22 +101,10 @@ class SubscriptionRoutingTest {
         assertTrue(json.decodeFromString<SubscriptionResponse>(response.bodyAsText()).premium)
     }
 
-    @Test
-    fun `the plan is read from the environment`() {
-        val env = mapOf("SUBSCRIPTION_MONTHLY_PRICE_CENTS" to "1299", "SUBSCRIPTION_CURRENCY" to "brl")
-
-        assertEquals(SubscriptionPlan(1299, "BRL"), SubscriptionPlan.fromEnv(env::get))
-        assertEquals(
-            SubscriptionPlan(SubscriptionPlan.DEFAULT_MONTHLY_PRICE_CENTS, SubscriptionPlan.DEFAULT_CURRENCY),
-            SubscriptionPlan.fromEnv { null }
-        )
-        assertFailsWith<IllegalArgumentException> { SubscriptionPlan.fromEnv(mapOf("SUBSCRIPTION_CURRENCY" to "dollars")::get) }
-    }
-
     private fun ApplicationTestBuilder.subscriptionModule(debugMode: Boolean) {
         application {
             install(ContentNegotiation) { json() }
-            routing { subscriptionRoute(db, debugMode, plan) }
+            routing { subscriptionRoute(db, debugMode) }
         }
     }
 

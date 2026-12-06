@@ -1,0 +1,192 @@
+package io.writeopia.api.core.billing
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpHeaders
+import io.ktor.server.request.receive
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Routing
+import io.ktor.server.routing.RoutingContext
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
+import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
+import io.writeopia.api.core.billing.stripe.StripeWebhook
+import io.writeopia.app.endpoints.EndPoints
+import io.writeopia.pubsub.AccountDeletionEventPayload
+import io.writeopia.pubsub.decodePubsubPushData
+import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
+import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
+import io.writeopia.sdk.serialization.response.BillingPriceResponse
+import io.writeopia.sdk.serialization.response.BillingPricesResponse
+import io.writeopia.sdk.serialization.response.BillingUrlResponse
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
+
+private val logger = LoggerFactory.getLogger("BillingRouting")
+private val json = Json { ignoreUnknownKeys = true }
+
+/**
+ * What the billing routes need; null when the service has no Stripe configuration.
+ * [subscriptionCancelled] tells the account-deletion saga that the user can no longer be charged
+ * (publishes `account-deletion-billing-completed`); the saga deletes the user only after it.
+ */
+class Billing(
+    val service: BillingService,
+    val webhook: StripeWebhook,
+    val subscriptionCancelled: suspend (userId: String) -> Unit,
+)
+
+/**
+ * - `GET /api/billing/prices`: the price in each currency, from Stripe. Public.
+ * - `POST /api/billing/checkout`: the Checkout page where the signed-in user subscribes, in the
+ *   currency of the body (`{"currency":"BRL"}`; no body: the default currency).
+ * - `POST /api/billing/portal`: the Customer Portal of the signed-in user.
+ * - `POST /api/billing/webhook`: the Stripe events. No user session: the signature is the check.
+ * - `POST /api/billing/internal/events/account-deletion-requested`: the account-deletion saga,
+ *   pushed by Pub/Sub. Deletes the Stripe customer, then reports the leg done; the saga waits for
+ *   it before deleting the user. Not in API Gateway; only the Pub/Sub invoker identity may call it (Cloud
+ *   Run IAM), like the same endpoint of the media service.
+ *
+ * Without [billing] (not configured, in debug mode only) every route answers 503.
+ */
+fun Routing.billingRoute(
+    billing: Billing?,
+    debugMode: Boolean = false,
+    io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    get("/${EndPoints.billingPrices()}") {
+        val service = billing?.service ?: return@get notConfigured()
+
+        val price = try {
+            withContext(io) { service.prices() }
+        } catch (e: Exception) {
+            logger.error("Could not read the price from Stripe", e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The prices are not available")
+            return@get
+        }
+
+        call.response.header(HttpHeaders.CacheControl, "public, max-age=300")
+        call.respond(
+            HttpStatusCode.OK,
+            BillingPricesResponse(
+                defaultCurrency = price.defaultCurrency,
+                prices = price.amounts.entries
+                    .sortedBy { (currency, _) -> currency }
+                    .map { (currency, cents) -> BillingPriceResponse(currency, cents) },
+            )
+        )
+    }
+
+    post("/${EndPoints.billingCheckout()}") {
+        val service = billing?.service ?: return@post notConfigured()
+        val userId = signedInUser(debugMode) ?: return@post
+
+        val request = try {
+            call.receiveText().takeIf { it.isNotBlank() }
+                ?.let { json.decodeFromString<BillingCheckoutRequest>(it) }
+        } catch (e: SerializationException) {
+            call.respond(HttpStatusCode.BadRequest, "Invalid body")
+            return@post
+        }
+
+        when (val result = withContext(io) { service.checkout(userId, request?.currency) }) {
+            is BillingService.CheckoutResult.Redirect ->
+                call.respond(HttpStatusCode.OK, BillingUrlResponse(result.url))
+
+            BillingService.CheckoutResult.AlreadyPremium ->
+                call.respond(HttpStatusCode.Conflict, "The account is already premium")
+
+            BillingService.CheckoutResult.UnknownUser ->
+                call.respond(HttpStatusCode.NotFound, "User not found")
+
+            BillingService.CheckoutResult.UnsupportedCurrency ->
+                call.respond(HttpStatusCode.BadRequest, "The subscription is not sold in that currency")
+
+            is BillingService.CheckoutResult.CurrencyLocked ->
+                call.respond(HttpStatusCode.UnprocessableEntity, BillingCurrencyLockedResponse(result.currency))
+        }
+    }
+
+    post("/api/billing/internal/events/account-deletion-requested") {
+        handleAccountDeletionRequested(billing, io)
+    }
+
+    post("/${EndPoints.billingPortal()}") {
+        val service = billing?.service ?: return@post notConfigured()
+        val userId = signedInUser(debugMode) ?: return@post
+
+        val url = withContext(io) { service.portal(userId) }
+        if (url == null) {
+            call.respond(HttpStatusCode.NotFound, "No subscription to manage")
+        } else {
+            call.respond(HttpStatusCode.OK, BillingUrlResponse(url))
+        }
+    }
+
+    post("/${EndPoints.billingWebhook()}") {
+        if (billing == null) return@post notConfigured()
+
+        // The signature is over the exact bytes Stripe sent.
+        val payload = call.receive<ByteArray>().toString(Charsets.UTF_8)
+
+        val event = try {
+            billing.webhook.parse(payload, call.request.headers["Stripe-Signature"])
+        } catch (e: InvalidStripeEventException) {
+            logger.warn("Stripe webhook rejected: {}", e.message)
+            call.respond(HttpStatusCode.BadRequest, e.message ?: "Invalid event")
+            return@post
+        }
+
+        try {
+            withContext(io) { billing.service.handle(event) }
+            call.respond(HttpStatusCode.OK)
+        } catch (e: Exception) {
+            // Stripe retries with backoff for up to three days.
+            logger.error("Stripe event {} of type {} failed", event.id, event.type, e)
+            call.respond(HttpStatusCode.InternalServerError, "Could not handle the event")
+        }
+    }
+}
+
+/** Pub/Sub delivers again an event answered with anything but a 2xx. */
+private suspend fun RoutingContext.handleAccountDeletionRequested(billing: Billing?, io: CoroutineDispatcher) {
+    if (billing == null) return notConfigured()
+
+    val payload = try {
+        json.decodeFromString(AccountDeletionEventPayload.serializer(), decodePubsubPushData(call.receiveText()))
+    } catch (e: IllegalArgumentException) {
+        // Malformed: Pub/Sub retries it, then moves it to the dead-letter topic, where it is seen.
+        logger.error("[AccountDeletion] unreadable account-deletion-requested event", e)
+        call.respond(HttpStatusCode.BadRequest, "Unreadable event")
+        return
+    }
+
+    try {
+        withContext(io) { billing.service.handleAccountDeletion(payload.userId) }
+        // Only after Stripe confirmed: a failure here is retried, and deleting again is harmless.
+        billing.subscriptionCancelled(payload.userId)
+        call.respond(HttpStatusCode.OK)
+    } catch (e: Exception) {
+        logger.error("[AccountDeletion] billing could not cancel for user ${payload.userId}", e)
+        call.respond(HttpStatusCode.InternalServerError, "Could not cancel the subscription")
+    }
+}
+
+private suspend fun RoutingContext.signedInUser(debugMode: Boolean): String? {
+    val userId = call.getUserIdFromApiGateway(debugMode)
+    if (userId.isNullOrEmpty()) {
+        call.respond(HttpStatusCode.Unauthorized, "Token is not valid or has expired")
+        return null
+    }
+    return userId
+}
+
+private suspend fun RoutingContext.notConfigured() {
+    call.respond(HttpStatusCode.ServiceUnavailable, "Billing is not configured")
+}

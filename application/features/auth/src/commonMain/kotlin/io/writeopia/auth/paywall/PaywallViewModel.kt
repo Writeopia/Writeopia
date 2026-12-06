@@ -1,5 +1,6 @@
 package io.writeopia.auth.paywall
 
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.auth.core.data.AuthApi
@@ -17,14 +18,17 @@ import kotlinx.coroutines.launch
  * What the paywall shows.
  *
  * @property checking Asking the backend whether the user is premium.
+ * @property answered The backend answered at least once: until then, there is nothing to show.
  * @property premium The backend said the user is premium: the sign-in goes on.
- * @property monthlyPrice The price of the subscription, formatted; null until it is known.
+ * @property monthlyPrice The price of the subscription in the user's currency, formatted, from
+ * Stripe; null while unknown (or when it can't be read), so the price line is hidden.
  * @property failed The check failed: the user can only retry, never go through.
  * @property stillNotPremium A check asked by the user ("check again") found no subscription yet.
  * @property signOutFailed Signing out failed: the user is still signed in.
  */
 data class PaywallState(
     val checking: Boolean = true,
+    val answered: Boolean = false,
     val premium: Boolean = false,
     val monthlyPrice: String? = null,
     val failed: Boolean = false,
@@ -40,6 +44,10 @@ data class PaywallState(
 class PaywallViewModel(
     private val authRepository: AuthRepository,
     private val authApi: AuthApi,
+    /** The languages of the device, most preferred first, such as "pt-BR": they pick the currency. */
+    private val languageTags: () -> List<String> = {
+        LocaleList.current.localeList.map { it.toLanguageTag() }
+    },
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PaywallState())
@@ -49,6 +57,22 @@ class PaywallViewModel(
 
     init {
         check(requestedByUser = false)
+        loadPrice()
+    }
+
+    /** The price in the currency of the user's country. Without it, the price line is hidden. */
+    private fun loadPrice() {
+        viewModelScope.launch {
+            val prices = (authApi.billingPrices() as? ResultData.Complete)?.data ?: return@launch
+            val currency = preferredCurrency(
+                available = prices.prices.map { it.currency },
+                fallback = prices.defaultCurrency,
+                languageTags = languageTags(),
+            )
+            val price = prices.prices.find { it.currency == currency } ?: return@launch
+
+            _state.update { it.copy(monthlyPrice = formatPrice(price.monthlyAmountCents, price.currency)) }
+        }
     }
 
     /** "I've subscribed, check again". */
@@ -73,12 +97,14 @@ class PaywallViewModel(
                         }
                     }
 
-                    _state.value = PaywallState(
-                        checking = false,
-                        premium = subscription.premium,
-                        monthlyPrice = formatPrice(subscription.monthlyPriceCents, subscription.currency),
-                        stillNotPremium = requestedByUser && !subscription.premium,
-                    )
+                    _state.update {
+                        it.copy(
+                            checking = false,
+                            answered = true,
+                            premium = subscription.premium,
+                            stillNotPremium = requestedByUser && !subscription.premium,
+                        )
+                    }
                 }
 
                 else -> _state.update { it.copy(checking = false, failed = true) }

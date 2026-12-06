@@ -85,6 +85,24 @@ CREATE TABLE external_identity (
 
 CREATE INDEX idx_external_identity_user_id ON external_identity(user_id);
 
+-- The Stripe customer of a user and their subscription (billing service).
+CREATE TABLE billing_customer (
+  user_id TEXT PRIMARY KEY REFERENCES user_entity(id) ON DELETE CASCADE,
+  stripe_customer_id TEXT NOT NULL UNIQUE,
+  stripe_subscription_id TEXT,
+  status TEXT,
+  current_period_end BIGINT,
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL
+);
+
+-- Stripe webhook events already handled.
+CREATE TABLE billing_event (
+  event_id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  processed_at BIGINT NOT NULL
+);
+
 CREATE TABLE company_entity (
   domain TEXT PRIMARY KEY,
   name TEXT NOT NULL
@@ -204,6 +222,7 @@ CREATE TABLE account_deletion (
   requested_at BIGINT NOT NULL,
   workspaces_completed_at BIGINT,
   media_completed_at BIGINT,
+  billing_completed_at BIGINT,
   completed_at BIGINT
 );
 

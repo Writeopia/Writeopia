@@ -30,8 +30,9 @@ private let legalJson = #"{"type":"terms","version":"v1","effectiveDate":"2026-1
 
 private let userJson = #"{"id":"u1","email":"ana@writeopia.io","name":"Ana"}"#
 
-let premiumJson = #"{"premium":true,"tier":"PREMIUM","monthlyPriceCents":500,"currency":"USD"}"#
-let freeJson = #"{"premium":false,"tier":"FREE","monthlyPriceCents":500,"currency":"USD"}"#
+let premiumJson = #"{"premium":true,"tier":"PREMIUM"}"#
+let freeJson = #"{"premium":false,"tier":"FREE"}"#
+let pricesJson = #"{"defaultCurrency":"USD","prices":[{"currency":"BRL","monthlyAmountCents":2490},{"currency":"EUR","monthlyAmountCents":500},{"currency":"USD","monthlyAmountCents":500}]}"#
 let premiumUser = User(id: "u1", email: "ana@writeopia.io", name: "Ana", tier: "PREMIUM")
 
 private func makeSession(

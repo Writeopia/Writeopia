@@ -40,6 +40,11 @@ jobs:
             context: './backend/micro/media'
             image: writeopia-media
             ghcr: false
+          - service: billing
+            gradle_module: ':backend:micro:billing:buildFatJar'
+            context: './backend/micro/billing'
+            image: writeopia-billing
+            ghcr: false
           - service: export
             gradle_module: ':backend:micro:export:buildFatJar'
             context: './backend/micro/export'
