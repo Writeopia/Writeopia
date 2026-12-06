@@ -301,6 +301,20 @@ class BillingServiceTest {
     }
 
     @Test
+    fun `an open page made with older settings is closed and made again`() {
+        val (userId, _) = userAtCheckout()
+        val old = customerIdRow(userId).checkout_session_id!!
+        stripe.sessions[old] = stripe.sessions.getValue(old).copy(version = null)
+
+        val again = service.checkout(userId)
+
+        assertEquals(listOf(old), stripe.expiredSessions)
+        val made = stripe.sessions.keys.last()
+        assertEquals(BillingService.CheckoutResult.Redirect("https://checkout.stripe.com/c/pay/$made"), again)
+        assertEquals(made, customerIdRow(userId).checkout_session_id)
+    }
+
+    @Test
     fun `a checkout in another currency closes the open page first`() {
         val (userId, _) = userAtCheckout()
         val first = customerIdRow(userId).checkout_session_id!!

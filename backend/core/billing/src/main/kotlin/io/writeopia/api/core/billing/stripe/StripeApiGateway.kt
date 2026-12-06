@@ -103,15 +103,19 @@ class StripeApiGateway(
         url = url,
         status = status,
         currency = currency?.uppercase(),
+        version = metadata?.get(CHECKOUT_VERSION_METADATA),
     )
 
     companion object {
         const val USER_ID_METADATA = "userId"
+        const val CHECKOUT_VERSION_METADATA = "checkoutVersion"
 
         /**
          * The Checkout page of a subscription in [currency]. The billing address is always asked
          * for and kept on the customer: it tells in which country each sale was made, which the
-         * taxes need (and Stripe Tax, should it be turned on), renewals included.
+         * taxes need (and Stripe Tax, should it be turned on), renewals included. The page takes
+         * promotion codes: in the Stripe Dashboard, a promotion code (what the customer types) is
+         * made on a coupon (the discount); Stripe checks the code on the page.
          */
         internal fun checkoutSessionParams(
             config: BillingConfig,
@@ -124,7 +128,9 @@ class StripeApiGateway(
             // Picks the amount of that currency from the currency options of the price.
             .setCurrency(currency.lowercase())
             .setClientReferenceId(userId)
+            .putMetadata(CHECKOUT_VERSION_METADATA, CHECKOUT_PAGE_VERSION)
             .setBillingAddressCollection(CheckoutSessionParams.BillingAddressCollection.REQUIRED)
+            .setAllowPromotionCodes(true)
             .setCustomerUpdate(
                 CheckoutSessionParams.CustomerUpdate.builder()
                     .setAddress(CheckoutSessionParams.CustomerUpdate.Address.AUTO)
