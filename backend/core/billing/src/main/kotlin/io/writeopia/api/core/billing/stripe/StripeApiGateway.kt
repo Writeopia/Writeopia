@@ -30,30 +30,10 @@ class StripeApiGateway(
         return client.v1().customers().create(params, options).id
     }
 
-    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession {
-        val params = CheckoutSessionParams.builder()
-            .setMode(CheckoutSessionParams.Mode.SUBSCRIPTION)
-            .setCustomer(customerId)
-            // Picks the amount of that currency from the currency options of the price.
-            .setCurrency(currency.lowercase())
-            .setClientReferenceId(userId)
-            .addLineItem(
-                CheckoutSessionParams.LineItem.builder()
-                    .setPrice(config.priceId)
-                    .setQuantity(1L)
-                    .build()
-            )
-            .setSubscriptionData(
-                CheckoutSessionParams.SubscriptionData.builder()
-                    .putMetadata(USER_ID_METADATA, userId)
-                    .build()
-            )
-            .setSuccessUrl(config.successUrl)
-            .setCancelUrl(config.cancelUrl)
-            .build()
-
-        return client.v1().checkout().sessions().create(params).toCheckoutSession()
-    }
+    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession =
+        client.v1().checkout().sessions()
+            .create(checkoutSessionParams(config, customerId, userId, currency))
+            .toCheckoutSession()
 
     override fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession =
         client.v1().checkout().sessions().retrieve(sessionId).toCheckoutSession()
@@ -127,5 +107,42 @@ class StripeApiGateway(
 
     companion object {
         const val USER_ID_METADATA = "userId"
+
+        /**
+         * The Checkout page of a subscription in [currency]. The billing address is always asked
+         * for and kept on the customer: it tells in which country each sale was made, which the
+         * taxes need (and Stripe Tax, should it be turned on), renewals included.
+         */
+        internal fun checkoutSessionParams(
+            config: BillingConfig,
+            customerId: String,
+            userId: String,
+            currency: String,
+        ): CheckoutSessionParams = CheckoutSessionParams.builder()
+            .setMode(CheckoutSessionParams.Mode.SUBSCRIPTION)
+            .setCustomer(customerId)
+            // Picks the amount of that currency from the currency options of the price.
+            .setCurrency(currency.lowercase())
+            .setClientReferenceId(userId)
+            .setBillingAddressCollection(CheckoutSessionParams.BillingAddressCollection.REQUIRED)
+            .setCustomerUpdate(
+                CheckoutSessionParams.CustomerUpdate.builder()
+                    .setAddress(CheckoutSessionParams.CustomerUpdate.Address.AUTO)
+                    .build()
+            )
+            .addLineItem(
+                CheckoutSessionParams.LineItem.builder()
+                    .setPrice(config.priceId)
+                    .setQuantity(1L)
+                    .build()
+            )
+            .setSubscriptionData(
+                CheckoutSessionParams.SubscriptionData.builder()
+                    .putMetadata(USER_ID_METADATA, userId)
+                    .build()
+            )
+            .setSuccessUrl(config.successUrl)
+            .setCancelUrl(config.cancelUrl)
+            .build()
     }
 }
