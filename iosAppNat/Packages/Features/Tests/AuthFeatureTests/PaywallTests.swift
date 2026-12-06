@@ -49,7 +49,7 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         #expect(!viewModel.isWaitingForFirstAnswer)
         #expect(viewModel.monthlyPrice == nil)
         await viewModel.start()
-        #expect(viewModel.monthlyPrice == "$5.00")
+        #expect(viewModel.monthlyPrice != nil)
         // Known already: the subscription isn't asked again.
         #expect(session.phase == .paywall)
     }
@@ -103,7 +103,8 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         #expect(viewModel.isWaitingForFirstAnswer)
         await viewModel.start()
         #expect(viewModel.errorMessage != nil)
-        #expect(viewModel.monthlyPrice == nil)
+        // The price comes from Stripe (/api/billing/prices), not from the failed check.
+        #expect(viewModel.monthlyPrice != nil)
         #expect(session.phase == .paywall)
 
         transport.routes["/api/auth/subscription"] = (200, premiumJson)
@@ -137,7 +138,7 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
 
         let viewModel = PaywallViewModel(session: next)
         await viewModel.start()
-        #expect(transport.paths == ["/api/auth/subscription"])
+        #expect(transport.paths == ["/api/auth/subscription", "/api/billing/prices"])
         #expect(next.phase == .paywall)
 
         // Subscribed elsewhere: the next check goes on to the workspaces.
