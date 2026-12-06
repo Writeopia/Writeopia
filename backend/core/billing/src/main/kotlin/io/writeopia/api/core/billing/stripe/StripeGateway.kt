@@ -56,12 +56,26 @@ interface StripeGateway {
  * @property currency ISO 4217, upper case.
  * @property url Null once the page is no longer open.
  */
+/**
+ * @property version The [CHECKOUT_PAGE_VERSION] the page was made with; null for a page made
+ * before versions existed.
+ */
 data class StripeCheckoutSession(
     val id: String,
     val url: String?,
     val status: String?,
     val currency: String?,
+    val version: String? = CHECKOUT_PAGE_VERSION,
 )
+
+/**
+ * The settings of the Checkout pages made now (in the metadata of each page). Raise it whenever
+ * those settings change: an open page made with other settings is then closed and made again,
+ * instead of being reused until it expires (24 hours).
+ *
+ * 2: promotion codes.
+ */
+const val CHECKOUT_PAGE_VERSION = "2"
 
 /**
  * @property status The Stripe subscription status, such as `active` or `canceled`.

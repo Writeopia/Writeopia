@@ -22,6 +22,11 @@ class StripeApiGatewayTest {
     }
 
     @Test
+    fun `checkout records the version of its settings`() {
+        assertEquals(mapOf("checkoutVersion" to CHECKOUT_PAGE_VERSION), params["metadata"])
+    }
+
+    @Test
     fun `checkout is a subscription of the price, in the currency asked, for the user`() {
         assertEquals("subscription", params["mode"])
         assertEquals("cus_1", params["customer"])

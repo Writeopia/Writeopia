@@ -1,5 +1,6 @@
 package io.writeopia.api.core.billing
 
+import io.writeopia.api.core.billing.stripe.CHECKOUT_PAGE_VERSION
 import io.writeopia.api.core.billing.stripe.StripeEvent
 import io.writeopia.api.core.billing.stripe.StripeGateway
 import io.writeopia.api.core.billing.stripe.StripePrice
@@ -118,8 +119,9 @@ class BillingService(
         val previous = customer.checkout_session_id?.let { stripe.retrieveCheckoutSession(it) }
         if (previous?.status == "open") {
             val url = previous.url
-            if (previous.currency == currency && url != null) return CheckoutResult.Redirect(url)
-            // Another currency now: the old page must not stay payable.
+            val current = previous.currency == currency && previous.version == CHECKOUT_PAGE_VERSION
+            if (current && url != null) return CheckoutResult.Redirect(url)
+            // Another currency, or a page made with older settings: it must not stay payable.
             stripe.expireCheckoutSession(previous.id)
         }
 
