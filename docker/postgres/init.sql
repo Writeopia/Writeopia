@@ -93,7 +93,8 @@ CREATE TABLE billing_customer (
   status TEXT,
   current_period_end BIGINT,
   premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  checkout_session_id TEXT
 );
 
 -- Stripe webhook events already handled.

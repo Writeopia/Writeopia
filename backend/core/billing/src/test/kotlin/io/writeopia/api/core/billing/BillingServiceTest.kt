@@ -32,8 +32,10 @@ class BillingServiceTest {
         val second = service.checkout(userId)
 
         val customerId = db.billingCustomerQueries.selectByUserId(userId).executeAsOne().stripe_customer_id
-        assertEquals(BillingService.CheckoutResult.Redirect("https://checkout.stripe.com/c/pay/$customerId"), first)
+        assertEquals(BillingService.CheckoutResult.Redirect("https://checkout.stripe.com/c/pay/cs_1_$customerId"), first)
+        // The open page is reused: two clicks never give two pages that could both be paid.
         assertEquals(first, second)
+        assertEquals(1, stripe.sessions.size)
         assertEquals(mapOf(userId to customerId), stripe.customers)
     }
 
@@ -224,11 +226,12 @@ class BillingServiceTest {
         val (_, customerId) = userAtCheckout()
         stripe.putSubscription("sub_f", customerId, "active")
         val event = subscriptionEvent("customer.subscription.updated", "sub_f", customerId)
+        val before = stripe.listCalls
 
         service.handle(event)
         service.handle(event)
 
-        assertEquals(1, stripe.retrieveCalls)
+        assertEquals(before + 1, stripe.listCalls)
     }
 
     @Test
@@ -237,11 +240,11 @@ class BillingServiceTest {
         stripe.putSubscription("sub_g", customerId, "active")
         val event = subscriptionEvent("customer.subscription.created", "sub_g", customerId)
 
-        stripe.failRetrieve = true
+        stripe.failList = true
         assertFailsWith<IllegalStateException> { service.handle(event) }
         assertEquals("FREE", db.accountTypeOf(userId))
 
-        stripe.failRetrieve = false
+        stripe.failList = false
         service.handle(event)
         assertEquals("PREMIUM", db.accountTypeOf(userId))
     }
@@ -255,8 +258,106 @@ class BillingServiceTest {
         service.handle(StripeEvent(nextEventId(), "checkout.session.completed", null, "cus_unknown", null))
 
         assertNull(db.billingCustomerQueries.selectByCustomerId("cus_unknown").executeAsOneOrNull())
-        assertEquals(1, stripe.retrieveCalls)
+        assertEquals(0, stripe.listCalls)
     }
+
+    @Test
+    fun `a user who subscribed twice stays premium when one of the two ends`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_a2", customerId, "active")
+        stripe.putSubscription("sub_b2", customerId, "active")
+        service.handle(subscriptionEvent("customer.subscription.created", "sub_b2", customerId))
+
+        stripe.putSubscription("sub_b2", customerId, "canceled")
+        service.handle(subscriptionEvent("customer.subscription.deleted", "sub_b2", customerId))
+
+        assertEquals("PREMIUM", db.accountTypeOf(userId))
+        assertEquals("sub_a2", customerIdRow(userId).stripe_subscription_id)
+
+        stripe.putSubscription("sub_a2", customerId, "canceled")
+        service.handle(subscriptionEvent("customer.subscription.deleted", "sub_a2", customerId))
+        assertEquals("FREE", db.accountTypeOf(userId))
+    }
+
+    @Test
+    fun `a paid checkout blocks a second one before its webhook arrives`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_paid", customerId, "active")
+
+        assertEquals(BillingService.CheckoutResult.AlreadyPremium, service.checkout(userId))
+        assertEquals(1, stripe.sessions.size)
+    }
+
+    @Test
+    fun `a pending payment is settled in the portal, not with a second subscription`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_pending", customerId, "incomplete")
+
+        assertEquals(
+            BillingService.CheckoutResult.Redirect("https://billing.stripe.com/p/session/$customerId"),
+            service.checkout(userId),
+        )
+        assertEquals(1, stripe.sessions.size)
+    }
+
+    @Test
+    fun `a checkout in another currency closes the open page first`() {
+        val (userId, _) = userAtCheckout()
+        val first = customerIdRow(userId).checkout_session_id!!
+
+        val second = service.checkout(userId, "EUR")
+
+        assertEquals(listOf(first), stripe.expiredSessions)
+        assertTrue(second is BillingService.CheckoutResult.Redirect)
+        assertEquals(stripe.sessions.keys.last(), customerIdRow(userId).checkout_session_id)
+    }
+
+    @Test
+    fun `a customer made while the account deletion runs is deleted, and no page is made`() {
+        val userId = db.insertTestUser()
+        // The deletion is asked, and billing's leg found nothing, while Stripe made the customer.
+        stripe.onCreateCustomer = { db.userEntityQueries.setStatusPendingDeletion(userId) }
+
+        assertEquals(BillingService.CheckoutResult.UnknownUser, service.checkout(userId))
+
+        assertEquals(listOf(stripe.customers.getValue(userId)), stripe.deletedCustomers)
+        assertNull(db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull())
+        assertTrue(stripe.sessions.isEmpty())
+    }
+
+    @Test
+    fun `two events of one customer take turns, so the later state wins`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_race", customerId, "active")
+
+        // The first handler read "active" and is held before writing it...
+        val firstRead = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        stripe.afterList = {
+            stripe.afterList = {}
+            firstRead.countDown()
+            release.await()
+        }
+        val first = Thread { service.handle(subscriptionEvent("customer.subscription.created", "sub_race", customerId)) }
+        first.start()
+        firstRead.await()
+
+        // ...when the cancellation arrives: its handler must wait for the first one, then read "canceled".
+        stripe.putSubscription("sub_race", customerId, "canceled")
+        val second = Thread { service.handle(subscriptionEvent("customer.subscription.deleted", "sub_race", customerId)) }
+        second.start()
+        Thread.sleep(300)
+        assertTrue(second.isAlive, "the second handler must wait for the lock of the first")
+
+        release.countDown()
+        first.join(5_000)
+        second.join(5_000)
+
+        assertEquals("FREE", db.accountTypeOf(userId))
+        assertEquals("canceled", customerIdRow(userId).status)
+    }
+
+    private fun customerIdRow(userId: String) = db.billingCustomerQueries.selectByUserId(userId).executeAsOne()
 
     private fun customerIdOf(userId: String) =
         db.billingCustomerQueries.selectByUserId(userId).executeAsOne().stripe_customer_id

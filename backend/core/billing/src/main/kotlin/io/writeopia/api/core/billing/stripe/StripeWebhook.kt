@@ -43,6 +43,9 @@ class StripeWebhook(
             Webhook.Signature.verifyHeader(payload, signatureHeader, signingSecret, toleranceSeconds)
         } catch (e: SignatureVerificationException) {
             throw InvalidStripeEventException("Invalid Stripe-Signature", e)
+        } catch (e: RuntimeException) {
+            // A malformed header ("t=invalid", a lone "t"): stripe-java fails while reading it.
+            throw InvalidStripeEventException("Malformed Stripe-Signature", e)
         }
 
         return try {

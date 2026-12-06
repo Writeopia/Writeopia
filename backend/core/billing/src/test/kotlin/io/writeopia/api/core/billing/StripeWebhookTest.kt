@@ -62,6 +62,15 @@ class StripeWebhookTest {
     }
 
     @Test
+    fun `a malformed signature header is rejected, not an error`() {
+        val payload = subscriptionEventJson("evt_bad_header", "customer.subscription.updated", "sub_1", "cus_1")
+
+        listOf("t=invalid,v1=00", "t", "t=", "garbage").forEach { header ->
+            assertFailsWith<InvalidStripeEventException>(header) { webhook.parse(payload, header) }
+        }
+    }
+
+    @Test
     fun `a missing signature or a signed non-event is rejected`() {
         val payload = subscriptionEventJson("evt_6", "customer.subscription.updated", "sub_6", "cus_6")
         assertFailsWith<InvalidStripeEventException> { webhook.parse(payload, null) }

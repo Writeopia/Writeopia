@@ -1,5 +1,6 @@
 package io.writeopia.api.core.billing
 
+import io.writeopia.api.core.billing.stripe.StripeCheckoutSession
 import io.writeopia.api.core.billing.stripe.StripeGateway
 import io.writeopia.api.core.billing.stripe.StripePrice
 import io.writeopia.api.core.billing.stripe.StripeSubscription
@@ -41,9 +42,18 @@ fun WriteopiaDbBackend.accountTypeOf(userId: String): String? =
 /** Stripe in memory: customers and subscriptions are what the test puts there. */
 class FakeStripeGateway : StripeGateway {
     val customers = mutableMapOf<String, String>()
-    val subscriptions = mutableMapOf<String, StripeSubscription>()
+    val subscriptions = java.util.concurrent.ConcurrentHashMap<String, StripeSubscription>()
     var retrieveCalls = 0
-    var failRetrieve = false
+    var listCalls = 0
+    var failList = false
+    private var created = 0L
+
+    /** Runs when a customer is created: lets a test act in the middle of a checkout. */
+    var onCreateCustomer: (String) -> Unit = {}
+
+    /** The Checkout pages made, by id. */
+    val sessions = mutableMapOf<String, StripeCheckoutSession>()
+    val expiredSessions = mutableListOf<String>()
 
     var price = StripePrice("price_test", "USD", mapOf("USD" to 500L, "EUR" to 500L, "BRL" to 2490L))
     var priceCalls = 0
@@ -56,11 +66,32 @@ class FakeStripeGateway : StripeGateway {
     val checkoutCurrencies = mutableMapOf<String, String>()
 
     override fun createCustomer(userId: String, email: String): String =
-        customers.getOrPut(userId) { "cus_${UUID.randomUUID()}" }
+        customers.getOrPut(userId) { "cus_${UUID.randomUUID()}" }.also { onCreateCustomer(userId) }
 
-    override fun createCheckoutSession(customerId: String, userId: String, currency: String): String {
+    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession {
         checkoutCurrencies[customerId] = currency
-        return "https://checkout.stripe.com/c/pay/$customerId"
+        val id = "cs_${sessions.size + 1}_$customerId"
+        return StripeCheckoutSession(id, "https://checkout.stripe.com/c/pay/$id", "open", currency)
+            .also { sessions[id] = it }
+    }
+
+    override fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession = sessions.getValue(sessionId)
+
+    override fun expireCheckoutSession(sessionId: String) {
+        expiredSessions += sessionId
+        sessions[sessionId] = sessions.getValue(sessionId).copy(status = "expired", url = null)
+    }
+
+    /** Runs after a list was read, before it is answered: lets a test hold a handler there. */
+    @Volatile
+    var afterList: () -> Unit = {}
+
+    override fun listSubscriptions(customerId: String): List<StripeSubscription> {
+        listCalls++
+        if (failList) throw IllegalStateException("Stripe is down")
+        val read = synchronized(subscriptions) { subscriptions.values.filter { it.customerId == customerId } }
+        afterList()
+        return read
     }
 
     override fun retrievePrice(): StripePrice {
@@ -84,12 +115,13 @@ class FakeStripeGateway : StripeGateway {
 
     override fun retrieveSubscription(subscriptionId: String): StripeSubscription {
         retrieveCalls++
-        if (failRetrieve) throw IllegalStateException("Stripe is down")
         return subscriptions.getValue(subscriptionId)
     }
 
+    /** Adds or changes a subscription; one added later counts as created later. */
     fun putSubscription(id: String, customerId: String, status: String) {
-        subscriptions[id] = StripeSubscription(id, customerId, status, currentPeriodEnd = 1_800_000_000L)
+        val createdAt = subscriptions[id]?.created ?: ++created
+        subscriptions[id] = StripeSubscription(id, customerId, status, currentPeriodEnd = 1_800_000_000L, created = createdAt)
     }
 }
 

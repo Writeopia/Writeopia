@@ -5,6 +5,7 @@ import io.ktor.server.application.Application
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.api.core.billing.Billing
 import io.writeopia.api.core.billing.billingRoute
 
@@ -20,7 +21,7 @@ fun Application.configureRouting(billing: Billing?, debugMode: Boolean = false) 
             call.respondText("OK", status = HttpStatusCode.OK)
         }
 
-        billingRoute(billing, debugMode)
+        billingRoute(billing, JwtConfig.accessVerifier, debugMode)
 
         get {
             call.respondText("Writeopia Billing Service")

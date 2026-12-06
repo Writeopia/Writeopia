@@ -2,9 +2,12 @@ package io.writeopia.api.core.billing.stripe
 
 import com.stripe.StripeClient
 import com.stripe.exception.InvalidRequestException
+import com.stripe.model.Subscription
+import com.stripe.model.checkout.Session
 import com.stripe.net.RequestOptions
 import com.stripe.param.CustomerCreateParams
 import com.stripe.param.PriceRetrieveParams
+import com.stripe.param.SubscriptionListParams
 import io.writeopia.api.core.billing.BillingConfig
 import com.stripe.param.billingportal.SessionCreateParams as PortalSessionParams
 import com.stripe.param.checkout.SessionCreateParams as CheckoutSessionParams
@@ -27,7 +30,7 @@ class StripeApiGateway(
         return client.v1().customers().create(params, options).id
     }
 
-    override fun createCheckoutSession(customerId: String, userId: String, currency: String): String {
+    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession {
         val params = CheckoutSessionParams.builder()
             .setMode(CheckoutSessionParams.Mode.SUBSCRIPTION)
             .setCustomer(customerId)
@@ -49,7 +52,14 @@ class StripeApiGateway(
             .setCancelUrl(config.cancelUrl)
             .build()
 
-        return client.v1().checkout().sessions().create(params).url
+        return client.v1().checkout().sessions().create(params).toCheckoutSession()
+    }
+
+    override fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession =
+        client.v1().checkout().sessions().retrieve(sessionId).toCheckoutSession()
+
+    override fun expireCheckoutSession(sessionId: String) {
+        client.v1().checkout().sessions().expire(sessionId)
     }
 
     override fun retrievePrice(): StripePrice {
@@ -86,17 +96,34 @@ class StripeApiGateway(
         }
     }
 
-    override fun retrieveSubscription(subscriptionId: String): StripeSubscription {
-        val subscription = client.v1().subscriptions().retrieve(subscriptionId)
+    override fun retrieveSubscription(subscriptionId: String): StripeSubscription =
+        client.v1().subscriptions().retrieve(subscriptionId).toSubscription()
 
-        return StripeSubscription(
-            id = subscription.id,
-            customerId = subscription.customer,
-            status = subscription.status,
-            // Since the 2025-03-31 API version the period lives on the items.
-            currentPeriodEnd = subscription.items?.data?.mapNotNull { it.currentPeriodEnd }?.maxOrNull(),
-        )
+    override fun listSubscriptions(customerId: String): List<StripeSubscription> {
+        val params = SubscriptionListParams.builder()
+            .setCustomer(customerId)
+            .setStatus(SubscriptionListParams.Status.ALL)
+            .setLimit(100L)
+            .build()
+
+        return client.v1().subscriptions().list(params).data.map { it.toSubscription() }
     }
+
+    private fun Subscription.toSubscription() = StripeSubscription(
+        id = id,
+        customerId = customer,
+        status = status,
+        // Since the 2025-03-31 API version the period lives on the items.
+        currentPeriodEnd = items?.data?.mapNotNull { it.currentPeriodEnd }?.maxOrNull(),
+        created = created ?: 0,
+    )
+
+    private fun Session.toCheckoutSession() = StripeCheckoutSession(
+        id = id,
+        url = url,
+        status = status,
+        currency = currency?.uppercase(),
+    )
 
     companion object {
         const val USER_ID_METADATA = "userId"

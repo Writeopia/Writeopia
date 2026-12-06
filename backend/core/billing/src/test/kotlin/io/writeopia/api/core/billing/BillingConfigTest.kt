@@ -31,6 +31,14 @@ class BillingConfigTest {
     }
 
     @Test
+    fun `the checkout result is added to the query of the return url`() {
+        val config = BillingConfig("sk", "whsec", "price", returnUrl = "https://app.writeopia.io/subscribe?lang=pt&checkout=old#top")
+
+        assertEquals("https://app.writeopia.io/subscribe?lang=pt&checkout=success#top", config.successUrl)
+        assertEquals("https://app.writeopia.io/subscribe?lang=pt&checkout=cancel#top", config.cancelUrl)
+    }
+
+    @Test
     fun `missing variables are named`() {
         val error = assertFailsWith<IllegalStateException> {
             BillingConfig.fromEnv(mapOf("STRIPE_SECRET_KEY" to "sk", "STRIPE_PRICE_ID" to "")::get)

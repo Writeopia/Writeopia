@@ -18,10 +18,21 @@ data class BillingConfig(
     val returnUrl: String = DEFAULT_RETURN_URL,
 ) {
     /** Where Checkout sends the user once they paid: the paywall waits for the webhook there. */
-    val successUrl: String get() = "$returnUrl?checkout=success"
+    val successUrl: String get() = withCheckout("success")
 
     /** Where Checkout sends the user who gave up. */
-    val cancelUrl: String get() = "$returnUrl?checkout=cancel"
+    val cancelUrl: String get() = withCheckout("cancel")
+
+    /** [returnUrl] with `checkout=[value]`, keeping its other query parameters and its fragment. */
+    private fun withCheckout(value: String): String {
+        val uri = java.net.URI(returnUrl)
+        val query = uri.rawQuery.orEmpty().split('&')
+            .filter { it.isNotEmpty() && it.substringBefore('=') != "checkout" } + "checkout=$value"
+        val base = returnUrl.substringBefore('#').substringBefore('?')
+        val fragment = uri.rawFragment?.let { "#$it" }.orEmpty()
+
+        return "$base?${query.joinToString("&")}$fragment"
+    }
 
     override fun toString(): String =
         "BillingConfig(priceId=$priceId, returnUrl=$returnUrl, secrets=<hidden>)"

@@ -23,6 +23,7 @@ dependencies {
     implementation(project(":backend:core:pubsub"))
 
     implementation(libs.stripe.java)
+    implementation(libs.ktor.server.auth.jwt)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.server.content.negotiation)

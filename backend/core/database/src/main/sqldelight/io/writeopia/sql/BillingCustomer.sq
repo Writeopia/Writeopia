@@ -15,7 +15,10 @@ CREATE TABLE billing_customer (
   -- Whether the billing service made the user PREMIUM. Only then may a Stripe event make them
   -- FREE again: a user made premium by hand keeps it.
   premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  -- The last Checkout page made for the user: reused while it is open, so that two clicks never
+  -- give two pages that could both be paid.
+  checkout_session_id TEXT
 );
 
 selectByUserId:
@@ -29,6 +32,25 @@ SELECT *
 FROM billing_customer
 WHERE stripe_customer_id = ?
 LIMIT 1;
+
+-- The row, locked until the end of the transaction. Checkout, the webhook and the account
+-- deletion take it first, so that they never interleave for one customer, on any instance.
+lockByUserId:
+SELECT *
+FROM billing_customer
+WHERE user_id = ?
+FOR UPDATE;
+
+lockByCustomerId:
+SELECT *
+FROM billing_customer
+WHERE stripe_customer_id = ?
+FOR UPDATE;
+
+updateCheckoutSession:
+UPDATE billing_customer
+SET checkout_session_id = ?, updated_at = ?
+WHERE user_id = ?;
 
 insertCustomer:
 INSERT INTO billing_customer(user_id, stripe_customer_id, updated_at)

@@ -32,6 +32,8 @@ import kotlin.test.assertTrue
 class BillingRoutingTest {
 
     private val secret = "whsec_routing_test"
+    private val tokenKey = "routing-test-signing-key"
+    private val verifier = JWT.require(Algorithm.HMAC256(tokenKey)).build()
     private lateinit var db: WriteopiaDbBackend
     private lateinit var stripe: FakeStripeGateway
     private lateinit var billing: Billing
@@ -50,6 +52,21 @@ class BillingRoutingTest {
 
         assertEquals(HttpStatusCode.Unauthorized, client.post("/api/billing/checkout").status)
         assertEquals(HttpStatusCode.Unauthorized, client.post("/api/billing/portal").status)
+    }
+
+    @Test
+    fun `a token not signed by auth is refused`() = testApplication {
+        billingModule()
+        val userId = db.insertTestUser()
+
+        val forged = client.post("/api/billing/checkout") { signedIn(userId, key = "not-the-auth-key") }
+        val unsigned = client.post("/api/billing/portal") {
+            header("X-Forwarded-Authorization", "Bearer " + JWT.create().withClaim("userId", userId).sign(Algorithm.none()))
+        }
+
+        assertEquals(HttpStatusCode.Unauthorized, forged.status)
+        assertEquals(HttpStatusCode.Unauthorized, unsigned.status)
+        assertTrue(stripe.customers.isEmpty())
     }
 
     @Test
@@ -184,7 +201,7 @@ class BillingRoutingTest {
         billingModule()
         val userId = db.insertTestUser()
         stripe.putSubscription("sub_down", "cus_down", "active")
-        stripe.failRetrieve = true
+        stripe.failList = true
         val payload = checkoutCompletedJson("evt_down_${System.nanoTime()}", "sub_down", "cus_down", userId)
 
         val response = client.post("/api/billing/webhook") {
@@ -229,7 +246,7 @@ class BillingRoutingTest {
         val failing = Billing(BillingService(db, stripe), StripeWebhook(secret)) { error("Pub/Sub is down") }
         application {
             install(ContentNegotiation) { json() }
-            routing { billingRoute(failing, debugMode = false, io = Dispatchers.Unconfined) }
+            routing { billingRoute(failing, verifier, debugMode = false, io = Dispatchers.Unconfined) }
         }
 
         assertEquals(HttpStatusCode.InternalServerError, pushDeletion(db.insertTestUser()).status)
@@ -258,11 +275,11 @@ class BillingRoutingTest {
     private fun ApplicationTestBuilder.billingModule() {
         application {
             install(ContentNegotiation) { json() }
-            routing { billingRoute(billing, debugMode = false, io = Dispatchers.Unconfined) }
+            routing { billingRoute(billing, verifier, debugMode = false, io = Dispatchers.Unconfined) }
         }
     }
 
-    private fun io.ktor.client.request.HttpRequestBuilder.signedIn(userId: String) {
-        header("X-Forwarded-Authorization", "Bearer " + JWT.create().withClaim("userId", userId).sign(Algorithm.none()))
+    private fun io.ktor.client.request.HttpRequestBuilder.signedIn(userId: String, key: String = tokenKey) {
+        header("X-Forwarded-Authorization", "Bearer " + JWT.create().withClaim("userId", userId).sign(Algorithm.HMAC256(key)))
     }
 }

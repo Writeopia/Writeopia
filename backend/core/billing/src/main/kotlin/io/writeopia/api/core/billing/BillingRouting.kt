@@ -1,5 +1,6 @@
 package io.writeopia.api.core.billing
 
+import com.auth0.jwt.interfaces.JWTVerifier
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.HttpHeaders
 import io.ktor.server.request.receive
@@ -54,9 +55,14 @@ class Billing(
  *   Run IAM), like the same endpoint of the media service.
  *
  * Without [billing] (not configured, in debug mode only) every route answers 503.
+ *
+ * Checkout and the portal take the user from the access token API Gateway forwards, checked with
+ * [tokenVerifier] (`JwtConfig.accessVerifier`): its signature too, not only its claims, so that a
+ * request that reaches the service some other way can't name another user.
  */
 fun Routing.billingRoute(
     billing: Billing?,
+    tokenVerifier: JWTVerifier,
     debugMode: Boolean = false,
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -85,7 +91,7 @@ fun Routing.billingRoute(
 
     post("/${EndPoints.billingCheckout()}") {
         val service = billing?.service ?: return@post notConfigured()
-        val userId = signedInUser(debugMode) ?: return@post
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
 
         val request = try {
             call.receiveText().takeIf { it.isNotBlank() }
@@ -119,7 +125,7 @@ fun Routing.billingRoute(
 
     post("/${EndPoints.billingPortal()}") {
         val service = billing?.service ?: return@post notConfigured()
-        val userId = signedInUser(debugMode) ?: return@post
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
 
         val url = withContext(io) { service.portal(userId) }
         if (url == null) {
@@ -178,8 +184,15 @@ private suspend fun RoutingContext.handleAccountDeletionRequested(billing: Billi
     }
 }
 
-private suspend fun RoutingContext.signedInUser(debugMode: Boolean): String? {
-    val userId = call.getUserIdFromApiGateway(debugMode)
+private suspend fun RoutingContext.signedInUser(debugMode: Boolean, verifier: JWTVerifier): String? {
+    val userId = if (debugMode) {
+        call.getUserIdFromApiGateway(debugMode = true)
+    } else {
+        call.request.headers["X-Forwarded-Authorization"]
+            ?.removePrefix("Bearer ")?.removePrefix("bearer ")?.trim()
+            ?.let { token -> runCatching { verifier.verify(token).getClaim("userId").asString() }.getOrNull() }
+    }
+
     if (userId.isNullOrEmpty()) {
         call.respond(HttpStatusCode.Unauthorized, "Token is not valid or has expired")
         return null

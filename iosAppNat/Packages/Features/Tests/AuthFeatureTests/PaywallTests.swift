@@ -49,7 +49,7 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         #expect(!viewModel.isWaitingForFirstAnswer)
         #expect(viewModel.monthlyPrice == nil)
         await viewModel.start()
-        #expect(viewModel.monthlyPrice != nil)
+        #expect(viewModel.monthlyPrice == "$5.00")
         // Known already: the subscription isn't asked again.
         #expect(session.phase == .paywall)
     }

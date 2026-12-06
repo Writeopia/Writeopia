@@ -65,28 +65,67 @@ class BillingService(
     /**
      * A Checkout page where the user subscribes, paying in [currency] (ISO 4217); null: the default
      * currency of the price.
+     *
+     * A user never gets two pages that could both be paid, nor a second subscription: the open page
+     * is reused, and a user with a subscription is answered [CheckoutResult.AlreadyPremium] (or the
+     * Customer Portal, while their payment is pending). All of it runs with the customer row locked,
+     * so two clicks, or a click during the account deletion, take turns.
      */
     fun checkout(userId: String, currency: String? = null): CheckoutResult {
         val user = db.userEntityQueries.selectUserById(userId).executeAsOneOrNull()
             ?: return CheckoutResult.UnknownUser
         // Being deleted: billing may already have cancelled; a new subscription would outlive them.
         if (user.status == DELETION_PENDING) return CheckoutResult.UnknownUser
-
         if (Tier.fromName(user.account_type) == Tier.PREMIUM) return CheckoutResult.AlreadyPremium
 
         val price = prices()
         val chosen = currency?.trim()?.uppercase() ?: price.defaultCurrency
         if (chosen !in price.amounts) return CheckoutResult.UnsupportedCurrency
 
-        // A user who paid before (and cancelled) stays in the currency they paid in.
-        val existing = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
-        if (existing != null) {
-            val locked = stripe.customerCurrency(existing.stripe_customer_id)
-            if (locked != null && locked != chosen) return CheckoutResult.CurrencyLocked(locked)
+        val customerId = customerIdOf(userId, user.email) ?: return CheckoutResult.UnknownUser
+
+        return db.transactionWithResult {
+            val customer = db.billingCustomerQueries.lockByUserId(userId).executeAsOneOrNull()
+
+            if (isBeingDeleted(userId)) {
+                // The account deletion ran before this customer existed, so it could not remove it.
+                logger.warn("[AccountDeletion] customer {} made during the deletion of {}: deleted", customerId, userId)
+                stripe.deleteCustomer(customerId)
+                db.billingCustomerQueries.deleteByUserId(userId)
+                return@transactionWithResult CheckoutResult.UnknownUser
+            }
+
+            if (customer == null) CheckoutResult.UnknownUser else checkoutLocked(customer, chosen)
+        }
+    }
+
+    /** [checkout], with [customer] locked. */
+    private fun checkoutLocked(customer: Billing_customer, currency: String): CheckoutResult {
+        val customerId = customer.stripe_customer_id
+        val subscriptions = stripe.listSubscriptions(customerId)
+
+        // Paid already, the webhook may not have arrived yet.
+        if (subscriptions.any { it.status in PREMIUM_STATUSES }) return CheckoutResult.AlreadyPremium
+        // A payment pending or failed: settled in the portal, not with a second subscription.
+        if (subscriptions.any { it.status in UNSETTLED_STATUSES }) {
+            return CheckoutResult.Redirect(stripe.createPortalSession(customerId))
         }
 
-        val customerId = existing?.stripe_customer_id ?: customerIdOf(userId, user.email)
-        return CheckoutResult.Redirect(stripe.createCheckoutSession(customerId, userId, chosen))
+        // A user who paid before (and cancelled) stays in the currency they paid in.
+        val locked = stripe.customerCurrency(customerId)
+        if (locked != null && locked != currency) return CheckoutResult.CurrencyLocked(locked)
+
+        val previous = customer.checkout_session_id?.let { stripe.retrieveCheckoutSession(it) }
+        if (previous?.status == "open") {
+            val url = previous.url
+            if (previous.currency == currency && url != null) return CheckoutResult.Redirect(url)
+            // Another currency now: the old page must not stay payable.
+            stripe.expireCheckoutSession(previous.id)
+        }
+
+        val session = stripe.createCheckoutSession(customerId, customer.user_id, currency)
+        db.billingCustomerQueries.updateCheckoutSession(session.id, clock(), customer.user_id)
+        return CheckoutResult.Redirect(checkNotNull(session.url) { "Stripe made a Checkout page without url" })
     }
 
     /** A Customer Portal page for the user; null when they never went to Checkout. */
@@ -101,24 +140,26 @@ class BillingService(
      * fails, so that Pub/Sub delivers the event again and the saga keeps the user meanwhile.
      */
     fun handleAccountDeletion(userId: String) {
-        val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
-        if (customer == null) {
-            logger.info("[AccountDeletion] user {} never went to Stripe: nothing to cancel", userId)
-            return
-        }
+        db.transaction {
+            val customer = db.billingCustomerQueries.lockByUserId(userId).executeAsOneOrNull()
+            if (customer == null) {
+                logger.info("[AccountDeletion] user {} never went to Stripe: nothing to cancel", userId)
+                return@transaction
+            }
 
-        stripe.deleteCustomer(customer.stripe_customer_id)
-        db.billingCustomerQueries.deleteByUserId(userId)
-        logger.info(
-            "[AccountDeletion] Stripe customer {} of user {} deleted, subscription cancelled",
-            customer.stripe_customer_id,
-            userId,
-        )
+            stripe.deleteCustomer(customer.stripe_customer_id)
+            db.billingCustomerQueries.deleteByUserId(userId)
+            logger.info(
+                "[AccountDeletion] Stripe customer {} of user {} deleted, subscription cancelled",
+                customer.stripe_customer_id,
+                userId,
+            )
+        }
     }
 
     /**
-     * Applies a webhook event. Handling an event twice does no harm: the subscription is read
-     * again from Stripe each time. An event already handled is skipped to spare the Stripe call.
+     * Applies a webhook event. Handling an event twice does no harm: the subscriptions are read
+     * again from Stripe each time. An event already handled is skipped to spare the Stripe calls.
      * Throws when Stripe or the database fail, so that the route answers 5xx and Stripe retries.
      */
     fun handle(event: StripeEvent) {
@@ -128,7 +169,7 @@ class BillingService(
         }
 
         if (event.type in SUBSCRIPTION_EVENTS) {
-            syncSubscription(event)
+            syncSubscriptions(event)
         } else {
             logger.info("Stripe event {} of type {} ignored", event.id, event.type)
         }
@@ -136,7 +177,12 @@ class BillingService(
         db.billingEventQueries.insertEvent(event.id, event.type, clock())
     }
 
-    private fun syncSubscription(event: StripeEvent) {
+    /**
+     * Brings the user's tier in step with all the subscriptions of the customer of [event]. They are
+     * read from Stripe with the customer row locked: two events handled at once take turns, and the
+     * later one reads the later state, whatever order Stripe sent them in.
+     */
+    private fun syncSubscriptions(event: StripeEvent) {
         val subscriptionId = event.subscriptionId
         if (subscriptionId == null) {
             // A checkout that is not a subscription, or not completed yet.
@@ -144,33 +190,36 @@ class BillingService(
             return
         }
 
-        val subscription = stripe.retrieveSubscription(subscriptionId)
-        val customer = customerOf(subscription.customerId, event.clientReferenceId)
-        if (customer == null) {
-            logger.warn(
-                "Stripe event {}: customer {} is no Writeopia user",
-                event.id,
-                subscription.customerId,
-            )
+        val customerId = event.customerId ?: stripe.retrieveSubscription(subscriptionId).customerId
+        if (customerOf(customerId, event.clientReferenceId) == null) {
+            logger.warn("Stripe event {}: customer {} is no Writeopia user", event.id, customerId)
             return
         }
 
-        if (subscription.status in PREMIUM_STATUSES && isBeingDeleted(customer.user_id)) {
-            // Paid on a Checkout page opened before the account deletion: cancel at once.
-            logger.warn(
-                "[AccountDeletion] subscription {} of user {} started during the deletion: cancelling",
-                subscription.id,
-                customer.user_id,
-            )
-            handleAccountDeletion(customer.user_id)
-            return
-        }
+        db.transaction {
+            val customer = db.billingCustomerQueries.lockByCustomerId(customerId).executeAsOneOrNull()
+                ?: return@transaction
+            val subscriptions = stripe.listSubscriptions(customerId)
 
-        apply(customer, subscription)
+            if (subscriptions.any { it.status in PREMIUM_STATUSES } && isBeingDeleted(customer.user_id)) {
+                // Paid on a Checkout page opened before the account deletion: cancel at once.
+                logger.warn(
+                    "[AccountDeletion] subscription of user {} started during the deletion: cancelling",
+                    customer.user_id,
+                )
+                stripe.deleteCustomer(customerId)
+                db.billingCustomerQueries.deleteByUserId(customer.user_id)
+                return@transaction
+            }
+
+            apply(customer, subscriptions)
+        }
     }
 
-    private fun isBeingDeleted(userId: String): Boolean =
-        db.userEntityQueries.selectUserById(userId).executeAsOneOrNull()?.status == DELETION_PENDING
+    private fun isBeingDeleted(userId: String): Boolean {
+        val user = db.userEntityQueries.selectUserById(userId).executeAsOneOrNull()
+        return user == null || user.status == DELETION_PENDING
+    }
 
     /**
      * The customer row of a Stripe customer. A customer is linked to a user when Checkout starts;
@@ -185,62 +234,73 @@ class BillingService(
         return db.billingCustomerQueries.selectByCustomerId(stripeCustomerId).executeAsOneOrNull()
     }
 
-    private fun apply(customer: Billing_customer, subscription: StripeSubscription) {
-        val grants = subscription.status in PREMIUM_STATUSES
+    /**
+     * The user is premium while any of their subscriptions is: a user who subscribed twice keeps it
+     * when one of the two ends. The row shows the newest premium subscription, or else the newest.
+     */
+    private fun apply(customer: Billing_customer, subscriptions: List<StripeSubscription>) {
         val userId = customer.user_id
-
-        // A user who subscribed twice: the end of the old subscription must not end the new one.
-        val current = customer.stripe_subscription_id
-        if (!grants && current != null && current != subscription.id && customer.status in PREMIUM_STATUSES) {
-            logger.info(
-                "Subscription {} of user {} is {}, but {} is still {}: kept",
-                subscription.id,
+        val premium = subscriptions.filter { it.status in PREMIUM_STATUSES }
+        if (premium.size > 1) {
+            logger.error(
+                "User {} has {} paying subscriptions: {}",
                 userId,
-                subscription.status,
-                current,
-                customer.status,
+                premium.size,
+                premium.joinToString { it.id },
             )
-            return
         }
 
-        db.transaction {
-            val now = clock()
-            db.billingCustomerQueries.updateSubscription(
-                subscription.id,
-                subscription.status,
-                subscription.currentPeriodEnd,
-                now,
-                userId,
-            )
+        val shown = premium.maxByOrNull { it.created } ?: subscriptions.maxByOrNull { it.created }
+        val grants = premium.isNotEmpty()
+        val now = clock()
 
-            val tier = Tier.fromName(db.userEntityQueries.selectAccountTypeById(userId).executeAsOneOrNull())
+        db.billingCustomerQueries.updateSubscription(
+            shown?.id,
+            shown?.status,
+            shown?.currentPeriodEnd,
+            now,
+            userId,
+        )
 
-            when {
-                grants && tier != Tier.PREMIUM -> {
-                    db.userEntityQueries.updateAccountType(Tier.PREMIUM.tierName(), userId)
-                    db.billingCustomerQueries.updatePremiumGranted(true, now, userId)
-                    logger.info("User {} is PREMIUM: subscription {} is {}", userId, subscription.id, subscription.status)
-                }
+        val tier = Tier.fromName(db.userEntityQueries.selectAccountTypeById(userId).executeAsOneOrNull())
 
-                // Only a premium that billing gave is taken back: one given by hand stays.
-                !grants && customer.premium_granted -> {
-                    db.userEntityQueries.updateAccountType(Tier.FREE.tierName(), userId)
-                    db.billingCustomerQueries.updatePremiumGranted(false, now, userId)
-                    logger.info("User {} is FREE: subscription {} is {}", userId, subscription.id, subscription.status)
-                }
+        when {
+            grants && tier != Tier.PREMIUM -> {
+                db.userEntityQueries.updateAccountType(Tier.PREMIUM.tierName(), userId)
+                db.billingCustomerQueries.updatePremiumGranted(true, now, userId)
+                logger.info("User {} is PREMIUM: subscription {} is {}", userId, shown?.id, shown?.status)
+            }
+
+            // Only a premium that billing gave is taken back: one given by hand stays.
+            !grants && customer.premium_granted -> {
+                db.userEntityQueries.updateAccountType(Tier.FREE.tierName(), userId)
+                db.billingCustomerQueries.updatePremiumGranted(false, now, userId)
+                logger.info("User {} is FREE: no subscription is paying ({})", userId, shown?.status)
             }
         }
     }
 
-    private fun customerIdOf(userId: String, email: String): String {
+    /**
+     * The Stripe customer of the user, created and linked on their first checkout; null when the
+     * user is gone (the account deletion finished meanwhile), in which case the customer made for
+     * them is deleted again.
+     */
+    private fun customerIdOf(userId: String, email: String): String? {
         db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
             ?.let { return it.stripe_customer_id }
 
         val created = stripe.createCustomer(userId, email)
-        db.billingCustomerQueries.insertCustomer(userId, created, clock())
+        try {
+            db.billingCustomerQueries.insertCustomer(userId, created, clock())
+        } catch (e: Exception) {
+            if (db.userEntityQueries.selectUserById(userId).executeAsOneOrNull() != null) throw e
+            logger.warn("[AccountDeletion] user {} deleted during checkout: customer {} deleted", userId, created)
+            stripe.deleteCustomer(created)
+            return null
+        }
 
         // Another request may have linked a customer first: that one is kept.
-        return db.billingCustomerQueries.selectByUserId(userId).executeAsOne().stripe_customer_id
+        return db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()?.stripe_customer_id
     }
 
     companion object {
@@ -263,5 +323,8 @@ class BillingService(
          * while, then cancels the subscription (or marks it `unpaid`) if it keeps failing.
          */
         val PREMIUM_STATUSES = setOf("active", "trialing", "past_due")
+
+        /** Statuses where a payment is pending or failed: no new subscription while one is there. */
+        val UNSETTLED_STATUSES = setOf("incomplete", "unpaid", "paused")
     }
 }

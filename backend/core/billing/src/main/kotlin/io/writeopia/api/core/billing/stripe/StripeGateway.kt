@@ -16,9 +16,15 @@ interface StripeGateway {
 
     /**
      * A Checkout page where [customerId] subscribes to the price, paying in [currency] (ISO 4217,
-     * one of the currencies of [retrievePrice]): answers its url.
+     * one of the currencies of [retrievePrice]).
      */
-    fun createCheckoutSession(customerId: String, userId: String, currency: String): String
+    fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession
+
+    /** A Checkout page made before, as Stripe has it now. */
+    fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession
+
+    /** Closes an open Checkout page: it can no longer be paid. */
+    fun expireCheckoutSession(sessionId: String)
 
     /** The subscription price, with its amount in each currency. */
     fun retrievePrice(): StripePrice
@@ -40,17 +46,34 @@ interface StripeGateway {
 
     /** The subscription as Stripe has it now. */
     fun retrieveSubscription(subscriptionId: String): StripeSubscription
+
+    /** Every subscription of [customerId], whatever its status, as Stripe has them now. */
+    fun listSubscriptions(customerId: String): List<StripeSubscription>
 }
+
+/**
+ * @property status `open` while it can be paid, then `complete` or `expired`.
+ * @property currency ISO 4217, upper case.
+ * @property url Null once the page is no longer open.
+ */
+data class StripeCheckoutSession(
+    val id: String,
+    val url: String?,
+    val status: String?,
+    val currency: String?,
+)
 
 /**
  * @property status The Stripe subscription status, such as `active` or `canceled`.
  * @property currentPeriodEnd When the paid period ends, in epoch seconds; null if Stripe did not say.
+ * @property created When it was created, in epoch seconds.
  */
 data class StripeSubscription(
     val id: String,
     val customerId: String,
     val status: String,
     val currentPeriodEnd: Long?,
+    val created: Long = 0,
 )
 
 /**
