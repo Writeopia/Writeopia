@@ -1,5 +1,7 @@
 package io.writeopia.auth.onboarding
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -165,6 +167,8 @@ fun SpaceChoiceScreen(
                         SpaceCard(
                             modifier = cardModifier
                                 .testTag(PRIVATE_SPACE_CARD_TAG)
+                                // The preview (lantern on it) reads as selected.
+                                .semantics { selected = held == HeldSpace.PRIVATE }
                                 .onGloballyPositioned { centers[HeldSpace.PRIVATE] = it.boundsInRoot().center.x },
                             row = isCompact,
                             eyebrow = WrStrings.onboardingPrivateSpace(),
@@ -186,6 +190,8 @@ fun SpaceChoiceScreen(
                         SpaceCard(
                             modifier = cardModifier
                                 .testTag(OPEN_SPACE_CARD_TAG)
+                                // The preview (lantern on it) reads as selected.
+                                .semantics { selected = held == HeldSpace.OPEN }
                                 .onGloballyPositioned { centers[HeldSpace.OPEN] = it.boundsInRoot().center.x },
                             row = isCompact,
                             eyebrow = WrStrings.onboardingOpenSpace(),

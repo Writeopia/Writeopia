@@ -146,10 +146,9 @@ fun CodeStepScreen(
                     modifier = Modifier.testTag("onboarding.code")
                 )
             }
-            when {
-                verify is ResultData.Error -> WrV4ErrorText(WrStrings.invalidCode())
-                resend is ResultData.Error -> WrV4ErrorText(WrStrings.verificationCodeFailed())
-            }
+            // Both can show: a failed resend after a wrong code must not hide behind it.
+            if (verify is ResultData.Error) WrV4ErrorText(WrStrings.invalidCode())
+            if (resend is ResultData.Error) WrV4ErrorText(WrStrings.verificationCodeFailed())
         },
         footer = {
             WrV4Button(

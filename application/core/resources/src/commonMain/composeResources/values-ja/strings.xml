@@ -474,6 +474,8 @@
   <string name="onboarding_sync_failed_title">同期が完了しませんでした</string>
   <string name="onboarding_sync_failed_subtitle">書類を開いたときに再試行されます。</string>
   <string name="onboarding_show_password">パスワードを表示</string>
+  <string name="onboarding_requirement_met">満たしています</string>
+  <string name="onboarding_requirement_not_met">満たしていません</string>
   <string name="onboarding_hide_password">パスワードを隠す</string>
   <plurals name="onboarding_workspace_documents">
     <item quantity="other">%1$s · ドキュメント%2$d件</item>

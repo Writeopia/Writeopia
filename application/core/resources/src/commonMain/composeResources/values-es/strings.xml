@@ -474,6 +474,8 @@
   <string name="onboarding_sync_failed_title">La sincronización no terminó</string>
   <string name="onboarding_sync_failed_subtitle">Se volverá a intentar cuando abras tus documentos.</string>
   <string name="onboarding_show_password">Mostrar contraseña</string>
+  <string name="onboarding_requirement_met">Cumplido</string>
+  <string name="onboarding_requirement_not_met">No cumplido</string>
   <string name="onboarding_hide_password">Ocultar contraseña</string>
   <plurals name="onboarding_workspace_documents">
     <item quantity="one">%1$s · %2$d documento</item>

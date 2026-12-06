@@ -11,6 +11,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -70,9 +72,11 @@ class OnboardingUiTest {
             advanceEventTime(1_000)
         }
         mainClock.advanceTimeBy(1_000)
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).assertIsSelected()
         onNodeWithTag(PRIVATE_SPACE_CARD_TAG).performTouchInput { up() }
         mainClock.advanceTimeBy(500)
 
+        onNodeWithTag(PRIVATE_SPACE_CARD_TAG).assertIsNotSelected()
         assertEquals(0, privateEntered)
     }
 

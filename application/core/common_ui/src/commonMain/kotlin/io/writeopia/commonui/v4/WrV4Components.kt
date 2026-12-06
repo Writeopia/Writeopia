@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -490,7 +492,14 @@ fun WrV4Field(
             modifier = Modifier.fillMaxWidth().height(20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = label, style = WrV4.type.labelSmall, color = WrV4.colors.textSecondary)
+            // The field carries the label itself (it stays once the placeholder is gone), so
+            // the visible one is not read twice.
+            Text(
+                text = label,
+                style = WrV4.type.labelSmall,
+                color = WrV4.colors.textSecondary,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
             Spacer(Modifier.weight(1f))
             // A link here keeps its 48 dp touch target, overflowing the 20 dp label row
             // instead of pushing the field down.
@@ -500,9 +509,12 @@ fun WrV4Field(
                 content = trailing
             )
         }
-        field()
+        CompositionLocalProvider(LocalWrV4FieldLabel provides label, content = field)
     }
 }
+
+/** The label of the [WrV4Field] around a [WrV4TextField], for screen readers. */
+private val LocalWrV4FieldLabel = compositionLocalOf<String?> { null }
 
 /**
  * The v4 text field: 48 dp, 8 dp corners, the accent border while focused. A password field
@@ -524,6 +536,7 @@ fun WrV4TextField(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = WrV4.colors
+    val fieldLabel = LocalWrV4FieldLabel.current
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
     var revealed by remember { mutableStateOf(false) }
@@ -551,8 +564,11 @@ fun WrV4TextField(
             imeAction = imeAction,
             autoCorrectEnabled = !isPassword && keyboardType == KeyboardType.Text,
         ),
-        keyboardActions = KeyboardActions(onAny = { onImeAction?.invoke() }),
-        modifier = modifier.fillMaxWidth(),
+        // No callback: the default action (Next moves the focus, Done closes the keyboard).
+        keyboardActions = if (onImeAction != null) KeyboardActions(onAny = { onImeAction() }) else KeyboardActions.Default,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (fieldLabel != null) Modifier.semantics { contentDescription = fieldLabel } else Modifier),
         decorationBox = { inner ->
             Row(
                 modifier = Modifier

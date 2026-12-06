@@ -474,6 +474,8 @@
   <string name="onboarding_sync_failed_title">The sync didn't finish</string>
   <string name="onboarding_sync_failed_subtitle">It will be tried again when you open your documents.</string>
   <string name="onboarding_show_password">Show password</string>
+  <string name="onboarding_requirement_met">Met</string>
+  <string name="onboarding_requirement_not_met">Not met</string>
   <string name="onboarding_hide_password">Hide password</string>
   <plurals name="onboarding_workspace_documents">
     <item quantity="one">%1$s · %2$d document</item>

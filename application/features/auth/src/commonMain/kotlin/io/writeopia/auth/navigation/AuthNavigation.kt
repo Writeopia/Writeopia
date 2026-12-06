@@ -368,7 +368,13 @@ fun NavGraphBuilder.authNavigation(
                     signOutFailed = false
                     scope.launch {
                         authInjection.signOut(onFailed = { signOutFailed = true }) {
-                            navController.navigateAndResetStack(Destinations.WORKSPACE_TYPE_CHOICE.id)
+                            // Like the paywall: the web has no offline space, only the login.
+                            val destination = if (isWeb) {
+                                Destinations.AUTH_MENU_INNER_NAVIGATION.id
+                            } else {
+                                Destinations.WORKSPACE_TYPE_CHOICE.id
+                            }
+                            navController.navigateAndResetStack(destination)
                         }
                     }
                 },

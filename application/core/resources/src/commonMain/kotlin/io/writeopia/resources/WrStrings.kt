@@ -14,6 +14,8 @@ import writeopia.application.core.resources.generated.resources.claude_code_comm
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
+import writeopia.application.core.resources.generated.resources.onboarding_requirement_met
+import writeopia.application.core.resources.generated.resources.onboarding_requirement_not_met
 import writeopia.application.core.resources.generated.resources.onboarding_show_password
 import writeopia.application.core.resources.generated.resources.onboarding_hide_password
 import writeopia.application.core.resources.generated.resources.onboarding_choose_space_subtitle
@@ -1829,6 +1831,12 @@ object WrStrings {
 
     @Composable
     fun onboardingShowPassword() = stringResource(Res.string.onboarding_show_password)
+
+    @Composable
+    fun onboardingRequirementMet() = stringResource(Res.string.onboarding_requirement_met)
+
+    @Composable
+    fun onboardingRequirementNotMet() = stringResource(Res.string.onboarding_requirement_not_met)
 
     @Composable
     fun onboardingHidePassword() = stringResource(Res.string.onboarding_hide_password)

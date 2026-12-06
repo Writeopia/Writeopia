@@ -1,5 +1,6 @@
 package io.writeopia.auth.onboarding
 
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -210,7 +211,12 @@ private fun PasswordRequirements(validation: PasswordValidationResult) {
 @Composable
 private fun Requirement(text: String, isMet: Boolean) {
     val color = if (isMet) WrV4.colors.success else WrV4.colors.textTertiary
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrV4.space.s100)) {
+    val state = if (isMet) WrStrings.onboardingRequirementMet() else WrStrings.onboardingRequirementNotMet()
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) { stateDescription = state },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WrV4.space.s100)
+    ) {
         Icon(
             imageVector = if (isMet) WrIcons.check else WrIcons.close,
             contentDescription = null,

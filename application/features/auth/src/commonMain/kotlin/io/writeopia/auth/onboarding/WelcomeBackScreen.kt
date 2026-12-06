@@ -71,7 +71,9 @@ fun WelcomeBackScreen(
     val focusManager = LocalFocusManager.current
     val passwordFocus = remember { FocusRequester() }
     val isLoading = login is ResultData.Loading || login is ResultData.InProgress
-    val canSignIn = email.isNotBlank() && password.isNotBlank() && !isLoading
+    // While Google's sheet is open the password can't be sent too: one attempt at a time.
+    var googlePending by remember { mutableStateOf(false) }
+    val canSignIn = email.isNotBlank() && password.isNotBlank() && !isLoading && !googlePending
 
     LaunchedEffect(deletionPending) {
         if (deletionPending) navigateToAccountDeletionPending()
@@ -142,7 +144,13 @@ fun WelcomeBackScreen(
                 WrV4ErrorText(WrStrings.loginFailed())
             }
 
-            GoogleSignIn(onGoogleLoginRequest, onGoogleSignInFailed, enabled = !isLoading)
+            GoogleSignIn(
+                onGoogleLoginRequest = onGoogleLoginRequest,
+                onGoogleSignInFailed = onGoogleSignInFailed,
+                enabled = !isLoading,
+                inProgress = googlePending,
+                onInProgressChange = { googlePending = it },
+            )
 
             Row(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -167,10 +175,11 @@ private fun GoogleSignIn(
     onGoogleLoginRequest: (GoogleCredential) -> Unit,
     onGoogleSignInFailed: (Throwable) -> Unit,
     enabled: Boolean,
+    inProgress: Boolean,
+    onInProgressChange: (Boolean) -> Unit,
 ) {
     val launcher = rememberGoogleSignInLauncher() ?: return
     val scope = rememberCoroutineScope()
-    var inProgress by remember { mutableStateOf(false) }
 
     WrV4LabeledDivider(WrStrings.or())
 
@@ -184,16 +193,18 @@ private fun GoogleSignIn(
         modifier = Modifier.testTag("onboarding.login.google"),
         onClick = {
             // UNDISPATCHED keeps the platform call inside the click event.
-            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                inProgress = true
-                try {
-                    when (val result = launcher.signIn()) {
-                        is GoogleSignInResult.Success -> onGoogleLoginRequest(result.credential)
-                        is GoogleSignInResult.Failure -> onGoogleSignInFailed(result.error)
-                        GoogleSignInResult.Cancelled -> Unit
+            if (!inProgress) {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    onInProgressChange(true)
+                    try {
+                        when (val result = launcher.signIn()) {
+                            is GoogleSignInResult.Success -> onGoogleLoginRequest(result.credential)
+                            is GoogleSignInResult.Failure -> onGoogleSignInFailed(result.error)
+                            GoogleSignInResult.Cancelled -> Unit
+                        }
+                    } finally {
+                        onInProgressChange(false)
                     }
-                } finally {
-                    inProgress = false
                 }
             }
         },
