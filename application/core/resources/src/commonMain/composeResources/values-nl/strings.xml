@@ -473,12 +473,12 @@
   <string name="onboarding_sync_subtitle">Je documenten worden naar dit apparaat gehaald. Je kunt al schrijven terwijl de rest binnenkomt.</string>
   <string name="onboarding_sync_failed_title">De synchronisatie is niet voltooid</string>
   <string name="onboarding_sync_failed_subtitle">Het wordt opnieuw geprobeerd als je je documenten opent.</string>
-  <string name="onboarding_show_password">Wachtwoord tonen</string>
   <string name="onboarding_requirement_met">Voldaan</string>
   <string name="onboarding_requirement_not_met">Niet voldaan</string>
-  <string name="onboarding_hide_password">Wachtwoord verbergen</string>
   <plurals name="onboarding_workspace_documents">
     <item quantity="one">%1$s · %2$d document</item>
     <item quantity="other">%1$s · %2$d documenten</item>
   </plurals>
+  <string name="show_password">Wachtwoord tonen</string>
+  <string name="hide_password">Wachtwoord verbergen</string>
 </resources>

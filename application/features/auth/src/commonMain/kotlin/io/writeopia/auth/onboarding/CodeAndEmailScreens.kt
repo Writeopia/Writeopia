@@ -10,15 +10,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.sp
-import io.writeopia.commonui.v4.WrV4Button
-import io.writeopia.commonui.v4.WrV4ButtonKind
-import io.writeopia.commonui.v4.WrV4ErrorText
-import io.writeopia.commonui.v4.WrV4Field
-import io.writeopia.commonui.v4.WrV4TextField
-import io.writeopia.commonui.v4.WrV4TextLink
+import io.writeopia.designsystem.components.WrButton
+import io.writeopia.designsystem.components.WrButtonKind
+import io.writeopia.designsystem.components.WrErrorText
+import io.writeopia.designsystem.components.WrField
+import io.writeopia.designsystem.components.WrTextField
+import io.writeopia.designsystem.components.WrTextLink
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
-import io.writeopia.theme.v4.WrV4
+import io.writeopia.designsystem.WrTheme
 import kotlinx.coroutines.flow.StateFlow
 
 private const val CODE_LENGTH = 6
@@ -61,8 +61,8 @@ fun EmailStepScreen(
         subtitle = subtitle,
         back = navigateBack,
         content = {
-            WrV4Field(label = WrStrings.email()) {
-                WrV4TextField(
+            WrField(label = WrStrings.email()) {
+                WrTextField(
                     value = email,
                     onValueChange = emailChanged,
                     placeholder = WrStrings.email(),
@@ -73,14 +73,14 @@ fun EmailStepScreen(
                 )
             }
             if (sendCode is ResultData.Error) {
-                WrV4ErrorText(errorMessage)
+                WrErrorText(errorMessage)
             }
         },
         footer = {
-            WrV4Button(
+            WrButton(
                 text = WrStrings.onboardingSendCode(),
                 onClick = send,
-                kind = WrV4ButtonKind.PRIMARY,
+                kind = WrButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canSend || isLoading,
                 isLoading = isLoading,
@@ -134,33 +134,33 @@ fun CodeStepScreen(
         subtitle = subtitle(email),
         back = navigateBack,
         content = {
-            WrV4Field(label = fieldLabel) {
-                WrV4TextField(
+            WrField(label = fieldLabel) {
+                WrTextField(
                     value = code,
                     onValueChange = { typed -> codeChanged(typed.filter(Char::isDigit).take(CODE_LENGTH)) },
                     placeholder = "000000",
                     keyboardType = KeyboardType.NumberPassword,
                     imeAction = ImeAction.Done,
                     onImeAction = submit,
-                    textStyle = WrV4.type.code.copy(fontSize = 20.sp, lineHeight = 28.sp, letterSpacing = 6.sp),
+                    textStyle = WrTheme.type.code.copy(fontSize = 20.sp, lineHeight = 28.sp, letterSpacing = 6.sp),
                     modifier = Modifier.testTag("onboarding.code")
                 )
             }
             // Both can show: a failed resend after a wrong code must not hide behind it.
-            if (verify is ResultData.Error) WrV4ErrorText(WrStrings.invalidCode())
-            if (resend is ResultData.Error) WrV4ErrorText(WrStrings.verificationCodeFailed())
+            if (verify is ResultData.Error) WrErrorText(WrStrings.invalidCode())
+            if (resend is ResultData.Error) WrErrorText(WrStrings.verificationCodeFailed())
         },
         footer = {
-            WrV4Button(
+            WrButton(
                 text = actionLabel,
                 onClick = submit,
-                kind = WrV4ButtonKind.PRIMARY,
+                kind = WrButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canVerify || isLoading,
                 isLoading = isLoading,
                 modifier = Modifier.testTag("onboarding.code.verify")
             )
-            WrV4TextLink(
+            WrTextLink(
                 text = if (cooldown > 0) WrStrings.onboardingResendCodeIn(cooldown) else WrStrings.resendCode(),
                 onClick = onResend,
                 enabled = cooldown == 0 && resend !is ResultData.Loading,

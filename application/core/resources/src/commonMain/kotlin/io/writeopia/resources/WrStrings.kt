@@ -16,8 +16,6 @@ import writeopia.application.core.resources.generated.resources.claude_code_copi
 import writeopia.application.core.resources.generated.resources.Res
 import writeopia.application.core.resources.generated.resources.onboarding_requirement_met
 import writeopia.application.core.resources.generated.resources.onboarding_requirement_not_met
-import writeopia.application.core.resources.generated.resources.onboarding_show_password
-import writeopia.application.core.resources.generated.resources.onboarding_hide_password
 import writeopia.application.core.resources.generated.resources.onboarding_choose_space_subtitle
 import writeopia.application.core.resources.generated.resources.onboarding_private_space
 import writeopia.application.core.resources.generated.resources.onboarding_open_space
@@ -335,6 +333,8 @@ import writeopia.application.core.resources.generated.resources.page
 import writeopia.application.core.resources.generated.resources.page_card
 import writeopia.application.core.resources.generated.resources.page_link
 import writeopia.application.core.resources.generated.resources.password
+import writeopia.application.core.resources.generated.resources.show_password
+import writeopia.application.core.resources.generated.resources.hide_password
 import writeopia.application.core.resources.generated.resources.reset_password
 import writeopia.application.core.resources.generated.resources.recent
 import writeopia.application.core.resources.generated.resources.repeat_password
@@ -1830,16 +1830,10 @@ object WrStrings {
         pluralStringResource(Res.plurals.onboarding_workspace_documents, arg2, arg1, arg2)
 
     @Composable
-    fun onboardingShowPassword() = stringResource(Res.string.onboarding_show_password)
-
-    @Composable
     fun onboardingRequirementMet() = stringResource(Res.string.onboarding_requirement_met)
 
     @Composable
     fun onboardingRequirementNotMet() = stringResource(Res.string.onboarding_requirement_not_met)
-
-    @Composable
-    fun onboardingHidePassword() = stringResource(Res.string.onboarding_hide_password)
 
     @Composable
     fun onboardingBringingDocuments() = stringResource(Res.string.onboarding_bringing_documents)
@@ -1852,4 +1846,10 @@ object WrStrings {
 
     @Composable
     fun onboardingSyncFailedSubtitle() = stringResource(Res.string.onboarding_sync_failed_subtitle)
+
+    @Composable
+    fun showPassword() = stringResource(Res.string.show_password)
+
+    @Composable
+    fun hidePassword() = stringResource(Res.string.hide_password)
 }

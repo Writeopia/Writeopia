@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:embeddings"))
     implementation(project(":backend:core:connection"))
+    implementation(project(":backend:core:server"))
     implementation(project(":backend:documents:documents"))
     implementation(project(":backend:editor:api_editor_socket"))
 

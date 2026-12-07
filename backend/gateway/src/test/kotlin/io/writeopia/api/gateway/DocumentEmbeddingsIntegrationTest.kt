@@ -2,7 +2,6 @@
 
 package io.writeopia.api.gateway
 
-import io.writeopia.sdk.utils.iterables.Rank
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.post
@@ -17,8 +16,8 @@ import io.writeopia.api.embeddings.EmbeddingVectors
 import io.writeopia.api.embeddings.FolderEmbeddingKind
 import io.writeopia.api.embeddings.InMemoryEmbeddingStore
 import io.writeopia.api.embeddings.StoredDocumentEmbedding
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.serialization.data.DocumentApi
@@ -31,6 +30,7 @@ import io.writeopia.sdk.serialization.request.DeleteDocumentsRequest
 import io.writeopia.sdk.serialization.request.MoveDocumentRequest
 import io.writeopia.sdk.serialization.request.StoryStepChangeApi
 import io.writeopia.sdk.serialization.request.StoryStepSyncRequest
+import io.writeopia.sdk.utils.iterables.Rank
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals

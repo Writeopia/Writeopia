@@ -13,7 +13,9 @@ import io.writeopia.api.core.auth.service.GoogleJwksTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.GoogleOAuthEnv
 import io.writeopia.api.core.auth.utils.installAuth
+import io.writeopia.api.core.server.configureSerialization
 import io.writeopia.connection.logger
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sql.WriteopiaDbBackend
 
 fun main() {

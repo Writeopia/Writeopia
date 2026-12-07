@@ -473,14 +473,14 @@
   <string name="onboarding_sync_subtitle">Документы переносятся на это устройство. Можно начать писать, пока загружается остальное.</string>
   <string name="onboarding_sync_failed_title">Синхронизация не завершилась</string>
   <string name="onboarding_sync_failed_subtitle">Попытка повторится, когда вы откроете документы.</string>
-  <string name="onboarding_show_password">Показать пароль</string>
   <string name="onboarding_requirement_met">Выполнено</string>
   <string name="onboarding_requirement_not_met">Не выполнено</string>
-  <string name="onboarding_hide_password">Скрыть пароль</string>
   <plurals name="onboarding_workspace_documents">
     <item quantity="one">%1$s · %2$d документ</item>
     <item quantity="few">%1$s · %2$d документа</item>
     <item quantity="many">%1$s · %2$d документов</item>
     <item quantity="other">%1$s · %2$d документа</item>
   </plurals>
+  <string name="show_password">Показать пароль</string>
+  <string name="hide_password">Скрыть пароль</string>
 </resources>

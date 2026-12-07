@@ -26,6 +26,7 @@ composeTest = "1.12.0"
 slf4jApi = "2.0.18"
 webWorkerDriver = "2.2.1"
 mockk = "1.14.11"
+stripe = "34.2.0"
 sqldelight = "2.3.2"
 compose-multiplatform = "1.11.1"
 ksp = "2.3.11"
@@ -111,6 +112,7 @@ room-paging = { group = "androidx.room", name = "room-paging", version.ref = "ro
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+stripe-java = { module = "com.stripe:stripe-java", version.ref = "stripe" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4jApi" }
 sqldelight-jvm = { group = "app.cash.sqldelight", name = "sqlite-driver", version.ref = "sqldelight" }
 sqldelight-dialect-postgres = { group = "app.cash.sqldelight", name = "postgresql-dialect", version.ref = "sqldelight" }

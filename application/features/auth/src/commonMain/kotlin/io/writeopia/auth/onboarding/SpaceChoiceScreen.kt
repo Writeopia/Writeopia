@@ -65,19 +65,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.commonui.v4.WR_V4_COMPACT_WIDTH
-import io.writeopia.commonui.v4.WrV4BrandMark
-import io.writeopia.commonui.v4.WrV4Button
-import io.writeopia.commonui.v4.WrV4ButtonKind
-import io.writeopia.commonui.v4.WrV4IconTile
-import io.writeopia.commonui.v4.WrV4Pill
-import io.writeopia.commonui.v4.WrV4PillKind
-import io.writeopia.commonui.v4.WrV4SystemBars
-import io.writeopia.commonui.v4.WrV4TitleBlock
-import io.writeopia.commonui.v4.wrV4Elevation
+import io.writeopia.designsystem.components.WrBrandMark
+import io.writeopia.designsystem.components.WrButton
+import io.writeopia.designsystem.components.WrButtonKind
+import io.writeopia.designsystem.components.WrIconTile
+import io.writeopia.designsystem.components.WrPill
+import io.writeopia.designsystem.components.WrPillKind
+import io.writeopia.designsystem.components.WrSystemBars
+import io.writeopia.designsystem.components.WrTitleBlock
+import io.writeopia.designsystem.components.wrElevation
 import io.writeopia.resources.WrStrings
-import io.writeopia.theme.v4.WrV4
-import io.writeopia.theme.v4.WrV4Theme
+import io.writeopia.designsystem.WrTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -124,10 +122,10 @@ fun SpaceChoiceScreen(
         }
     }
 
-    WrV4Theme(darkTheme = darkTheme || darkRoom) {
-        WrV4SystemBars(darkBackground = darkTheme || darkRoom)
+    WrTheme(darkTheme = darkTheme || darkRoom) {
+        WrSystemBars(darkBackground = darkTheme || darkRoom)
 
-        val background by animateColorAsState(WrV4.colors.bgApp, tween(350))
+        val background by animateColorAsState(WrTheme.colors.bgApp, tween(350))
 
         BoxWithConstraints(
             modifier = modifier
@@ -135,7 +133,7 @@ fun SpaceChoiceScreen(
                 .background(background)
                 .lantern(held = held, pointerX = lanternX, isDark = darkTheme || darkRoom)
         ) {
-            val isCompact = maxWidth < WR_V4_COMPACT_WIDTH
+            val isCompact = maxWidth < COMPACT_WIDTH
 
             Column(
                 modifier = Modifier
@@ -145,21 +143,21 @@ fun SpaceChoiceScreen(
                     // doesn't fit; a phone keeps it at the top.
                     .heightIn(min = maxHeight)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(if (isCompact) WrV4.space.s300 else WrV4.space.s500),
+                    .padding(if (isCompact) WrTheme.space.s300 else WrTheme.space.s500),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = if (isCompact) Arrangement.Top else Arrangement.Center
             ) {
                 Column(
                     modifier = Modifier.widthIn(max = if (isCompact) 640.dp else 1024.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(if (isCompact) WrV4.space.s300 else WrV4.space.s400)
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) WrTheme.space.s300 else WrTheme.space.s400)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(WrV4.space.s300)) {
-                        WrV4BrandMark(size = if (isCompact) 32.dp else 40.dp)
-                        WrV4TitleBlock(
+                    Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
+                        WrBrandMark(size = if (isCompact) 32.dp else 40.dp)
+                        WrTitleBlock(
                             eyebrow = WrStrings.chooseYourSpace(),
                             title = WrStrings.whereWritingToday(),
                             subtitle = WrStrings.onboardingChooseSpaceSubtitle(),
-                            titleStyle = if (isCompact) WrV4.type.headingXl else WrV4.type.displayLarge,
+                            titleStyle = if (isCompact) WrTheme.type.headingXl else WrTheme.type.displayLarge,
                         )
                     }
 
@@ -177,7 +175,7 @@ fun SpaceChoiceScreen(
                             icon = WrIcons.lock,
                             accent = false,
                             status = WrStrings.onboardingStatusOffline(),
-                            statusKind = WrV4PillKind.NEUTRAL,
+                            statusKind = WrPillKind.NEUTRAL,
                             actionTitle = WrStrings.onboardingEnterPrivateSpace(),
                             footnote = WrStrings.onboardingNoAccountNeeded(),
                             isHighlighted = held == HeldSpace.PRIVATE,
@@ -200,7 +198,7 @@ fun SpaceChoiceScreen(
                             icon = CloudIcon,
                             accent = true,
                             status = WrStrings.onboardingStatusConnected(),
-                            statusKind = WrV4PillKind.SUCCESS,
+                            statusKind = WrPillKind.SUCCESS,
                             actionTitle = WrStrings.onboardingEnterOpenSpace(),
                             footnote = WrStrings.onboardingSignInOrCreate(),
                             isHighlighted = held == HeldSpace.OPEN,
@@ -211,14 +209,14 @@ fun SpaceChoiceScreen(
                     }
 
                     if (isCompact) {
-                        Column(verticalArrangement = Arrangement.spacedBy(WrV4.space.s200)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
                             privateCard(Modifier.fillMaxWidth())
                             openCard(Modifier.fillMaxWidth())
                         }
                     } else {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(WrV4.space.s300)
+                            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s300)
                         ) {
                             privateCard(Modifier.weight(1f).fillMaxHeight())
                             openCard(Modifier.weight(1f).fillMaxHeight())
@@ -245,7 +243,7 @@ private fun SpaceCard(
     icon: ImageVector,
     accent: Boolean,
     status: String,
-    statusKind: WrV4PillKind,
+    statusKind: WrPillKind,
     actionTitle: String,
     footnote: String,
     isHighlighted: Boolean,
@@ -253,8 +251,8 @@ private fun SpaceCard(
     onHold: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
-    val colors = WrV4.colors
-    val shape = RoundedCornerShape(WrV4.radius.xl)
+    val colors = WrTheme.colors
+    val shape = RoundedCornerShape(WrTheme.radius.xl)
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
     // Whether the press that just ended became a hold: its own click is dropped, once. A press
@@ -309,7 +307,7 @@ private fun SpaceCard(
         modifier = modifier
             .scale(pressScale)
             .alpha(alpha)
-            .wrV4Elevation(shape, raised = !isHighlighted)
+            .wrElevation(shape, raised = !isHighlighted)
             .clip(shape)
             .background(colors.bgRaised, shape)
             .border(borderWidth, borderColor, shape)
@@ -321,34 +319,34 @@ private fun SpaceCard(
             ) {
                 if (pressWasHold) pressWasHold = false else onClick()
             }
-            .padding(WrV4.space.s300)
+            .padding(WrTheme.space.s300)
     ) {
         if (row) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(WrV4.space.s200)
+                        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s200)
                     ) {
-                        WrV4IconTile(icon = icon, accent = accent)
-                        Column(verticalArrangement = Arrangement.spacedBy(WrV4.space.s50)) {
-                            Text(eyebrow.uppercase(), style = WrV4.type.overline, color = eyebrowColor)
-                            Text(title, style = WrV4.type.headingSmall.copy(lineBreak = LineBreak.Heading), color = colors.textPrimary)
+                        WrIconTile(icon = icon, accent = accent)
+                        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
+                            Text(eyebrow.uppercase(), style = WrTheme.type.overline, color = eyebrowColor)
+                            Text(title, style = WrTheme.type.headingSmall.copy(lineBreak = LineBreak.Heading), color = colors.textPrimary)
                         }
                     }
-                    Spacer(Modifier.height(WrV4.space.s200))
-                    Text(description, style = WrV4.type.bodySmall, color = colors.textSecondary)
-                    Spacer(Modifier.height(WrV4.space.s200))
+                    Spacer(Modifier.height(WrTheme.space.s200))
+                    Text(description, style = WrTheme.type.bodySmall, color = colors.textSecondary)
+                    Spacer(Modifier.height(WrTheme.space.s200))
                     FlowRow(
                         itemVerticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(WrV4.space.s100),
-                        verticalArrangement = Arrangement.spacedBy(WrV4.space.s50)
+                        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100),
+                        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)
                     ) {
-                        WrV4Pill(status, statusKind)
-                        Text(footnote, style = WrV4.type.bodySmall, color = colors.textTertiary)
+                        WrPill(status, statusKind)
+                        Text(footnote, style = WrTheme.type.bodySmall, color = colors.textTertiary)
                     }
                 }
-                Spacer(Modifier.size(WrV4.space.s200))
+                Spacer(Modifier.size(WrTheme.space.s200))
                 Icon(
                     imageVector = WrIcons.smallArrowRight,
                     contentDescription = null,
@@ -359,32 +357,32 @@ private fun SpaceCard(
         } else {
             Column(modifier = Modifier.fillMaxHeight()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    WrV4IconTile(icon = icon, accent = accent)
+                    WrIconTile(icon = icon, accent = accent)
                     Spacer(Modifier.weight(1f))
-                    WrV4Pill(status, statusKind)
+                    WrPill(status, statusKind)
                 }
-                Spacer(Modifier.height(WrV4.space.s300))
-                WrV4TitleBlock(
+                Spacer(Modifier.height(WrTheme.space.s300))
+                WrTitleBlock(
                     eyebrow = eyebrow,
                     title = title,
                     subtitle = description,
                     eyebrowColor = eyebrowColor,
-                    titleStyle = WrV4.type.headingLarge.copy(lineBreak = LineBreak.Heading),
+                    titleStyle = WrTheme.type.headingLarge.copy(lineBreak = LineBreak.Heading),
                 )
-                Spacer(Modifier.height(WrV4.space.s400))
+                Spacer(Modifier.height(WrTheme.space.s400))
                 Spacer(Modifier.weight(1f))
                 // Only drawn: the card itself is the button.
-                WrV4Button(
+                WrButton(
                     text = actionTitle,
                     onClick = null,
-                    kind = if (isHighlighted) WrV4ButtonKind.PRIMARY else WrV4ButtonKind.SECONDARY,
+                    kind = if (isHighlighted) WrButtonKind.PRIMARY else WrButtonKind.SECONDARY,
                     fillsWidth = true,
                 )
                 Text(
                     footnote,
-                    style = WrV4.type.bodySmall,
+                    style = WrTheme.type.bodySmall,
                     color = colors.textTertiary,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = WrV4.space.s100)
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = WrTheme.space.s100)
                 )
             }
         }

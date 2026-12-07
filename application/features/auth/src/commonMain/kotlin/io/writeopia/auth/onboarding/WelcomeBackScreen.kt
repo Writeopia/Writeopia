@@ -26,16 +26,16 @@ import io.writeopia.auth.google.GoogleCredential
 import io.writeopia.auth.google.GoogleSignInResult
 import io.writeopia.auth.google.rememberGoogleSignInLauncher
 import io.writeopia.auth.menu.GoogleLogo
-import io.writeopia.commonui.v4.WrV4Button
-import io.writeopia.commonui.v4.WrV4ButtonKind
-import io.writeopia.commonui.v4.WrV4ErrorText
-import io.writeopia.commonui.v4.WrV4Field
-import io.writeopia.commonui.v4.WrV4LabeledDivider
-import io.writeopia.commonui.v4.WrV4TextField
-import io.writeopia.commonui.v4.WrV4TextLink
+import io.writeopia.designsystem.components.WrButton
+import io.writeopia.designsystem.components.WrButtonKind
+import io.writeopia.designsystem.components.WrErrorText
+import io.writeopia.designsystem.components.WrField
+import io.writeopia.designsystem.components.WrLabeledDivider
+import io.writeopia.designsystem.components.WrTextField
+import io.writeopia.designsystem.components.WrTextLink
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
-import io.writeopia.theme.v4.WrV4
+import io.writeopia.designsystem.WrTheme
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -97,8 +97,8 @@ fun WelcomeBackScreen(
         subtitle = WrStrings.onboardingWelcomeBackSubtitle(),
         back = navigateUp,
         content = {
-            WrV4Field(label = WrStrings.emailOrUsername()) {
-                WrV4TextField(
+            WrField(label = WrStrings.emailOrUsername()) {
+                WrTextField(
                     value = email,
                     onValueChange = emailChanged,
                     placeholder = WrStrings.email(),
@@ -109,17 +109,17 @@ fun WelcomeBackScreen(
                 )
             }
 
-            WrV4Field(
+            WrField(
                 label = WrStrings.password(),
                 trailing = {
-                    WrV4TextLink(
+                    WrTextLink(
                         text = WrStrings.forgotPassword(),
                         onClick = navigateToForgotPassword,
                         modifier = Modifier.testTag("onboarding.login.forgot")
                     )
                 }
             ) {
-                WrV4TextField(
+                WrTextField(
                     value = password,
                     onValueChange = passwordChanged,
                     placeholder = WrStrings.password(),
@@ -130,10 +130,10 @@ fun WelcomeBackScreen(
                 )
             }
 
-            WrV4Button(
+            WrButton(
                 text = WrStrings.singIn(),
                 onClick = signIn,
-                kind = WrV4ButtonKind.PRIMARY,
+                kind = WrButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canSignIn || isLoading,
                 isLoading = isLoading,
@@ -141,7 +141,7 @@ fun WelcomeBackScreen(
             )
 
             if (login is ResultData.Error && !deletionPending) {
-                WrV4ErrorText(WrStrings.loginFailed())
+                WrErrorText(WrStrings.loginFailed())
             }
 
             GoogleSignIn(
@@ -157,11 +157,11 @@ fun WelcomeBackScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text(WrStrings.newToWriteopia(), style = WrV4.type.bodyMedium, color = WrV4.colors.textSecondary)
-                WrV4TextLink(
+                Text(WrStrings.newToWriteopia(), style = WrTheme.type.bodyMedium, color = WrTheme.colors.textSecondary)
+                WrTextLink(
                     text = WrStrings.createAnAccount(),
                     onClick = navigateToRegister,
-                    style = WrV4.type.labelLarge,
+                    style = WrTheme.type.labelLarge,
                     modifier = Modifier.testTag("onboarding.login.register")
                 )
             }
@@ -181,11 +181,11 @@ private fun GoogleSignIn(
     val launcher = rememberGoogleSignInLauncher() ?: return
     val scope = rememberCoroutineScope()
 
-    WrV4LabeledDivider(WrStrings.or())
+    WrLabeledDivider(WrStrings.or())
 
-    WrV4Button(
+    WrButton(
         text = WrStrings.continueWithGoogle(),
-        kind = WrV4ButtonKind.SECONDARY,
+        kind = WrButtonKind.SECONDARY,
         fillsWidth = true,
         enabled = enabled,
         isLoading = inProgress,

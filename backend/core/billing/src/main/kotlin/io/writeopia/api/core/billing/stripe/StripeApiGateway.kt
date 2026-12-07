@@ -1,0 +1,154 @@
+package io.writeopia.api.core.billing.stripe
+
+import com.stripe.StripeClient
+import com.stripe.exception.InvalidRequestException
+import com.stripe.model.Subscription
+import com.stripe.model.checkout.Session
+import com.stripe.net.RequestOptions
+import com.stripe.param.CustomerCreateParams
+import com.stripe.param.PriceRetrieveParams
+import com.stripe.param.SubscriptionListParams
+import io.writeopia.api.core.billing.BillingConfig
+import com.stripe.param.billingportal.SessionCreateParams as PortalSessionParams
+import com.stripe.param.checkout.SessionCreateParams as CheckoutSessionParams
+
+/** [StripeGateway] over the Stripe API. */
+class StripeApiGateway(
+    private val config: BillingConfig,
+    private val client: StripeClient = StripeClient(config.secretKey),
+) : StripeGateway {
+
+    override fun createCustomer(userId: String, email: String): String {
+        val params = CustomerCreateParams.builder()
+            .setEmail(email)
+            .putMetadata(USER_ID_METADATA, userId)
+            .build()
+
+        // Two clicks at once must not make two customers: Stripe answers the same one.
+        val options = RequestOptions.builder().setIdempotencyKey("customer-$userId").build()
+
+        return client.v1().customers().create(params, options).id
+    }
+
+    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession =
+        client.v1().checkout().sessions()
+            .create(checkoutSessionParams(config, customerId, userId, currency))
+            .toCheckoutSession()
+
+    override fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession =
+        client.v1().checkout().sessions().retrieve(sessionId).toCheckoutSession()
+
+    override fun expireCheckoutSession(sessionId: String) {
+        client.v1().checkout().sessions().expire(sessionId)
+    }
+
+    override fun retrievePrice(): StripePrice {
+        val params = PriceRetrieveParams.builder().addExpand("currency_options").build()
+        val price = client.v1().prices().retrieve(config.priceId, params)
+
+        val defaultCurrency = price.currency.uppercase()
+        val options = price.currencyOptions.orEmpty()
+            .mapNotNull { (currency, option) -> option.unitAmount?.let { currency.uppercase() to it } }
+            .toMap()
+        val default = price.unitAmount?.let { mapOf(defaultCurrency to it) }.orEmpty()
+
+        return StripePrice(id = price.id, defaultCurrency = defaultCurrency, amounts = options + default)
+    }
+
+    override fun customerCurrency(customerId: String): String? =
+        client.v1().customers().retrieve(customerId).currency?.uppercase()
+
+    override fun createPortalSession(customerId: String): String {
+        val params = PortalSessionParams.builder()
+            .setCustomer(customerId)
+            .setReturnUrl(config.returnUrl)
+            .build()
+
+        return client.v1().billingPortal().sessions().create(params).url
+    }
+
+    override fun deleteCustomer(customerId: String) {
+        try {
+            client.v1().customers().delete(customerId)
+        } catch (e: InvalidRequestException) {
+            // Deleted before: a retry of the same deletion.
+            if (e.code != "resource_missing") throw e
+        }
+    }
+
+    override fun retrieveSubscription(subscriptionId: String): StripeSubscription =
+        client.v1().subscriptions().retrieve(subscriptionId).toSubscription()
+
+    override fun listSubscriptions(customerId: String): List<StripeSubscription> {
+        val params = SubscriptionListParams.builder()
+            .setCustomer(customerId)
+            .setStatus(SubscriptionListParams.Status.ALL)
+            .setLimit(100L)
+            .build()
+
+        return client.v1().subscriptions().list(params).data.map { it.toSubscription() }
+    }
+
+    private fun Subscription.toSubscription() = StripeSubscription(
+        id = id,
+        customerId = customer,
+        status = status,
+        // Since the 2025-03-31 API version the period lives on the items.
+        currentPeriodEnd = items?.data?.mapNotNull { it.currentPeriodEnd }?.maxOrNull(),
+        created = created ?: 0,
+    )
+
+    private fun Session.toCheckoutSession() = StripeCheckoutSession(
+        id = id,
+        url = url,
+        status = status,
+        currency = currency?.uppercase(),
+        version = metadata?.get(CHECKOUT_VERSION_METADATA),
+    )
+
+    companion object {
+        const val USER_ID_METADATA = "userId"
+        const val CHECKOUT_VERSION_METADATA = "checkoutVersion"
+
+        /**
+         * The Checkout page of a subscription in [currency]. The billing address is always asked
+         * for and kept on the customer: it tells in which country each sale was made, which the
+         * taxes need (and Stripe Tax, should it be turned on), renewals included. The page takes
+         * promotion codes: in the Stripe Dashboard, a promotion code (what the customer types) is
+         * made on a coupon (the discount); Stripe checks the code on the page.
+         */
+        internal fun checkoutSessionParams(
+            config: BillingConfig,
+            customerId: String,
+            userId: String,
+            currency: String,
+        ): CheckoutSessionParams = CheckoutSessionParams.builder()
+            .setMode(CheckoutSessionParams.Mode.SUBSCRIPTION)
+            .setCustomer(customerId)
+            // Picks the amount of that currency from the currency options of the price.
+            .setCurrency(currency.lowercase())
+            .setClientReferenceId(userId)
+            .putMetadata(CHECKOUT_VERSION_METADATA, CHECKOUT_PAGE_VERSION)
+            .setBillingAddressCollection(CheckoutSessionParams.BillingAddressCollection.REQUIRED)
+            .setAllowPromotionCodes(true)
+            .setCustomerUpdate(
+                CheckoutSessionParams.CustomerUpdate.builder()
+                    .setAddress(CheckoutSessionParams.CustomerUpdate.Address.AUTO)
+                    .build()
+            )
+            .addLineItem(
+                CheckoutSessionParams.LineItem.builder()
+                    .setPrice(config.priceId)
+                    .setQuantity(1L)
+                    .build()
+            )
+            .setSubscriptionData(
+                CheckoutSessionParams.SubscriptionData.builder()
+                    .putMetadata(USER_ID_METADATA, userId)
+                    .build()
+            )
+            .setSuccessUrl(config.successUrl)
+            .setCancelUrl(config.cancelUrl)
+            .build()
+    }
+}

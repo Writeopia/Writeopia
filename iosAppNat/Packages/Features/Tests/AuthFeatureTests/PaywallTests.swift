@@ -18,6 +18,7 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         let transport = StubTransport([
             "/api/auth/login": (200, loginJson),
             "/api/auth/subscription": subscription,
+            "/api/billing/prices": (200, pricesJson),
             "/api/auth/logout": (200, "Logged out successfully"),
         ])
         let session = AppSession(tokenStore: tokens, preferences: Preferences(defaults: defaults), transport: transport)
@@ -44,9 +45,41 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         #expect(session.phase == .paywall)
         #expect(tokens.accessToken == "a")
 
-        let viewModel = PaywallViewModel(session: session, locale: Locale(identifier: "en_US"))
+        let viewModel = PaywallViewModel(session: session)
         #expect(!viewModel.isWaitingForFirstAnswer)
+        #expect(viewModel.monthlyPrice == nil)
+        await viewModel.start()
         #expect(viewModel.monthlyPrice == "$5.00")
+        // Known already: the subscription isn't asked again.
+        #expect(session.phase == .paywall)
+    }
+
+    @Test func theLanguagesAreSentAndThePriceIsInTheSuggestedCurrency() async {
+        let (session, transport) = await signedIn(subscription: (200, freeJson))
+        transport.routes["/api/billing/prices"] = (200, pricesJson.replacingOccurrences(
+            of: #""suggestedCurrency":"USD""#, with: #""suggestedCurrency":"BRL""#
+        ))
+
+        let viewModel = PaywallViewModel(session: session, languages: ["pt-BR", "en-US"])
+        await viewModel.start()
+
+        #expect(viewModel.monthlyPrice == "R$ 24,90")
+        let url = transport.urls.last { $0.path() == "/api/billing/prices" }
+        let languages = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }?
+            .first { $0.name == "languages" }?.value
+        #expect(languages == "pt-BR,en-US")
+    }
+
+    @Test func withoutThePricesThePaywallStillShows() async {
+        let (session, transport) = await signedIn(subscription: (200, freeJson))
+        transport.routes["/api/billing/prices"] = (503, "Stripe is down")
+
+        let viewModel = PaywallViewModel(session: session)
+        await viewModel.start()
+
+        #expect(viewModel.monthlyPrice == nil)
+        #expect(viewModel.errorMessage == nil)
+        #expect(!viewModel.isWaitingForFirstAnswer)
     }
 
     @Test func checkingAgainAfterSubscribingGoesToTheWorkspaces() async {
@@ -77,7 +110,8 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
         #expect(viewModel.isWaitingForFirstAnswer)
         await viewModel.start()
         #expect(viewModel.errorMessage != nil)
-        #expect(viewModel.monthlyPrice == nil)
+        // The price comes from Stripe (/api/billing/prices), not from the failed check.
+        #expect(viewModel.monthlyPrice != nil)
         #expect(session.phase == .paywall)
 
         transport.routes["/api/auth/subscription"] = (200, premiumJson)
@@ -111,7 +145,7 @@ private let loginJson = #"{"accessToken":"a","refreshToken":"r","writeopiaUser":
 
         let viewModel = PaywallViewModel(session: next)
         await viewModel.start()
-        #expect(transport.paths == ["/api/auth/subscription"])
+        #expect(transport.paths == ["/api/auth/subscription", "/api/billing/prices"])
         #expect(next.phase == .paywall)
 
         // Subscribed elsewhere: the next check goes on to the workspaces.

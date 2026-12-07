@@ -473,12 +473,12 @@
   <string name="onboarding_sync_subtitle">Vos documents arrivent sur cet appareil. Vous pouvez commencer à écrire pendant que le reste arrive.</string>
   <string name="onboarding_sync_failed_title">La synchronisation n’a pas abouti</string>
   <string name="onboarding_sync_failed_subtitle">Une nouvelle tentative aura lieu à l’ouverture de vos documents.</string>
-  <string name="onboarding_show_password">Afficher le mot de passe</string>
   <string name="onboarding_requirement_met">Respecté</string>
   <string name="onboarding_requirement_not_met">Non respecté</string>
-  <string name="onboarding_hide_password">Masquer le mot de passe</string>
   <plurals name="onboarding_workspace_documents">
     <item quantity="one">%1$s · %2$d document</item>
     <item quantity="other">%1$s · %2$d documents</item>
   </plurals>
+  <string name="show_password">Afficher le mot de passe</string>
+  <string name="hide_password">Masquer le mot de passe</string>
 </resources>

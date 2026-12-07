@@ -40,15 +40,15 @@ import io.writeopia.auth.register.LegalDocumentState
 import io.writeopia.auth.register.UsernameAvailability
 import io.writeopia.auth.utils.PasswordValidationResult
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.commonui.v4.WrV4Button
-import io.writeopia.commonui.v4.WrV4ButtonKind
-import io.writeopia.commonui.v4.WrV4ErrorText
-import io.writeopia.commonui.v4.WrV4Field
-import io.writeopia.commonui.v4.WrV4Spinner
-import io.writeopia.commonui.v4.WrV4TextField
+import io.writeopia.designsystem.components.WrButton
+import io.writeopia.designsystem.components.WrButtonKind
+import io.writeopia.designsystem.components.WrErrorText
+import io.writeopia.designsystem.components.WrField
+import io.writeopia.designsystem.components.WrSpinner
+import io.writeopia.designsystem.components.WrTextField
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
-import io.writeopia.theme.v4.WrV4
+import io.writeopia.designsystem.WrTheme
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -115,8 +115,8 @@ fun RegisterDetailsScreen(
         subtitle = WrStrings.onboardingRegisterDetailsSubtitle(email),
         back = navigateBack,
         content = {
-            WrV4Field(label = WrStrings.name()) {
-                WrV4TextField(
+            WrField(label = WrStrings.name()) {
+                WrTextField(
                     value = name,
                     onValueChange = nameChanged,
                     placeholder = WrStrings.name(),
@@ -124,26 +124,26 @@ fun RegisterDetailsScreen(
                     modifier = Modifier.testTag("onboarding.register.name")
                 )
             }
-            WrV4Field(label = WrStrings.username()) {
-                WrV4TextField(
+            WrField(label = WrStrings.username()) {
+                WrTextField(
                     value = username,
                     onValueChange = usernameChanged,
                     placeholder = WrStrings.username(),
                     isError = availability == UsernameAvailability.TAKEN,
                     onImeAction = { companyFocus.requestFocus() },
                     trailing = if (availability == UsernameAvailability.CHECKING) {
-                        { WrV4Spinner(modifier = Modifier.padding(end = WrV4.space.s150)) }
+                        { WrSpinner(modifier = Modifier.padding(end = WrTheme.space.s150)) }
                     } else {
                         null
                     },
                     modifier = Modifier.focusRequester(usernameFocus).testTag("onboarding.register.username")
                 )
                 if (availability == UsernameAvailability.TAKEN) {
-                    WrV4ErrorText(WrStrings.usernameTaken())
+                    WrErrorText(WrStrings.usernameTaken())
                 }
             }
-            WrV4Field(label = WrStrings.onboardingTeamWorkspaceName()) {
-                WrV4TextField(
+            WrField(label = WrStrings.onboardingTeamWorkspaceName()) {
+                WrTextField(
                     value = company,
                     onValueChange = companyChanged,
                     placeholder = WrStrings.onboardingTeamWorkspaceName(),
@@ -151,8 +151,8 @@ fun RegisterDetailsScreen(
                     modifier = Modifier.focusRequester(companyFocus).testTag("onboarding.register.workspace")
                 )
             }
-            WrV4Field(label = WrStrings.password()) {
-                WrV4TextField(
+            WrField(label = WrStrings.password()) {
+                WrTextField(
                     value = password,
                     onValueChange = passwordChanged,
                     placeholder = WrStrings.password(),
@@ -173,14 +173,14 @@ fun RegisterDetailsScreen(
             )
 
             if (register is ResultData.Error) {
-                WrV4ErrorText(WrStrings.registrationFailed())
+                WrErrorText(WrStrings.registrationFailed())
             }
         },
         footer = {
-            WrV4Button(
+            WrButton(
                 text = WrStrings.createAccount(),
                 onClick = submit,
-                kind = WrV4ButtonKind.PRIMARY,
+                kind = WrButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canRegister || isLoading,
                 isLoading = isLoading,
@@ -200,8 +200,8 @@ fun RegisterDetailsScreen(
 @Composable
 private fun PasswordRequirements(validation: PasswordValidationResult) {
     Column(
-        modifier = Modifier.padding(top = WrV4.space.s50),
-        verticalArrangement = Arrangement.spacedBy(WrV4.space.s50)
+        modifier = Modifier.padding(top = WrTheme.space.s50),
+        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)
     ) {
         Requirement(WrStrings.passwordReqMinLength(), validation.hasMinLength)
         Requirement(WrStrings.passwordReqSpecialChar(), validation.hasSpecialChar)
@@ -210,12 +210,12 @@ private fun PasswordRequirements(validation: PasswordValidationResult) {
 
 @Composable
 private fun Requirement(text: String, isMet: Boolean) {
-    val color = if (isMet) WrV4.colors.success else WrV4.colors.textTertiary
+    val color = if (isMet) WrTheme.colors.success else WrTheme.colors.textTertiary
     val state = if (isMet) WrStrings.onboardingRequirementMet() else WrStrings.onboardingRequirementNotMet()
     Row(
         modifier = Modifier.semantics(mergeDescendants = true) { stateDescription = state },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(WrV4.space.s100)
+        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
     ) {
         Icon(
             imageVector = if (isMet) WrIcons.check else WrIcons.close,
@@ -223,7 +223,7 @@ private fun Requirement(text: String, isMet: Boolean) {
             tint = color,
             modifier = Modifier.size(14.dp)
         )
-        Text(text, style = WrV4.type.bodySmall, color = color)
+        Text(text, style = WrTheme.type.bodySmall, color = color)
     }
 }
 
@@ -234,7 +234,7 @@ internal fun TermsCheckbox(
     onAcceptedChanged: (Boolean) -> Unit,
     onOpenLegalDocument: (type: String) -> Unit,
 ) {
-    val linkStyle = TextLinkStyles(SpanStyle(color = WrV4.colors.textLink, fontWeight = FontWeight.Medium))
+    val linkStyle = TextLinkStyles(SpanStyle(color = WrTheme.colors.textLink, fontWeight = FontWeight.Medium))
     val prefix = WrStrings.termsAgreePrefix()
     val terms = WrStrings.termsOfService()
     val and = WrStrings.termsAgreeAnd()
@@ -269,12 +269,12 @@ internal fun TermsCheckbox(
                     layout(placeable.width - inset, placeable.height) { placeable.place(-inset, 0) }
                 },
             colors = CheckboxDefaults.colors(
-                checkedColor = WrV4.colors.accent,
-                uncheckedColor = WrV4.colors.borderStrong,
-                checkmarkColor = WrV4.colors.textOnAccent,
+                checkedColor = WrTheme.colors.accent,
+                uncheckedColor = WrTheme.colors.borderStrong,
+                checkmarkColor = WrTheme.colors.textOnAccent,
             )
         )
-        Text(text = text, style = WrV4.type.bodySmall, color = WrV4.colors.textSecondary)
+        Text(text = text, style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
     }
 }
 
@@ -311,8 +311,8 @@ fun NewPasswordScreen(
         title = WrStrings.resetPassword(),
         back = navigateBack,
         content = {
-            WrV4Field(label = WrStrings.newPassword()) {
-                WrV4TextField(
+            WrField(label = WrStrings.newPassword()) {
+                WrTextField(
                     value = password,
                     onValueChange = passwordChanged,
                     placeholder = WrStrings.newPassword(),
@@ -321,8 +321,8 @@ fun NewPasswordScreen(
                     modifier = Modifier.testTag("onboarding.newPassword")
                 )
             }
-            WrV4Field(label = WrStrings.repeatPassword()) {
-                WrV4TextField(
+            WrField(label = WrStrings.repeatPassword()) {
+                WrTextField(
                     value = repeat,
                     onValueChange = repeatPasswordChanged,
                     placeholder = WrStrings.repeatPassword(),
@@ -334,14 +334,14 @@ fun NewPasswordScreen(
                 )
             }
             (reset as? ResultData.Error)?.let { error ->
-                WrV4ErrorText(error.exception?.message ?: WrStrings.unknownError())
+                WrErrorText(error.exception?.message ?: WrStrings.unknownError())
             }
         },
         footer = {
-            WrV4Button(
+            WrButton(
                 text = WrStrings.onboardingResetPasswordAction(),
                 onClick = submit,
-                kind = WrV4ButtonKind.PRIMARY,
+                kind = WrButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canReset || isLoading,
                 isLoading = isLoading,

@@ -473,11 +473,11 @@
   <string name="onboarding_sync_subtitle">你的文稿正在同步到此设备，其余内容到达前即可开始写作。</string>
   <string name="onboarding_sync_failed_title">同步未完成</string>
   <string name="onboarding_sync_failed_subtitle">打开文稿时会再次尝试。</string>
-  <string name="onboarding_show_password">显示密码</string>
   <string name="onboarding_requirement_met">已满足</string>
   <string name="onboarding_requirement_not_met">未满足</string>
-  <string name="onboarding_hide_password">隐藏密码</string>
   <plurals name="onboarding_workspace_documents">
     <item quantity="other">%1$s · %2$d 篇文档</item>
   </plurals>
+  <string name="show_password">显示密码</string>
+  <string name="hide_password">隐藏密码</string>
 </resources>

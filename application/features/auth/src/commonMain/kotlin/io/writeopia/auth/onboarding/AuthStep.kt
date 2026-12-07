@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import io.writeopia.commonui.v4.WrV4BrandMark
-import io.writeopia.commonui.v4.WrV4OnboardingScreen
-import io.writeopia.commonui.v4.WrV4TitleBlock
+import io.writeopia.designsystem.components.WrBrandMark
+import io.writeopia.designsystem.components.WrTitleBlock
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.resources.WrStrings
-import io.writeopia.theme.v4.WrV4
-import io.writeopia.theme.v4.WrV4Theme
+import io.writeopia.designsystem.WrTheme
 
 /**
  * One step of the open space (sign in, sign up, password recovery, email confirmation), in the
@@ -30,28 +28,28 @@ internal fun AuthStep(
     modifier: Modifier = Modifier,
     eyebrow: String = WrStrings.onboardingOpenSpace(),
     subtitle: String? = null,
-    width: androidx.compose.ui.unit.Dp = WrV4.size.formWidth,
+    width: androidx.compose.ui.unit.Dp = WrTheme.size.formWidth,
     content: @Composable ColumnScope.() -> Unit,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    WrV4Theme(darkTheme = darkTheme) {
-        WrV4OnboardingScreen(
+    WrTheme(darkTheme = darkTheme) {
+        OnboardingFrame(
             modifier = modifier,
             // The web has the browser's back, and the sign in is where it starts.
             back = back.takeUnless { LocalPlatform.current == PlatformType.WEB },
             backDescription = WrStrings.back(),
             width = width,
             content = {
-                WrV4BrandMark()
-                Spacer(Modifier.height(WrV4.space.s200 + WrV4.space.s50))
-                WrV4TitleBlock(
+                WrBrandMark()
+                Spacer(Modifier.height(WrTheme.space.s200 + WrTheme.space.s50))
+                WrTitleBlock(
                     eyebrow = eyebrow,
                     title = title,
                     subtitle = subtitle,
-                    eyebrowColor = WrV4.colors.accent,
+                    eyebrowColor = WrTheme.colors.accent,
                 )
-                Spacer(Modifier.height(WrV4.space.s300))
-                Column(verticalArrangement = Arrangement.spacedBy(WrV4.space.s200)) {
+                Spacer(Modifier.height(WrTheme.space.s300))
+                Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
                     content()
                 }
             },

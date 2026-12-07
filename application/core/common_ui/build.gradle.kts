@@ -65,12 +65,5 @@ kotlin {
                 //
             }
         }
-
-        val androidMain by getting {
-            dependencies {
-                // WindowCompat, for the system bars of the v4 onboarding.
-                implementation(libs.androidx.ktx)
-            }
-        }
     }
 }
