@@ -6,16 +6,22 @@ import io.writeopia.sdk.filter.DocumentFilter
 import io.writeopia.sdk.filter.DocumentFilterObject
 import io.writeopia.sdk.manager.DocumentTracker
 import io.writeopia.sdk.manager.DocumentUpdate
+import io.writeopia.sdk.manager.UnsupportedCommentConversationsException
 import io.writeopia.sdk.model.document.DocumentInfo
 import io.writeopia.sdk.model.story.LastEdit
 import io.writeopia.sdk.model.story.StoryState
+import io.writeopia.sdk.models.comment.Comment
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.models.id.GenerateId
+import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -23,7 +29,7 @@ import kotlin.time.ExperimentalTime
 class OnUpdateDocumentTracker(
     private val documentUpdate: DocumentUpdate,
     private val documentFilter: DocumentFilter = DocumentFilterObject,
-    private val onStoryStepUpdate: suspend (StoryStep, Double) -> Unit = { _, _ -> },
+    private val onStoryStepUpdate: suspend (StoryStep, String) -> Unit = { _, _ -> },
     private val onDocumentUpdate: suspend (Document) -> Unit = {}
 ) : DocumentTracker {
 
@@ -31,19 +37,146 @@ class OnUpdateDocumentTracker(
         documentEditionFlow: Flow<Pair<StoryState, DocumentInfo>>,
         workspaceIdFlow: Flow<String>,
     ) {
+        val commentFreeDocumentEditionFlow = documentEditionFlow.onEach { (storyState, _) ->
+            val hasCommentSpans = storyState.stories.values.any { story ->
+                story.spans.any { span -> span.span == Span.COMMENT }
+            }
+            if (hasCommentSpans) {
+                throw UnsupportedCommentConversationsException(
+                    "Comment-bearing documents require the comment-aware saveOnStoryChanges overload."
+                )
+            }
+        }
+
+        saveOnStoryChanges(
+            commentFreeDocumentEditionFlow,
+            workspaceIdFlow,
+            MutableStateFlow(emptyMap()),
+        )
+    }
+
+    override suspend fun saveOnStoryChanges(
+        documentEditionFlow: Flow<Pair<StoryState, DocumentInfo>>,
+        workspaceIdFlow: Flow<String>,
+        commentConversationsFlow: StateFlow<Map<String, List<Comment>>>,
+    ) {
+        saveOnStoryChanges(
+            documentEditionFlow,
+            workspaceIdFlow,
+            commentConversationsFlow,
+            MutableStateFlow(emptySet()),
+        )
+    }
+
+    override suspend fun saveOnStoryChanges(
+        documentEditionFlow: Flow<Pair<StoryState, DocumentInfo>>,
+        workspaceIdFlow: Flow<String>,
+        commentConversationsFlow: StateFlow<Map<String, List<Comment>>>,
+        documentTagIdsFlow: StateFlow<Set<String>>,
+    ) {
+        var previousCommentConversations: Map<String, List<Comment>>? = null
+        var previousTagIds: Set<String>? = null
+
+        fun fullDocument(
+            storyState: StoryState,
+            documentInfo: DocumentInfo,
+            workspaceId: String,
+            commentConversations: Map<String, List<Comment>>,
+            tagIds: Set<String>,
+        ): Document {
+            val stories = storyState.stories.filter { (_, story) -> !story.ephemeral }
+            val titleFromContent = stories.values
+                .firstOrNull { storyStep -> storyStep.type == StoryTypes.TITLE.type }
+                ?.text
+
+            return Document(
+                id = documentInfo.id,
+                title = titleFromContent ?: documentInfo.title,
+                content = documentFilter.removeTypesFromDocument(stories),
+                createdAt = documentInfo.createdAt,
+                lastUpdatedAt = Clock.System.now(),
+                lastSyncedAt = documentInfo.lastSyncedAt,
+                workspaceId = workspaceId,
+                parentId = documentInfo.parentId,
+                icon = documentInfo.icon,
+                isLocked = documentInfo.isLocked,
+                favorite = documentInfo.isFavorite,
+                commentConversations = commentConversations,
+                tagIds = tagIds,
+            )
+        }
+
+        /**
+         * The document as the metadata saves write it: without content, the title taken from the
+         * content, the time of this edit, and the rest of the info as it is. The favorite goes
+         * too: the row is replaced whole, so leaving it out would unmark the document (the sync
+         * would then mark it again from the backend, and it would flicker in the favorites).
+         */
+        fun metadataDocument(
+            storyState: StoryState,
+            documentInfo: DocumentInfo,
+            workspaceId: String,
+        ): Document {
+            val titleFromContent = storyState.stories.values
+                .firstOrNull { storyStep -> storyStep.type == StoryTypes.TITLE.type }
+                ?.text
+
+            return Document(
+                id = documentInfo.id,
+                title = titleFromContent ?: documentInfo.title,
+                createdAt = documentInfo.createdAt,
+                lastUpdatedAt = Clock.System.now(),
+                lastSyncedAt = documentInfo.lastSyncedAt,
+                workspaceId = workspaceId,
+                parentId = documentInfo.parentId,
+                icon = documentInfo.icon,
+                isLocked = documentInfo.isLocked,
+                favorite = documentInfo.isFavorite,
+            )
+        }
+
         combine(
             documentEditionFlow,
-            workspaceIdFlow
-        ) { (storyState, documentInfo), workspaceId ->
-            Triple(storyState, documentInfo, workspaceId)
-        }.collect { (storyState, documentInfo, workspaceId) ->
+            workspaceIdFlow,
+            commentConversationsFlow,
+            documentTagIdsFlow,
+        ) { documentEdition, workspaceId, commentConversations, tagIds ->
+            TrackedEdition(documentEdition, workspaceId, commentConversations, tagIds)
+        }.collect { (documentEdition, workspaceId, commentConversations, tagIds) ->
+            val (storyState, documentInfo) = documentEdition
+            val commentsChanged = previousCommentConversations?.let { previous ->
+                previous != commentConversations
+            } ?: false
+            previousCommentConversations = commentConversations
+
+            // Tags and comments are metadata outside the story: a change to them is saved whole,
+            // which also bumps lastUpdatedAt so the sync sends the document.
+            val tagsChanged = previousTagIds?.let { previous -> previous != tagIds } ?: false
+            previousTagIds = tagIds
+
+            if (commentsChanged || tagsChanged) {
+                withContext(NonCancellable) {
+                    val document = fullDocument(
+                        storyState,
+                        documentInfo,
+                        workspaceId,
+                        commentConversations,
+                        tagIds,
+                    )
+                    documentUpdate.saveDocument(document)
+                    onDocumentUpdate(document)
+                }
+                return@collect
+            }
+
             when (val lastEdit = storyState.lastEdit) {
                 is LastEdit.LineEdition -> {
                     if (lastEdit.storyStep.ephemeral) return@collect
 
                     documentUpdate.saveStoryStep(
                         storyStep = lastEdit.storyStep.copy(
-                            localId = GenerateId.generate()
+                            localId = GenerateId.generate(),
+                            lastUpdatedAt = nowMillis()
                         ),
                         position = lastEdit.position,
                         documentId = documentInfo.id,
@@ -51,82 +184,29 @@ class OnUpdateDocumentTracker(
 
                     onStoryStepUpdate(lastEdit.storyStep, lastEdit.position)
 
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values
-                        .firstOrNull { storyStep ->
-                            // Todo: Change the type of change to allow different types. The client code should decide what is a title
-                            // It is also interesting to inv
-                            storyStep.type == StoryTypes.TITLE.type
-                        }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked,
-                        )
-                    )
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
                 }
 
                 LastEdit.Nothing -> {}
 
                 LastEdit.Whole -> withContext(NonCancellable) {
-                    val stories = storyState.stories.filter { (_, story) -> !story.ephemeral }
-                    val titleFromContent = stories.values
-                        .firstOrNull { storyStep ->
-                            // Todo: Change the type of change to allow different types. The client code should decide what is a title
-                            // It is also interesting to inv
-                            storyStep.type == StoryTypes.TITLE.type
-                        }?.text
-
-                    val document = Document(
-                        id = documentInfo.id,
-                        title = titleFromContent ?: documentInfo.title,
-                        content = documentFilter.removeTypesFromDocument(stories),
-                        createdAt = documentInfo.createdAt,
-                        lastUpdatedAt = Clock.System.now(),
-                        lastSyncedAt = documentInfo.lastSyncedAt,
-                        workspaceId = workspaceId,
-                        parentId = documentInfo.parentId,
-                        icon = documentInfo.icon,
-                        isLocked = documentInfo.isLocked
+                    val document = fullDocument(
+                        storyState,
+                        documentInfo,
+                        workspaceId,
+                        commentConversations,
+                        tagIds,
                     )
-
                     documentUpdate.saveDocument(document)
                     onDocumentUpdate(document)
                 }
 
                 is LastEdit.InfoEdition -> withContext(NonCancellable) {
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values.firstOrNull { storyStep ->
-                        // Todo: Change the type of change to allow different types. The client code should decide what is a title
-                        // It is also interesting to inv
-                        storyStep.type == StoryTypes.TITLE.type
-                    }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked
-                        ),
-                    )
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
 
                     if (!lastEdit.storyStep.ephemeral) {
                         documentUpdate.saveStoryStep(
-                            storyStep = lastEdit.storyStep,
+                            storyStep = lastEdit.storyStep.copy(lastUpdatedAt = nowMillis()),
                             position = lastEdit.position,
                             documentId = documentInfo.id
                         )
@@ -136,27 +216,7 @@ class OnUpdateDocumentTracker(
                 }
 
                 LastEdit.Metadata -> withContext(NonCancellable) {
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values.firstOrNull { storyStep ->
-                        // Todo: Change the type of change to allow different types. The client code should decide what is a title
-                        // It is also interesting to inv
-                        storyStep.type == StoryTypes.TITLE.type
-                    }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked,
-                            favorite = documentInfo.isFavorite
-                        )
-                    )
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
                 }
 
                 is LastEdit.LineBreakEdition -> {
@@ -165,30 +225,12 @@ class OnUpdateDocumentTracker(
 
                     if (!originalStep.second.ephemeral && !newStep.second.ephemeral) {
                         documentUpdate.saveStorySteps(
-                            steps = listOf(originalStep, newStep),
+                            steps = listOf(originalStep, newStep).stamped(),
                             documentId = documentInfo.id
                         )
                     }
 
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values
-                        .firstOrNull { storyStep ->
-                            storyStep.type == StoryTypes.TITLE.type
-                        }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked
-                        )
-                    )
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
                 }
 
                 is LastEdit.BulkEdition -> withContext(NonCancellable) {
@@ -196,30 +238,12 @@ class OnUpdateDocumentTracker(
 
                     if (nonEphemeralSteps.isNotEmpty()) {
                         documentUpdate.saveStorySteps(
-                            steps = nonEphemeralSteps,
+                            steps = nonEphemeralSteps.stamped(),
                             documentId = documentInfo.id
                         )
                     }
 
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values
-                        .firstOrNull { storyStep ->
-                            storyStep.type == StoryTypes.TITLE.type
-                        }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked
-                        )
-                    )
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
                 }
 
                 is LastEdit.DeleteEdition -> withContext(NonCancellable) {
@@ -228,25 +252,7 @@ class OnUpdateDocumentTracker(
                         documentId = documentInfo.id
                     )
 
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values
-                        .firstOrNull { storyStep ->
-                            storyStep.type == StoryTypes.TITLE.type
-                        }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked
-                        )
-                    )
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
                 }
 
                 is LastEdit.EraseEdition -> withContext(NonCancellable) {
@@ -260,30 +266,12 @@ class OnUpdateDocumentTracker(
                     val (dbPos, updatedStep) = lastEdit.updatedStep
                     if (!updatedStep.ephemeral) {
                         documentUpdate.saveStorySteps(
-                            steps = listOf(dbPos to updatedStep),
+                            steps = listOf(dbPos to updatedStep.copy(lastUpdatedAt = nowMillis())),
                             documentId = documentInfo.id
                         )
                     }
 
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values
-                        .firstOrNull { storyStep ->
-                            storyStep.type == StoryTypes.TITLE.type
-                        }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked
-                        )
-                    )
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
                 }
 
                 is LastEdit.BulkDeleteEdition -> withContext(NonCancellable) {
@@ -294,27 +282,37 @@ class OnUpdateDocumentTracker(
                         )
                     }
 
-                    val stories = storyState.stories
-                    val titleFromContent = stories.values
-                        .firstOrNull { storyStep ->
-                            storyStep.type == StoryTypes.TITLE.type
-                        }?.text
-
-                    documentUpdate.saveDocumentMetadata(
-                        Document(
-                            id = documentInfo.id,
-                            title = titleFromContent ?: documentInfo.title,
-                            createdAt = documentInfo.createdAt,
-                            lastUpdatedAt = Clock.System.now(),
-                            lastSyncedAt = documentInfo.lastSyncedAt,
-                            workspaceId = workspaceId,
-                            parentId = documentInfo.parentId,
-                            icon = documentInfo.icon,
-                            isLocked = documentInfo.isLocked
+                    // What the deletion changed: the neighbours, or the steps that took the
+                    // place of the deleted ones (an accepted AI answer, say).
+                    val updatedSteps = lastEdit.updatedSteps.filter { (_, step) -> !step.ephemeral }
+                    if (updatedSteps.isNotEmpty()) {
+                        documentUpdate.saveStorySteps(
+                            steps = updatedSteps.stamped(),
+                            documentId = documentInfo.id
                         )
-                    )
+                    }
+
+                    documentUpdate.saveDocumentMetadata(metadataDocument(storyState, documentInfo, workspaceId))
                 }
             }
         }
     }
 }
+
+private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
+/**
+ * The steps as edited now. The time goes with them to the database, so the sync can tell the
+ * steps changed since it last sent the document from the rest.
+ */
+private fun List<Pair<String, StoryStep>>.stamped(): List<Pair<String, StoryStep>> {
+    val now = nowMillis()
+    return map { (position, step) -> position to step.copy(lastUpdatedAt = now) }
+}
+
+private data class TrackedEdition(
+    val documentEdition: Pair<StoryState, DocumentInfo>,
+    val workspaceId: String,
+    val commentConversations: Map<String, List<Comment>>,
+    val tagIds: Set<String>,
+)

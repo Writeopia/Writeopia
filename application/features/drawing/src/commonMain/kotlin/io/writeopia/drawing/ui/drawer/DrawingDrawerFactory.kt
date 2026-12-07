@@ -16,12 +16,14 @@ object DrawingDrawerFactory {
      * This should be merged with other drawers when setting up the WriteopiaEditor.
      */
     fun createDrawingDrawers(
-        onDrawingClick: (StoryStep, Double) -> Unit,
+        onDrawingClick: (StoryStep, String) -> Unit,
         onDelete: (Action.DeleteStory) -> Unit,
         drawConfig: DrawConfig,
-        onSelected: (Boolean, Double) -> Unit = { _, _ -> },
+        onSelected: (Boolean, String) -> Unit = { _, _ -> },
         onDragStart: () -> Unit = {},
         onDragStop: () -> Unit = {},
+        onOptionsClick: ((StoryStep, String) -> Unit)? = null,
+        convertingIds: () -> Set<String> = { emptySet() },
     ): Map<Int, StoryStepDrawer> {
         return mapOf(
             StoryTypes.DRAWING.type.number to DrawingPreviewDrawer(
@@ -30,7 +32,9 @@ object DrawingDrawerFactory {
                 drawConfig = drawConfig,
                 onSelected = onSelected,
                 onDragStart = onDragStart,
-                onDragStop = onDragStop
+                onDragStop = onDragStop,
+                onOptionsClick = onOptionsClick,
+                convertingIds = convertingIds
             )
         )
     }

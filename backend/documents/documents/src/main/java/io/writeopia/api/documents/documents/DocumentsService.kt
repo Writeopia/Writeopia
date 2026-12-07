@@ -2,27 +2,35 @@
 
 package io.writeopia.api.documents.documents
 
+import io.writeopia.sdk.utils.iterables.Rank
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import io.writeopia.sdk.serialization.json.SendDocumentsRequest
+import io.writeopia.api.documents.documents.repository.SyncEventType
 import io.writeopia.api.documents.documents.repository.addUserFavorite
 import io.writeopia.api.documents.documents.repository.createSyncEvent
 import io.writeopia.api.documents.documents.repository.deleteDocumentsByFolderId
-import io.writeopia.api.documents.documents.repository.documentsDiffByFolder
-import io.writeopia.api.documents.documents.repository.documentsDiffByWorkspace
 import io.writeopia.api.documents.documents.repository.deleteDocumentsByIds
 import io.writeopia.api.documents.documents.repository.deleteFolder
-import io.writeopia.api.documents.documents.repository.deleteStoryStepById
 import io.writeopia.api.documents.documents.repository.deleteStoryStepsByIds
+import io.writeopia.api.documents.documents.repository.storyStepTombstones
+import io.writeopia.api.documents.documents.repository.storyStepDocumentIds
+import io.writeopia.api.documents.documents.repository.deleteStoryStepsByIdsForWorkspace
+import io.writeopia.databse.tombstone.StoryStepTombstoneStore
+import io.writeopia.sdk.serialization.data.StoryStepTombstoneApi
+import io.writeopia.api.documents.documents.repository.documentsDiffByFolder
+import io.writeopia.api.documents.documents.repository.documentsDiffByWorkspace
 import io.writeopia.api.documents.documents.repository.getDocumentById
+import io.writeopia.api.documents.documents.repository.getDocumentByTitle
+import io.writeopia.api.documents.documents.repository.getDocumentWithContentById
 import io.writeopia.api.documents.documents.repository.getFolderById
 import io.writeopia.api.documents.documents.repository.getFoldersByParentId
 import io.writeopia.api.documents.documents.repository.getIdsByParentId
 import io.writeopia.api.documents.documents.repository.getPublishedDocumentById
 import io.writeopia.api.documents.documents.repository.getStoryStepById
+import io.writeopia.api.documents.documents.repository.getStoryStepDocumentId
 import io.writeopia.api.documents.documents.repository.getStoryStepsAfterTime
 import io.writeopia.api.documents.documents.repository.getUserFavoriteDocumentIds
 import io.writeopia.api.documents.documents.repository.isDocumentPublished
@@ -30,19 +38,23 @@ import io.writeopia.api.documents.documents.repository.isUserFavorite
 import io.writeopia.api.documents.documents.repository.moveDocumentToFolder
 import io.writeopia.api.documents.documents.repository.moveFolderToFolder
 import io.writeopia.api.documents.documents.repository.removeUserFavorite
-import io.writeopia.api.documents.documents.repository.getDocumentByTitle
-import io.writeopia.api.documents.documents.repository.getDocumentWithContentById
 import io.writeopia.api.documents.documents.repository.saveDocument
+import io.writeopia.api.documents.documents.repository.saveDocumentTag
 import io.writeopia.api.documents.documents.repository.saveFolder
 import io.writeopia.api.documents.documents.repository.setDocumentPublished
-import io.writeopia.api.documents.documents.repository.SyncEventType
 import io.writeopia.api.documents.documents.repository.updateDocumentTitle
+import io.writeopia.api.documents.documents.repository.touchDocument
 import io.writeopia.api.documents.documents.repository.upsertStoryStep
+import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
+import io.writeopia.api.embeddings.DocumentPlainText
 import io.writeopia.api.documents.search.SearchDocument
+import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.connection.ResultData
+import io.writeopia.connection.logger
 import io.writeopia.connection.Urls
 import io.writeopia.connection.wrWebClient
 import io.writeopia.sdk.models.document.Document
+import io.writeopia.sdk.models.document.DocumentTag
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.id.GenerateId
@@ -51,11 +63,12 @@ import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.serialization.extensions.toApi
 import io.writeopia.sdk.serialization.extensions.toModel
+import io.writeopia.sdk.serialization.json.SendDocumentsRequest
 import io.writeopia.sdk.serialization.request.DocumentSyncInfo
+import io.writeopia.sdk.serialization.request.LinkCardDescriptionRequest
 import io.writeopia.sdk.serialization.request.StoryStepSyncRequest
 import io.writeopia.sdk.serialization.response.StoryStepSyncResponse
 import io.writeopia.sdk.serialization.response.UnsyncedDocumentInfo
-import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -66,22 +79,117 @@ object DocumentsService {
         documents: List<Document>,
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend,
-        useAi: Boolean
+        useAi: Boolean,
+        embeddingService: DocumentEmbeddingService? = null
     ): Boolean {
         documents.forEach { document ->
+            // Where the document was before, so a save that also moves it refreshes both folders.
+            val previousParentId = embeddingService?.let {
+                writeopiaDb.getDocumentById(document.id, workspaceId)?.parentId
+            }
             writeopiaDb.saveDocument(document)
+            // The steps travel through the step sync, so what was sent may carry none: the
+            // document is embedded as stored.
+            val stored = embeddingService?.let { writeopiaDb.getDocumentWithContentById(document.id, workspaceId) }
+            embeddingService?.onDocumentSaved(stored ?: document, previousParentId, writeopiaDb)
         }
 
         return if (useAi) sendToAiHub(documents, workspaceId) else true
     }
 
+    /**
+     * Deletes the steps a device removed and keeps their tombstones, so the other devices learn
+     * of the deletion and no save brings the steps back. Only the steps of the workspace's
+     * documents are touched; the documents are stamped as changed so the next folder diffs of
+     * the other devices list them.
+     */
+    suspend fun deleteStorySteps(
+        tombstones: List<StoryStepTombstoneApi>,
+        workspaceId: String,
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null,
+    ) {
+        if (tombstones.isEmpty()) return
+
+        val now = Clock.System.now().toEpochMilliseconds()
+        val stepIds = tombstones.map { tombstone -> tombstone.stepId }.distinct()
+
+        // The document a step is in, as stored; the client's word for the ones already gone.
+        val storedDocumentIds = writeopiaDb.storyStepDocumentIds(stepIds)
+        val documentIds = tombstones.associate { tombstone ->
+            tombstone.stepId to (storedDocumentIds[tombstone.stepId] ?: tombstone.documentId)
+        }
+        // Only the documents of this workspace: a tombstone for another workspace's step is noise.
+        val ownedDocumentIds = documentIds.values.distinct()
+            .filter { documentId -> writeopiaDb.getDocumentById(documentId, workspaceId) != null }
+            .toSet()
+        val owned = stepIds.filter { stepId -> documentIds.getValue(stepId) in ownedDocumentIds }
+        if (owned.isEmpty()) return
+
+        val tombstones = writeopiaDb.storyStepTombstones()
+        val alreadyTombstoned = tombstones.tombstonedAmong(owned, workspaceId)
+
+        writeopiaDb.deleteStoryStepsByIdsForWorkspace(owned, workspaceId)
+        tombstones.insertAll(
+            owned.filter { stepId -> stepId !in alreadyTombstoned }.map { stepId ->
+                StoryStepTombstoneStore.Tombstone(
+                    stepId = stepId,
+                    documentId = documentIds.getValue(stepId),
+                    workspaceId = workspaceId,
+                    deletedAt = now
+                )
+            }
+        )
+
+        // Only the documents that lost a step now: a deletion told twice changes nothing.
+        owned.filter { stepId -> stepId in storedDocumentIds }
+            .map { stepId -> documentIds.getValue(stepId) }
+            .distinct()
+            .forEach { documentId ->
+                val currentUpdatedAt = writeopiaDb.getDocumentById(documentId, workspaceId)
+                    ?.lastUpdatedAt
+                    ?.toEpochMilliseconds()
+                    ?: 0L
+                writeopiaDb.touchDocument(
+                    documentId = documentId,
+                    lastUpdatedAt = maxOf(currentUpdatedAt, now),
+                    lastSynced = now
+                )
+                embeddingService?.embedDocumentIfNeeded(documentId, workspaceId, writeopiaDb)
+            }
+    }
+
+    /** The ids of the steps deleted in [workspaceId] after [since] (epoch milliseconds). */
+    fun deletedStoryStepIds(workspaceId: String, since: Long, writeopiaDb: WriteopiaDbBackend): List<String> =
+        writeopiaDb.storyStepTombstones().deletedSince(workspaceId, since)
+
+    /**
+     * Stores folders sent by a client. Folders deleted earlier (tombstoned) are dropped
+     * rather than recreated: a device that still holds a stale copy must not bring a
+     * folder back for everyone else.
+     */
     suspend fun receiveFolders(
         folders: List<Folder>,
         writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
     ): Boolean {
-        folders.forEach { folder -> writeopiaDb.saveFolder(folder) }
+        val tombstoned = writeopiaDb.saveFolder(*folders.toTypedArray())
+
+        if (tombstoned.isNotEmpty()) {
+            logger.info("Ignored ${tombstoned.size} tombstoned folder(s) sent by client: $tombstoned")
+        }
+
+        if (embeddingService != null) {
+            folders.filter { folder -> folder.id !in tombstoned && !folder.deleted }
+                .forEach { folder -> embeddingService.onFolderSaved(folder, writeopiaDb) }
+        }
 
         return true
+    }
+
+    /** Upserts the tags a client sends; clients decide conflicts, the backend keeps the last write. */
+    fun receiveDocumentTags(tags: List<DocumentTag>, writeopiaDb: WriteopiaDbBackend) {
+        tags.forEach { tag -> writeopiaDb.saveDocumentTag(tag) }
     }
 
     suspend fun search(
@@ -112,12 +220,37 @@ object DocumentsService {
         writeopiaDb: WriteopiaDbBackend
     ): Folder? = writeopiaDb.getFolderById(id, workspaceId)
 
+    /**
+     * The folders from the root down to [id] (included), for the breadcrumb of a folder. Empty
+     * when the folder doesn't exist. A broken parent link ends the path where it stops resolving.
+     */
+    suspend fun getFolderPath(
+        id: String,
+        workspaceId: String,
+        writeopiaDb: WriteopiaDbBackend
+    ): List<Folder> {
+        val path = ArrayDeque<Folder>()
+        val visited = mutableSetOf<String>()
+        var current = writeopiaDb.getFolderById(id, workspaceId)
+
+        // The visited set guards against a cycle in corrupted parent links.
+        while (current != null && visited.add(current.id)) {
+            path.addFirst(current)
+            current = current.parentId
+                .takeIf { parentId -> parentId != Folder.ROOT_PATH }
+                ?.let { parentId -> writeopiaDb.getFolderById(parentId, workspaceId) }
+        }
+
+        return path
+    }
+
     suspend fun createFolder(
         parentFolderId: String,
         title: String,
         workspaceId: String,
         icon: MenuItem.Icon? = null,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
     ): Folder {
         val now = Clock.System.now()
         val folder = Folder(
@@ -132,6 +265,7 @@ object DocumentsService {
         )
 
         writeopiaDb.saveFolder(folder)
+        embeddingService?.onFolderSaved(folder, writeopiaDb)
         return folder
     }
 
@@ -141,7 +275,8 @@ object DocumentsService {
         title: String?,
         icon: MenuItem.Icon?,
         favorite: Boolean?,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
     ): Folder? {
         val existingFolder = writeopiaDb.getFolderById(folderId, workspaceId) ?: return null
 
@@ -153,14 +288,14 @@ object DocumentsService {
         )
 
         writeopiaDb.saveFolder(updatedFolder)
+        if (updatedFolder.title != existingFolder.title) embeddingService?.onFolderSaved(updatedFolder, writeopiaDb)
         return updatedFolder
     }
 
-    suspend fun upsertDocument(
+    fun upsertDocument(
         document: Document,
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend,
-        useAi: Boolean
     ): Document {
         val documentWithWorkspace = document.copy(
             workspaceId = workspaceId,
@@ -170,18 +305,31 @@ object DocumentsService {
 
         writeopiaDb.saveDocument(documentWithWorkspace)
 
-        if (useAi) {
-            sendToAiHub(listOf(documentWithWorkspace), workspaceId)
-        }
-
         return documentWithWorkspace
+    }
+
+    /** [upsertDocument], then the document's embedding and the folders it is in (or left). */
+    suspend fun upsertDocument(
+        document: Document,
+        workspaceId: String,
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService?
+    ): Document {
+        val previousParentId = embeddingService?.let {
+            writeopiaDb.getDocumentById(document.id, workspaceId)?.parentId
+        }
+        val saved = upsertDocument(document, workspaceId, writeopiaDb)
+        embeddingService?.onDocumentSaved(saved, previousParentId, writeopiaDb)
+
+        return saved
     }
 
     suspend fun cloneDocuments(
         documentIds: List<String>,
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend,
-        useAi: Boolean
+        useAi: Boolean,
+        embeddingService: DocumentEmbeddingService? = null
     ): List<Document> {
         val now = Clock.System.now()
         val clonedDocuments = mutableListOf<Document>()
@@ -209,6 +357,7 @@ object DocumentsService {
             )
 
             writeopiaDb.saveDocument(clonedDocument)
+            embeddingService?.onDocumentSaved(clonedDocument, null, writeopiaDb)
             clonedDocuments.add(clonedDocument)
         }
 
@@ -236,17 +385,37 @@ object DocumentsService {
         folderId: String,
         workspaceId: String,
         userId: String,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
+    ) {
+        val parentId = embeddingService?.let { writeopiaDb.getFolderById(folderId, workspaceId)?.parentId }
+        val deletedFolderIds = mutableListOf<String>()
+        val deletedDocumentIds = mutableListOf<String>()
+
+        deleteFolderTree(folderId, workspaceId, userId, writeopiaDb, deletedFolderIds, deletedDocumentIds)
+
+        embeddingService?.onFolderDeleted(deletedFolderIds, deletedDocumentIds, parentId, workspaceId, writeopiaDb)
+    }
+
+    private suspend fun deleteFolderTree(
+        folderId: String,
+        workspaceId: String,
+        userId: String,
+        writeopiaDb: WriteopiaDbBackend,
+        deletedFolderIds: MutableList<String>,
+        deletedDocumentIds: MutableList<String>
     ) {
         val childFolders = writeopiaDb.getFoldersByParentId(folderId)
 
         // Recursively delete all child folders
         childFolders.forEach { childFolder ->
-            deleteFolder(childFolder.id, workspaceId, userId, writeopiaDb)
+            deleteFolderTree(childFolder.id, workspaceId, userId, writeopiaDb, deletedFolderIds, deletedDocumentIds)
         }
 
         // Get document IDs in this folder before deleting them
         val documentIds = writeopiaDb.getIdsByParentId(folderId)
+        deletedDocumentIds.addAll(documentIds)
+        deletedFolderIds.add(folderId)
 
         // Create DELETE_DOCUMENT events for all documents in this folder
         documentIds.forEach { documentId ->
@@ -277,8 +446,14 @@ object DocumentsService {
         documentIds: List<String>,
         workspaceId: String,
         userId: String,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
     ) {
+        // The folders the documents leave, read before they are gone.
+        val parentIds = embeddingService?.let {
+            documentIds.mapNotNull { documentId -> writeopiaDb.getDocumentById(documentId, workspaceId)?.parentId }
+        } ?: emptyList()
+
         // Create DELETE_DOCUMENT events for all documents
         documentIds.forEach { documentId ->
             writeopiaDb.createSyncEvent(
@@ -290,6 +465,7 @@ object DocumentsService {
         }
 
         writeopiaDb.deleteDocumentsByIds(documentIds)
+        embeddingService?.onDocumentsDeleted(documentIds, parentIds, workspaceId, writeopiaDb)
     }
 
     suspend fun favoriteDocument(
@@ -330,7 +506,8 @@ object DocumentsService {
         targetParentId: String,
         workspaceId: String,
         userId: String,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
     ): Boolean {
         // Prevent moving a folder into itself
         if (folderId == targetParentId) {
@@ -359,6 +536,8 @@ object DocumentsService {
             newParentId = targetParentId
         )
 
+        embeddingService?.onFolderMoved(oldParentId, targetParentId, workspaceId, writeopiaDb)
+
         return true
     }
 
@@ -371,7 +550,8 @@ object DocumentsService {
         targetParentId: String,
         workspaceId: String,
         userId: String,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
     ): Boolean {
         // Get current document to find old parent
         val currentDocument = writeopiaDb.getDocumentById(documentId, workspaceId)
@@ -391,6 +571,8 @@ object DocumentsService {
             oldParentId = oldParentId,
             newParentId = targetParentId
         )
+
+        embeddingService?.onDocumentMoved(oldParentId, targetParentId, workspaceId, writeopiaDb)
 
         return true
     }
@@ -518,7 +700,8 @@ object DocumentsService {
         documentId: String,
         workspaceId: String,
         request: StoryStepSyncRequest,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingService: DocumentEmbeddingService? = null
     ): StoryStepSyncResponse {
         val serverTimestamp = Clock.System.now().toEpochMilliseconds()
 
@@ -558,8 +741,14 @@ object DocumentsService {
         val clientUpdatedStepIds = mutableSetOf<String>()
         var updatedTitle: String? = null
 
+        // A step deleted at some point never comes back, whatever a device still holds.
+        val tombstones = writeopiaDb.storyStepTombstones()
+        val tombstoned = tombstones.tombstonedAmong(request.changes.map { change -> change.storyStep.id }, workspaceId)
+
         // Process client changes
         for (change in request.changes) {
+            if (change.storyStep.id in tombstoned) continue
+
             val clientStep = change.storyStep.toModel()
             val clientTimestamp = change.storyStep.lastUpdatedAt ?: 0L
             val serverStepTimestamp = serverStepTimestamps[clientStep.id]
@@ -589,31 +778,153 @@ object DocumentsService {
             }
         }
 
-        // Process deletions
+        // Process deletions: only steps of this document (a client may send any id), and only
+        // if the step wasn't updated on the server after the client's last sync.
+        val stepsOfThisDocument = writeopiaDb.storyStepDocumentIds(request.deletions)
+            .filterValues { owner -> owner == documentId }
+            .keys
         val deletionsToApply = request.deletions.filter { deletionId ->
-            // Only delete if the step wasn't updated on the server after client's last sync
             val serverStepTimestamp = serverStepTimestamps[deletionId]
-            serverStepTimestamp == null || serverStepTimestamp <= request.lastSyncTimestamp
+            deletionId in stepsOfThisDocument &&
+                (serverStepTimestamp == null || serverStepTimestamp <= request.lastSyncTimestamp)
         }
 
         if (deletionsToApply.isNotEmpty()) {
-            writeopiaDb.deleteStoryStepsByIds(deletionsToApply)
+            writeopiaDb.deleteStoryStepsByIdsForWorkspace(deletionsToApply, workspaceId)
+            // Kept so the other devices delete them too, and nothing brings them back.
+            tombstones.insert(deletionsToApply, documentId, workspaceId, serverTimestamp)
         }
 
-        // Get deletions that happened on server (steps that existed before but are now gone)
-        // For now, we track deletions via the request - in a real system you might have a deletions table
-        val serverDeletedIds = emptyList<String>()
+        // Steps alone don't change the document row: without this, the folder diffs of the
+        // other devices (filtered by last_synced) never listed a document edited this way.
+        if (clientUpdatedStepIds.isNotEmpty() || deletionsToApply.isNotEmpty()) {
+            val currentUpdatedAt = writeopiaDb.getDocumentById(documentId, workspaceId)
+                ?.lastUpdatedAt
+                ?.toEpochMilliseconds()
+                ?: 0L
+            writeopiaDb.touchDocument(
+                documentId = documentId,
+                lastUpdatedAt = maxOf(currentUpdatedAt, request.requestTimestamp),
+                lastSynced = serverTimestamp
+            )
+        }
+
+        // The steps of the document deleted elsewhere since the client's last sync.
+        val serverDeletedIds = tombstones.deletedSinceForDocument(documentId, request.lastSyncTimestamp)
+            .filter { stepId -> stepId !in deletionsToApply }
 
         // Return server steps that were updated after client's lastSync, excluding client's changes
         val stepsToReturn = serverUpdatedSteps
             .filter { (_, step) -> step.id !in clientUpdatedStepIds }
             .map { (position, step) -> step.toApi(position) }
 
+        // The document is embedded again only after a big change; the service decides.
+        embeddingService?.embedDocumentIfNeeded(documentId, workspaceId, writeopiaDb)
+
         return StoryStepSyncResponse(
             serverTimestamp = serverTimestamp,
             updatedSteps = stepsToReturn,
             deletedIds = serverDeletedIds
         )
+    }
+
+    /**
+     * What came of describing a link card.
+     */
+    sealed class LinkCardDescriptionResult {
+        /** The card as saved, with the description as its text. */
+        data class Success(val position: String, val storyStep: StoryStep) : LinkCardDescriptionResult()
+
+        /**
+         * The request does not carry a link card with a web address, or its card belongs to
+         * another document (maps to HTTP 400).
+         */
+        data class InvalidRequest(val message: String) : LinkCardDescriptionResult()
+
+        /** The AI answered nothing usable (maps to HTTP 502). */
+        data class Error(val message: String) : LinkCardDescriptionResult()
+    }
+
+    /**
+     * Describes the page of a link card with the AI and saves the description as the card's
+     * text, before answering, so the client gets it from its next sync.
+     *
+     * The card is the one in the database with the request's id, when the sync already
+     * delivered it; otherwise the request's card is saved at the request's position. The saved
+     * card is stamped with the request's timestamp, like a sync would, so the client's later
+     * edits of the card win over it and a sync from that time on returns it.
+     *
+     * @param describe Answers with the description of the page at the given address, or null.
+     */
+    suspend fun describeLinkCard(
+        documentId: String,
+        workspaceId: String,
+        request: LinkCardDescriptionRequest,
+        describe: suspend (url: String) -> String?,
+        writeopiaDb: WriteopiaDbBackend
+    ): LinkCardDescriptionResult {
+        val requestedStep = request.storyStep.toModel()
+        val url = requestedStep.url?.trim().orEmpty()
+
+        if (requestedStep.type.number != StoryTypes.LINK_CARD.type.number) {
+            return LinkCardDescriptionResult.InvalidRequest("The story step is not a link card")
+        }
+
+        if (url.isBlank()) {
+            return LinkCardDescriptionResult.InvalidRequest("The link card has no address")
+        }
+
+        // The address goes into an AI prompt: only a web address of a sane length is accepted.
+        if (!LinkCardDescription.isWebAddress(url)) {
+            return LinkCardDescriptionResult.InvalidRequest("The link card address is not a web address")
+        }
+
+        // The card's id may only be reused inside this document; another document's step is
+        // not overwritten through it.
+        val stepDocumentId = writeopiaDb.getStoryStepDocumentId(requestedStep.id)
+        if (stepDocumentId != null && stepDocumentId != documentId) {
+            return LinkCardDescriptionResult.InvalidRequest("The story step belongs to another document")
+        }
+
+        val description = LinkCardDescription.tidy(describe(url))
+            ?: return LinkCardDescriptionResult.Error("The AI answered no description for $url")
+
+        if (writeopiaDb.getDocumentById(documentId, workspaceId) == null) {
+            val now = Clock.System.now()
+            writeopiaDb.saveDocument(
+                Document(
+                    id = documentId,
+                    title = "Untitled",
+                    content = emptyMap(),
+                    createdAt = now,
+                    lastUpdatedAt = now,
+                    lastSyncedAt = now,
+                    parentId = "root",
+                    workspaceId = workspaceId
+                )
+            )
+        }
+
+        // The synced card, when there is one, keeps its place: the client may have moved it.
+        val (position, storedStep) = writeopiaDb.getStoryStepById(requestedStep.id)
+            ?.takeIf { writeopiaDb.getStoryStepDocumentId(requestedStep.id) == documentId }
+            ?: (request.position to requestedStep)
+
+        val describedStep = storedStep.copy(
+            type = StoryTypes.LINK_CARD.type,
+            url = storedStep.url?.takeIf { it.isNotBlank() } ?: url,
+            text = description,
+            lastUpdatedAt = request.requestTimestamp
+        )
+
+        writeopiaDb.upsertStoryStep(
+            storyStep = describedStep,
+            position = position,
+            documentId = documentId,
+            lastUpdatedAt = request.requestTimestamp
+        )
+
+        return LinkCardDescriptionResult.Success(position, describedStep)
     }
 
     /**
@@ -725,7 +1036,7 @@ object DocumentsService {
         }
 
         // Extract text content from all documents
-        val combinedText = extractTextFromDocuments(documentsToProcess)
+        val combinedText = DocumentPlainText.promptText(documentsToProcess)
 
         if (combinedText.isBlank()) {
             return GenerateSummaryResult.InvalidRequest("No text content found in the provided documents")
@@ -779,43 +1090,12 @@ object DocumentsService {
     }
 
     /**
-     * Extracts text content from a list of documents.
-     * Concatenates text from title, message, check_item, unordered_list_item, and code_block types.
-     * Every document contributes at least its title to ensure all requested documents are represented.
-     */
-    private fun extractTextFromDocuments(documents: List<Document>): String {
-        val textTypes = setOf("title", "message", "check_item", "unordered_list_item", "code_block")
-        val textParts = mutableListOf<String>()
-
-        for (document in documents) {
-            val documentParts = mutableListOf<String>()
-
-            // Add document title as header
-            documentParts.add("# ${document.title}")
-
-            // Sort content by position and extract text
-            val sortedContent = document.content.entries.sortedBy { it.key }
-            for ((_, storyStep) in sortedContent) {
-                val text = storyStep.text
-                if (storyStep.type.name in textTypes && !text.isNullOrBlank()) {
-                    documentParts.add(text)
-                }
-            }
-
-            // Include all documents, even those with only a title
-            textParts.add(documentParts.joinToString("\n"))
-        }
-
-        return textParts.joinToString("\n\n---\n\n")
-    }
-
-    /**
      * Builds the content map for a summary document.
      * Creates TITLE, TEXT paragraphs, and LAST_SPACE StorySteps.
      */
-    private fun buildSummaryContent(title: String, summaryText: String): Map<Double, StoryStep> {
-        val content = mutableMapOf<Double, StoryStep>()
-        var position = 0.0
+    private fun buildSummaryContent(title: String, summaryText: String): Map<String, StoryStep> {
+        val content = mutableMapOf<String, StoryStep>()
+        var position = Rank.at(0)
 
         // Add TITLE StoryStep
         content[position] = StoryStep(
@@ -824,7 +1104,7 @@ object DocumentsService {
             type = StoryTypes.TITLE.type,
             text = title
         )
-        position += 1.0
+        position = Rank.after(position)
 
         // Split summary into paragraphs and create TEXT StorySteps
         val paragraphs = summaryText.split("\n\n").filter { it.isNotBlank() }
@@ -835,7 +1115,7 @@ object DocumentsService {
                 type = StoryTypes.TEXT.type,
                 text = paragraph.trim()
             )
-            position += 1.0
+            position = Rank.after(position)
         }
 
         // Add LAST_SPACE StoryStep

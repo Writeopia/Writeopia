@@ -16,7 +16,7 @@ import io.writeopia.sdk.serialization.data.StoryTypeApi
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
-fun StoryStep.toApi(position: Double): StoryStepApi =
+fun StoryStep.toApi(position: String): StoryStepApi =
     StoryStepApi(
         id = this.id,
         type = this.type.toApi(),
@@ -29,9 +29,10 @@ fun StoryStep.toApi(position: Double): StoryStepApi =
         tags = this.tags.mapTo(mutableSetOf()) { it.toApi() },
         spans = this.spans.mapTo(mutableSetOf()) { it.toApi() },
         decoration = this.decoration.toApi(),
-        position = this.dbPosition ?: position,
+        position = position,
         documentLink = this.documentLink?.toApi(),
-        lastUpdatedAt = this.lastUpdatedAt
+        lastUpdatedAt = this.lastUpdatedAt,
+        depth = StoryStep.clampDepth(this.depth)
     )
 
 fun StoryStepApi.toModel(): StoryStep =
@@ -50,7 +51,8 @@ fun StoryStepApi.toModel(): StoryStep =
         decoration = decoration.toModel(),
         documentLink = this.documentLink?.toModel(),
         dbPosition = position,
-        lastUpdatedAt = lastUpdatedAt
+        lastUpdatedAt = lastUpdatedAt,
+        depth = StoryStep.clampDepth(depth)
     )
 
 fun StoryType.toApi(): StoryTypeApi =
@@ -79,6 +81,8 @@ fun Document.toApi(): DocumentApi =
         id = id,
         title = title,
         content = content.map { (position, story) -> story.toApi(position) },
+        commentConversations = commentConversations.toApi(),
+        tagIds = tagIds.toList(),
         createdAt = createdAt.toEpochMilliseconds(),
         lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
         lastSyncedAt = lastSyncedAt?.toEpochMilliseconds(),
@@ -98,6 +102,8 @@ fun DocumentApi.toModel(): Document =
         content = content
             .sortedBy { it.position }
             .associate { story -> story.position to story.toModel() },
+        commentConversations = commentConversations.toCommentMap(),
+        tagIds = tagIds.toSet(),
         createdAt = Instant.fromEpochMilliseconds(createdAt),
         lastUpdatedAt = Instant.fromEpochMilliseconds(lastUpdatedAt),
         lastSyncedAt = lastSyncedAt?.let { Instant.fromEpochMilliseconds(it) },

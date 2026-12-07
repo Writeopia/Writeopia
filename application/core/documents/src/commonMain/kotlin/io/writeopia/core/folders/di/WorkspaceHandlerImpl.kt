@@ -2,6 +2,7 @@
 
 package io.writeopia.core.folders.di
 
+import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.auth.core.data.WorkspaceApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.auth.core.manager.WorkspaceHandler
@@ -9,16 +10,19 @@ import io.writeopia.core.folders.sync.ConfigFileWatcher
 import io.writeopia.core.folders.sync.WorkspaceSync
 import io.writeopia.models.interfaces.configuration.WorkspaceConfigRepository
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -40,6 +44,14 @@ class WorkspaceHandlerImpl(
 
     private lateinit var coroutineScope: CoroutineScope
 
+    private val _userSearchQuery = MutableStateFlow("")
+    override val userSearchQuery: StateFlow<String> = _userSearchQuery.asStateFlow()
+
+    private val _userSearchResults = MutableStateFlow<ResultData<List<SearchUserApi>>>(ResultData.Idle())
+    override val userSearchResults: StateFlow<ResultData<List<SearchUserApi>>> = _userSearchResults.asStateFlow()
+
+    private var shouldSearchUsers = true
+
     override fun initScope(coroutineScope: CoroutineScope) {
         this.coroutineScope = coroutineScope
 
@@ -51,18 +63,52 @@ class WorkspaceHandlerImpl(
                 }
             }
         }
-    }
 
-    private val _selectedWorkspaceId = MutableStateFlow<String?>(null)
-    override val selectedWorkspace: Flow<Workspace?> by lazy {
-        combine(_availableWorkspaces, _selectedWorkspaceId) { workspacesResult, selectedId ->
-            if (workspacesResult is ResultData.Complete) {
-                workspacesResult.data.firstOrNull { it.id == selectedId }
-            } else {
-                null
+        coroutineScope.launch {
+            _userSearchQuery.collectLatest { rawQuery ->
+                if (!shouldSearchUsers) return@collectLatest
+                val workspaceId = selectedWorkspaceId() ?: return@collectLatest
+                val query = rawQuery.trim().removePrefix("@")
+                if (query.length < 2) {
+                    _userSearchResults.value = ResultData.Idle()
+                    return@collectLatest
+                }
+
+                delay(300)
+                _userSearchResults.value = ResultData.Loading()
+                _userSearchResults.value = workspaceApi.searchUsers(
+                    workspaceId = workspaceId,
+                    usernameQuery = query,
+                    pageSize = 5
+                ).map { it.users }
             }
         }
     }
+
+    private val _selectedWorkspaceId = MutableStateFlow<String?>(null)
+
+    /**
+     * The workspace being managed. Until the user picks one, the first available workspace is
+     * selected, so the management screen never opens without a workspace.
+     */
+    override val selectedWorkspace: Flow<Workspace?> by lazy {
+        combine(_availableWorkspaces, _selectedWorkspaceId) { workspacesResult, selectedId ->
+            selectedWorkspaceOrFirst(workspacesResult, selectedId)
+        }
+    }
+
+    private fun selectedWorkspaceOrFirst(
+        workspacesResult: ResultData<List<Workspace>>,
+        selectedId: String?
+    ): Workspace? {
+        if (workspacesResult !is ResultData.Complete) return null
+        val workspaces = workspacesResult.data
+
+        return workspaces.firstOrNull { it.id == selectedId } ?: workspaces.firstOrNull()
+    }
+
+    private fun selectedWorkspaceId(): String? =
+        selectedWorkspaceOrFirst(_availableWorkspaces.value, _selectedWorkspaceId.value)?.id
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val usersOfSelectedWorkspace: Flow<ResultData<List<String>>> =
@@ -95,20 +141,28 @@ class WorkspaceHandlerImpl(
     override val exportWorkspaceState: StateFlow<ResultData<Unit>> = _exportWorkspaceState.asStateFlow()
 
     override fun loadAvailableWorkspaces() {
+        // A reload keeps showing the workspaces already loaded instead of a loading state.
+        if (_availableWorkspaces.value !is ResultData.Complete) {
+            _availableWorkspaces.value = ResultData.Loading()
+        }
+
         coroutineScope.launch {
-            val result = workspaceApi.getAvailableWorkspaces()
-            _availableWorkspaces.value = result
+            // The private space has no account, so there are no cloud workspaces to list and the
+            // backend isn't contacted at all.
+            _availableWorkspaces.value = if (authRepository.isLoggedIn()) {
+                workspaceApi.getAvailableWorkspaces()
+            } else {
+                ResultData.Complete(emptyList())
+            }
         }
     }
 
     override fun selectWorkspaceToManage(workspaceId: String) {
-        val currentSelected = _selectedWorkspaceId.value
+        shouldSearchUsers = false
+        _userSearchQuery.value = ""
+        _userSearchResults.value = ResultData.Idle()
 
-        if (currentSelected == workspaceId) {
-            _selectedWorkspaceId.value = null
-        } else {
-            _selectedWorkspaceId.value = workspaceId
-        }
+        _selectedWorkspaceId.value = workspaceId
     }
 
     override fun syncWorkspace() {
@@ -132,18 +186,39 @@ class WorkspaceHandlerImpl(
         }
     }
 
-    override fun addUserToWorkspace(userEmail: String) {
+    override fun addUserToWorkspace(username: String) {
+        val cleanUsername = username.trim().removePrefix("@")
+        if (cleanUsername.isBlank()) return
+
+        shouldSearchUsers = false
+        _userSearchQuery.value = ""
+        _userSearchResults.value = ResultData.Idle()
+
         coroutineScope.launch {
-            val workspaceId = _selectedWorkspaceId.value
+            val workspaceId = selectedWorkspaceId()
 
             if (workspaceId != null) {
-                val result = workspaceApi.addUserToWorkspace(workspaceId, userEmail)
+                val result = workspaceApi.addUserToWorkspace(workspaceId, cleanUsername)
 
                 if (result is ResultData.Complete) {
                     workspaceApi.refreshUsersInWorkspace(workspaceId)
                 }
             }
         }
+    }
+
+    override fun onUserSearchQueryChange(query: String) {
+        shouldSearchUsers = true
+        _userSearchQuery.value = query
+        if (query.trim().removePrefix("@").length < 2) {
+            _userSearchResults.value = ResultData.Idle()
+        }
+    }
+
+    override fun onUserSuggestionSelect(user: SearchUserApi) {
+        shouldSearchUsers = false
+        _userSearchQuery.value = user.username
+        _userSearchResults.value = ResultData.Idle()
     }
 
     override fun changeWorkspaceLocalPath(path: String) {
@@ -201,5 +276,15 @@ class WorkspaceHandlerImpl(
 
     override fun resetExportState() {
         _exportWorkspaceState.value = ResultData.Idle()
+    }
+
+    override fun clearWorkspaces() {
+        // Called on logout: without an account there are no cloud workspaces, so the list is
+        // known to be empty (the offline workspace) rather than not loaded yet.
+        _availableWorkspaces.value = ResultData.Complete(emptyList())
+        _selectedWorkspaceId.value = null
+        shouldSearchUsers = false
+        _userSearchQuery.value = ""
+        _userSearchResults.value = ResultData.Idle()
     }
 }

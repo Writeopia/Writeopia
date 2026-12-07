@@ -1,13 +1,17 @@
 package io.writeopia.core.folders.di
 
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
+import io.writeopia.app.dto.PaginatedUserSearchResponse
+import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.auth.core.data.WorkspaceApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.core.folders.sync.ConfigFileWatcher
 import io.writeopia.core.folders.sync.WorkspaceSync
 import io.writeopia.models.interfaces.configuration.WorkspaceConfigRepository
 import io.writeopia.sdk.models.user.WriteopiaUser
+import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -157,8 +162,6 @@ class WorkspaceHandlerImplTest {
                 savedPath = firstArg()
             }
             coEvery { loadWorkspacePath(any()) } answers { savedPath }
-            coEvery { isOnboarded() } returns true
-            coEvery { setOnboarded() } returns Unit
         }
         val handler = createHandler(
             configFileWatcher = fakeWatcher,
@@ -198,26 +201,127 @@ class WorkspaceHandlerImplTest {
         assertFalse(fakeWatcher.isWatching)
     }
 
+    @Test
+    fun `loadAvailableWorkspaces does not call the backend in the private space`() = runBlocking {
+        val workspaceApi = mockk<WorkspaceApi>()
+        val handler = createHandler(isLoggedIn = false, workspaceApi = workspaceApi)
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        testScope = scope
+        handler.initScope(scope)
+
+        handler.loadAvailableWorkspaces()
+        val result = handler.availableWorkspaces.first { it is ResultData.Complete }
+
+        assertEquals(ResultData.Complete(emptyList()), result)
+        coVerify(exactly = 0) { workspaceApi.getAvailableWorkspaces() }
+    }
+
+    @Test
+    fun `loadAvailableWorkspaces asks the backend when logged in`() = runBlocking {
+        val workspaces = listOf(Workspace.disconnectedWorkspace().copy(id = "cloud", name = "Cloud"))
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { getAvailableWorkspaces() } returns ResultData.Complete(workspaces)
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        testScope = scope
+        handler.initScope(scope)
+
+        handler.loadAvailableWorkspaces()
+        val result = handler.availableWorkspaces.first { it is ResultData.Complete }
+
+        assertEquals(ResultData.Complete(workspaces), result)
+    }
+
+    @Test
+    fun `the first workspace is selected until the user picks another one`() = runBlocking {
+        val first = Workspace.disconnectedWorkspace().copy(id = "ws1", name = "First")
+        val second = Workspace.disconnectedWorkspace().copy(id = "ws2", name = "Second")
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { getAvailableWorkspaces() } returns ResultData.Complete(listOf(first, second))
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        testScope = scope
+        handler.initScope(scope)
+
+        // Nothing is selected while the workspaces are not loaded yet.
+        assertEquals(null, handler.selectedWorkspace.first())
+
+        handler.loadAvailableWorkspaces()
+        handler.availableWorkspaces.first { it is ResultData.Complete }
+
+        assertEquals(first, handler.selectedWorkspace.first())
+
+        handler.selectWorkspaceToManage("ws2")
+        assertEquals(second, handler.selectedWorkspace.first())
+
+        // Selecting the current workspace again keeps it selected instead of clearing it.
+        handler.selectWorkspaceToManage("ws2")
+        assertEquals(second, handler.selectedWorkspace.first())
+    }
+
+    @Test
+    fun `onUserSearchQueryChange searches users and onUserSuggestionSelect updates query without re-searching`() = runBlocking {
+        val candidate = SearchUserApi(id = "u1", name = "Alice", username = "alice")
+        val workspace = Workspace.disconnectedWorkspace().copy(id = "ws1", name = "Team")
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { getAvailableWorkspaces() } returns ResultData.Complete(listOf(workspace))
+            coEvery {
+                searchUsers(workspaceId = "ws1", usernameQuery = "ali", pageSize = 5)
+            } returns ResultData.Complete(
+                PaginatedUserSearchResponse(
+                    users = listOf(candidate),
+                    page = 1,
+                    pageSize = 5,
+                    hasNextPage = false,
+                )
+            )
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        testScope = scope
+        handler.initScope(scope)
+
+        // The search runs in the selected workspace, which has to be among the loaded ones.
+        handler.loadAvailableWorkspaces()
+        handler.availableWorkspaces.first { it is ResultData.Complete }
+        handler.selectWorkspaceToManage("ws1")
+        handler.onUserSearchQueryChange("@ali")
+
+        val searchResult = handler.userSearchResults.first { it is ResultData.Complete }
+        assertEquals(ResultData.Complete(listOf(candidate)), searchResult)
+
+        // Selecting a suggestion sets the username and clears results without triggering another search
+        handler.onUserSuggestionSelect(candidate)
+        assertEquals("alice", handler.userSearchQuery.value)
+        assertTrue(handler.userSearchResults.value is ResultData.Idle)
+
+        delay(400)
+        coVerify(exactly = 1) { workspaceApi.searchUsers(any(), any(), any(), any()) }
+    }
+
     private fun createHandler(
         configFileWatcher: ConfigFileWatcher = FakeConfigFileWatcher(),
         workspaceConfigRepository: WorkspaceConfigRepository? = null,
-        savedPath: String? = null
+        savedPath: String? = null,
+        isLoggedIn: Boolean = false,
+        workspaceApi: WorkspaceApi = mockk(),
     ): WorkspaceHandlerImpl {
         val mockAuthRepo = mockk<AuthRepository> {
             coEvery { getUser() } returns WriteopiaUser.disconnectedUser()
             coEvery { getWorkspace() } returns Workspace.disconnectedWorkspace()
             coEvery { listenForUser() } returns MutableStateFlow(WriteopiaUser.disconnectedUser())
             coEvery { listenForWorkspace() } returns MutableStateFlow(Workspace.disconnectedWorkspace())
+            coEvery { isLoggedIn() } returns isLoggedIn
         }
 
-        val mockWorkspaceApi = mockk<WorkspaceApi>()
+        val mockWorkspaceApi = workspaceApi
         val mockWorkspaceSync = mockk<WorkspaceSync>()
 
         val mockConfigRepo = workspaceConfigRepository ?: mockk<WorkspaceConfigRepository> {
             coEvery { saveWorkspacePath(any(), any()) } returns Unit
             coEvery { loadWorkspacePath(any()) } returns savedPath
-            coEvery { isOnboarded() } returns true
-            coEvery { setOnboarded() } returns Unit
         }
 
         return WorkspaceHandlerImpl(

@@ -2,21 +2,69 @@ package io.writeopia.notemenu.viewmodel
 
 import io.writeopia.core.configuration.models.NotesArrangement
 import io.writeopia.notemenu.ui.dto.NotesUi
-import io.writeopia.onboarding.OnboardingState
+import io.writeopia.sdk.models.document.DocumentTag
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.files.ExternalFile
 import io.writeopia.sdk.models.sorting.OrderBy
 import io.writeopia.sdk.models.utils.ResultData
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 
 interface ChooseNoteViewModel : FolderController {
     val hasSelectedNotes: StateFlow<Boolean>
 
+    /** The folder shown (the root, a folder or the favorites), where the items can't be moved to. */
+    val currentFolderId: String
+
+    /**
+     * True while a folder or a published presentation is part of the selection: they can't be
+     * duplicated nor summarized.
+     */
+    val selectionHasFolders: StateFlow<Boolean>
+
     val userName: StateFlow<UserState<String>>
 
+    /** The name of the selected workspace, for the title of the root screen. Null until loaded. */
+    val workspaceName: StateFlow<String?>
+
+    /**
+     * Title of the folder currently being displayed. Null when in the root of the workspace.
+     */
+    val currentFolderTitle: StateFlow<String?>
+
+    /**
+     * The folder currently being displayed. Null when not inside a folder (root or favorites).
+     */
+    val currentFolder: StateFlow<Folder?>
+
+    /** The tag whose documents are displayed. Null everywhere but on a tag screen. */
+    val currentTag: StateFlow<DocumentTag?>
+
+    /**
+     * The folders from the root down to the one displayed, for the breadcrumb. Empty when not
+     * inside a folder (root or favorites).
+     */
+    val folderPath: StateFlow<List<Folder>>
+
     val documentsState: StateFlow<ResultData<NotesUi>>
+
+    /** Why the last unpublish failed; null when nothing to say. */
+    val presentationError: StateFlow<String?> get() = NO_ERROR
+
+    /** Takes a published presentation down: its link stops working for everyone. */
+    fun unpublishPresentation(id: String) {}
+
+    fun clearPresentationError() {}
+
+    /** Edits the texts of the presentations made by the cloud AI; null where there is no backend. */
+    val presentationEditor: PresentationEditor? get() = null
+
+    /** Opens the edit screen of a presentation. */
+    fun editPresentation(id: String, title: String) {
+        presentationEditor?.open(id, title)
+    }
 
     val menuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>>
 
@@ -36,8 +84,6 @@ interface ChooseNoteViewModel : FolderController {
 
     val titlesToDelete: StateFlow<List<String>>
 
-    val showOnboardingState: StateFlow<OnboardingState>
-
     val showAddMenuState: StateFlow<Boolean>
 
     val editFolderState: StateFlow<Folder?>
@@ -45,6 +91,9 @@ interface ChooseNoteViewModel : FolderController {
     val showAiOptionsState: StateFlow<Boolean>
 
     val showCreateFolderDialogState: StateFlow<Boolean>
+
+    /** Whether the folder is being synced with the backend right now. */
+    val isSyncingState: StateFlow<Boolean>
 
     //    fun requestDocuments(force: Boolean)
     fun handleMenuItemTap(id: String): Boolean
@@ -105,14 +154,6 @@ interface ChooseNoteViewModel : FolderController {
 
     fun cancelDeletion()
 
-    fun requestInitFlow(flow: () -> Unit)
-
-    fun hideOnboarding()
-
-    fun closeOnboardingPermanently()
-
-    fun completeOnboarding()
-
     fun syncFolderWithCloud()
 
     fun newFolder()
@@ -122,6 +163,12 @@ interface ChooseNoteViewModel : FolderController {
     fun hideCreateFolderDialog()
 
     fun createFolderWithDetails(name: String, icon: MenuItem.Icon?)
+
+    /** Every folder of the workspace, for the picker of where the selected items or a folder go. */
+    suspend fun workspaceFolders(): List<Folder>
+
+    /** Moves the folder [folderId] into [parentId]. */
+    fun moveFolder(folderId: String, parentId: String)
 }
 
 sealed interface UserState<T> {
@@ -192,3 +239,5 @@ fun StateFlow<NotesArrangement>.toNumberDesktop() =
             NotesArrangement.LIST -> 2
         }
     }
+
+private val NO_ERROR: StateFlow<String?> = MutableStateFlow(null)

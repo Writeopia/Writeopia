@@ -2,6 +2,7 @@
 
 package io.writeopia.notemenu.viewmodel
 
+import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.common.utils.icons.IconChange
 import io.writeopia.core.folders.api.DocumentsApi
@@ -15,10 +16,14 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -27,7 +32,12 @@ class FolderStateController private constructor(
     private val authRepository: AuthRepository,
     private val documentsApi: DocumentsApi,
 ) : FolderController {
-    private lateinit var coroutineScope: CoroutineScope
+    // The controller is shared by every notes screen, so it can't borrow a ViewModel scope: on
+    // mobile each folder screen has its own ViewModel and leaving the folder would cancel the
+    // scope, silently dropping every later folder change. The scope lives as long as the
+    // instance and is cancelled with it.
+    private val coroutineScope: CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var localUserId: String? = null
 
@@ -38,9 +48,10 @@ class FolderStateController private constructor(
     private val editingFolderMutable = MutableStateFlow<MenuItemUi.FolderUi?>(null)
     val editingFolderState = editingFolderMutable.asStateFlow()
 
-    fun initCoroutine(coroutineScope: CoroutineScope) {
-        this.coroutineScope = coroutineScope
-    }
+    // Bumped after a folder is saved locally. The folder lists only change when what's inside a
+    // folder changes, so screens showing a folder itself (its name, its icon) listen to this.
+    private val _folderChanges = MutableStateFlow(0L)
+    val folderChanges: StateFlow<Long> = _folderChanges.asStateFlow()
 
     override fun addFolder(parentId: String) {
         coroutineScope.launch(Dispatchers.Default) {
@@ -58,11 +69,12 @@ class FolderStateController private constructor(
         coroutineScope.launch(Dispatchers.Default) {
             val updatedFolder = folderEdit.copy(lastUpdatedAt = Clock.System.now())
             notesUseCase.updateFolder(updatedFolder)
+            _folderChanges.update { it + 1 }
             syncFolderToBackend(updatedFolder)
         }
     }
 
-    override fun deleteFolder(id: String) {
+    override fun deleteFolder(id: String, onDeleted: () -> Unit) {
         coroutineScope.launch(Dispatchers.Default) {
             val workspaceId = authRepository.getWorkspace()?.id
                 ?: Workspace.disconnectedWorkspace().id
@@ -70,6 +82,7 @@ class FolderStateController private constructor(
             // Soft delete locally first (optimistic delete - folder disappears from UI)
             notesUseCase.deleteFolderById(id, workspaceId)
             stopEditingFolder()
+            withContext(Dispatchers.Main) { onDeleted() }
 
             // Try to sync folder deletion to backend
             val syncSuccess = syncFolderDeletionToBackend(id)
@@ -137,33 +150,160 @@ class FolderStateController private constructor(
         editingFolderMutable.value = null
     }
 
+    private val _moveSelectionState = MutableStateFlow(false)
+    override val moveSelectionState: StateFlow<Boolean> = _moveSelectionState.asStateFlow()
+
+    override fun showMoveSelection() {
+        if (_selectedNotes.value.isNotEmpty()) {
+            _moveSelectionState.value = true
+        }
+    }
+
+    override fun hideMoveSelection() {
+        _moveSelectionState.value = false
+    }
+
+    override fun moveSelectionTo(parentId: String) {
+        val ids = _selectedNotes.value - parentId
+        _moveSelectionState.value = false
+        if (ids.isEmpty()) return
+
+        coroutineScope.launch(Dispatchers.Default) {
+            val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+            val moved = notesUseCase.moveItemsById(ids = ids, workspaceId = workspace.id, parentId = parentId)
+            _selectedNotes.value = emptySet()
+            _folderChanges.update { it + 1 }
+            sendMovesToBackend(moved, parentId, workspace)
+        }
+    }
+
+    /**
+     * Tells the backend about the moves right away, so it records the events. When it can't be
+     * reached, the moved items stay outdated locally and the next workspace sync sends them.
+     */
+    private suspend fun sendMovesToBackend(moved: List<MenuItem>, parentId: String, workspace: Workspace) {
+        moved.forEach { item ->
+            sendMoveToBackend(item.id, isFolder = item is Folder, parentId, workspace, item is PresentationMenuItem)
+        }
+    }
+
+    private suspend fun sendMoveToBackend(
+        id: String,
+        isFolder: Boolean,
+        parentId: String,
+        workspace: Workspace,
+        isPresentation: Boolean = false,
+    ) {
+        if (workspace.id == Workspace.disconnectedWorkspace().id) return
+        if (isPresentation) {
+            // Kept locally by the move; the sync sends it (and keeps it for later when offline).
+            notesUseCase.syncPresentations(workspace.id)
+            return
+        }
+
+        // Best effort: without the backend the item stays outdated locally and the next
+        // workspace sync sends it.
+        runCatching {
+            if (isFolder) {
+                documentsApi.moveFolder(id, parentId, workspace.id)
+            } else {
+                documentsApi.moveDocument(id, parentId, workspace.id)
+            }
+        }
+    }
+
+    private val _lastMoveState = MutableStateFlow<FolderMove?>(null)
+    override val lastMoveState: StateFlow<FolderMove?> = _lastMoveState.asStateFlow()
+
     override fun moveToFolder(menuItemUi: MenuItemUi, parentId: String) {
         if (menuItemUi.documentId != parentId) {
             coroutineScope.launch(Dispatchers.Default) {
-                if (_selectedNotes.value.isEmpty()) {
-                    moveItemToFolder(menuItemUi, parentId)
+                val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+                val movedItems = if (_selectedNotes.value.isEmpty()) {
+                    if (moveItemToFolder(menuItemUi, parentId)) {
+                        val isFolder = menuItemUi is MenuItemUi.FolderUi
+                        val isPresentation = menuItemUi is MenuItemUi.PresentationUi
+                        sendMoveToBackend(menuItemUi.documentId, isFolder, parentId, workspace, isPresentation)
+                        listOf(FolderMove.MovedItem(menuItemUi.documentId, isFolder, menuItemUi.parentId, isPresentation))
+                    } else {
+                        emptyList()
+                    }
+                } else if (isInsideAny(parentId, _selectedNotes.value - parentId)) {
+                    // A selected folder would go inside itself.
+                    emptyList()
                 } else {
-                    val workspace =
-                        authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+                    // Loaded before the move, so their parent is the folder they were in.
+                    val moved = notesUseCase.moveItemsById(
+                        ids = _selectedNotes.value,
+                        workspaceId = workspace.id,
+                        parentId = parentId
+                    )
+                    _selectedNotes.value = emptySet()
+                    _folderChanges.update { it + 1 }
+                    sendMovesToBackend(moved, parentId, workspace)
+                    moved.map { item ->
+                        FolderMove.MovedItem(item.id, item is Folder, item.parentId, item is PresentationMenuItem)
+                    }
+                }
 
-                    notesUseCase.moveItemsById(
-                        ids = selectedNotes.value,
-                        parentId,
-                        workspace.id
+                if (movedItems.isNotEmpty()) {
+                    _lastMoveState.value = FolderMove(
+                        itemTitle = menuItemUi.title,
+                        folderTitle = notesUseCase.getFolderById(parentId)?.title,
+                        items = movedItems
                     )
                 }
             }
         }
     }
 
-    private suspend fun moveItemToFolder(menuItemUi: MenuItemUi, parentId: String) {
+    override fun undoMove(move: FolderMove) {
+        // Only the current move is undone, and only once.
+        if (!_lastMoveState.compareAndSet(move, null)) return
+
+        coroutineScope.launch(Dispatchers.Default) {
+            val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+
+            move.items.groupBy { it.previousParentId }.forEach { (previousParentId, items) ->
+                notesUseCase.moveItemsById(
+                    ids = items.map { it.id },
+                    workspaceId = workspace.id,
+                    parentId = previousParentId
+                )
+                items.forEach { item ->
+                    sendMoveToBackend(item.id, item.isFolder, previousParentId, workspace, item.isPresentation)
+                }
+            }
+            _folderChanges.update { it + 1 }
+        }
+    }
+
+    override fun dismissMove(move: FolderMove) {
+        _lastMoveState.compareAndSet(move, null)
+    }
+
+    /** Whether [folderId] is one of [ids] or inside one of them, following its parents. */
+    private suspend fun isInsideAny(folderId: String, ids: Set<String>): Boolean {
+        val visited = mutableSetOf<String>()
+        var current: String? = folderId
+
+        while (current != null && current != Folder.ROOT_PATH && visited.add(current)) {
+            if (current in ids) return true
+            current = notesUseCase.getFolderById(current)?.parentId
+        }
+        return false
+    }
+
+    /** Moves the item; false when a folder would be moved into itself. */
+    private suspend fun moveItemToFolder(menuItemUi: MenuItemUi, parentId: String): Boolean {
         if (menuItemUi is MenuItemUi.FolderUi &&
             menuItemUi.anyNode { node -> node.id == parentId }
         ) {
-            return
+            return false
         }
 
         notesUseCase.moveItem(menuItemUi, parentId)
+        return true
     }
 
     override fun changeIcons(
@@ -183,6 +323,7 @@ class FolderStateController private constructor(
                             lastUpdatedAt = Clock.System.now()
                         )
                     }
+                    _folderChanges.update { it + 1 }
                     updatedFolder?.let { syncFolderToBackend(it) }
                 }
 
@@ -241,6 +382,8 @@ class FolderStateController private constructor(
     private fun clearSessionState() {
         _selectedNotes.value = emptySet()
         editingFolderMutable.value = null
+        _lastMoveState.value = null
         localUserId = null
+        coroutineScope.cancel()
     }
 }

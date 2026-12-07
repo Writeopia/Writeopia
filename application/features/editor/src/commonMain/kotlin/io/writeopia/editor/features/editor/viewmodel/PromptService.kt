@@ -1,143 +1,44 @@
 package io.writeopia.editor.features.editor.viewmodel
 
-import io.writeopia.LocalAiRepository
 import io.writeopia.sdk.model.action.Action
+import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.ui.manager.WriteopiaStateManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 
+/**
+ * Streams the answers of the AI into the document. The AI itself is whatever the user picked, so
+ * the callers only hand over the function that streams the answer of a prompt.
+ */
 object PromptService {
 
+    const val NO_AI_MESSAGE = "No AI is available. Pick one in the settings, or sign in to use the cloud AI."
+
+    /** Streams the answer about the text [targetMode] points to, right after it. */
     suspend fun documentPrompt(
-        userId: String,
         targetMode: AiTargetMode,
-        promptFn: (String, String, String) -> Flow<ResultData<String>>,
         writeopiaManager: WriteopiaStateManager,
-        localAiRepository: LocalAiRepository
+        streamFn: (String) -> Flow<ResultData<String>>,
     ) {
         val (text, position) = getTextAndPosition(targetMode, writeopiaManager)
 
         if (text == null) return
 
-        val url = localAiRepository.getConfiguredUrl(userId)?.trim()
-
-        if (url == null) {
-            writeopiaManager.changeStoryState(
-                Action.StoryStateChange(
-                    storyStep = StoryStep(
-                        type = StoryTypes.AI_ANSWER.type,
-                        text = "Local AI is not configured or not running."
-                    ),
-                    position = position,
-                )
-            )
-        } else {
-            val model = localAiRepository.getSelectedModel(userId)
-                ?: return
-
-            promptFn(model, text, url).handleStream(writeopiaManager, position)
-        }
+        streamFn(text).handleStream(writeopiaManager, position)
     }
 
-    suspend fun promptWithMode(
-        userId: String,
-        targetMode: AiTargetMode,
-        writeopiaManager: WriteopiaStateManager,
-        localAiRepository: LocalAiRepository
-    ) {
-        val (text, position) = getTextAndPosition(targetMode, writeopiaManager)
-        prompt(userId, text, writeopiaManager, localAiRepository, position)
-    }
-
-    private fun getTextAndPosition(
-        targetMode: AiTargetMode,
-        writeopiaManager: WriteopiaStateManager
-    ): Pair<String?, Double> {
-        val lastPos = writeopiaManager.lastPosition()
-        return when (targetMode) {
-            AiTargetMode.DOCUMENT -> {
-                val docText = writeopiaManager.getDocumentText()
-                val pos = writeopiaManager.getStory(lastPos)?.nextPosition ?: (lastPos + 1)
-                docText to pos
-            }
-            AiTargetMode.SELECTED_LINES -> {
-                val selText = writeopiaManager.getCurrentSelectionText()
-                val pos = writeopiaManager.positionAfterSelection()
-                    ?: writeopiaManager.getNextPosition()
-                    ?: writeopiaManager.getStory(lastPos)?.nextPosition
-                    ?: (lastPos + 1)
-                selText to pos
-            }
-            AiTargetMode.CURSOR -> {
-                val cursorText = writeopiaManager.getCurrentText()
-                val pos = writeopiaManager.getNextPosition()
-                    ?: writeopiaManager.getStory(lastPos)?.nextPosition
-                    ?: (lastPos + 1)
-                cursorText to pos
-            }
-        }
-    }
-
+    /** Streams the answer of [prompt] at [promptPosition], or after the cursor. */
     suspend fun prompt(
-        userId: String,
-        prompt: String?,
-        writeopiaManager: WriteopiaStateManager,
-        localAiRepository: LocalAiRepository,
-        promptPosition: Double? = null
-    ) {
-        val position = promptPosition ?: writeopiaManager.getNextPosition()
-
-        if (prompt != null && position != null) {
-            val url = localAiRepository.getConfiguredUrl(userId)?.trim()
-
-            if (url == null) {
-                writeopiaManager.changeStoryState(
-                    Action.StoryStateChange(
-                        storyStep = StoryStep(
-                            type = StoryTypes.AI_ANSWER.type,
-                            text = "Local AI is not configured or not running."
-                        ),
-                        position = position,
-                    )
-                )
-            } else {
-                val model = localAiRepository.getSelectedModel(userId) ?: return
-
-                localAiRepository.streamReply(model, prompt, url)
-                    .handleStream(writeopiaManager, position)
-            }
-        }
-    }
-
-    /**
-     * GenAI-compatible version of documentPrompt that only needs the prompt text.
-     * Used for cloud AI services where model/URL are configured server-side.
-     */
-    suspend fun documentPromptGenAi(
-        targetMode: AiTargetMode,
-        promptFn: (String) -> Flow<ResultData<String>>,
-        writeopiaManager: WriteopiaStateManager
-    ) {
-        val (text, position) = getTextAndPosition(targetMode, writeopiaManager)
-
-        if (text == null) return
-
-        promptFn(text).handleStream(writeopiaManager, position)
-    }
-
-    /**
-     * GenAI-compatible version of prompt that only needs the prompt text.
-     */
-    suspend fun promptGenAi(
         prompt: String?,
         writeopiaManager: WriteopiaStateManager,
         streamFn: (String) -> Flow<ResultData<String>>,
-        promptPosition: Double? = null
+        promptPosition: String? = null
     ) {
         val position = promptPosition ?: writeopiaManager.getNextPosition()
 
@@ -146,13 +47,83 @@ object PromptService {
         }
     }
 
+    /** Tells the user, in the document, that no AI could answer where [targetMode] points to. */
+    fun noAiAvailable(targetMode: AiTargetMode, writeopiaManager: WriteopiaStateManager) {
+        val (_, position) = getTextAndPosition(targetMode, writeopiaManager)
+        noAiAvailableAt(position, writeopiaManager)
+    }
+
+    fun noAiAvailableAt(position: String, writeopiaManager: WriteopiaStateManager) {
+        writeopiaManager.changeStoryState(
+            Action.StoryStateChange(
+                storyStep = StoryStep(type = StoryTypes.AI_ANSWER.type, text = NO_AI_MESSAGE),
+                position = position,
+            )
+        )
+    }
+
+    private fun getTextAndPosition(
+        targetMode: AiTargetMode,
+        writeopiaManager: WriteopiaStateManager
+    ): Pair<String?, String> {
+        val text = when (targetMode) {
+            AiTargetMode.DOCUMENT -> writeopiaManager.getDocumentText()
+            AiTargetMode.SELECTED_LINES -> writeopiaManager.getCurrentSelectionText()
+            AiTargetMode.CURSOR -> writeopiaManager.getCurrentText()
+        }
+
+        return text to answerPosition(targetMode, writeopiaManager)
+    }
+
+    /** Where an answer about the text [targetMode] points to goes: right after that text. */
+    internal fun answerPosition(targetMode: AiTargetMode, writeopiaManager: WriteopiaStateManager): String {
+        val lastPos = writeopiaManager.lastPosition()
+        val afterDocument = writeopiaManager.positionAfter(lastPos)
+
+        return when (targetMode) {
+            AiTargetMode.DOCUMENT -> afterDocument
+            AiTargetMode.SELECTED_LINES ->
+                writeopiaManager.positionAfterSelection()
+                    ?: writeopiaManager.getNextPosition()
+                    ?: afterDocument
+            AiTargetMode.CURSOR -> writeopiaManager.getNextPosition() ?: afterDocument
+        }
+    }
+
+    /** Streams [answer] into the document at [position]: a spinner first, then the text as it comes. */
+    internal suspend fun streamIntoDocument(
+        answer: Flow<ResultData<String>>,
+        writeopiaManager: WriteopiaStateManager,
+        position: String
+    ) {
+        answer.handleStream(writeopiaManager, position)
+    }
+
     private suspend fun Flow<ResultData<String>>.handleStream(
         writeopiaManager: WriteopiaStateManager,
-        position: Double
+        position: String
     ) {
+        // One step for the whole answer, rewritten at each chunk and ephemeral while the answer
+        // comes: nothing is saved nor synced until the stream ends, then the final text once.
+        val answerId = GenerateId.generate()
+        var text = ""
+        // Where the loading story went: at [position], or right before the story there.
+        var answerPosition = position
+
         this.onStart {
-            writeopiaManager.loadingAtPosition(position)
-        }.onCompletion {
+            answerPosition = writeopiaManager.loadingAtPosition(position)
+        }.onCompletion { cause ->
+            // Leaving the document cancels the stream: the answer is dropped, never saved.
+            if (cause is CancellationException) return@onCompletion
+            // An answer with nothing in it leaves no block behind, only the spinner goes.
+            if (text.isBlank()) {
+                writeopiaManager.removeAtPosition(answerPosition)
+                return@onCompletion
+            }
+            writeopiaManager.changeStoryState(
+                Action.StoryStateChange(storyStep = answerStep(answerId, text, ephemeral = false), position = answerPosition),
+                trackIt = false
+            )
             writeopiaManager.trackState()
         }.map { result ->
             when (result) {
@@ -163,16 +134,14 @@ object PromptService {
                 is ResultData.InProgress -> ""
             }
         }.collect { resultText ->
+            text = resultText
             writeopiaManager.changeStoryState(
-                Action.StoryStateChange(
-                    storyStep = StoryStep(
-                        type = StoryTypes.AI_ANSWER.type,
-                        text = resultText
-                    ),
-                    position = position,
-                ),
+                Action.StoryStateChange(storyStep = answerStep(answerId, text, ephemeral = true), position = answerPosition),
                 trackIt = false
             )
         }
     }
+
+    private fun answerStep(id: String, text: String, ephemeral: Boolean): StoryStep =
+        StoryStep(id = id, type = StoryTypes.AI_ANSWER.type, text = text, ephemeral = ephemeral)
 }

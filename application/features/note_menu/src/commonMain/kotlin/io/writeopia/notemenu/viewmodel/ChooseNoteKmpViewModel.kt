@@ -2,14 +2,19 @@
 
 package io.writeopia.notemenu.viewmodel
 
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.collectLatest
+import io.writeopia.sdk.utils.iterables.Rank
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
+import io.writeopia.ai.AiClients
 import io.writeopia.ai.task.AiTaskManager
 import io.writeopia.ai.task.AiTaskType
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.common.utils.DISCONNECTED_USER_ID
 import io.writeopia.common.utils.NotesNavigation
+import io.writeopia.core.folders.repository.tag.DocumentTagRepository
 import io.writeopia.common.utils.NotesNavigationType
 import io.writeopia.common.utils.file.FileUtils
 import io.writeopia.common.utils.file.SaveImage
@@ -18,11 +23,13 @@ import io.writeopia.core.configuration.models.NotesArrangement
 import io.writeopia.core.configuration.repository.ConfigurationRepository
 import io.writeopia.core.folders.api.DocumentsApi
 import io.writeopia.core.folders.repository.folder.NotesUseCase
+import io.writeopia.core.folders.sync.DocumentSyncService
 import io.writeopia.core.folders.sync.EventSync
 import io.writeopia.core.folders.sync.FolderSync
+import io.writeopia.core.folders.sync.SyncScope
+import io.writeopia.core.folders.sync.WorkspaceSync
 import io.writeopia.models.interfaces.configuration.WorkspaceConfigRepository
 import io.writeopia.notemenu.ui.dto.NotesUi
-import io.writeopia.onboarding.OnboardingState
 import io.writeopia.sdk.export.DocumentToJson
 import io.writeopia.sdk.export.DocumentToMarkdown
 import io.writeopia.sdk.export.DocumentToTxt
@@ -30,6 +37,7 @@ import io.writeopia.sdk.export.DocumentWriter
 import io.writeopia.sdk.import.json.WriteopiaJsonParser
 import io.writeopia.sdk.import.markdown.MarkdownToDocument
 import io.writeopia.sdk.models.document.Document
+import io.writeopia.sdk.models.document.DocumentTag
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.files.ExternalFile
@@ -42,6 +50,8 @@ import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
+import io.writeopia.core.presentations.api.WebPresentationsApi
+import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.sdk.preview.PreviewParser
 import io.writeopia.ui.keyboard.KeyboardEvent
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +63,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
@@ -67,30 +79,78 @@ internal class ChooseNoteKmpViewModel(
     private val notesConfig: ConfigurationRepository,
     private val authRepository: AuthRepository,
     private val documentsApi: DocumentsApi,
+    /** Sends the favorites changed here; what it can't send stays recorded for the sync. */
+    private val documentSyncService: DocumentSyncService,
     private val localAiRepository: LocalAiRepository? = null,
     private val selectionState: StateFlow<Boolean>,
     private val keyboardEventFlow: Flow<KeyboardEvent>,
     private val workspaceConfigRepository: WorkspaceConfigRepository,
     private val folderSync: FolderSync,
     private val eventSync: EventSync? = null,
+    /** Syncs the whole workspace when the screen opens; null falls back to [folderSync]. */
+    private val workspaceSync: WorkspaceSync? = null,
+    private val syncScope: SyncScope = SyncScope.WORKSPACE,
     private val folderController: FolderStateController = FolderStateController.singleton(
         notesUseCase,
         authRepository,
         documentsApi
     ),
     private val notesNavigation: NotesNavigation = NotesNavigation.Root,
+    /** Names the screen of a tag; null where the app has no tag catalogue. */
+    private val documentTagRepository: DocumentTagRepository? = null,
     private val previewParser: PreviewParser = PreviewParser(),
     private val documentToMarkdown: DocumentToMarkdown = DocumentToMarkdown,
     private val documentToTxt: DocumentToTxt = DocumentToTxt,
     private val documentToJson: DocumentToJson = DocumentToJson(),
     private val writeopiaJsonParser: WriteopiaJsonParser = WriteopiaJsonParser(),
     private val supportedImageFiles: Set<String> = setOf("jpg", "jpeg", "png"),
+    /** Picks the AI of the summaries: the one the user selected, local or cloud. */
+    private val aiClients: AiClients? = null,
+    /** Says when this app published or unpublished a presentation, to read them again. */
+    private val presentationChanges: Flow<Unit> = WebPresentationsApi.changes,
+    /** Reads and changes the texts of presentations; null where there is no backend. */
+    private val webPresentationsApi: WebPresentationsApi? = null,
+    private val documentsSummarizer: DocumentsSummarizer = DocumentsSummarizer(
+        notesUseCase = notesUseCase,
+        authRepository = authRepository,
+        documentsApi = documentsApi,
+        aiClients = aiClients,
+        documentToMarkdown = documentToMarkdown,
+    ),
 ) : ChooseNoteViewModel, ViewModel(), FolderController by folderController {
 
-    private val _showOnboardingState =
-        MutableStateFlow(OnboardingState.CONFIGURATION)
-    override val showOnboardingState: StateFlow<OnboardingState> =
-        _showOnboardingState.asStateFlow()
+    override val currentFolderId: String get() = notesNavigation.id
+
+    private val _presentationError = MutableStateFlow<String?>(null)
+    override val presentationError: StateFlow<String?> = _presentationError.asStateFlow()
+
+    override fun unpublishPresentation(id: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            notesUseCase.unpublishPresentations(setOf(id), getWorkspaceId()).onFailure { error ->
+                _presentationError.value = error.message
+            }
+        }
+    }
+
+    override fun clearPresentationError() {
+        _presentationError.value = null
+    }
+
+    override val presentationEditor: PresentationEditor? = webPresentationsApi?.let { api ->
+        PresentationEditor(viewModelScope, api, workspaceId = { getWorkspaceId() })
+    }
+
+    init {
+        // The local copy of the published presentations follows the backend: when the screen
+        // opens and whenever this app publishes or unpublishes one. Offline, the copy stays.
+        viewModelScope.launch(Dispatchers.Default) {
+            combine(authRepository.listenForWorkspace(), presentationChanges.onStart { emit(Unit) }) { workspace, _ ->
+                workspace
+            }.collectLatest { workspace ->
+                if (workspace.id != Workspace.disconnectedWorkspace().id) notesUseCase.syncPresentations(workspace.id)
+            }
+        }
+    }
 
     override val hasSelectedNotes: StateFlow<Boolean> by lazy {
         selectedNotes.map { selectedIds ->
@@ -98,8 +158,19 @@ internal class ChooseNoteKmpViewModel(
         }.stateIn(viewModelScope, SharingStarted.Lazily, false)
     }
 
+    override val selectionHasFolders: StateFlow<Boolean> by lazy {
+        combine(selectedNotes, menuItemsState) { selectedIds, items ->
+            (items as? ResultData.Complete<List<MenuItem>>)
+                ?.data
+                ?.any { item -> (item is Folder || item is PresentationMenuItem) && selectedIds.contains(item.id) }
+                ?: false
+        }.stateIn(viewModelScope, SharingStarted.Lazily, false)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    override val menuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>> by lazy {
+    // Null until the first listing arrives, so an empty folder is not told apart from one still
+    // loading by an empty map.
+    private val loadedMenuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>?> by lazy {
         authRepository.listenForUser()
             .flatMapLatest { user ->
                 notesUseCase.listenForMenuItemsPerFolderId(
@@ -107,20 +178,30 @@ internal class ChooseNoteKmpViewModel(
                     user.id,
                     getWorkspaceId()
                 )
-            }.stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
+            }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+    }
+
+    override val menuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>> by lazy {
+        loadedMenuItemsPerFolderId
+            .map { menuItems -> menuItems ?: emptyMap() }
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
     }
 
     override val menuItemsState: StateFlow<ResultData<List<MenuItem>>> by lazy {
         combine(
-            menuItemsPerFolderId,
+            // Stays loading until the items are read, so the empty folder message does not show
+            // while the screen opens.
+            loadedMenuItemsPerFolderId.filterNotNull(),
             authRepository.listenForWorkspace()
         ) { menuItems, workspace ->
             val pageItems = when (notesNavigation) {
-                NotesNavigation.Favorites -> menuItems.values.flatten().filter { it.favorite }
+                NotesNavigation.Favorites -> menuItems[NotesNavigation.Favorites.id]
 
                 is NotesNavigation.Folder -> menuItems[notesNavigation.id]
 
                 NotesNavigation.Root -> menuItems[Folder.ROOT_PATH]
+
+                is NotesNavigation.Tag -> menuItems[notesNavigation.id]
             }
 
             ResultData.Complete(pageItems ?: emptyList())
@@ -136,6 +217,62 @@ internal class ChooseNoteKmpViewModel(
                 user.name
             }
         }.stateIn(viewModelScope, SharingStarted.Lazily, UserState.Idle())
+    }
+
+    private val workspace: MutableStateFlow<Workspace?> = MutableStateFlow(null)
+
+    override val workspaceName: StateFlow<String?> by lazy {
+        workspace.map { workspace -> workspace?.name }
+            .stateIn(viewModelScope, SharingStarted.Lazily, null)
+    }
+
+    override val currentFolderTitle: StateFlow<String?> by lazy {
+        when (notesNavigation) {
+            NotesNavigation.Root -> MutableStateFlow(null)
+
+            NotesNavigation.Favorites -> MutableStateFlow("Favorites")
+
+            is NotesNavigation.Folder ->
+                currentFolder
+                    .map { folder -> folder?.title ?: "" }
+                    .stateIn(viewModelScope, SharingStarted.Lazily, "")
+
+            is NotesNavigation.Tag ->
+                currentTag
+                    .map { tag -> tag?.name ?: "" }
+                    .stateIn(viewModelScope, SharingStarted.Lazily, "")
+        }
+    }
+
+    override val currentTag: StateFlow<DocumentTag?> by lazy {
+        when (notesNavigation) {
+            is NotesNavigation.Tag ->
+                flow { emit(documentTagRepository?.getTagById(notesNavigation.id)) }
+                    .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+            else -> MutableStateFlow(null)
+        }
+    }
+
+    override val currentFolder: StateFlow<Folder?> by lazy {
+        when (notesNavigation) {
+            is NotesNavigation.Folder ->
+                combine(menuItemsPerFolderId, folderController.folderChanges) { _, _ ->
+                    notesUseCase.getFolderById(notesNavigation.id)
+                }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+            NotesNavigation.Root, NotesNavigation.Favorites, is NotesNavigation.Tag -> MutableStateFlow(null)
+        }
+    }
+
+    // The items listened to are only the contents of the folder shown, so the ancestors are
+    // looked up one by one from the current folder.
+    override val folderPath: StateFlow<List<Folder>> by lazy {
+        currentFolder
+            .map { folder ->
+                folder?.let { pathTo(it, notesUseCase::getFolderById) } ?: emptyList()
+            }
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -220,6 +357,9 @@ internal class ChooseNoteKmpViewModel(
     private val _showAddMenuState = MutableStateFlow(false)
     override val showAddMenuState: StateFlow<Boolean> = _showAddMenuState
 
+    private val _isSyncingState = MutableStateFlow(false)
+    override val isSyncingState: StateFlow<Boolean> = _isSyncingState
+
     private val _showAiOptionsState = MutableStateFlow(false)
     override val showAiOptionsState: StateFlow<Boolean> = _showAiOptionsState.asStateFlow()
 
@@ -243,20 +383,10 @@ internal class ChooseNoteKmpViewModel(
     }
 
     init {
-        folderController.initCoroutine(viewModelScope)
-
         viewModelScope.launch(Dispatchers.Default) {
             // Sync delete/move events from server before loading documents
             // This ensures local state reflects any deletions/moves from other devices
             syncEventsOnStartup()
-
-            val onboarded = notesConfig.isOnboarded()
-
-            _showOnboardingState.value = if (onboarded) {
-                OnboardingState.COMPLETE
-            } else {
-                OnboardingState.CONFIGURATION
-            }
 
             keyboardEventFlow.collect { event ->
                 when (event) {
@@ -276,6 +406,10 @@ internal class ChooseNoteKmpViewModel(
 
     override suspend fun requestUser() {
         try {
+            // Loaded with the user: the screen asks again on every visit, so the title follows
+            // a change of workspace.
+            workspace.value = authRepository.getWorkspace()
+
             user.value = if (authRepository.isLoggedIn()) {
                 val user = authRepository.getUser()
 
@@ -303,6 +437,19 @@ internal class ChooseNoteKmpViewModel(
 
     override fun showEditMenu() {
         _editState.value = true
+    }
+
+    override suspend fun workspaceFolders(): List<Folder> =
+        notesUseCase.loadFoldersForWorkspace(getWorkspaceId())
+
+    override fun moveFolder(folderId: String, parentId: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val folder = notesUseCase.getFolderById(folderId) ?: return@launch
+            if (folder.parentId == parentId) return@launch
+
+            // updateFolder also bumps lastUpdatedAt and syncs the folder to the backend.
+            folderController.updateFolder(folder.copy(parentId = parentId))
+        }
     }
 
     override fun cancelEditMenu() {
@@ -359,9 +506,17 @@ internal class ChooseNoteKmpViewModel(
 
             val documentIds = menuItems.filterIsInstance<Document>().map { it.id }
             val folderIds = menuItems.filterIsInstance<Folder>().map { it.id }
+            val presentationIds = menuItems.filterIsInstance<PresentationMenuItem>().map { it.id }.toSet()
+
+            // Deleting a published presentation unpublishes it: its link stops working.
+            if (presentationIds.isNotEmpty()) {
+                notesUseCase.unpublishPresentations(presentationIds, workspaceId).onFailure { error ->
+                    _presentationError.value = error.message
+                }
+            }
 
             // Soft delete locally first (optimistic delete - items disappear from UI)
-            notesUseCase.deleteNotes(selected, workspaceId)
+            notesUseCase.deleteNotes(selected - presentationIds, workspaceId)
             clearSelection()
             askToDelete.value = false
 
@@ -371,7 +526,7 @@ internal class ChooseNoteKmpViewModel(
             // If backend sync succeeded, hard delete locally
             // If sync failed, items remain soft-deleted and will be retried during EventSync
             if (syncSuccess) {
-                notesUseCase.hardDeleteNotes(selected, workspaceId)
+                notesUseCase.hardDeleteNotes(selected - presentationIds, workspaceId)
             }
         }
     }
@@ -443,97 +598,73 @@ internal class ChooseNoteKmpViewModel(
         )
     }
 
-    private suspend fun syncFavoriteToBackend(documentIds: Set<String>, favorite: Boolean) {
+    /**
+     * Sends the favorites changed here that the backend doesn't have yet. Only the workspace
+     * open now: the selection was made in the workspace listed when it was shown. What can't
+     * be sent stays recorded, and the next sync sends it.
+     */
+    private suspend fun sendPendingFavorites() {
         if (!authRepository.isLoggedIn()) return
         if (authRepository.getUser().tier != Tier.PREMIUM) return
 
         val workspace = authRepository.getWorkspace() ?: return
-        // Skip sync for offline/disconnected workspace
-        if (workspace.id == Workspace.disconnectedWorkspace().id) return
-
-        documentIds.forEach { documentId ->
-            documentsApi.favoriteDocument(
-                documentId = documentId,
-                favorite = favorite,
-                workspaceId = workspace.id
-            )
-        }
+        documentSyncService.sendPendingFavorites(workspace.id)
     }
 
     override fun favoriteSelectedNotes() {
         val selectedIds = selectedNotes.value
 
-        val allFavorites = (menuItemsState.value as? ResultData.Complete<List<MenuItem>>)
+        val selectedItems = (menuItemsState.value as? ResultData.Complete<List<MenuItem>>)
             ?.data
-            ?.filter { document -> selectedIds.contains(document.id) }
-            ?.all { document -> document.favorite }
-            ?: false
+            ?.filter { item -> selectedIds.contains(item.id) }
+        val allFavorites = selectedItems?.all { item -> item.favorite } ?: false
 
+        // The backend keeps the favorite documents per user, behind their own endpoint: the
+        // use case records the change, sent right away. A folder's favorite is part of the
+        // folder: the change makes it outdated, and the next sync sends it.
         viewModelScope.launch(Dispatchers.Default) {
+            val workspaceId = getWorkspaceId()
             if (allFavorites) {
-                notesUseCase.unFavoriteDocuments(selectedIds)
-                syncFavoriteToBackend(selectedIds, favorite = false)
+                notesUseCase.unFavoriteDocuments(selectedIds, workspaceId)
             } else {
-                notesUseCase.favoriteDocuments(selectedIds)
-                syncFavoriteToBackend(selectedIds, favorite = true)
+                notesUseCase.favoriteDocuments(selectedIds, workspaceId)
             }
+            sendPendingFavorites()
+            if (workspaceId != Workspace.disconnectedWorkspace().id) notesUseCase.syncPresentations(workspaceId)
         }
     }
 
     override fun summarizeDocuments() {
         if (!hasSelectedNotes.value) return
-        if (localAiRepository == null) return
 
         val selectedIds = selectedNotes.value.toList()
         val documentCount = selectedIds.size
-        cancelEditMenu()
+        val targetFolderId = when (notesNavigation.navigationType) {
+            NotesNavigationType.FOLDER -> notesNavigation.id
+            else -> Folder.ROOT_PATH
+        }
 
-        viewModelScope.launch {
+        hideAiOptions()
+        cancelEditMenu()
+        clearSelection()
+
+        viewModelScope.launch(Dispatchers.Default) {
             val workspaceId = getWorkspaceId()
             val userId = getUserId()
             val taskId = GenerateId.generate()
 
-            val documents = notesUseCase.loadDocumentsByIds(selectedIds, workspaceId)
-            val prompt = buildString {
-                documents.forEach { doc ->
-                    val documentMd = documentToMarkdown.parse(doc.content)
-
-                    appendLine("====================================================")
-                    appendLine(documentMd)
-                    appendLine("====================================================")
-                    appendLine()
-                }
-            }
-
+            // The summarizer picks the AI the user selected: local when configured, cloud otherwise.
             AiTaskManager.singleton().enqueueTask(
                 id = taskId,
                 type = AiTaskType.SUMMARIZATION,
                 description = "Summarizing $documentCount document${if (documentCount > 1) "s" else ""}"
             ) {
-                val aiPromptResultMd = PromptService.prompt(
-                    userId = userId,
-                    prompt = prompt,
-                    localAiRepository = localAiRepository,
-                    markdownResult = true
+                documentsSummarizer.summarize(
+                    documentIds = selectedIds,
+                    targetFolderId = targetFolderId,
+                    workspaceId = workspaceId,
+                    userId = userId
                 )
-
-                if (aiPromptResultMd == null) {
-                    Result.failure(Exception("AI response was empty"))
-                } else {
-                    val document = MarkdownToDocument.readMarkdown(
-                        markdownText = aiPromptResultMd,
-                        parentId = notesNavigation.id,
-                        workspaceId = workspaceId,
-                    )
-
-                    if (document == null) {
-                        Result.failure(Exception("Failed to parse AI response"))
-                    } else {
-                        notesUseCase.saveDocumentDb(document)
-                        syncDocumentsToBackend(listOf(document))
-                        Result.success(Unit)
-                    }
-                }
             }
         }
     }
@@ -634,36 +765,6 @@ internal class ChooseNoteKmpViewModel(
         askToDelete.value = false
     }
 
-    override fun requestInitFlow(flow: () -> Unit) {
-        val onboarding = _showOnboardingState.value
-
-        if (onboarding == OnboardingState.HIDDEN) {
-            _showOnboardingState.value = OnboardingState.CONFIGURATION
-        } else {
-            flow()
-        }
-    }
-
-    override fun hideOnboarding() {
-        _showOnboardingState.value = OnboardingState.HIDDEN
-    }
-
-    override fun completeOnboarding() {
-        viewModelScope.launch(Dispatchers.Default) {
-            notesConfig.setOnboarded()
-            _showOnboardingState.value = OnboardingState.CONGRATULATION
-            delay(3000)
-            _showOnboardingState.value = OnboardingState.COMPLETE
-        }
-    }
-
-    override fun closeOnboardingPermanently() {
-        viewModelScope.launch(Dispatchers.Default) {
-            notesConfig.setOnboarded()
-            _showOnboardingState.value = OnboardingState.COMPLETE
-        }
-    }
-
     override fun syncFolderWithCloud() {
         viewModelScope.launch(Dispatchers.Default) {
             // Refresh happens inside syncFolder
@@ -673,11 +774,28 @@ internal class ChooseNoteKmpViewModel(
                 authRepository.getUser().tier == Tier.PREMIUM &&
                 workspace != null
             ) {
-                folderSync.syncFolder(
-                    folderId = notesNavigation.id,
-                    workspaceId = workspace.id,
-                    orderBy = orderByState.value.type
-                )
+                _isSyncingState.value = true
+                try {
+                    // Apply deletions and moves made on other devices before pushing local
+                    // folders, so a folder deleted elsewhere is removed here instead of re-sent.
+                    eventSync?.syncEvents(workspace.id)
+
+                    // The whole workspace, not just this folder: the favorites and the tags
+                    // gather documents from every folder, so what changed elsewhere must come
+                    // wherever it is. The folder sync stays as the other choice.
+                    val workspaceSync = workspaceSync?.takeIf { syncScope == SyncScope.WORKSPACE }
+                    if (workspaceSync != null) {
+                        workspaceSync.syncWorkspace(workspace.id)
+                    } else {
+                        folderSync.syncFolder(
+                            folderId = notesNavigation.id,
+                            workspaceId = workspace.id,
+                            orderBy = orderByState.value.type
+                        )
+                    }
+                } finally {
+                    _isSyncingState.value = false
+                }
             }
         }
     }
@@ -809,8 +927,8 @@ internal class ChooseNoteKmpViewModel(
                     favorite = false,
                     title = "",
                     content = mapOf(
-                        0.0 to StoryStep(type = StoryTypes.TITLE.type, text = ""),
-                        1.0 to StoryStep(type = StoryTypes.IMAGE.type, path = path)
+                        Rank.at(0) to StoryStep(type = StoryTypes.TITLE.type, text = ""),
+                        Rank.at(1) to StoryStep(type = StoryTypes.IMAGE.type, path = path)
                     )
                 )
             }

@@ -26,8 +26,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Ktlint
         run: ./gradlew ktlintCheck
-  mac_app_build:
-    name: Mac App Build
+  linux_app_build:
+    name: Linux App Build
     runs-on: ubuntu-22.04
     env:
       isCI: "true"
@@ -41,10 +41,8 @@ jobs:
           java-version: '21'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-      - name: Generate signed mac app
-        run: ./gradlew packageReleaseDmg
-        env:
-          SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
+      - name: Generate linux app
+        run: ./gradlew packageReleaseDeb
   ui_jvm_tests:
     name: Jvm UI Compose tests
     runs-on: ubuntu-22.04
@@ -89,7 +87,7 @@ jobs:
     runs-on: ubuntu-22.04
     services:
       postgres:
-        image: postgres:latest
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -139,7 +137,8 @@ jobs:
         env:
           PGPASSWORD: postgres
       - name: Build debug
-        run: ./gradlew assembleDebug test
+        # The renderer's tests drive a real Chromium: they run in the backend job.
+        run: ./gradlew assembleDebug test -x :backend:micro:renderer:test
       - name: Upload test reports
         uses: actions/upload-artifact@v7
         if: always()
@@ -171,7 +170,7 @@ jobs:
     runs-on: ubuntu-22.04
     services:
       postgres:
-        image: postgres:latest
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -228,11 +227,17 @@ jobs:
           :backend:gateway:test
           :backend:core:ai:test
           :backend:core:auth:test
+          :backend:core:billing:test
+          :backend:core:locale:test
+          :backend:core:email:test
+          :backend:core:equation:test
           :backend:core:genai_service:test
           :backend:documents:documents:test
           :backend:editor:api_editor_socket:test
           :backend:micro:auth:test
+          :backend:micro:billing:test
           :backend:micro:media:test
+          :backend:micro:renderer:test
       - name: Upload test reports
         uses: actions/upload-artifact@v7
         if: always()
@@ -242,25 +247,6 @@ jobs:
             backend/**/build/reports/tests/
             backend/**/build/test-results/
           retention-days: 7
-  web_build:
-    name: Web - Build debug
-    runs-on: ubuntu-22.04
-    env:
-      isCI: "true"
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v7
-      - name: Set up JDK 21
-        uses: actions/setup-java@v6
-        with:
-          distribution: zulu
-          java-version: '21'
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-      - name: Build web debug
-        run: |
-          ./gradlew kotlinUpgradeYarnLock
-          ./gradlew jsBrowserDevelopmentWebpack
   test_docusaurus:
     name: Test docusaurus
     runs-on: ubuntu-latest
@@ -277,5 +263,194 @@ jobs:
       - name: Test build website
         working-directory: ./documentation/writeopia_docs
         run: npm run build
+  ios_native_changes:
+    name: iOS native - detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      ios: ${{ steps.filter.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            ios:
+              - 'iosAppNat/**'
+              - '.github/workflows/build-and-test.yml'
+  # The native app is checked by two jobs that run side by side: the Mac one runs the package
+  # tests on macOS and builds the Mac app; the iOS one runs the Editor and Features tests in the
+  # simulator and builds the iOS app. Each job shares one derived data folder between its steps,
+  # so Core and Editor compile once per platform instead of once per step.
+  ios_native_mac:
+    name: iOS native - macOS tests and Mac app
+    needs: ios_native_changes
+    # Skipped (which counts as passing) when the pull request doesn't touch the native app.
+    if: needs.ios_native_changes.outputs.ios == 'true'
+    # The app uses the iOS 26 SDK (Liquid Glass) and Swift 6.2 packages.
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: iosAppNat
+    env:
+      DERIVED_DATA: ${{ github.workspace }}/DerivedData
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
 
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
 
+      - name: Make the folder of the result bundles
+        run: mkdir -p "$RUNNER_TEMP/xcresults"
+
+      - name: Core package tests
+        working-directory: iosAppNat/Packages/Core
+        run: >-
+          xcodebuild test
+          -scheme Core-Package
+          -destination "platform=macOS"
+          -resultBundlePath "$RUNNER_TEMP/xcresults/Core-Package-macos.xcresult"
+          -derivedDataPath "$DERIVED_DATA"
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Editor package tests
+        working-directory: iosAppNat/Packages/Editor
+        run: >-
+          xcodebuild test
+          -scheme Editor-Package
+          -destination "platform=macOS"
+          -resultBundlePath "$RUNNER_TEMP/xcresults/Editor-Package-macos.xcresult"
+          -derivedDataPath "$DERIVED_DATA"
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Features package tests
+        working-directory: iosAppNat/Packages/Features
+        run: >-
+          xcodebuild test
+          -scheme Features-Package
+          -destination "platform=macOS"
+          -resultBundlePath "$RUNNER_TEMP/xcresults/Features-Package-macos.xcresult"
+          -derivedDataPath "$DERIVED_DATA"
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Mac app
+        run: >-
+          xcodebuild build
+          -project iosAppNat.xcodeproj
+          -scheme iosAppNat
+          -destination "platform=macOS"
+          -derivedDataPath "$DERIVED_DATA"
+          CODE_SIGNING_ALLOWED=NO
+
+      # The results of every package that ran, even after a failure: the failing tests with
+      # their messages in the job summary, and the result bundles as an artifact.
+      - name: Test results summary
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          shopt -s nullglob
+          python3 .github/scripts/xcresult_summary.py "$RUNNER_TEMP"/xcresults/*.xcresult
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results-native-macos
+          path: ${{ runner.temp }}/xcresults/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ios_native_ios:
+    name: iOS native - iOS tests and app
+    needs: ios_native_changes
+    if: needs.ios_native_changes.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: iosAppNat
+    env:
+      DERIVED_DATA: ${{ github.workspace }}/DerivedData
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Make the folder of the result bundles
+        run: mkdir -p "$RUNNER_TEMP/xcresults"
+
+      - name: Pick an iPhone simulator
+        id: simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          iphones = [
+              (runtime, device)
+              for runtime, items in devices.items() if "iOS" in runtime
+              for device in items if device["name"].startswith("iPhone")
+          ]
+          # The newest iOS runtime first.
+          iphones.sort(key=lambda item: [int(p) for p in item[0].split("iOS-")[-1].split("-") if p.isdigit()], reverse=True)
+          print(iphones[0][1]["udid"])
+          ')
+          echo "Using simulator $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          # Booting now, while the first build runs, saves the wait before the first test.
+          xcrun simctl boot "$UDID" || true
+
+      - name: Editor package tests
+        working-directory: iosAppNat/Packages/Editor
+        run: >-
+          xcodebuild test
+          -scheme Editor-Package
+          -destination "id=${{ steps.simulator.outputs.udid }}"
+          -resultBundlePath "$RUNNER_TEMP/xcresults/Editor-Package-ios.xcresult"
+          -derivedDataPath "$DERIVED_DATA"
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Features package tests
+        working-directory: iosAppNat/Packages/Features
+        run: >-
+          xcodebuild test
+          -scheme Features-Package
+          -destination "id=${{ steps.simulator.outputs.udid }}"
+          -resultBundlePath "$RUNNER_TEMP/xcresults/Features-Package-ios.xcresult"
+          -derivedDataPath "$DERIVED_DATA"
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Build app
+        run: >-
+          xcodebuild build
+          -project iosAppNat.xcodeproj
+          -scheme iosAppNat
+          -destination "id=${{ steps.simulator.outputs.udid }}"
+          -derivedDataPath "$DERIVED_DATA"
+          CODE_SIGNING_ALLOWED=NO
+
+      # The results of every package that ran, even after a failure: the failing tests with
+      # their messages in the job summary, and the result bundles as an artifact.
+      - name: Test results summary
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          shopt -s nullglob
+          python3 .github/scripts/xcresult_summary.py "$RUNNER_TEMP"/xcresults/*.xcresult
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results-native-ios
+          path: ${{ runner.temp }}/xcresults/
+          if-no-files-found: ignore
+          retention-days: 7

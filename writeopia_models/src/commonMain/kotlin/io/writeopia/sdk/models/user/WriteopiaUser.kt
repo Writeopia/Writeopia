@@ -6,6 +6,9 @@ data class WriteopiaUser(
     val name: String,
     val tier: Tier = Tier.FREE
 ) {
+    val isOnline: Boolean
+        get() = id != DISCONNECTED && id != NO_USER && name.isNotBlank()
+
     companion object {
         const val DISCONNECTED = "disconnected_user"
         const val NO_USER = "no_user"
@@ -25,4 +28,10 @@ enum class Tier {
             FREE -> "FREE"
             PREMIUM -> "PREMIUM"
         }
+
+    companion object {
+        /** Unknown values (and a missing tier) count as [FREE]. */
+        fun fromName(name: String?): Tier =
+            entries.find { it.name.equals(name, ignoreCase = true) } ?: FREE
+    }
 }

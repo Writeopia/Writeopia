@@ -16,6 +16,7 @@ import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 @Composable
 internal fun ChooseNoteScreen(
     isDarkTheme: Boolean,
+    folderId: String,
     chooseNoteViewModel: ChooseNoteViewModel,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -23,9 +24,15 @@ internal fun ChooseNoteScreen(
     newNote: () -> Unit,
     navigateToAccount: () -> Unit,
     navigateToNotes: (NotesNavigation) -> Unit,
+    navigateBack: () -> Unit,
     nestedScrollConnection: NestedScrollConnection? = null,
     isToolbarVisible: Boolean = true,
     navigationBar: @Composable () -> Unit,
+    isWideLayout: Boolean = false,
+    sideMenuContent: @Composable () -> Unit = {},
+    onCurrentFolderDeleted: () -> Unit = {},
+    navigateToAncestor: (NotesNavigation) -> Unit = navigateToNotes,
+    navigateToForceGraph: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val hasSelectedNotes by chooseNoteViewModel.hasSelectedNotes.collectAsState()
@@ -44,17 +51,24 @@ internal fun ChooseNoteScreen(
     }
 
     MobileChooseNoteScreen(
-        isDarkTheme,
-        chooseNoteViewModel,
+        isDarkTheme = isDarkTheme,
+        folderId = folderId,
+        chooseNoteViewModel = chooseNoteViewModel,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
         navigateToNote = navigateToNote,
         newNote = newNote,
         navigateToAccount = navigateToAccount,
         navigateToNotes = navigateToNotes,
+        navigateBack = navigateBack,
         nestedScrollConnection = nestedScrollConnection,
         isToolbarVisible = isToolbarVisible,
         navigationBar = navigationBar,
+        isWideLayout = isWideLayout,
+        sideMenuContent = sideMenuContent,
+        onCurrentFolderDeleted = onCurrentFolderDeleted,
+        navigateToAncestor = navigateToAncestor,
+        navigateToForceGraph = navigateToForceGraph,
         modifier = modifier,
     )
 }

@@ -31,11 +31,14 @@ import io.writeopia.common.utils.icons.all.EyeClosed
 import io.writeopia.common.utils.icons.all.FileDown
 import io.writeopia.common.utils.icons.all.FileMinus
 import io.writeopia.common.utils.icons.all.FileUp
+import io.writeopia.common.utils.icons.all.FolderInput
 import io.writeopia.common.utils.icons.all.FolderOpen
 import io.writeopia.common.utils.icons.all.FolderSync
 import io.writeopia.common.utils.icons.all.Heart
 import io.writeopia.common.utils.icons.all.House
 import io.writeopia.common.utils.icons.all.Image
+import io.writeopia.common.utils.icons.all.IndentDecrease
+import io.writeopia.common.utils.icons.all.IndentIncrease
 import io.writeopia.common.utils.icons.all.Italic
 import io.writeopia.common.utils.icons.all.LayoutGrid
 import io.writeopia.common.utils.icons.all.LayoutPanelLeft
@@ -48,10 +51,12 @@ import io.writeopia.common.utils.icons.all.Palette
 import io.writeopia.common.utils.icons.all.PencilLine
 import io.writeopia.common.utils.icons.all.Play
 import io.writeopia.common.utils.icons.all.Plus
+import io.writeopia.common.utils.icons.all.Minus
 import io.writeopia.common.utils.icons.all.Redo2
 import io.writeopia.common.utils.icons.all.Rows3
 import io.writeopia.common.utils.icons.all.Save
 import io.writeopia.common.utils.icons.all.Search
+import io.writeopia.common.utils.icons.all.Smile
 import io.writeopia.common.utils.icons.all.SquareCode
 import io.writeopia.common.utils.icons.all.Sun
 import io.writeopia.common.utils.icons.all.Trash2
@@ -61,6 +66,7 @@ import io.writeopia.common.utils.icons.all.User
 import io.writeopia.common.utils.icons.all.Users
 import io.writeopia.common.utils.icons.all.WandSparkles
 import io.writeopia.common.utils.icons.all.X
+import io.writeopia.common.utils.icons.all.Tag
 import io.writeopia.common.utils.icons.all.Zap
 import io.writeopia.common.utils.icons.all.highlighter
 import com.composables.GlobeCheck
@@ -81,6 +87,9 @@ object WrIcons {
     val fileDownload: ImageVector = FileDown
 
     val folder: ImageVector = FolderOpen
+
+    /** Moving items into a folder. */
+    val moveToFolder: ImageVector = FolderInput
 
     val exportFile: ImageVector = FileUp
 
@@ -108,6 +117,10 @@ object WrIcons {
 
     val underline: ImageVector = Underline
 
+    val indent: ImageVector = IndentIncrease
+
+    val outdent: ImageVector = IndentDecrease
+
     val textStyle: ImageVector = ALargeSmall
 
     val pageStyle: ImageVector = NotebookText
@@ -117,6 +130,8 @@ object WrIcons {
     val addCircle: ImageVector = CirclePlus
 
     val add: ImageVector = Plus
+
+    val remove: ImageVector = Minus
 
     val target: ImageVector = Crosshair
 
@@ -131,6 +146,8 @@ object WrIcons {
     val check: ImageVector = Check
 
     val delete: ImageVector = Trash2
+
+    val edit: ImageVector = PencilLine
 
     val transparent: ImageVector = Droplet
 
@@ -176,6 +193,8 @@ object WrIcons {
 
     val image = Image
 
+    val tag = Tag
+
     val zap = Zap
 
     val move = ClipboardCopy
@@ -199,6 +218,8 @@ object WrIcons {
     val published: ImageVector = GlobeCheck
 
     val spreadsheet: ImageVector = LayoutGrid
+
+    val documentIcon: ImageVector = Smile
 
     val allIcons: Map<String, ImageVector> =
         mapOf(

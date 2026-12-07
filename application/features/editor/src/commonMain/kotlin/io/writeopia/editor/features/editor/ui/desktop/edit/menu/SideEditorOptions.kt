@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.writeopia.commonui.buttons.verticalPaddingCommonButton
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.writeopia.common.utils.collections.inBatches
@@ -58,16 +62,23 @@ import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.file.fileChooserLoad
 import io.writeopia.common.utils.file.fileChooserSave
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.editor.configuration.ui.DocumentIconPicker
+import io.writeopia.editor.features.editor.ui.ai.AiOptionsTabs
+import io.writeopia.editor.features.editor.ui.ai.AiQuickActions
+import io.writeopia.editor.features.editor.ui.tags.DocumentTagChipsRow
 import io.writeopia.editor.features.editor.viewmodel.AiTargetMode
 import io.writeopia.editor.features.editor.viewmodel.SideMenuTab
 import io.writeopia.model.Font
 import io.writeopia.resources.WrStrings
+import io.writeopia.sdk.models.document.DocumentTag
+import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.story.Tag
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.ui.icons.WrSdkIcons
 import io.writeopia.ui.model.SelectionMetadata
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private const val MENU_WIDTH = 300
@@ -94,25 +105,36 @@ fun SideEditorOptions(
     highLightBlockClick: () -> Unit,
     cardBlockClick: () -> Unit,
     onPresentationClick: () -> Unit,
+    showPresentation: Boolean = false,
     changeFontFamily: (Font) -> Unit,
     addImage: (String) -> Unit,
+    onImagePickRequest: (() -> Unit)? = null,
     exportJson: (String) -> Unit,
     exportMarkdown: (String) -> Unit,
-    moveToRoot: () -> Unit,
     moveToClick: () -> Unit,
-    askAiWithMode: (AiTargetMode) -> Unit,
+    aiCommand: (String) -> Unit,
     aiSummary: (AiTargetMode) -> Unit,
     aiActionPoints: (AiTargetMode) -> Unit,
     aiFaq: (AiTargetMode) -> Unit,
     aiTags: (AiTargetMode) -> Unit,
     addPage: () -> Unit,
+    addPageCard: () -> Unit,
     deleteDocument: () -> Unit,
     toggleFavorite: () -> Unit,
     selectModel: (String) -> Unit,
     changeSideMenuTab: (SideMenuTab) -> Unit,
     titleClick: (Tag) -> Unit,
     onDrawingClick: () -> Unit = {},
-    onPublishClick: () -> Unit = {}
+    onPublishClick: () -> Unit = {},
+    documentTagsState: StateFlow<List<DocumentTag>> = MutableStateFlow(emptyList()),
+    onViewTagsClick: () -> Unit = {},
+    onAddTagClick: () -> Unit = {},
+    onRemoveTagClick: (String) -> Unit = {},
+    documentIconState: StateFlow<MenuItem.Icon?> = MutableStateFlow(null),
+    onDocumentIconSelect: (String, Int) -> Unit = { _, _ -> },
+    onRemoveDocumentIcon: () -> Unit = {},
+    /** Opens the search inside the document, like Cmd/Ctrl+F. */
+    onSearchClick: () -> Unit = {},
 ) {
     val menuType by sideMenuTabState.collectAsState()
 
@@ -157,9 +179,16 @@ fun SideEditorOptions(
                                 setEditable,
                                 fontStyleSelected(),
                                 moveToClick,
-                                moveToRoot,
                                 deleteDocument,
-                                toggleFavorite
+                                toggleFavorite,
+                                documentTagsState = documentTagsState,
+                                onViewTagsClick = onViewTagsClick,
+                                onAddTagClick = onAddTagClick,
+                                onRemoveTagClick = onRemoveTagClick,
+                                documentIconState = documentIconState,
+                                onDocumentIconSelect = onDocumentIconSelect,
+                                onRemoveDocumentIcon = onRemoveDocumentIcon,
+                                onSearchClick = onSearchClick,
                             )
                         }
 
@@ -178,7 +207,9 @@ fun SideEditorOptions(
                                 highLightBlockClick,
                                 cardBlockClick,
                                 addImage,
+                                onImagePickRequest,
                                 addPage,
+                                addPageCard,
                                 titleClick,
                                 onDrawingClick = {
                                     changeSideMenuTab(SideMenuTab.NONE)
@@ -205,7 +236,7 @@ fun SideEditorOptions(
                                 currentModel = currentModel,
                                 models = models,
                                 hasSelectedLinesState = hasSelectedLinesState,
-                                askAiWithMode = askAiWithMode,
+                                aiCommand = aiCommand,
                                 aiSummary = aiSummary,
                                 aiActionPoints = aiActionPoints,
                                 aiFaq = aiFaq,
@@ -318,6 +349,26 @@ fun SideEditorOptions(
                     tint = tint(SideMenuTab.AI)
                 )
 
+                if (showPresentation) {
+                    Spacer(modifier = Modifier.height(spacing))
+
+                    Icon(
+                        imageVector = WrIcons.play,
+                        contentDescription = "Presentation",
+                        modifier = Modifier
+                            .padding(horizontal = spacing)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.background)
+                            .clickable {
+                                changeSideMenuTab(SideMenuTab.NONE)
+                                onPresentationClick()
+                            }
+                            .size(40.dp)
+                            .padding(9.dp),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(spacing))
 
                 Icon(
@@ -355,12 +406,20 @@ private fun PageOptions(
     setEditable: () -> Unit,
     selectedState: StateFlow<Font>,
     moveButtonClick: () -> Unit,
-    moveToRoot: () -> Unit,
     deleteDocument: () -> Unit,
     toggleFavorite: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    documentTagsState: StateFlow<List<DocumentTag>> = MutableStateFlow(emptyList()),
+    onViewTagsClick: () -> Unit = {},
+    onAddTagClick: () -> Unit = {},
+    onRemoveTagClick: (String) -> Unit = {},
+    documentIconState: StateFlow<MenuItem.Icon?> = MutableStateFlow(null),
+    onDocumentIconSelect: (String, Int) -> Unit = { _, _ -> },
+    onRemoveDocumentIcon: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
 ) {
     val currentPlatform = LocalPlatform.current
+    var showIconPicker by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.border(
@@ -369,6 +428,7 @@ private fun PageOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
         // Hide font options for web platform
@@ -380,19 +440,49 @@ private fun PageOptions(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
+        Title(WrStrings.documentTagsTitle())
+        Spacer(modifier = Modifier.height(6.dp))
+
+        DocumentTagsSection(
+            documentTagsState = documentTagsState,
+            isEditableState = isEditableState,
+            onViewTagsClick = onViewTagsClick,
+            onAddTagClick = onAddTagClick,
+            onRemoveTagClick = onRemoveTagClick,
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         Title("Actions")
         Spacer(modifier = Modifier.height(6.dp))
 
-        FavoriteButton(isFavorite = isFavoriteState, toggleFavorite)
+        FavoriteButton(isFavorite = isFavoriteState, toggleFavorite, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(4.dp))
 
-        LockButton(isEditableState, setEditable)
+        LockButton(isEditableState, setEditable, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(4.dp))
 
-        MoveToButton(moveButtonClick)
+        MoveToButton(moveButtonClick, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(4.dp))
 
-        MoveToHomeButton(moveToRoot)
+        SearchButton(onSearchClick, modifier = Modifier.fillMaxWidth())
+        Spacer(modifier = Modifier.height(4.dp))
+
+        DocumentIconButton(
+            isOpen = showIconPicker,
+            clickListener = { showIconPicker = !showIconPicker },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Opens in place: the side menu is a popup, a second one on top of it can't take clicks
+        AnimatedVisibility(showIconPicker) {
+            DocumentIconPicker(
+                documentIconState = documentIconState,
+                onIconSelect = onDocumentIconSelect,
+                onRemoveIcon = onRemoveDocumentIcon,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
 
         TextButton(
@@ -404,8 +494,60 @@ private fun PageOptions(
     }
 }
 
+/**
+ * The tags of the document as chips, each removable, with a button to see them with their
+ * explanations and one to add a tag from the catalogue, by hand or by the AI.
+ */
 @Composable
-private fun Title(text: String) {
+private fun DocumentTagsSection(
+    documentTagsState: StateFlow<List<DocumentTag>>,
+    isEditableState: StateFlow<Boolean>,
+    onViewTagsClick: () -> Unit,
+    onAddTagClick: () -> Unit,
+    onRemoveTagClick: (String) -> Unit,
+) {
+    val tags by documentTagsState.collectAsState()
+    val isEditable by isEditableState.collectAsState()
+
+    if (tags.isEmpty()) {
+        Text(
+            text = WrStrings.documentTagsNone(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+        )
+    } else {
+        DocumentTagChipsRow(
+            tags = tags,
+            removable = isEditable,
+            onRemove = onRemoveTagClick,
+            onMoreClick = onViewTagsClick,
+            testTagPrefix = SIDE_MENU_TAGS_TAG,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+    }
+
+    TextButton(
+        text = WrStrings.documentTagsView(),
+        modifier = Modifier.fillMaxWidth().testTag("$SIDE_MENU_TAGS_TAG.view"),
+        paddingValues = smallButtonPadding(),
+        onClick = onViewTagsClick
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+
+    TextButton(
+        text = WrStrings.documentTagsAdd(),
+        modifier = Modifier.fillMaxWidth().testTag("$SIDE_MENU_TAGS_TAG.add"),
+        paddingValues = smallButtonPadding(),
+        enabled = isEditable,
+        onClick = onAddTagClick
+    )
+}
+
+const val SIDE_MENU_TAGS_TAG = "SideMenuTags"
+
+@Composable
+internal fun Title(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
@@ -623,7 +765,7 @@ private fun DecorationCommands(commands: Iterable<DecorationButton>) {
 }
 
 @Composable
-private fun TextButton(
+internal fun TextButton(
     modifier: Modifier = Modifier,
     text: String,
     highlight: Boolean = false,
@@ -677,7 +819,7 @@ private fun TextButton(
 }
 
 @Composable
-private fun targetModeLabel(targetMode: AiTargetMode): String = when (targetMode) {
+internal fun targetModeLabel(targetMode: AiTargetMode): String = when (targetMode) {
     AiTargetMode.DOCUMENT -> WrStrings.document()
     AiTargetMode.SELECTED_LINES -> WrStrings.selectedLines()
     AiTargetMode.CURSOR -> WrStrings.cursor()
@@ -686,7 +828,7 @@ private fun targetModeLabel(targetMode: AiTargetMode): String = when (targetMode
 // Mobile has no mouse-precision clicking, so AI buttons get more vertical padding and a
 // larger font than the compact desktop side panel.
 @Composable
-private fun aiButtonPadding(): PaddingValues =
+internal fun aiButtonPadding(): PaddingValues =
     if (LocalPlatform.current.isMobile()) {
         PaddingValues(horizontal = 10.dp, vertical = 14.dp)
     } else {
@@ -694,7 +836,7 @@ private fun aiButtonPadding(): PaddingValues =
     }
 
 @Composable
-private fun aiButtonTextStyle(): TextStyle =
+internal fun aiButtonTextStyle(): TextStyle =
     if (LocalPlatform.current.isMobile()) {
         MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
     } else {
@@ -702,7 +844,7 @@ private fun aiButtonTextStyle(): TextStyle =
     }
 
 @Composable
-private fun AiTargetButton(
+internal fun AiTargetButton(
     text: String,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -889,7 +1031,12 @@ internal fun FontOptions(
     val selected by selectedState.collectAsState()
 
     val currentPlatform = LocalPlatform.current
-    val buttonPadding = if (currentPlatform.isMobile()) 8.dp else 4.dp
+    // On mobile the buttons are as tall as the lock button above them
+    val buttonPadding = if (currentPlatform.isMobile()) {
+        PaddingValues(horizontal = 8.dp, vertical = verticalPaddingCommonButton().dp)
+    } else {
+        PaddingValues(4.dp)
+    }
 
     mapOf(
         Font.SYSTEM.label to FontFamily.Default,
@@ -936,7 +1083,9 @@ private fun TextOptions(
     highLightBlockClick: () -> Unit,
     cardBlockClick: () -> Unit,
     addImage: (String) -> Unit,
+    onImagePickRequest: (() -> Unit)? = null,
     addPage: () -> Unit,
+    addPageCard: () -> Unit,
     titleClick: (Tag) -> Unit,
     onDrawingClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -948,6 +1097,7 @@ private fun TextOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
         val selectedMetadata by selectedMetadataState.collectAsState()
@@ -999,7 +1149,11 @@ private fun TextOptions(
                 WrIcons.image,
                 modifier = Modifier.weight(1F)
             ) {
-                fileChooserLoad("")?.let(addImage)
+                if (onImagePickRequest != null) {
+                    onImagePickRequest()
+                } else {
+                    fileChooserLoad("")?.let(addImage)
+                }
             }
             IconAndText(
                 WrStrings.drawing(),
@@ -1013,7 +1167,20 @@ private fun TextOptions(
 
         Title(WrStrings.links())
         Spacer(modifier = Modifier.height(4.dp))
-        IconAndText(WrStrings.page(), WrSdkIcons.linkPage, click = addPage)
+        Row {
+            IconAndText(
+                WrStrings.pageLink(),
+                WrSdkIcons.linkPage,
+                modifier = Modifier.weight(1F),
+                click = addPage
+            )
+            IconAndText(
+                WrStrings.pageCard(),
+                WrIcons.pageStyle,
+                modifier = Modifier.weight(1F),
+                click = addPageCard
+            )
+        }
     }
 }
 
@@ -1033,6 +1200,7 @@ private fun Actions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
         // Hide export options for web platform
@@ -1085,28 +1253,14 @@ internal fun AiOptions(
     models: Flow<List<String>>,
     hasSelectedLinesState: StateFlow<Boolean>,
     selectModel: (String) -> Unit,
-    askAiWithMode: (AiTargetMode) -> Unit,
     aiSummary: (AiTargetMode) -> Unit,
     aiActionPoints: (AiTargetMode) -> Unit,
     aiFaq: (AiTargetMode) -> Unit,
     aiTags: (AiTargetMode) -> Unit,
+    aiCommand: (String) -> Unit,
     showModelSelection: Boolean = true,
-    availableTargetModes: List<AiTargetMode> = listOf(
-        AiTargetMode.DOCUMENT,
-        AiTargetMode.SELECTED_LINES,
-        AiTargetMode.CURSOR
-    ),
-    fixedTargetMode: AiTargetMode? = null,
     modifier: Modifier = Modifier,
 ) {
-    var selectedTargetMode by remember {
-        mutableStateOf(fixedTargetMode ?: availableTargetModes.firstOrNull() ?: AiTargetMode.DOCUMENT)
-    }
-    val hasSelectedLines by hasSelectedLinesState.collectAsState()
-
-    // Buttons are disabled when Selected Lines mode is active but no lines are selected
-    val actionsEnabled = selectedTargetMode != AiTargetMode.SELECTED_LINES || hasSelectedLines
-
     Column(
         modifier = modifier.border(
             1.dp,
@@ -1114,117 +1268,38 @@ internal fun AiOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
-        Title(WrStrings.askAi())
+        val targetModes = listOf(AiTargetMode.DOCUMENT, AiTargetMode.SELECTED_LINES, AiTargetMode.CURSOR)
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Apply to section. When the target mode is fixed by the caller (e.g. mobile's
-        // selected-lines menu, which always targets the selection it was opened from), only that
-        // one mode is shown, already selected and not changeable, so the user still sees what
-        // the actions below are about to run on.
-        Text(
-            text = WrStrings.applyTo(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(bottom = 4.dp)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (fixedTargetMode != null) {
-                AiTargetButton(
-                    text = targetModeLabel(fixedTargetMode),
-                    isSelected = true,
-                    onClick = {},
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                availableTargetModes.forEach { targetMode ->
-                    AiTargetButton(
-                        text = targetModeLabel(targetMode),
-                        isSelected = selectedTargetMode == targetMode,
-                        onClick = { selectedTargetMode = targetMode },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        // Show warning when Selected Lines is chosen but no lines are selected
-        if (fixedTargetMode == null &&
-            selectedTargetMode == AiTargetMode.SELECTED_LINES &&
-            !hasSelectedLines
-        ) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = WrStrings.selectLinesFirst(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 4.dp)
+        // On desktop and web the free command has a field at the bottom of the editor, so the
+        // panel holds the quick actions only. A tablet in landscape has no such field: it keeps
+        // the command tab, like the sheet of the phone.
+        if (LocalPlatform.current.isMobile()) {
+            AiOptionsTabs(
+                hasSelectedLinesState = hasSelectedLinesState,
+                availableTargetModes = targetModes,
+                fixedTargetMode = null,
+                aiSummary = aiSummary,
+                aiActionPoints = aiActionPoints,
+                aiFaq = aiFaq,
+                aiTags = aiTags,
+                aiCommand = aiCommand,
             )
-        }
+        } else {
+            Title(WrStrings.askAi())
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-        TextButton(
-            modifier = Modifier.fillMaxWidth(),
-            text = "Prompt",
-            paddingValues = aiButtonPadding(),
-            textStyle = aiButtonTextStyle(),
-            enabled = actionsEnabled,
-            onClick = { askAiWithMode(selectedTargetMode) }
-        )
-
-        // Summary/Action Points/FAQ/Tags all summarize existing content, which doesn't apply
-        // to Cursor mode (there is no selection or document to summarize, only new text to
-        // generate at the cursor) - only Prompt is offered there.
-        if (selectedTargetMode != AiTargetMode.CURSOR) {
-            Spacer(modifier = Modifier.height(2.dp))
-
-            TextButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = WrStrings.summary(),
-                paddingValues = aiButtonPadding(),
-                textStyle = aiButtonTextStyle(),
-                enabled = actionsEnabled,
-                onClick = { aiSummary(selectedTargetMode) }
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            TextButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = WrStrings.actionPoints(),
-                paddingValues = aiButtonPadding(),
-                textStyle = aiButtonTextStyle(),
-                enabled = actionsEnabled,
-                onClick = { aiActionPoints(selectedTargetMode) }
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            TextButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = "FAQ",
-                paddingValues = aiButtonPadding(),
-                textStyle = aiButtonTextStyle(),
-                enabled = actionsEnabled,
-                onClick = { aiFaq(selectedTargetMode) }
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            TextButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = "Tags",
-                paddingValues = aiButtonPadding(),
-                textStyle = aiButtonTextStyle(),
-                enabled = actionsEnabled,
-                onClick = { aiTags(selectedTargetMode) }
+            AiQuickActions(
+                hasSelectedLinesState = hasSelectedLinesState,
+                availableTargetModes = targetModes,
+                fixedTargetMode = null,
+                aiSummary = aiSummary,
+                aiActionPoints = aiActionPoints,
+                aiFaq = aiFaq,
+                aiTags = aiTags,
             )
         }
 
@@ -1293,6 +1368,7 @@ private fun DrawingOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
         Title(WrStrings.drawing())

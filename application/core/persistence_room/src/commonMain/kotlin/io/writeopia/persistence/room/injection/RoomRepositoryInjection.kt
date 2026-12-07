@@ -12,7 +12,12 @@ class RoomRepositoryInjection private constructor(
     override fun provideDocumentRepository(): DocumentRepository =
         RoomDocumentRepository(
             database.documentDao(),
-            database.storyUnitDao()
+            database.storyUnitDao(),
+            database.commentDao(),
+            database,
+            database.documentTagLinkDao(),
+            database.storyStepTombstoneDao(),
+            database.pendingFavoriteDao(),
         )
 
     companion object {

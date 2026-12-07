@@ -23,6 +23,8 @@ internal fun InputScreen(
     onImageClick: () -> Unit = {},
     onSpreadsheetClick: () -> Unit = {},
     onAiClick: () -> Unit = {},
+    onIndentClick: () -> Unit = {},
+    onOutdentClick: () -> Unit = {},
     isWorkspaceOfflineState: StateFlow<Boolean>,
 ) {
     MobileInputScreen(
@@ -38,6 +40,8 @@ internal fun InputScreen(
         onImageClick = onImageClick,
         onSpreadsheetClick = onSpreadsheetClick,
         onAiClick = onAiClick,
+        onIndentClick = onIndentClick,
+        onOutdentClick = onOutdentClick,
         isWorkspaceOfflineState = isWorkspaceOfflineState,
     )
 }

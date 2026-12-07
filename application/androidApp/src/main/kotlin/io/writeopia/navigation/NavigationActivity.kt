@@ -4,14 +4,20 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -19,14 +25,17 @@ import androidx.navigation.compose.rememberNavController
 import io.writeopia.BuildConfig
 import io.writeopia.auth.core.di.setupBearerTokenHandler
 import io.writeopia.genai.di.GenAiInjection
+import io.writeopia.writingagent.di.WritingAgentInjection
 import io.writeopia.common.utils.di.SharedPreferencesInjector
 import io.writeopia.core.folders.di.WorkspaceInjection
 import io.writeopia.editor.di.EditorKmpInjector
 import io.writeopia.features.search.di.MobileSearchInjection
+import io.writeopia.features.search.repository.DocumentContentRoomSearch
 import io.writeopia.mobile.AppMobile
 import io.writeopia.model.isDarkTheme
 import io.writeopia.notemenu.di.NotesMenuKmpInjection
 import io.writeopia.notemenu.di.UiConfigurationInjector
+import io.writeopia.core.notifications.RequestAiNotificationsPermission
 import io.writeopia.persistence.room.DatabaseConfigAndroid
 import io.writeopia.persistence.room.WriteopiaApplicationDatabase
 import io.writeopia.persistence.room.injection.AppRoomDaosInjection
@@ -43,11 +52,16 @@ class NavigationActivity : ComponentActivity() {
 
         setContent {
             ImageLoadConfig.configImageLoad()
+            RequestAiNotificationsPermission()
 
-            NavigationGraph(
-                application = application,
-                window = window,
-            )
+            // Exposes Compose test tags as resource ids so UiAutomator (baseline profile
+            // generation) can find them.
+            Box(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                NavigationGraph(
+                    application = application,
+                    window = window,
+                )
+            }
         }
     }
 }
@@ -82,6 +96,7 @@ fun NavigationGraph(
         WriteopiaConnectionInjector.setBaseUrl(BuildConfig.BASE_URL)
         setupBearerTokenHandler()
         GenAiInjection.initialize(baseUrl = BuildConfig.BASE_URL)
+        WritingAgentInjection.initialize(baseUrl = BuildConfig.BASE_URL)
     }
 
     val uiConfigViewModel = uiConfigInjection.provideUiConfigurationViewModel()
@@ -95,6 +110,7 @@ fun NavigationGraph(
     val searchInjector = remember {
         MobileSearchInjection(
             appRoomDaosInjection = appDaosInjection,
+            documentContentSearch = DocumentContentRoomSearch(database.storyStepFtsDao()),
         )
     }
 
@@ -114,6 +130,11 @@ fun NavigationGraph(
         uiConfigViewModel,
         colorThemeState,
         accentColorState,
-        navController
+        navController,
+        // The window behind Compose follows the app theme, not the system one, so it never
+        // flashes the system color during transitions.
+        onBackgroundColor = { background ->
+            window.setBackgroundDrawable(ColorDrawable(background.toArgb()))
+        }
     )
 }

@@ -2,9 +2,130 @@ package io.writeopia.resources
 
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.stringResource
+import writeopia.application.core.resources.generated.resources.claude_code_writing
+import writeopia.application.core.resources.generated.resources.claude_code_working
+import writeopia.application.core.resources.generated.resources.claude_code_stop
+import writeopia.application.core.resources.generated.resources.claude_code_title
+import writeopia.application.core.resources.generated.resources.claude_code_description
+import writeopia.application.core.resources.generated.resources.claude_code_privacy
+import writeopia.application.core.resources.generated.resources.claude_code_enable
+import writeopia.application.core.resources.generated.resources.claude_code_command_hint
+import writeopia.application.core.resources.generated.resources.claude_code_copy
+import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
 import writeopia.application.core.resources.generated.resources.accent_color
-import writeopia.application.core.resources.generated.resources.access_local_ai_site
+import writeopia.application.core.resources.generated.resources.settings_workspace_content
+import writeopia.application.core.resources.generated.resources.settings_tags
+import writeopia.application.core.resources.generated.resources.settings_header_images
+import writeopia.application.core.resources.generated.resources.settings_header_images_description
+import writeopia.application.core.resources.generated.resources.settings_header_images_empty
+import writeopia.application.core.resources.generated.resources.settings_header_images_offline
+import writeopia.application.core.resources.generated.resources.settings_header_images_failed
+import writeopia.application.core.resources.generated.resources.settings_header_image_delete_title
+import writeopia.application.core.resources.generated.resources.settings_header_image_delete_message
+import writeopia.application.core.resources.generated.resources.settings_header_image_delete_failed
+import writeopia.application.core.resources.generated.resources.settings_tags_description
+import writeopia.application.core.resources.generated.resources.settings_tags_empty
+import writeopia.application.core.resources.generated.resources.settings_tag_new
+import writeopia.application.core.resources.generated.resources.settings_tag_edit
+import writeopia.application.core.resources.generated.resources.settings_tag_delete_title
+import writeopia.application.core.resources.generated.resources.settings_tag_delete_message
+import writeopia.application.core.resources.generated.resources.settings_tag_name_taken
+import writeopia.application.core.resources.generated.resources.drawing_options_title
+import writeopia.application.core.resources.generated.resources.drawing_convert_to_equation
+import writeopia.application.core.resources.generated.resources.drawing_convert_explanation
+import writeopia.application.core.resources.generated.resources.drawing_converting
+import writeopia.application.core.resources.generated.resources.drawing_convert_failed
+import writeopia.application.core.resources.generated.resources.drawing_convert_retry
+import writeopia.application.core.resources.generated.resources.equation_cloud_ai_unavailable
+import writeopia.application.core.resources.generated.resources.equation_edit_title
+import writeopia.application.core.resources.generated.resources.equation_latex_hint
+import writeopia.application.core.resources.generated.resources.equation_rendering
+import writeopia.application.core.resources.generated.resources.equation_render_failed
+import writeopia.application.core.resources.generated.resources.workspace_sync_title
+import writeopia.application.core.resources.generated.resources.workspace_sync_message
+import writeopia.application.core.resources.generated.resources.workspace_sync_in_background
+import writeopia.application.core.resources.generated.resources.workspace_sync_failed
+import writeopia.application.core.resources.generated.resources.workspace_sync_continue
+import writeopia.application.core.resources.generated.resources.writing_suggestions
+import writeopia.application.core.resources.generated.resources.writing_suggestion_apply
+import writeopia.application.core.resources.generated.resources.writing_suggestion_code_block
+import writeopia.application.core.resources.generated.resources.writing_suggestion_list
+import writeopia.application.core.resources.generated.resources.writing_suggestion_check_list
+import writeopia.application.core.resources.generated.resources.writing_suggestion_new_document_link
+import writeopia.application.core.resources.generated.resources.writing_suggestion_image
+import writeopia.application.core.resources.generated.resources.writing_suggestions_badge
+import writeopia.application.core.resources.generated.resources.writing_suggestions_hide
+import writeopia.application.core.resources.generated.resources.writing_suggestions_show
+import writeopia.application.core.resources.generated.resources.writing_folder_dialog_body
+import writeopia.application.core.resources.generated.resources.writing_suggestion_folder
+import writeopia.application.core.resources.generated.resources.writing_folder_dialog_creating
+import writeopia.application.core.resources.generated.resources.writing_folder_dialog_loading
+import writeopia.application.core.resources.generated.resources.writing_folder_dialog_new_folder
+import writeopia.application.core.resources.generated.resources.writing_folder_dialog_none
+import writeopia.application.core.resources.generated.resources.writing_folder_dialog_not_now
+import writeopia.application.core.resources.generated.resources.document_tag_add_dialog_title
+import writeopia.application.core.resources.generated.resources.document_tag_add_existing
+import writeopia.application.core.resources.generated.resources.document_tag_add_new
+import writeopia.application.core.resources.generated.resources.document_tag_add_no_match
+import writeopia.application.core.resources.generated.resources.document_tag_add_empty
+import writeopia.application.core.resources.generated.resources.document_tag_add_search
+import writeopia.application.core.resources.generated.resources.document_tag_ai_failed
+import writeopia.application.core.resources.generated.resources.document_tag_cancel
+import writeopia.application.core.resources.generated.resources.document_tag_create
+import writeopia.application.core.resources.generated.resources.document_tag_create_with_ai
+import writeopia.application.core.resources.generated.resources.document_tag_creating_with_ai
+import writeopia.application.core.resources.generated.resources.document_tag_description
+import writeopia.application.core.resources.generated.resources.document_tag_name
+import writeopia.application.core.resources.generated.resources.document_tags_add
+import writeopia.application.core.resources.generated.resources.document_tags_dialog_empty
+import writeopia.application.core.resources.generated.resources.document_tags_dialog_title
+import writeopia.application.core.resources.generated.resources.document_tags_none
+import writeopia.application.core.resources.generated.resources.document_tags_more
+import writeopia.application.core.resources.generated.resources.graph_grouping_folders
+import writeopia.application.core.resources.generated.resources.tag_screen_empty
+import writeopia.application.core.resources.generated.resources.folder_screen_create_note
+import writeopia.application.core.resources.generated.resources.folder_screen_empty
+import writeopia.application.core.resources.generated.resources.documents_graph
+import writeopia.application.core.resources.generated.resources.graph_section
+import writeopia.application.core.resources.generated.resources.untitled
+import writeopia.application.core.resources.generated.resources.undo
+import writeopia.application.core.resources.generated.resources.moved_item_to_folder
+import writeopia.application.core.resources.generated.resources.moved_items_to_folder
+import writeopia.application.core.resources.generated.resources.graph_card_kind_document
+import writeopia.application.core.resources.generated.resources.graph_card_kind_folder
+import writeopia.application.core.resources.generated.resources.graph_card_kind_tag
+import writeopia.application.core.resources.generated.resources.graph_card_updated
+import writeopia.application.core.resources.generated.resources.graph_card_in_folder
+import writeopia.application.core.resources.generated.resources.graph_card_at_root
+import writeopia.application.core.resources.generated.resources.graph_card_tags
+import writeopia.application.core.resources.generated.resources.graph_card_no_tags
+import writeopia.application.core.resources.generated.resources.graph_card_folder_contents
+import writeopia.application.core.resources.generated.resources.graph_card_documents_count
+import writeopia.application.core.resources.generated.resources.graph_card_open_document
+import writeopia.application.core.resources.generated.resources.graph_card_open_folder
+import writeopia.application.core.resources.generated.resources.graph_card_show_documents
+import writeopia.application.core.resources.generated.resources.document_tags_remove
+import writeopia.application.core.resources.generated.resources.document_tags_title
+import writeopia.application.core.resources.generated.resources.document_tags_view
+import writeopia.application.core.resources.generated.resources.writing_suggestion_tags
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_add
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_body
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_creating
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_loading
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_new_tag
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_no_catalogue
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_none
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_not_now
+import writeopia.application.core.resources.generated.resources.writing_tag_dialog_title
+import writeopia.application.core.resources.generated.resources.writing_folder_dialog_title
+import writeopia.application.core.resources.generated.resources.writing_suggestion_drawing
+import writeopia.application.core.resources.generated.resources.writing_suggestion_spreadsheet
+import writeopia.application.core.resources.generated.resources.writing_suggestion_section_heading
+import writeopia.application.core.resources.generated.resources.writing_suggestion_document_title
+import writeopia.application.core.resources.generated.resources.writing_suggestion_callout
+import writeopia.application.core.resources.generated.resources.writing_suggestion_tldr
+import writeopia.application.core.resources.generated.resources.writing_suggestion_conclusion
 import writeopia.application.core.resources.generated.resources.account
 import writeopia.application.core.resources.generated.resources.account_deletion_started_description
 import writeopia.application.core.resources.generated.resources.account_deletion_started_title
@@ -17,6 +138,17 @@ import writeopia.application.core.resources.generated.resources.ai_explanation
 import writeopia.application.core.resources.generated.resources.ai_model
 import writeopia.application.core.resources.generated.resources.cloud_ai
 import writeopia.application.core.resources.generated.resources.cloud_ai_usage
+import writeopia.application.core.resources.generated.resources.run_ai_with
+import writeopia.application.core.resources.generated.resources.ai_provider_cloud_hint
+import writeopia.application.core.resources.generated.resources.ai_provider_cloud_offline_only_hint
+import writeopia.application.core.resources.generated.resources.ai_provider_local_hint
+import writeopia.application.core.resources.generated.resources.ai_provider_local_unconfigured_hint
+import writeopia.application.core.resources.generated.resources.ai_provider_local_unconfigured_offline_hint
+import writeopia.application.core.resources.generated.resources.continue_with_google
+import writeopia.application.core.resources.generated.resources.create_an_account
+import writeopia.application.core.resources.generated.resources.new_to_writeopia
+import writeopia.application.core.resources.generated.resources.google_signup_message
+import writeopia.application.core.resources.generated.resources.google_signup_title
 import writeopia.application.core.resources.generated.resources.current_month_usage
 import writeopia.application.core.resources.generated.resources.error_loading_usage
 import writeopia.application.core.resources.generated.resources.input_tokens
@@ -30,6 +162,11 @@ import writeopia.application.core.resources.generated.resources.total_tokens
 import writeopia.application.core.resources.generated.resources.are_you_sure
 import writeopia.application.core.resources.generated.resources.arrangement
 import writeopia.application.core.resources.generated.resources.ask_ai
+import writeopia.application.core.resources.generated.resources.quick_actions
+import writeopia.application.core.resources.generated.resources.ai_command
+import writeopia.application.core.resources.generated.resources.ai_command_hint
+import writeopia.application.core.resources.generated.resources.ai_command_run
+import writeopia.application.core.resources.generated.resources.quick_actions_cursor_hint
 import writeopia.application.core.resources.generated.resources.auto_configure_local_ai
 import writeopia.application.core.resources.generated.resources.auto_configure_local_ai_error
 import writeopia.application.core.resources.generated.resources.auto_configure_local_ai_success
@@ -48,20 +185,43 @@ import writeopia.application.core.resources.generated.resources.confirmation_del
 import writeopia.application.core.resources.generated.resources.content
 import writeopia.application.core.resources.generated.resources.copy_note
 import writeopia.application.core.resources.generated.resources.create_account
+import writeopia.application.core.resources.generated.resources.terms_agree_prefix
+import writeopia.application.core.resources.generated.resources.terms_of_service
+import writeopia.application.core.resources.generated.resources.terms_agree_and
+import writeopia.application.core.resources.generated.resources.privacy_policy
+import writeopia.application.core.resources.generated.resources.legal_load_error
+import writeopia.application.core.resources.generated.resources.legal_effective
+import writeopia.application.core.resources.generated.resources.paywall_title
+import writeopia.application.core.resources.generated.resources.paywall_message
+import writeopia.application.core.resources.generated.resources.paywall_price
+import writeopia.application.core.resources.generated.resources.paywall_check_again
+import writeopia.application.core.resources.generated.resources.paywall_checking
+import writeopia.application.core.resources.generated.resources.paywall_error
+import writeopia.application.core.resources.generated.resources.paywall_still_not_premium
+import writeopia.application.core.resources.generated.resources.paywall_free_title
+import writeopia.application.core.resources.generated.resources.paywall_free_web
+import writeopia.application.core.resources.generated.resources.paywall_download_apps
+import writeopia.application.core.resources.generated.resources.paywall_benefit_sync
+import writeopia.application.core.resources.generated.resources.paywall_benefit_sync_desc
+import writeopia.application.core.resources.generated.resources.paywall_benefit_ai
+import writeopia.application.core.resources.generated.resources.paywall_benefit_ai_desc
+import writeopia.application.core.resources.generated.resources.paywall_benefit_team
+import writeopia.application.core.resources.generated.resources.paywall_benefit_team_desc
+import writeopia.application.core.resources.generated.resources.paywall_benefit_backup
+import writeopia.application.core.resources.generated.resources.paywall_benefit_backup_desc
 import writeopia.application.core.resources.generated.resources.create_your_account
 import writeopia.application.core.resources.generated.resources.dark_theme
 import writeopia.application.core.resources.generated.resources.decoration
 import writeopia.application.core.resources.generated.resources.delete
 import writeopia.application.core.resources.generated.resources.delete_account
+import writeopia.application.core.resources.generated.resources.delete_account_failed
 import writeopia.application.core.resources.generated.resources.dismiss
 import writeopia.application.core.resources.generated.resources.document
-import writeopia.application.core.resources.generated.resources.dont_show_again
 import writeopia.application.core.resources.generated.resources.download_model
 import writeopia.application.core.resources.generated.resources.download_models
 import writeopia.application.core.resources.generated.resources.download_update
 import writeopia.application.core.resources.generated.resources.update_check_failed
 import writeopia.application.core.resources.generated.resources.update_open_failed
-import writeopia.application.core.resources.generated.resources.download_local_ai
 import writeopia.application.core.resources.generated.resources.email
 import writeopia.application.core.resources.generated.resources.email_or_username
 import writeopia.application.core.resources.generated.resources.email_to_confirm
@@ -77,6 +237,7 @@ import writeopia.application.core.resources.generated.resources.favorite
 import writeopia.application.core.resources.generated.resources.favorites
 import writeopia.application.core.resources.generated.resources.folder
 import writeopia.application.core.resources.generated.resources.font
+import writeopia.application.core.resources.generated.resources.appearance
 import writeopia.application.core.resources.generated.resources.general
 import writeopia.application.core.resources.generated.resources.heading
 import writeopia.application.core.resources.generated.resources.highlight
@@ -93,12 +254,27 @@ import writeopia.application.core.resources.generated.resources.light_theme
 import writeopia.application.core.resources.generated.resources.links
 import writeopia.application.core.resources.generated.resources.local_folder
 import writeopia.application.core.resources.generated.resources.lock_document
+import writeopia.application.core.resources.generated.resources.document_icon
+import writeopia.application.core.resources.generated.resources.document_icon_title
+import writeopia.application.core.resources.generated.resources.document_icon_remove
 import writeopia.application.core.resources.generated.resources.logout
 import writeopia.application.core.resources.generated.resources.signing_out
 import writeopia.application.core.resources.generated.resources.manage_teams
 import writeopia.application.core.resources.generated.resources.markdown
 import writeopia.application.core.resources.generated.resources.move_to
 import writeopia.application.core.resources.generated.resources.move_to_home
+import writeopia.application.core.resources.generated.resources.back
+import writeopia.application.core.resources.generated.resources.move
+import writeopia.application.core.resources.generated.resources.move_here
+import writeopia.application.core.resources.generated.resources.move_already_here
+import writeopia.application.core.resources.generated.resources.move_items_are_here
+import writeopia.application.core.resources.generated.resources.move_location_current
+import writeopia.application.core.resources.generated.resources.move_location_hint
+import writeopia.application.core.resources.generated.resources.move_no_folders_here
+import writeopia.application.core.resources.generated.resources.move_no_folders_found
+import writeopia.application.core.resources.generated.resources.move_error_loading_folders
+import writeopia.application.core.resources.generated.resources.search_folders
+import writeopia.application.core.resources.generated.resources.move_selection_confirmation
 import writeopia.application.core.resources.generated.resources.name
 import writeopia.application.core.resources.generated.resources.new_password
 import writeopia.application.core.resources.generated.resources.new_version_available
@@ -106,15 +282,18 @@ import writeopia.application.core.resources.generated.resources.no_models
 import writeopia.application.core.resources.generated.resources.notes_will_be_deleted
 import writeopia.application.core.resources.generated.resources.ok
 import writeopia.application.core.resources.generated.resources.local_ai
-import writeopia.application.core.resources.generated.resources.local_ai_configuration_complete
-import writeopia.application.core.resources.generated.resources.onboarding_explain1
-import writeopia.application.core.resources.generated.resources.onboarding_hello
-import writeopia.application.core.resources.generated.resources.onboarding_select_ai
+import writeopia.application.core.resources.generated.resources.local_ai_setup_description
+import writeopia.application.core.resources.generated.resources.local_ai_setup_title
+import writeopia.application.core.resources.generated.resources.continue_to_app
+import writeopia.application.core.resources.generated.resources.local_folder_description
+import writeopia.application.core.resources.generated.resources.local_folder_setup_description
+import writeopia.application.core.resources.generated.resources.local_folder_setup_title
 import writeopia.application.core.resources.generated.resources.or_word
 import writeopia.application.core.resources.generated.resources.page
+import writeopia.application.core.resources.generated.resources.page_card
+import writeopia.application.core.resources.generated.resources.page_link
 import writeopia.application.core.resources.generated.resources.password
 import writeopia.application.core.resources.generated.resources.reset_password
-import writeopia.application.core.resources.generated.resources.private_ai_enabled
 import writeopia.application.core.resources.generated.resources.recent
 import writeopia.application.core.resources.generated.resources.repeat_password
 import writeopia.application.core.resources.generated.resources.retry
@@ -123,7 +302,6 @@ import writeopia.application.core.resources.generated.resources.search_no_result
 import writeopia.application.core.resources.generated.resources.settings
 import writeopia.application.core.resources.generated.resources.sign_in
 import writeopia.application.core.resources.generated.resources.sign_in_account
-import writeopia.application.core.resources.generated.resources.small_robot
 import writeopia.application.core.resources.generated.resources.sort_by_creation
 import writeopia.application.core.resources.generated.resources.sort_by_name
 import writeopia.application.core.resources.generated.resources.sort_by_update
@@ -145,13 +323,28 @@ import writeopia.application.core.resources.generated.resources.username
 import writeopia.application.core.resources.generated.resources.version
 import writeopia.application.core.resources.generated.resources.workspaceName
 import writeopia.application.core.resources.generated.resources.you_are_offline
-import writeopia.application.core.resources.generated.resources.use_offline
+import writeopia.application.core.resources.generated.resources.choose_your_space
+import writeopia.application.core.resources.generated.resources.where_writing_today
+import writeopia.application.core.resources.generated.resources.private_space_label
+import writeopia.application.core.resources.generated.resources.private_space_title
+import writeopia.application.core.resources.generated.resources.private_space_description
+import writeopia.application.core.resources.generated.resources.open_space_label
+import writeopia.application.core.resources.generated.resources.open_space_title
+import writeopia.application.core.resources.generated.resources.open_space_description
+import writeopia.application.core.resources.generated.resources.enter_arrow
+import writeopia.application.core.resources.generated.resources.switch_space
 import writeopia.application.core.resources.generated.resources.user_email
 import writeopia.application.core.resources.generated.resources.your_teams
 import writeopia.application.core.resources.generated.resources.drawing
 import writeopia.application.core.resources.generated.resources.login_failed
 import writeopia.application.core.resources.generated.resources.new_drawing
 import writeopia.application.core.resources.generated.resources.registration_failed
+import writeopia.application.core.resources.generated.resources.username_taken
+import writeopia.application.core.resources.generated.resources.register_enter_email
+import writeopia.application.core.resources.generated.resources.send_verification_code
+import writeopia.application.core.resources.generated.resources.verify_your_email
+import writeopia.application.core.resources.generated.resources.we_sent_verification_code_to
+import writeopia.application.core.resources.generated.resources.verification_code_failed
 import writeopia.application.core.resources.generated.resources.confirm_your_email
 import writeopia.application.core.resources.generated.resources.we_sent_code_to
 import writeopia.application.core.resources.generated.resources.enter_code
@@ -172,11 +365,11 @@ import writeopia.application.core.resources.generated.resources.create_workspace
 import writeopia.application.core.resources.generated.resources.create
 import writeopia.application.core.resources.generated.resources.create_workspace_failed
 import writeopia.application.core.resources.generated.resources.add_user_to_workspace
-import writeopia.application.core.resources.generated.resources.search_by_email
+import writeopia.application.core.resources.generated.resources.search_by_username
 import writeopia.application.core.resources.generated.resources.enter_at_least_2_chars
 import writeopia.application.core.resources.generated.resources.no_users_found
 import writeopia.application.core.resources.generated.resources.failed_to_search_users
-import writeopia.application.core.resources.generated.resources.enter_email_to_search
+import writeopia.application.core.resources.generated.resources.enter_username_to_search
 import writeopia.application.core.resources.generated.resources.select_role
 import writeopia.application.core.resources.generated.resources.role_editor_description
 import writeopia.application.core.resources.generated.resources.role_admin_description
@@ -232,6 +425,23 @@ import writeopia.application.core.resources.generated.resources.model_tier_mediu
 import writeopia.application.core.resources.generated.resources.model_tier_medium_description
 import writeopia.application.core.resources.generated.resources.model_tier_heavy
 import writeopia.application.core.resources.generated.resources.model_tier_heavy_description
+import writeopia.application.core.resources.generated.resources.add_comment
+import writeopia.application.core.resources.generated.resources.comment
+import writeopia.application.core.resources.generated.resources.comments_count
+import writeopia.application.core.resources.generated.resources.delete_thread
+import writeopia.application.core.resources.generated.resources.reply
+import writeopia.application.core.resources.generated.resources.header_title
+import writeopia.application.core.resources.generated.resources.header_colors
+import writeopia.application.core.resources.generated.resources.header_images
+import writeopia.application.core.resources.generated.resources.header_generate_image
+import writeopia.application.core.resources.generated.resources.header_image_instructions_hint
+import writeopia.application.core.resources.generated.resources.header_generating_image
+import writeopia.application.core.resources.generated.resources.header_use_image
+import writeopia.application.core.resources.generated.resources.header_try_another
+import writeopia.application.core.resources.generated.resources.header_discard
+import writeopia.application.core.resources.generated.resources.header_image_failed
+import writeopia.application.core.resources.generated.resources.header_image_cost
+import writeopia.application.core.resources.generated.resources.header_image_save_failed
 
 object WrStrings {
 
@@ -359,10 +569,67 @@ object WrStrings {
     fun lockDocument() = stringResource(Res.string.lock_document)
 
     @Composable
+    fun documentIcon() = stringResource(Res.string.document_icon)
+
+    @Composable
+    fun documentIconTitle() = stringResource(Res.string.document_icon_title)
+
+    @Composable
+    fun documentIconRemove() = stringResource(Res.string.document_icon_remove)
+
+    @Composable
     fun moveTo() = stringResource(Res.string.move_to)
 
     @Composable
     fun moveToHome() = stringResource(Res.string.move_to_home)
+
+    @Composable
+    fun back() = stringResource(Res.string.back)
+
+    @Composable
+    fun move() = stringResource(Res.string.move)
+
+    @Composable
+    fun moveHere() = stringResource(Res.string.move_here)
+
+    @Composable
+    fun moveAlreadyHere() = stringResource(Res.string.move_already_here)
+
+    @Composable
+    fun moveItemsAreHere() = stringResource(Res.string.move_items_are_here)
+
+    @Composable
+    fun moveLocationCurrent() = stringResource(Res.string.move_location_current)
+
+    @Composable
+    fun moveLocationHint() = stringResource(Res.string.move_location_hint)
+
+    @Composable
+    fun moveNoFoldersHere() = stringResource(Res.string.move_no_folders_here)
+
+    @Composable
+    fun moveNoFoldersFound() = stringResource(Res.string.move_no_folders_found)
+
+    @Composable
+    fun moveErrorLoadingFolders() = stringResource(Res.string.move_error_loading_folders)
+
+    @Composable
+    fun searchFolders() = stringResource(Res.string.search_folders)
+
+    @Composable
+    fun moveSelectionConfirmation(folderTitle: String) =
+        stringResource(Res.string.move_selection_confirmation, folderTitle)
+
+    @Composable
+    fun undo() = stringResource(Res.string.undo)
+
+    @Composable
+    fun movedItemToFolder(itemTitle: String, folderTitle: String) =
+        stringResource(Res.string.moved_item_to_folder, itemTitle, folderTitle)
+
+    @Composable
+    fun movedItemsToFolder(count: Int, folderTitle: String) =
+        stringResource(Res.string.moved_items_to_folder, count, folderTitle)
 
     @Composable
     fun text() = stringResource(Res.string.text)
@@ -395,7 +662,28 @@ object WrStrings {
     fun page() = stringResource(Res.string.page)
 
     @Composable
+    fun pageLink() = stringResource(Res.string.page_link)
+
+    @Composable
+    fun pageCard() = stringResource(Res.string.page_card)
+
+    @Composable
     fun askAi() = stringResource(Res.string.ask_ai)
+
+    @Composable
+    fun quickActions() = stringResource(Res.string.quick_actions)
+
+    @Composable
+    fun aiCommand() = stringResource(Res.string.ai_command)
+
+    @Composable
+    fun aiCommandHint() = stringResource(Res.string.ai_command_hint)
+
+    @Composable
+    fun aiCommandRun() = stringResource(Res.string.ai_command_run)
+
+    @Composable
+    fun quickActionsCursorHint() = stringResource(Res.string.quick_actions_cursor_hint)
 
     @Composable
     fun summary() = stringResource(Res.string.summarize)
@@ -440,31 +728,7 @@ object WrStrings {
     fun actions() = stringResource(Res.string.actions)
 
     @Composable
-    fun onboardingHello() = stringResource(Res.string.onboarding_hello)
-
-    @Composable
-    fun onboardingTutorialExplain() = stringResource(Res.string.onboarding_explain1)
-
-    @Composable
-    fun onboardingChooseAi() = stringResource(Res.string.onboarding_select_ai)
-
-    @Composable
     fun close() = stringResource(Res.string.close)
-
-    @Composable
-    fun downloadLocalAi() = stringResource(Res.string.download_local_ai)
-
-    @Composable
-    fun accessLocalAiSite() = stringResource(Res.string.access_local_ai_site)
-
-    @Composable
-    fun localAiConfigComplete() = stringResource(Res.string.local_ai_configuration_complete)
-
-    @Composable
-    fun privateAiEnabled() = stringResource(Res.string.private_ai_enabled)
-
-    @Composable
-    fun smallRobot() = stringResource(Res.string.small_robot)
 
     @Composable
     fun copyDocument() = stringResource(Res.string.copy_note)
@@ -491,7 +755,7 @@ object WrStrings {
     fun general() = stringResource(Res.string.general)
 
     @Composable
-    fun appearance() = stringResource(Res.string.general)
+    fun appearance() = stringResource(Res.string.appearance)
 
     @Composable
     fun account() = stringResource(Res.string.account)
@@ -520,6 +784,78 @@ object WrStrings {
 
     @Composable
     fun createAccount() = stringResource(Res.string.create_account)
+
+    @Composable
+    fun termsAgreePrefix() = stringResource(Res.string.terms_agree_prefix)
+
+    @Composable
+    fun termsOfService() = stringResource(Res.string.terms_of_service)
+
+    @Composable
+    fun termsAgreeAnd() = stringResource(Res.string.terms_agree_and)
+
+    @Composable
+    fun privacyPolicy() = stringResource(Res.string.privacy_policy)
+
+    @Composable
+    fun legalLoadError() = stringResource(Res.string.legal_load_error)
+
+    @Composable
+    fun legalEffective(date: String) = stringResource(Res.string.legal_effective, date)
+
+    @Composable
+    fun paywallTitle() = stringResource(Res.string.paywall_title)
+
+    @Composable
+    fun paywallMessage() = stringResource(Res.string.paywall_message)
+
+    @Composable
+    fun paywallPrice(price: String) = stringResource(Res.string.paywall_price, price)
+
+    @Composable
+    fun paywallCheckAgain() = stringResource(Res.string.paywall_check_again)
+
+    @Composable
+    fun paywallChecking() = stringResource(Res.string.paywall_checking)
+
+    @Composable
+    fun paywallError() = stringResource(Res.string.paywall_error)
+
+    @Composable
+    fun paywallStillNotPremium() = stringResource(Res.string.paywall_still_not_premium)
+
+    @Composable
+    fun paywallFreeTitle() = stringResource(Res.string.paywall_free_title)
+
+    @Composable
+    fun paywallFreeWeb() = stringResource(Res.string.paywall_free_web)
+
+    @Composable
+    fun paywallDownloadApps() = stringResource(Res.string.paywall_download_apps)
+
+    @Composable
+    fun paywallBenefitSync() = stringResource(Res.string.paywall_benefit_sync)
+
+    @Composable
+    fun paywallBenefitSyncDesc() = stringResource(Res.string.paywall_benefit_sync_desc)
+
+    @Composable
+    fun paywallBenefitAi() = stringResource(Res.string.paywall_benefit_ai)
+
+    @Composable
+    fun paywallBenefitAiDesc() = stringResource(Res.string.paywall_benefit_ai_desc)
+
+    @Composable
+    fun paywallBenefitTeam() = stringResource(Res.string.paywall_benefit_team)
+
+    @Composable
+    fun paywallBenefitTeamDesc() = stringResource(Res.string.paywall_benefit_team_desc)
+
+    @Composable
+    fun paywallBenefitBackup() = stringResource(Res.string.paywall_benefit_backup)
+
+    @Composable
+    fun paywallBenefitBackupDesc() = stringResource(Res.string.paywall_benefit_backup_desc)
 
     @Composable
     fun startNow() = stringResource(Res.string.start_now)
@@ -567,6 +903,9 @@ object WrStrings {
     fun deleteAccount() = stringResource(Res.string.delete_account)
 
     @Composable
+    fun deleteAccountFailed() = stringResource(Res.string.delete_account_failed)
+
+    @Composable
     fun areYouSure() = stringResource(Res.string.are_you_sure)
 
     @Composable
@@ -588,7 +927,52 @@ object WrStrings {
     fun writeYourAiModel() = stringResource(Res.string.choose_your_model)
 
     @Composable
-    fun useOffline() = stringResource(Res.string.use_offline)
+    fun chooseYourSpace() = stringResource(Res.string.choose_your_space)
+
+    @Composable
+    fun whereWritingToday() = stringResource(Res.string.where_writing_today)
+
+    @Composable
+    fun localAiSetupTitle() = stringResource(Res.string.local_ai_setup_title)
+
+    @Composable
+    fun localAiSetupDescription() = stringResource(Res.string.local_ai_setup_description)
+
+    @Composable
+    fun continueToApp() = stringResource(Res.string.continue_to_app)
+
+    @Composable
+    fun localFolderSetupTitle() = stringResource(Res.string.local_folder_setup_title)
+
+    @Composable
+    fun localFolderSetupDescription() = stringResource(Res.string.local_folder_setup_description)
+
+    @Composable
+    fun localFolderDescription() = stringResource(Res.string.local_folder_description)
+
+    @Composable
+    fun privateSpaceLabel() = stringResource(Res.string.private_space_label)
+
+    @Composable
+    fun privateSpaceTitle() = stringResource(Res.string.private_space_title)
+
+    @Composable
+    fun privateSpaceDescription() = stringResource(Res.string.private_space_description)
+
+    @Composable
+    fun openSpaceLabel() = stringResource(Res.string.open_space_label)
+
+    @Composable
+    fun openSpaceTitle() = stringResource(Res.string.open_space_title)
+
+    @Composable
+    fun openSpaceDescription() = stringResource(Res.string.open_space_description)
+
+    @Composable
+    fun enterArrow() = stringResource(Res.string.enter_arrow)
+
+    @Composable
+    fun switchSpace() = stringResource(Res.string.switch_space)
 
     @Composable
     fun aiExplanation() = stringResource(Res.string.ai_explanation)
@@ -604,9 +988,6 @@ object WrStrings {
 
     @Composable
     fun heading() = stringResource(Res.string.heading)
-
-    @Composable
-    fun dontShowAgain() = stringResource(Res.string.dont_show_again)
 
     @Composable
     fun manageTeams() = stringResource(Res.string.manage_teams)
@@ -645,7 +1026,35 @@ object WrStrings {
     fun loginFailed() = stringResource(Res.string.login_failed)
 
     @Composable
+    fun continueWithGoogle() = stringResource(Res.string.continue_with_google)
+
+    @Composable
+    fun newToWriteopia() = stringResource(Res.string.new_to_writeopia)
+
+    @Composable
+    fun createAnAccount() = stringResource(Res.string.create_an_account)
+
+    @Composable
     fun registrationFailed() = stringResource(Res.string.registration_failed)
+
+    @Composable
+    fun registerEnterEmail() = stringResource(Res.string.register_enter_email)
+
+    @Composable
+    fun sendVerificationCode() = stringResource(Res.string.send_verification_code)
+
+    @Composable
+    fun verifyYourEmail() = stringResource(Res.string.verify_your_email)
+
+    @Composable
+    fun weSentVerificationCodeTo(email: String) =
+        stringResource(Res.string.we_sent_verification_code_to, email)
+
+    @Composable
+    fun verificationCodeFailed() = stringResource(Res.string.verification_code_failed)
+
+    @Composable
+    fun usernameTaken() = stringResource(Res.string.username_taken)
 
     @Composable
     fun confirmYourEmail() = stringResource(Res.string.confirm_your_email)
@@ -708,7 +1117,7 @@ object WrStrings {
     fun addUserToWorkspace(workspaceName: String) = stringResource(Res.string.add_user_to_workspace, workspaceName)
 
     @Composable
-    fun searchByEmail() = stringResource(Res.string.search_by_email)
+    fun searchByUsername() = stringResource(Res.string.search_by_username)
 
     @Composable
     fun enterAtLeast2Chars() = stringResource(Res.string.enter_at_least_2_chars)
@@ -720,7 +1129,7 @@ object WrStrings {
     fun failedToSearchUsers() = stringResource(Res.string.failed_to_search_users)
 
     @Composable
-    fun enterEmailToSearch() = stringResource(Res.string.enter_email_to_search)
+    fun enterUsernameToSearch() = stringResource(Res.string.enter_username_to_search)
 
     @Composable
     fun selectRole() = stringResource(Res.string.select_role)
@@ -831,6 +1240,25 @@ object WrStrings {
     fun cloudAiUsage() = stringResource(Res.string.cloud_ai_usage)
 
     @Composable
+    fun runAiWith() = stringResource(Res.string.run_ai_with)
+
+    @Composable
+    fun aiProviderCloudHint() = stringResource(Res.string.ai_provider_cloud_hint)
+
+    @Composable
+    fun aiProviderCloudOfflineOnlyHint() = stringResource(Res.string.ai_provider_cloud_offline_only_hint)
+
+    @Composable
+    fun aiProviderLocalHint() = stringResource(Res.string.ai_provider_local_hint)
+
+    @Composable
+    fun aiProviderLocalUnconfiguredHint() = stringResource(Res.string.ai_provider_local_unconfigured_hint)
+
+    @Composable
+    fun aiProviderLocalUnconfiguredOfflineHint() =
+        stringResource(Res.string.ai_provider_local_unconfigured_offline_hint)
+
+    @Composable
     fun currentMonthUsage() = stringResource(Res.string.current_month_usage)
 
     @Composable
@@ -925,4 +1353,420 @@ object WrStrings {
 
     @Composable
     fun modelTierHeavyDescription() = stringResource(Res.string.model_tier_heavy_description)
+
+    @Composable
+    fun addComment() = stringResource(Res.string.add_comment)
+
+    @Composable
+    fun comment() = stringResource(Res.string.comment)
+
+    @Composable
+    fun comments(count: Int) = stringResource(Res.string.comments_count, count)
+
+    @Composable
+    fun deleteThread() = stringResource(Res.string.delete_thread)
+
+    @Composable
+    fun reply() = stringResource(Res.string.reply)
+
+    // Writing agent
+    @Composable
+    fun writingSuggestions() = stringResource(Res.string.writing_suggestions)
+
+    @Composable
+    fun writingSuggestionApply() = stringResource(Res.string.writing_suggestion_apply)
+
+    @Composable
+    fun writingSuggestionsBadge() = stringResource(Res.string.writing_suggestions_badge)
+
+    @Composable
+    fun writingSuggestionsHide() = stringResource(Res.string.writing_suggestions_hide)
+
+    @Composable
+    fun writingSuggestionsShow() = stringResource(Res.string.writing_suggestions_show)
+
+    @Composable
+    fun writingSuggestionCodeBlock() = stringResource(Res.string.writing_suggestion_code_block)
+
+    @Composable
+    fun writingSuggestionList() = stringResource(Res.string.writing_suggestion_list)
+
+    @Composable
+    fun writingSuggestionCheckList() = stringResource(Res.string.writing_suggestion_check_list)
+
+    @Composable
+    fun writingSuggestionNewDocumentLink() = stringResource(Res.string.writing_suggestion_new_document_link)
+
+    @Composable
+    fun writingSuggestionImage() = stringResource(Res.string.writing_suggestion_image)
+
+    @Composable
+    fun writingSuggestionDrawing() = stringResource(Res.string.writing_suggestion_drawing)
+
+    @Composable
+    fun writingSuggestionSpreadsheet() = stringResource(Res.string.writing_suggestion_spreadsheet)
+
+    @Composable
+    fun writingSuggestionSectionHeading() = stringResource(Res.string.writing_suggestion_section_heading)
+
+    @Composable
+    fun writingSuggestionDocumentTitle() = stringResource(Res.string.writing_suggestion_document_title)
+
+    @Composable
+    fun writingSuggestionCallout() = stringResource(Res.string.writing_suggestion_callout)
+
+    @Composable
+    fun writingSuggestionTldr() = stringResource(Res.string.writing_suggestion_tldr)
+
+    @Composable
+    fun writingSuggestionConclusion() = stringResource(Res.string.writing_suggestion_conclusion)
+
+    @Composable
+    fun writingSuggestionFolder() = stringResource(Res.string.writing_suggestion_folder)
+
+    @Composable
+    fun writingFolderDialogTitle() = stringResource(Res.string.writing_folder_dialog_title)
+
+    @Composable
+    fun writingFolderDialogBody() = stringResource(Res.string.writing_folder_dialog_body)
+
+    @Composable
+    fun writingFolderDialogLoading() = stringResource(Res.string.writing_folder_dialog_loading)
+
+    @Composable
+    fun writingFolderDialogNone() = stringResource(Res.string.writing_folder_dialog_none)
+
+    @Composable
+    fun writingFolderDialogNewFolder() = stringResource(Res.string.writing_folder_dialog_new_folder)
+
+    @Composable
+    fun writingFolderDialogCreating() = stringResource(Res.string.writing_folder_dialog_creating)
+
+    @Composable
+    fun writingFolderDialogNotNow() = stringResource(Res.string.writing_folder_dialog_not_now)
+
+    @Composable
+    fun writingSuggestionTags() = stringResource(Res.string.writing_suggestion_tags)
+
+    @Composable
+    fun writingTagDialogTitle() = stringResource(Res.string.writing_tag_dialog_title)
+
+    @Composable
+    fun writingTagDialogBody() = stringResource(Res.string.writing_tag_dialog_body)
+
+    @Composable
+    fun writingTagDialogLoading() = stringResource(Res.string.writing_tag_dialog_loading)
+
+    @Composable
+    fun writingTagDialogNone() = stringResource(Res.string.writing_tag_dialog_none)
+
+    @Composable
+    fun writingTagDialogNoCatalogue() = stringResource(Res.string.writing_tag_dialog_no_catalogue)
+
+    @Composable
+    fun writingTagDialogAdd() = stringResource(Res.string.writing_tag_dialog_add)
+
+    @Composable
+    fun writingTagDialogNewTag() = stringResource(Res.string.writing_tag_dialog_new_tag)
+
+    @Composable
+    fun writingTagDialogCreating() = stringResource(Res.string.writing_tag_dialog_creating)
+
+    @Composable
+    fun writingTagDialogNotNow() = stringResource(Res.string.writing_tag_dialog_not_now)
+
+    @Composable
+    fun documentTagsTitle() = stringResource(Res.string.document_tags_title)
+
+    @Composable
+    fun documentTagsNone() = stringResource(Res.string.document_tags_none)
+
+    @Composable
+    fun documentTagsView() = stringResource(Res.string.document_tags_view)
+
+    @Composable
+    fun documentTagsAdd() = stringResource(Res.string.document_tags_add)
+
+    @Composable
+    fun documentTagsDialogTitle() = stringResource(Res.string.document_tags_dialog_title)
+
+    @Composable
+    fun documentTagsDialogEmpty() = stringResource(Res.string.document_tags_dialog_empty)
+
+    @Composable
+    fun documentTagsRemove() = stringResource(Res.string.document_tags_remove)
+
+    @Composable
+    fun documentTagsMore(count: Int) = stringResource(Res.string.document_tags_more, count)
+
+    @Composable
+    fun graphGroupingFolders() = stringResource(Res.string.graph_grouping_folders)
+
+    @Composable
+    fun untitled() = stringResource(Res.string.untitled)
+
+    @Composable
+    fun graphCardKindDocument() = stringResource(Res.string.graph_card_kind_document)
+
+    @Composable
+    fun graphCardKindFolder() = stringResource(Res.string.graph_card_kind_folder)
+
+    @Composable
+    fun graphCardKindTag() = stringResource(Res.string.graph_card_kind_tag)
+
+    @Composable
+    fun graphCardUpdated(date: String) = stringResource(Res.string.graph_card_updated, date)
+
+    @Composable
+    fun graphCardInFolder(folder: String) = stringResource(Res.string.graph_card_in_folder, folder)
+
+    @Composable
+    fun graphCardAtRoot() = stringResource(Res.string.graph_card_at_root)
+
+    @Composable
+    fun graphCardTags(names: String) = stringResource(Res.string.graph_card_tags, names)
+
+    @Composable
+    fun graphCardNoTags() = stringResource(Res.string.graph_card_no_tags)
+
+    @Composable
+    fun graphCardFolderContents(folders: Int, documents: Int) =
+        stringResource(Res.string.graph_card_folder_contents, folders, documents)
+
+    @Composable
+    fun graphCardDocumentsCount(count: Int) = stringResource(Res.string.graph_card_documents_count, count)
+
+    @Composable
+    fun graphCardOpenDocument() = stringResource(Res.string.graph_card_open_document)
+
+    @Composable
+    fun graphCardOpenFolder() = stringResource(Res.string.graph_card_open_folder)
+
+    @Composable
+    fun graphCardShowDocuments() = stringResource(Res.string.graph_card_show_documents)
+
+    @Composable
+    fun tagScreenEmpty() = stringResource(Res.string.tag_screen_empty)
+
+    @Composable
+    fun folderScreenEmpty() = stringResource(Res.string.folder_screen_empty)
+
+    @Composable
+    fun folderScreenCreateNote() = stringResource(Res.string.folder_screen_create_note)
+
+    @Composable
+    fun documentsGraph() = stringResource(Res.string.documents_graph)
+
+    @Composable
+    fun graphSection() = stringResource(Res.string.graph_section)
+
+    @Composable
+    fun documentTagAddDialogTitle() = stringResource(Res.string.document_tag_add_dialog_title)
+
+    @Composable
+    fun documentTagAddExisting() = stringResource(Res.string.document_tag_add_existing)
+
+    @Composable
+    fun documentTagAddSearch() = stringResource(Res.string.document_tag_add_search)
+
+    @Composable
+    fun documentTagAddNoMatch() = stringResource(Res.string.document_tag_add_no_match)
+
+    @Composable
+    fun documentTagAddEmpty() = stringResource(Res.string.document_tag_add_empty)
+
+    @Composable
+    fun documentTagAddNew() = stringResource(Res.string.document_tag_add_new)
+
+    @Composable
+    fun documentTagName() = stringResource(Res.string.document_tag_name)
+
+    @Composable
+    fun documentTagDescription() = stringResource(Res.string.document_tag_description)
+
+    @Composable
+    fun documentTagCreate() = stringResource(Res.string.document_tag_create)
+
+    @Composable
+    fun documentTagCreateWithAi() = stringResource(Res.string.document_tag_create_with_ai)
+
+    @Composable
+    fun documentTagCreatingWithAi() = stringResource(Res.string.document_tag_creating_with_ai)
+
+    @Composable
+    fun documentTagAiFailed() = stringResource(Res.string.document_tag_ai_failed)
+
+    @Composable
+    fun documentTagCancel() = stringResource(Res.string.document_tag_cancel)
+
+    @Composable
+    fun headerTitle() = stringResource(Res.string.header_title)
+
+    @Composable
+    fun headerColors() = stringResource(Res.string.header_colors)
+
+    @Composable
+    fun headerImages() = stringResource(Res.string.header_images)
+
+    @Composable
+    fun headerGenerateImage() = stringResource(Res.string.header_generate_image)
+
+    @Composable
+    fun headerImageInstructionsHint() = stringResource(Res.string.header_image_instructions_hint)
+
+    @Composable
+    fun headerGeneratingImage() = stringResource(Res.string.header_generating_image)
+
+    @Composable
+    fun headerUseImage() = stringResource(Res.string.header_use_image)
+
+    @Composable
+    fun headerTryAnother() = stringResource(Res.string.header_try_another)
+
+    @Composable
+    fun headerDiscard() = stringResource(Res.string.header_discard)
+
+    @Composable
+    fun headerImageFailed() = stringResource(Res.string.header_image_failed)
+
+    @Composable
+    fun headerImageCost() = stringResource(Res.string.header_image_cost)
+
+    @Composable
+    fun headerImageSaveFailed() = stringResource(Res.string.header_image_save_failed)
+
+    @Composable
+    fun workspaceSyncTitle() = stringResource(Res.string.workspace_sync_title)
+
+    @Composable
+    fun workspaceSyncMessage() = stringResource(Res.string.workspace_sync_message)
+
+    @Composable
+    fun workspaceSyncInBackground() = stringResource(Res.string.workspace_sync_in_background)
+
+    @Composable
+    fun workspaceSyncFailed() = stringResource(Res.string.workspace_sync_failed)
+
+    @Composable
+    fun workspaceSyncContinue() = stringResource(Res.string.workspace_sync_continue)
+
+    @Composable
+    fun drawingOptionsTitle() = stringResource(Res.string.drawing_options_title)
+
+    @Composable
+    fun drawingConvertToEquation() = stringResource(Res.string.drawing_convert_to_equation)
+
+    @Composable
+    fun drawingConvertExplanation() = stringResource(Res.string.drawing_convert_explanation)
+
+    @Composable
+    fun drawingConverting() = stringResource(Res.string.drawing_converting)
+
+    @Composable
+    fun drawingConvertFailed() = stringResource(Res.string.drawing_convert_failed)
+
+    @Composable
+    fun drawingConvertRetry() = stringResource(Res.string.drawing_convert_retry)
+
+    @Composable
+    fun equationCloudAiUnavailable() = stringResource(Res.string.equation_cloud_ai_unavailable)
+
+    @Composable
+    fun equationEditTitle() = stringResource(Res.string.equation_edit_title)
+
+    @Composable
+    fun equationLatexHint() = stringResource(Res.string.equation_latex_hint)
+
+    @Composable
+    fun equationRendering() = stringResource(Res.string.equation_rendering)
+
+    @Composable
+    fun equationRenderFailed() = stringResource(Res.string.equation_render_failed)
+
+    @Composable
+    fun settingsWorkspaceContent() = stringResource(Res.string.settings_workspace_content)
+
+    @Composable
+    fun settingsTags() = stringResource(Res.string.settings_tags)
+
+    @Composable
+    fun settingsHeaderImages() = stringResource(Res.string.settings_header_images)
+
+    @Composable
+    fun settingsHeaderImagesDescription() = stringResource(Res.string.settings_header_images_description)
+
+    @Composable
+    fun settingsHeaderImagesEmpty() = stringResource(Res.string.settings_header_images_empty)
+
+    @Composable
+    fun settingsHeaderImagesOffline() = stringResource(Res.string.settings_header_images_offline)
+
+    @Composable
+    fun settingsHeaderImagesFailed() = stringResource(Res.string.settings_header_images_failed)
+
+    @Composable
+    fun settingsHeaderImageDeleteTitle() = stringResource(Res.string.settings_header_image_delete_title)
+
+    @Composable
+    fun settingsHeaderImageDeleteMessage() = stringResource(Res.string.settings_header_image_delete_message)
+
+    @Composable
+    fun settingsHeaderImageDeleteFailed() = stringResource(Res.string.settings_header_image_delete_failed)
+
+    @Composable
+    fun settingsTagsDescription() = stringResource(Res.string.settings_tags_description)
+
+    @Composable
+    fun settingsTagsEmpty() = stringResource(Res.string.settings_tags_empty)
+
+    @Composable
+    fun settingsTagNew() = stringResource(Res.string.settings_tag_new)
+
+    @Composable
+    fun settingsTagEdit() = stringResource(Res.string.settings_tag_edit)
+
+    @Composable
+    fun settingsTagDeleteTitle() = stringResource(Res.string.settings_tag_delete_title)
+
+    @Composable
+    fun settingsTagDeleteMessage(name: String) = stringResource(Res.string.settings_tag_delete_message, name)
+
+    @Composable
+    fun settingsTagNameTaken() = stringResource(Res.string.settings_tag_name_taken)
+
+    @Composable
+    fun googleSignUpTitle() = stringResource(Res.string.google_signup_title)
+
+    @Composable
+    fun googleSignUpMessage(email: String) = stringResource(Res.string.google_signup_message, email)
+
+    @Composable
+    fun claudeCodeTitle() = stringResource(Res.string.claude_code_title)
+
+    @Composable
+    fun claudeCodeDescription() = stringResource(Res.string.claude_code_description)
+
+    @Composable
+    fun claudeCodeEnable() = stringResource(Res.string.claude_code_enable)
+
+    @Composable
+    fun claudeCodePrivacy() = stringResource(Res.string.claude_code_privacy)
+
+    @Composable
+    fun claudeCodeCommandHint() = stringResource(Res.string.claude_code_command_hint)
+
+    @Composable
+    fun claudeCodeCopy() = stringResource(Res.string.claude_code_copy)
+
+    @Composable
+    fun claudeCodeCopied() = stringResource(Res.string.claude_code_copied)
+
+    @Composable
+    fun claudeCodeWriting() = stringResource(Res.string.claude_code_writing)
+
+    @Composable
+    fun claudeCodeWorking() = stringResource(Res.string.claude_code_working)
+
+    @Composable
+    fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
 }

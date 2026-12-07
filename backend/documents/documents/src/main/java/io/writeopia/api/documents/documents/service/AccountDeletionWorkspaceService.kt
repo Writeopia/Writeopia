@@ -2,17 +2,19 @@
 
 package io.writeopia.api.documents.documents.service
 
-import io.writeopia.api.core.auth.dto.AccountDeletionEventPayload
-import io.writeopia.api.core.auth.models.AccountDeletionTopics
-import io.writeopia.api.core.auth.repository.countAdminsInWorkspace
-import io.writeopia.api.core.auth.repository.getUserRoleInWorkspace
-import io.writeopia.api.core.auth.repository.setWorkspaceStatusDeletionPending
-import io.writeopia.api.core.auth.service.WorkspaceService
+import io.writeopia.pubsub.AccountDeletionEventPayload
+import io.writeopia.pubsub.AccountDeletionTopics
+import io.writeopia.api.core.workspaces.repository.countAdminsInWorkspace
+import io.writeopia.api.core.workspaces.repository.getUserRoleInWorkspace
+import io.writeopia.api.core.workspaces.repository.setWorkspaceStatusDeletionPending
+import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.repository.AccountDeletionWorkspaceAction
 import io.writeopia.api.documents.documents.repository.AccountDeletionWorkspaceRow
 import io.writeopia.api.documents.documents.repository.getAccountDeletionWorkspaceRows
 import io.writeopia.api.documents.documents.repository.getIncompleteAccountDeletionWorkspaceRows
 import io.writeopia.api.documents.documents.repository.hardDeleteWorkspaceContents
+import io.writeopia.api.embeddings.EmbeddingStore
+import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.api.documents.documents.repository.insertAccountDeletionWorkspace
 import io.writeopia.api.documents.documents.repository.markAccountDeletionWorkspaceCompleted
 import io.writeopia.api.documents.documents.repository.removeUserFromWorkspaceContents
@@ -46,6 +48,10 @@ object AccountDeletionWorkspaceService {
         debugMode: Boolean = false,
         publish: suspend (topicId: String, orderingKey: String, payload: String, debugMode: Boolean) -> Unit =
             PubsubPublisher::publish,
+        /** Where the workspace's document and folder embeddings are, to go with the rest. */
+        embeddingStore: EmbeddingStore? = null,
+        /** Where the workspace's published presentation pages are, to take them down. */
+        webPresentationStorage: WebPresentationStorage? = null,
     ) {
         logger.info("[AccountDeletion] documents workspace teardown started for user $userId")
 
@@ -54,7 +60,7 @@ object AccountDeletionWorkspaceService {
         }
 
         writeopiaDb.getIncompleteAccountDeletionWorkspaceRows(userId).forEach { row ->
-            processRow(row, writeopiaDb)
+            processRow(row, writeopiaDb, embeddingStore, webPresentationStorage)
         }
 
         if (writeopiaDb.getIncompleteAccountDeletionWorkspaceRows(userId).isNotEmpty()) {
@@ -99,7 +105,9 @@ object AccountDeletionWorkspaceService {
 
     private suspend fun processRow(
         row: AccountDeletionWorkspaceRow,
-        writeopiaDb: WriteopiaDbBackend
+        writeopiaDb: WriteopiaDbBackend,
+        embeddingStore: EmbeddingStore?,
+        webPresentationStorage: WebPresentationStorage?,
     ) {
         when (row.action) {
             AccountDeletionWorkspaceAction.DELETE_WORKSPACE -> {
@@ -108,12 +116,20 @@ object AccountDeletionWorkspaceService {
                 // takes, instead of only becoming visible the instant the workspace vanishes.
                 writeopiaDb.setWorkspaceStatusDeletionPending(row.workspaceId)
 
+                // The published pages are public: they go first, outside the transaction (a
+                // bucket can't roll back). A failure throws, so the event is redelivered and
+                // this runs again; deleting pages already gone is a no-op.
+                webPresentationStorage?.deleteWorkspace(row.workspaceId)
+
                 // Step 2: one atomic transaction. A crash here leaves everything as it was
                 // (nothing partially deleted) and completed=false, so a retry just re-runs
                 // this whole block from scratch - hardDeleteWorkspaceContents deleting
                 // already-gone rows is a no-op, not an error.
                 writeopiaDb.transaction {
                     writeopiaDb.hardDeleteWorkspaceContents(row.workspaceId)
+                    // The embedding tables sit outside the SQLDelight schema (pgvector), same connection.
+                    embeddingStore?.deleteDocumentsByWorkspace(row.workspaceId)
+                    embeddingStore?.deleteFoldersByWorkspace(row.workspaceId)
                     writeopiaDb.markAccountDeletionWorkspaceCompleted(
                         row.userId,
                         row.workspaceId,

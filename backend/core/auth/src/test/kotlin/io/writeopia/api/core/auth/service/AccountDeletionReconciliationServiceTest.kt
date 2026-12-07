@@ -2,7 +2,7 @@ package io.writeopia.api.core.auth.service
 
 import io.writeopia.api.core.auth.configureTestPersistence
 import io.writeopia.api.core.auth.models.AccountDeletion
-import io.writeopia.api.core.auth.models.AccountDeletionEventTypes
+import io.writeopia.pubsub.AccountDeletionEventTypes
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.getAccountDeletionByUserId
 import io.writeopia.api.core.auth.repository.getUserById
@@ -50,6 +50,7 @@ class AccountDeletionReconciliationServiceTest {
         requestedAt: Long,
         workspacesCompletedAt: Long? = null,
         mediaCompletedAt: Long? = null,
+        billingCompletedAt: Long? = null,
         status: String = AccountDeletion.STATUS_REQUESTED,
     ) {
         db.accountDeletionQueries.insert(
@@ -60,6 +61,7 @@ class AccountDeletionReconciliationServiceTest {
             requested_at = requestedAt,
             workspaces_completed_at = workspacesCompletedAt,
             media_completed_at = mediaCompletedAt,
+            billing_completed_at = billingCompletedAt,
             completed_at = null,
         )
     }
@@ -82,12 +84,13 @@ class AccountDeletionReconciliationServiceTest {
     }
 
     @Test
-    fun `a stuck deletion where both legs already completed gets finalized instead of nudged`() {
+    fun `a stuck deletion where all three legs already completed gets finalized instead of nudged`() {
         val requestedAt = System.currentTimeMillis() - (2 * oneDayMs)
         insertAccountDeletionDirect(
             requestedAt = requestedAt,
             workspacesCompletedAt = requestedAt + 1000,
             mediaCompletedAt = requestedAt + 2000,
+            billingCompletedAt = requestedAt + 3000,
         )
 
         val actedOn = AccountDeletionReconciliationService.reconcileStuckDeletions(db)
@@ -99,6 +102,23 @@ class AccountDeletionReconciliationServiceTest {
         val events = db.outboxEventQueries.selectByAggregateId(userId).executeAsList()
         assertEquals(1, events.size, "should finalize, not nudge - no REQUESTED event")
         assertEquals(AccountDeletionEventTypes.FINALIZED, events[0].event_type)
+    }
+
+    @Test
+    fun `a stuck deletion still waiting for billing is nudged, and the user stays`() {
+        val requestedAt = System.currentTimeMillis() - (2 * oneDayMs)
+        insertAccountDeletionDirect(
+            requestedAt = requestedAt,
+            workspacesCompletedAt = requestedAt + 1000,
+            mediaCompletedAt = requestedAt + 2000,
+        )
+
+        val actedOn = AccountDeletionReconciliationService.reconcileStuckDeletions(db)
+
+        assertEquals(1, actedOn)
+        assertNotNull(db.getUserById(userId), "the subscription may still be charged: no delete")
+        val events = db.outboxEventQueries.selectByAggregateId(userId).executeAsList()
+        assertEquals(listOf(AccountDeletionEventTypes.REQUESTED), events.map { it.event_type })
     }
 
     @Test

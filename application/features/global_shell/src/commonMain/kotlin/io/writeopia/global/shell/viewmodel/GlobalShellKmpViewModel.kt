@@ -6,7 +6,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
+import io.writeopia.ai.AiClients
+import io.writeopia.ai.UiConfigurationAiProviderStore
+import io.writeopia.model.AiProvider
 import io.writeopia.account.ui.CloudAiUsageState
+import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.api.LocalAiAutoConfigApi
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
@@ -14,7 +18,6 @@ import io.writeopia.genai.api.GenAiApi
 import io.writeopia.auth.core.manager.WorkspaceHandler
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.common.utils.collections.toNodeTree
-import io.writeopia.common.utils.collections.traverse
 import io.writeopia.common.utils.download.DownloadParser
 import io.writeopia.common.utils.download.DownloadState
 import io.writeopia.common.utils.icons.IconChange
@@ -23,18 +26,25 @@ import io.writeopia.commonui.buttons.sideMenuDefaultWidth
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.commonui.extensions.toUiCard
 import io.writeopia.core.folders.api.DocumentsApi
-import io.writeopia.core.folders.repository.MenuItemsRepository
 import io.writeopia.core.folders.repository.folder.NotesUseCase
+import io.writeopia.core.folders.sync.ContentLoadActivity
+import io.writeopia.global.shell.menu.LocalSideMenuSource
+import io.writeopia.global.shell.menu.SideMenuSource
+import io.writeopia.core.folders.sync.SyncActivity
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.model.LocalAiWizardState
 import io.writeopia.model.ProviderInfo
 import io.writeopia.model.WizardErrorType
 import io.writeopia.ai.task.AiTaskManager
+import io.writeopia.ai.task.AiTaskStatus
 import io.writeopia.ai.task.AiTaskType
+import kotlinx.coroutines.flow.distinctUntilChanged
+import io.writeopia.ai.task.enqueueModelDownload
 import io.writeopia.model.UiConfiguration
 import io.writeopia.notemenu.data.usecase.NotesNavigationUseCase
 import io.writeopia.notemenu.viewmodel.FolderController
 import io.writeopia.notemenu.viewmodel.FolderStateController
+import io.writeopia.notemenu.viewmodel.pathTo
 import io.writeopia.repository.UiConfigurationRepository
 import io.writeopia.responses.DownloadModelResponse
 import io.writeopia.sdk.import.json.WriteopiaJsonParser
@@ -45,11 +55,13 @@ import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
+import io.writeopia.core.folders.usecase.VersionEasterEggUseCase
+import io.writeopia.sdk.persistence.core.di.RepositoryInjector
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
+import io.writeopia.common.utils.Destinations
 import io.writeopia.ui.keyboard.KeyboardEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -63,6 +75,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -81,9 +94,21 @@ class GlobalShellKmpViewModel(
     private val workspaceHandler: WorkspaceHandler,
     private val keyboardEventFlow: Flow<KeyboardEvent>?,
     private val writeopiaJsonParser: WriteopiaJsonParser = WriteopiaJsonParser(),
-    private val useBackendOnly: Boolean = false,
-    private val menuItemsRepository: MenuItemsRepository? = null,
     private val genAiApi: GenAiApi? = null,
+    /** Where the folders and documents of the side menu come from. */
+    private val sideMenuSource: SideMenuSource = LocalSideMenuSource(
+        notesUseCase = notesUseCase,
+        authRepository = authRepository,
+        notesNavigationUseCase = notesNavigationUseCase,
+        folderSync = null,
+    ),
+    /** Picks the AI that answers, local or cloud, following the choice of the user. */
+    private val aiClients: AiClients = AiClients(
+        localAiRepository = localAiRepository,
+        genAiRepository = null,
+        authRepository = authRepository,
+        providerStore = UiConfigurationAiProviderStore(uiConfigurationRepo),
+    ),
 ) : GlobalShellViewModel, ViewModel(), FolderController by folderStateController {
 
     private var sideMenuWidthState = MutableStateFlow<Float?>(null)
@@ -95,6 +120,9 @@ class GlobalShellKmpViewModel(
 
     private val _showSearchDialog = MutableStateFlow(false)
     override val showSearchDialog: StateFlow<Boolean> = _showSearchDialog.asStateFlow()
+
+    /** The route on screen, to tell whether the search shortcut is ours. Null until known. */
+    private val currentRoute = MutableStateFlow<String?>(null)
 
     private val _logoutInProgress = MutableStateFlow(false)
     override val logoutInProgress: StateFlow<Boolean> = _logoutInProgress.asStateFlow()
@@ -110,6 +138,10 @@ class GlobalShellKmpViewModel(
     private val loginStateTrigger = MutableStateFlow(GenerateId.generate())
 
     override val lastWorkspaceSync: StateFlow<ResultData<String>> = workspaceHandler.lastWorkspaceSync
+
+    override val isSyncingState: StateFlow<Boolean> = SyncActivity.isSyncing
+
+    override val isLoadingContentState: StateFlow<Boolean> = ContentLoadActivity.isLoading
 
     override val isAutoSyncEnabled: StateFlow<Boolean> = workspaceHandler.isAutoSyncEnabled
 
@@ -158,6 +190,17 @@ class GlobalShellKmpViewModel(
 
     private val _cloudAiUsageState = MutableStateFlow<CloudAiUsageState>(CloudAiUsageState.Loading)
     override val cloudAiUsageState: StateFlow<CloudAiUsageState> = _cloudAiUsageState.asStateFlow()
+
+    private val _aiProviderState = MutableStateFlow(aiClients.defaultProvider)
+    override val aiProviderState: StateFlow<AiProvider> = _aiProviderState.asStateFlow()
+
+    override val isCloudAiAvailable: StateFlow<Boolean> = loginStateTrigger
+        .map { aiClients.isCloudAiReady() }
+        .stateIn(viewModelScope, SharingStarted.Lazily, false)
+
+    override val aiProviderChoices: StateFlow<List<AiProvider>> = loginStateTrigger
+        .map { aiClients.offeredProviders() }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     override val localAiUrl: StateFlow<String> =
         localAiConfigState.map { config ->
@@ -229,23 +272,9 @@ class GlobalShellKmpViewModel(
         }.stateIn(viewModelScope, SharingStarted.Lazily, sideMenuDefaultWidth())
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     override val menuItemsPerFolderId: StateFlow<Map<String, List<MenuItem>>> by lazy {
-        if (useBackendOnly && menuItemsRepository != null) {
-            // For web/backend-only mode, use the shared repository
-            menuItemsRepository.menuItemsPerFolderId
-        } else {
-            // For desktop/local mode, use local storage
-            combine(
-                authRepository.listenForUser(),
-                authRepository.listenForWorkspace(),
-                notesNavigationUseCase.navigationState
-            ) { user, workspace, notesNavigation ->
-                Triple(user, notesNavigation, workspace)
-            }.flatMapLatest { (user, notesNavigation, workspace) ->
-                notesUseCase.listenForMenuItemsPerFolderId(notesNavigation, user.id, workspace.id)
-            }.stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
-        }
+        sideMenuSource.menuItemsPerFolderId()
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
     }
 
     override val sideMenuItems: StateFlow<List<MenuItemUi>> by lazy {
@@ -278,17 +307,12 @@ class GlobalShellKmpViewModel(
         }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     }
 
-    override val folderPath: StateFlow<List<String>> by lazy {
+    override val folderPath: StateFlow<List<Folder>> by lazy {
         combine(
             menuItemsPerFolderId,
             notesNavigationUseCase.navigationState
         ) { perFolder, navigation ->
-            val menuItems = perFolder.values.flatten().map { it.toUiCard() }
-            listOf("Home") + menuItems.traverse(
-                navigation.id,
-                filterPredicate = { item -> item is MenuItemUi.FolderUi },
-                mapFunc = { item -> item.title }
-            )
+            perFolder.pathTo(navigation.id)
         }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     }
 
@@ -303,20 +327,48 @@ class GlobalShellKmpViewModel(
     override val usersOfWorkspaceToEdit: Flow<ResultData<List<String>>> =
         workspaceHandler.usersOfSelectedWorkspace
 
+    override val userSearchQuery: StateFlow<String> =
+        workspaceHandler.userSearchQuery
+
+    override val userSearchResults: StateFlow<ResultData<List<SearchUserApi>>> =
+        workspaceHandler.userSearchResults
+
     override val exportWorkspaceState: StateFlow<ResultData<Unit>> =
         workspaceHandler.exportWorkspaceState
 
     init {
-        folderStateController.initCoroutine(viewModelScope)
         workspaceHandler.initScope(viewModelScope)
+
+        // The provider in use follows the session: offline, a saved cloud choice gives way.
+        viewModelScope.launch(Dispatchers.Default) {
+            loginStateTrigger.collect {
+                _aiProviderState.value = aiClients.selectedProvider(getUserId())
+            }
+        }
+
+        // Models can be downloaded from elsewhere (like the local AI setup of the onboarding), so
+        // the list of models is refreshed whenever any model download finishes.
+        viewModelScope.launch {
+            AiTaskManager.singleton().tasks
+                .map { tasks ->
+                    tasks.filter { task ->
+                        task.type == AiTaskType.MODEL_DOWNLOAD && task.status == AiTaskStatus.COMPLETED
+                    }.mapTo(mutableSetOf()) { task -> task.id }
+                }
+                .distinctUntilChanged()
+                .collect { completedIds ->
+                    if (completedIds.isNotEmpty()) retryModels()
+                }
+        }
 
         viewModelScope.launch {
             keyboardEventFlow
-                ?.onEach { delay(60) }
                 ?.collect { event ->
                     when (event) {
                         KeyboardEvent.SEARCH -> {
-                            showSearch()
+                            // Only on the documents menu: in the editor the shortcut searches
+                            // inside the document, and the other screens have no search.
+                            if (isDocumentsMenuRoute(currentRoute.value)) showSearch()
                         }
 
                         else -> {}
@@ -338,14 +390,8 @@ class GlobalShellKmpViewModel(
             }
         }
 
-        // For backend-only mode, load menu items from the backend
-        if (useBackendOnly) {
-            viewModelScope.launch(Dispatchers.Default) {
-                // Listen for navigation changes and reload from backend
-                notesNavigationUseCase.navigationState.collect { navigation ->
-                    loadMenuItemsFromBackend(navigation.id)
-                }
-            }
+        viewModelScope.launch(Dispatchers.Default) {
+            sideMenuSource.followNavigation()
         }
 
         workspaceHandler.loadAvailableWorkspaces()
@@ -362,24 +408,6 @@ class GlobalShellKmpViewModel(
             .collect(notesUseCase::saveDocumentDb)
     }
 
-    private suspend fun loadMenuItemsFromBackend(folderId: String) {
-        if (menuItemsRepository == null) return
-
-        val workspace = authRepository.getWorkspace() ?: return
-
-        // Use the shared repository to load folder contents
-        menuItemsRepository.loadFolderContents(folderId, workspace.id)
-    }
-
-    fun refreshFromBackend() {
-        if (useBackendOnly && menuItemsRepository != null) {
-            viewModelScope.launch(Dispatchers.Default) {
-                val navigation = notesNavigationUseCase.navigationState.value
-                loadMenuItemsFromBackend(navigation.id)
-            }
-        }
-    }
-
     override fun init() {
         workspaceHandler.initWorkspacePath()
     }
@@ -391,6 +419,12 @@ class GlobalShellKmpViewModel(
         }
 
         viewModelScope.launch {
+            // Offline the endpoint can't answer, so the request is not even made.
+            if (!aiClients.isCloudAiReady()) {
+                _cloudAiUsageState.value = CloudAiUsageState.Error("Sign in to see the cloud AI usage")
+                return@launch
+            }
+
             _cloudAiUsageState.value = CloudAiUsageState.Loading
 
             when (val result = api.getUsage()) {
@@ -409,23 +443,19 @@ class GlobalShellKmpViewModel(
         }
     }
 
+    /** Expands or collapses a folder of the side menu, loading its children on expanding. */
     override fun expandFolder(id: String) {
         val expanded = expandedFolders.value
         if (expanded.contains(id)) {
             viewModelScope.launch(Dispatchers.Default) {
                 expandedFolders.value = expanded - id
+                sideMenuSource.collapseFolder(id)
             }
         } else {
             viewModelScope.launch {
-                val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
-
-                notesUseCase.listenForMenuItemsByParentId(
-                    id,
-                    getUserId(),
-                    workspace.id
-                )
-
                 expandedFolders.value = expanded + id
+
+                sideMenuSource.expandFolder(id)
             }
         }
     }
@@ -464,8 +494,23 @@ class GlobalShellKmpViewModel(
         _showSettingsState.value = false
     }
 
+    override fun createVersionEasterEgg(onCreated: (id: String, title: String) -> Unit) {
+        viewModelScope.launch {
+            val document = VersionEasterEggUseCase(
+                documentRepository = RepositoryInjector.singleton().provideDocumentRepository(),
+                authRepository = authRepository,
+            ).create()
+
+            onCreated(document.id, document.title)
+        }
+    }
+
     override fun showSearch() {
         _showSearchDialog.value = true
+    }
+
+    override fun onDestinationChanged(route: String?) {
+        currentRoute.value = route
     }
 
     override fun hideSearch() {
@@ -499,6 +544,14 @@ class GlobalShellKmpViewModel(
 
     override fun changeWorkspaceLocalPath(path: String) {
         workspaceHandler.changeWorkspaceLocalPath(path)
+    }
+
+    override fun selectAiProvider(provider: AiProvider) {
+        _aiProviderState.value = provider
+
+        viewModelScope.launch(Dispatchers.Default) {
+            aiClients.selectProvider(getUserId(), provider)
+        }
     }
 
     override fun changeLocalAiUrl(url: String) {
@@ -676,7 +729,11 @@ class GlobalShellKmpViewModel(
         }
     }
 
-    override fun selectProviderAndModel(providerUrl: String, modelName: String) {
+    override fun selectProviderAndModel(
+        providerUrl: String,
+        modelName: String,
+        onDownloadStarted: () -> Unit,
+    ) {
         viewModelScope.launch(Dispatchers.Default) {
             // Close the wizard immediately
             _wizardState.value = LocalAiWizardState.Closed
@@ -688,54 +745,24 @@ class GlobalShellKmpViewModel(
             localAiRepository.saveLocalAiSelectedModel(userId, modelName)
             localAiRepository.refreshConfiguration(userId)
 
-            val taskId = "download-model-$modelName-${Clock.System.now()}"
-            val taskManager = AiTaskManager.singleton()
+            AiTaskManager.singleton().enqueueModelDownload(
+                localAiRepository = localAiRepository,
+                modelName = modelName,
+                providerUrl = providerUrl,
+            ) { result ->
+                _downloadModelState.value = result
 
-            // Enqueue download task in the AI task manager
-            taskManager.enqueueTask(
-                id = taskId,
-                type = AiTaskType.MODEL_DOWNLOAD,
-                description = "Downloading $modelName"
-            ) {
-                var lastResult: ResultData<*>? = null
-                localAiRepository.downloadModel(modelName, providerUrl)
-                    .collect { result ->
-                        _downloadModelState.value = result
-                        lastResult = result
-
-                        when (result) {
-                            is ResultData.Complete -> {
-                                // Update progress to 100% before completing
-                                taskManager.updateTaskProgress(taskId, 1.0f)
-                                // Refresh models list after download completes
-                                retryModels()
-                            }
-                            is ResultData.InProgress -> {
-                                // Update progress from download response
-                                val downloadResponse = result.data
-                                val total = downloadResponse.total
-                                val completed = downloadResponse.completed
-                                if (total != null && completed != null && total > 0) {
-                                    val percentage = completed.toFloat() / total.toFloat()
-                                    taskManager.updateTaskProgress(taskId, percentage)
-                                }
-                            }
-                            is ResultData.Error -> {
-                                _wizardState.value = LocalAiWizardState.Error(WizardErrorType.DOWNLOAD_FAILED)
-                            }
-                            else -> {}
-                        }
+                when (result) {
+                    // Refresh models list after download completes
+                    is ResultData.Complete -> retryModels()
+                    is ResultData.Error -> {
+                        _wizardState.value = LocalAiWizardState.Error(WizardErrorType.DOWNLOAD_FAILED)
                     }
-
-                // Return result for task manager
-                when (lastResult) {
-                    is ResultData.Complete -> Result.success(Unit)
-                    is ResultData.Error -> Result.failure(
-                        (lastResult as ResultData.Error).exception ?: Exception("Download failed")
-                    )
-                    else -> Result.failure(Exception("Download did not complete"))
+                    else -> {}
                 }
             }
+
+            withContext(Dispatchers.Main) { onDownloadStarted() }
         }
     }
 
@@ -765,13 +792,17 @@ class GlobalShellKmpViewModel(
                     return@launch
                 }
 
-                // Only clean local state after successful backend logout
+                // Clean local state
+                authRepository.unselectAllUsers()
                 authRepository.unselectAllWorkspaces()
                 authRepository.clearTokens()
 
                 // Clear singletons that cache API instances with old HttpClient
                 WriteopiaConnectionInjector.clearInstance()
                 FolderStateController.clearInstance()
+
+                workspaceHandler.clearWorkspaces()
+                hideSettings()
 
                 loginStateTrigger.value = GenerateId.generate()
                 onSuccessSideEffect()
@@ -783,7 +814,7 @@ class GlobalShellKmpViewModel(
 
     override fun changeWorkspace(sideEffect: () -> Unit) {
         viewModelScope.launch {
-            authRepository.unselectAllWorkspaces()
+            hideSettings()
             sideEffect()
         }
     }
@@ -845,8 +876,16 @@ class GlobalShellKmpViewModel(
         }
     }
 
-    override fun addUserToTeam(userEmail: String) {
-        workspaceHandler.addUserToWorkspace(userEmail)
+    override fun addUserToTeam(username: String) {
+        workspaceHandler.addUserToWorkspace(username)
+    }
+
+    override fun onUserSearchQueryChange(query: String) {
+        workspaceHandler.onUserSearchQueryChange(query)
+    }
+
+    override fun onUserSuggestionSelect(user: SearchUserApi) {
+        workspaceHandler.onUserSuggestionSelect(user)
     }
 
     override fun selectWorkspaceToManage(workspaceId: String) {
@@ -862,4 +901,10 @@ class GlobalShellKmpViewModel(
     }
 
     private suspend fun getUserId(): String = authRepository.getUser().id
+
+    companion object {
+        /** True for the documents menu (the notes of a folder, the root, the favorites). */
+        fun isDocumentsMenuRoute(route: String?): Boolean =
+            route?.startsWith(Destinations.CHOOSE_NOTE.id) == true
+    }
 }

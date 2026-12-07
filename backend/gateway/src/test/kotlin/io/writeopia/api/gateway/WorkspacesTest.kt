@@ -11,17 +11,21 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
+import io.writeopia.api.core.auth.repository.disableUserByEmail
+import io.writeopia.api.core.auth.repository.enableUserByEmail
 import io.writeopia.api.documents.documents.repository.deleteDocumentById
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.app.dto.PaginatedUserSearchResponse
+import io.writeopia.app.dto.PaginatedWorkspaceUsersResponse
 import io.writeopia.app.dto.WorkspaceUserApi
 import io.writeopia.app.requests.AddUserToWorkspaceRequest
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.serialization.data.DocumentApi
 import io.writeopia.sdk.serialization.data.WorkspaceApi
-import io.writeopia.sdk.serialization.data.auth.RegisterRequest
 import io.writeopia.sdk.serialization.json.SendDocumentsRequest
 import io.writeopia.sdk.serialization.request.WorkspaceNameChangeRequest
 import io.writeopia.sdk.serialization.request.WorkspaceRoleChangeRequest
+import io.writeopia.tutorials.Tutorials
 import kotlin.random.Random
 import kotlin.random.nextInt
 import kotlin.test.AfterTest
@@ -56,7 +60,7 @@ class WorkspacesTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = workspaceName1,
                     name = "Name",
                     email = email,
@@ -110,7 +114,7 @@ class WorkspacesTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = workspaceName1,
                     name = "Name",
                     email = email1,
@@ -126,7 +130,7 @@ class WorkspacesTest {
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "other workspace",
                     name = "Name 2",
                     email = email2,
@@ -150,7 +154,7 @@ class WorkspacesTest {
             contentType(ContentType.Application.Json)
             setBody(
                 AddUserToWorkspaceRequest(
-                    email = email2,
+                    username = email2.substringBefore("@"),
                     workspaceId = workspace1.id,
                     role = "ADMIN"
                 )
@@ -160,7 +164,7 @@ class WorkspacesTest {
         assertTrue(addUserResponse.status.isSuccess())
 
         val getUserInWorkspace = client.get(
-            "/api/workspace/${workspace1.id}/user/$email1"
+            "/api/workspace/${workspace1.id}/user/${email1.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -180,7 +184,7 @@ class WorkspacesTest {
 
         assertTrue { nameChangeResponse.status.isSuccess() }
         val getUserInWorkspace2 = client.get(
-            "/api/workspace/${workspace1.id}/user/$email1"
+            "/api/workspace/${workspace1.id}/user/${email1.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -206,7 +210,7 @@ class WorkspacesTest {
         val registerResponse = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = workspaceName,
                     name = "Test User",
                     email = email,
@@ -229,8 +233,11 @@ class WorkspacesTest {
 
         val workspace = workspaces.first()
 
-        // Initially, workspace should have 0 documents
-        assertEquals(0, workspace.documentCount)
+        val tutorialsCount = Tutorials.allTutorialsDocuments().count()
+
+        // Registration seeds the workspace's tutorial documents, so it starts with those
+        // instead of 0 - see AuthRouting.kt's register handler / TutorialsService.
+        assertEquals(tutorialsCount, workspace.documentCount)
 
         // Create some documents in the workspace
         val document1 = DocumentApi(
@@ -282,8 +289,8 @@ class WorkspacesTest {
         val workspaces2 = getWorkspaceResponse2.body<List<WorkspaceApi>>()
         val workspace2 = workspaces2.first()
 
-        // Now workspace should have 3 documents
-        assertEquals(3, workspace2.documentCount)
+        // Now workspace should have the tutorials plus the 3 new documents
+        assertEquals(tutorialsCount + 3, workspace2.documentCount)
 
         // Clean up
         db.deleteDocumentById(document1.id)
@@ -306,7 +313,7 @@ class WorkspacesTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = workspaceName,
                     name = "Admin User",
                     email = email,
@@ -327,7 +334,7 @@ class WorkspacesTest {
 
         // Get user in workspace to get user ID
         val getUserInWorkspace = client.get(
-            "/api/workspace/${workspace.id}/user/$email"
+            "/api/workspace/${workspace.id}/user/${email.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -352,7 +359,7 @@ class WorkspacesTest {
 
         // Verify user is still ADMIN
         val getUserInWorkspace2 = client.get(
-            "/api/workspace/${workspace.id}/user/$email"
+            "/api/workspace/${workspace.id}/user/${email.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -379,7 +386,7 @@ class WorkspacesTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = workspaceName,
                     name = "Admin User 1",
                     email = email1,
@@ -395,7 +402,7 @@ class WorkspacesTest {
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "other workspace",
                     name = "Admin User 2",
                     email = email2,
@@ -419,7 +426,7 @@ class WorkspacesTest {
                 contentType(ContentType.Application.Json)
                 setBody(
                     AddUserToWorkspaceRequest(
-                        email = email2,
+                        username = email2.substringBefore("@"),
                         workspaceId = workspace.id,
                         role = "ADMIN"
                     )
@@ -430,7 +437,7 @@ class WorkspacesTest {
 
             // Get first user in workspace to get user ID
             val getUser1InWorkspace = client.get(
-                "/api/workspace/${workspace.id}/user/$email1"
+                "/api/workspace/${workspace.id}/user/${email1.substringBefore("@")}"
             ) {
                 contentType(ContentType.Application.Json)
             }.body<WorkspaceUserApi>()
@@ -455,7 +462,7 @@ class WorkspacesTest {
 
             // Verify user1 is now EDITOR
             val getUser1InWorkspace2 = client.get(
-                "/api/workspace/${workspace.id}/user/$email1"
+                "/api/workspace/${workspace.id}/user/${email1.substringBefore("@")}"
             ) {
                 contentType(ContentType.Application.Json)
             }.body<WorkspaceUserApi>()
@@ -482,7 +489,7 @@ class WorkspacesTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = workspaceName,
                     name = "Admin User",
                     email = email1,
@@ -498,7 +505,7 @@ class WorkspacesTest {
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "other workspace",
                     name = "Editor User",
                     email = email2,
@@ -522,7 +529,7 @@ class WorkspacesTest {
             contentType(ContentType.Application.Json)
             setBody(
                 AddUserToWorkspaceRequest(
-                    email = email2,
+                    username = email2.substringBefore("@"),
                     workspaceId = workspace.id,
                     role = "EDITOR"
                 )
@@ -533,7 +540,7 @@ class WorkspacesTest {
 
         // Get second user in workspace to get user ID
         val getUser2InWorkspace = client.get(
-            "/api/workspace/${workspace.id}/user/$email2"
+            "/api/workspace/${workspace.id}/user/${email2.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -558,7 +565,7 @@ class WorkspacesTest {
 
         // Verify user2 is now ADMIN
         val getUser2InWorkspace2 = client.get(
-            "/api/workspace/${workspace.id}/user/$email2"
+            "/api/workspace/${workspace.id}/user/${email2.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -584,7 +591,7 @@ class WorkspacesTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = workspaceName,
                     name = "Admin User",
                     email = email,
@@ -605,7 +612,7 @@ class WorkspacesTest {
 
         // Get user in workspace to get user ID
         val getUserInWorkspace = client.get(
-            "/api/workspace/${workspace.id}/user/$email"
+            "/api/workspace/${workspace.id}/user/${email.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -630,7 +637,7 @@ class WorkspacesTest {
 
         // Verify user is still ADMIN
         val getUserInWorkspace2 = client.get(
-            "/api/workspace/${workspace.id}/user/$email"
+            "/api/workspace/${workspace.id}/user/${email.substringBefore("@")}"
         ) {
             contentType(ContentType.Application.Json)
         }.body<WorkspaceUserApi>()
@@ -639,5 +646,283 @@ class WorkspacesTest {
 
         // Clean up
         db.deleteUserByEmail(email)
+    }
+
+    @Test
+    fun `it should search users by username and add them to workspace`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val email1 = "search_owner_${Random.nextInt(100000)}@gmail.com"
+        val username1 = "owner_${Random.nextInt(100000)}"
+        val workspaceName = "search_test_workspace"
+
+        // Register workspace owner
+        val response1 = client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = workspaceName,
+                    name = "Owner User",
+                    email = email1,
+                    username = username1,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        assertEquals(HttpStatusCode.Created, response1.status)
+
+        val uniqueSuffix = Random.nextInt(100000)
+        val targetUsername = "target_member_$uniqueSuffix"
+        val email2 = "target_member_$uniqueSuffix@gmail.com"
+
+        // Register candidate user
+        val response2 = client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Target Workspace",
+                    name = "Target Member",
+                    email = email2,
+                    username = targetUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        assertEquals(HttpStatusCode.Created, response2.status)
+        db.enableUserByEmail(email2)
+
+        val workspace = client.get("/api/workspace/user/email/$email1") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // 1. Search candidate by username prefix/substring
+        val searchResponse = client.get("/api/workspace/${workspace.id}/users/search?username=target_member") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, searchResponse.status)
+        val searchResults = searchResponse.body<PaginatedUserSearchResponse>()
+        assertTrue(searchResults.users.any { it.username == targetUsername })
+
+        // 2. Add candidate to workspace using username
+        val addResponse = client.post("/api/workspace/user") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                AddUserToWorkspaceRequest(
+                    username = targetUsername,
+                    workspaceId = workspace.id,
+                    role = "EDITOR"
+                )
+            )
+        }
+        assertTrue(addResponse.status.isSuccess())
+
+        // 3. Candidate should now be in the workspace
+        val userInWorkspace = client.get("/api/workspace/${workspace.id}/user/$targetUsername") {
+            contentType(ContentType.Application.Json)
+        }.body<WorkspaceUserApi>()
+        assertEquals("EDITOR", userInWorkspace.role)
+
+        // 4. Searching again should exclude candidate since they are already a member
+        val searchAgainResponse = client.get("/api/workspace/${workspace.id}/users/search?username=target_member") {
+            contentType(ContentType.Application.Json)
+        }.body<PaginatedUserSearchResponse>()
+        assertTrue(searchAgainResponse.users.none { it.username == targetUsername })
+
+        // 5. Adding the candidate again should return 409 Conflict
+        val addAgainResponse = client.post("/api/workspace/user") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                AddUserToWorkspaceRequest(
+                    username = targetUsername,
+                    workspaceId = workspace.id,
+                    role = "EDITOR"
+                )
+            )
+        }
+        assertEquals(HttpStatusCode.Conflict, addAgainResponse.status)
+
+        // Clean up
+        db.deleteUserByEmail(email1)
+        db.deleteUserByEmail(email2)
+    }
+
+    @Test
+    fun `it should validate and clamp page and pageSize bounds in search and paginated endpoints`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val email = "bounds_owner_${Random.nextInt(100000)}@gmail.com"
+        val username = "bounds_${Random.nextInt(100000)}"
+        val workspaceName = "bounds_test_workspace"
+
+        val regResponse = client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = workspaceName,
+                    name = "Bounds User",
+                    email = email,
+                    username = username,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        assertEquals(HttpStatusCode.Created, regResponse.status)
+        db.enableUserByEmail(email)
+
+        val workspace = client.get("/api/workspace/user/email/$email") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // 1. Search with pageSize = 1000000 should be clamped to 100 and succeed (not 500 or unbounded)
+        val searchHuge = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&pageSize=1000000") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, searchHuge.status)
+        val searchHugeResult = searchHuge.body<PaginatedUserSearchResponse>()
+        assertEquals(100, searchHugeResult.pageSize)
+
+        // 2. Search with page = 0 and pageSize = 0 should be clamped to 1 and succeed (not PostgreSQL 500)
+        val searchZero = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&page=0&pageSize=0") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, searchZero.status)
+        val searchZeroResult = searchZero.body<PaginatedUserSearchResponse>()
+        assertEquals(1, searchZeroResult.page)
+        assertEquals(1, searchZeroResult.pageSize)
+
+        // 3. Search with negative page and pageSize should be clamped to 1 and succeed
+        val searchNegative = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&page=-5&pageSize=-20") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, searchNegative.status)
+        val searchNegativeResult = searchNegative.body<PaginatedUserSearchResponse>()
+        assertEquals(1, searchNegativeResult.page)
+        assertEquals(1, searchNegativeResult.pageSize)
+
+        // 4. Paginated users with page = -1 and pageSize = 1000000 should clamp to page 1 and pageSize 100
+        val paginatedResponse = client.get("/api/workspace/${workspace.id}/users/paginated?page=-1&pageSize=1000000") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, paginatedResponse.status)
+        val paginatedResult = paginatedResponse.body<PaginatedWorkspaceUsersResponse>()
+        assertEquals(1, paginatedResult.page)
+        assertEquals(100, paginatedResult.pageSize)
+
+        // Clean up
+        db.deleteUserByEmail(email)
+    }
+
+    @Test
+    fun `it should escape wildcards and exclude unconfirmed users`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val suffix = Random.nextInt(100000)
+        val ownerEmail = "sec_owner_$suffix@gmail.com"
+        val ownerUsername = "sec_owner_$suffix"
+
+        // Register owner
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Security Workspace",
+                    name = "Sec Owner",
+                    email = ownerEmail,
+                    username = ownerUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(ownerEmail)
+
+        val workspace = client.get("/api/workspace/user/email/$ownerEmail") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // Register active user with an underscore in username
+        val activeEmail = "sec_active_$suffix@gmail.com"
+        val activeUsername = "sec_user_$suffix"
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Other Workspace",
+                    name = "Active User",
+                    email = activeEmail,
+                    username = activeUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(activeEmail)
+
+        // Register active user WITHOUT an underscore (e.g. secxuser...)
+        val activeEmail2 = "secxuser_$suffix@gmail.com"
+        val activeUsername2 = "secxuser$suffix"
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Other Workspace 2",
+                    name = "Active User 2",
+                    email = activeEmail2,
+                    username = activeUsername2,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(activeEmail2)
+
+        // Register unconfirmed user (disable after registration)
+        val unconfirmedEmail = "sec_unconf_$suffix@gmail.com"
+        val unconfirmedUsername = "sec_unconf_$suffix"
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Other Workspace 3",
+                    name = "Unconfirmed User",
+                    email = unconfirmedEmail,
+                    username = unconfirmedUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.disableUserByEmail(unconfirmedEmail)
+
+        // 1. Literal underscore search: "sec_user_" should match sec_user_<suffix> but NOT secxuser<suffix>
+        val underscoreSearch = client.get("/api/workspace/${workspace.id}/users/search?username=sec_user_") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, underscoreSearch.status)
+        val underscoreResults = underscoreSearch.body<PaginatedUserSearchResponse>()
+        assertTrue(underscoreResults.users.any { it.username == activeUsername })
+        assertTrue(underscoreResults.users.none { it.username == activeUsername2 })
+
+        // 2. Unconfirmed user should NOT be returned
+        val unconfirmedSearch = client.get("/api/workspace/${workspace.id}/users/search?username=sec_unconf") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, unconfirmedSearch.status)
+        val unconfirmedResults = unconfirmedSearch.body<PaginatedUserSearchResponse>()
+        assertTrue(unconfirmedResults.users.none { it.username == unconfirmedUsername })
+
+        // Clean up
+        db.deleteUserByEmail(ownerEmail)
+        db.deleteUserByEmail(activeEmail)
+        db.deleteUserByEmail(activeEmail2)
+        db.deleteUserByEmail(unconfirmedEmail)
     }
 }

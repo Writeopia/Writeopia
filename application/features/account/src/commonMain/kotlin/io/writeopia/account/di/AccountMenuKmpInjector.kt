@@ -3,20 +3,33 @@ package io.writeopia.account.di
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.writeopia.account.viewmodel.AccountMenuKmpViewModel
+import io.writeopia.account.viewmodel.AiSettingsViewModel
 import io.writeopia.account.viewmodel.AccountMenuViewModel
 import io.writeopia.account.viewmodel.CloudAiUsageViewModel
 import io.writeopia.account.viewmodel.UserAddViewModel
 import io.writeopia.account.viewmodel.UserEditViewModel
 import io.writeopia.account.viewmodel.UserSearchViewModel
+import io.writeopia.account.viewmodel.WorkspaceHeaderImagesViewModel
+import io.writeopia.account.viewmodel.WorkspaceTagsViewModel
 import io.writeopia.account.viewmodel.WorkspaceUsersViewModel
+import io.writeopia.ai.AiClients
+import io.writeopia.ai.UiConfigurationAiProviderStore
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
+import io.writeopia.core.configuration.di.UiConfigurationCoreInjector
+import io.writeopia.di.LocalAiInjection
+import io.writeopia.core.folders.di.DocumentTagsInjector
+import io.writeopia.core.folders.usecase.VersionEasterEggUseCase
+import io.writeopia.sdk.persistence.core.di.RepositoryInjector
 import io.writeopia.core.folders.di.WorkspaceInjection
+import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.genai.di.GenAiInjection
 
 class AccountMenuKmpInjector private constructor(
     private val workspaceInjection: WorkspaceInjection = WorkspaceInjection.singleton(),
     private val authCoreInjection: AuthCoreInjectionNeo = AuthCoreInjectionNeo.singleton(),
     private val genAiInjection: GenAiInjection? = GenAiInjection.singleton(),
+    /** Null on the phones, which have no local AI. */
+    private val localAiInjection: LocalAiInjection? = null,
 ) {
 
     @Composable
@@ -24,7 +37,12 @@ class AccountMenuKmpInjector private constructor(
         viewModel {
             AccountMenuKmpViewModel(
                 authRepository = authCoreInjection.provideAuthRepository(),
-                workspaceHandler = workspaceInjection.provideWorkspaceHandler()
+                workspaceHandler = workspaceInjection.provideWorkspaceHandler(),
+                authApi = authCoreInjection.provideAuthApi(),
+                versionEasterEgg = VersionEasterEggUseCase(
+                    documentRepository = RepositoryInjector.singleton().provideDocumentRepository(),
+                    authRepository = authCoreInjection.provideAuthRepository(),
+                ),
             )
         }
 
@@ -62,7 +80,7 @@ class AccountMenuKmpInjector private constructor(
         workspaceName: String,
         userId: String,
         userName: String,
-        userEmail: String
+        username: String
     ): UserAddViewModel =
         viewModel(key = "user_add_${workspaceId}_$userId") {
             UserAddViewModel(
@@ -70,7 +88,7 @@ class AccountMenuKmpInjector private constructor(
                 workspaceName = workspaceName,
                 userId = userId,
                 userName = userName,
-                userEmail = userEmail,
+                username = username,
                 workspaceApi = workspaceInjection.provideWorkspaceApi(),
                 authRepository = authCoreInjection.provideAuthRepository()
             )
@@ -98,11 +116,60 @@ class AccountMenuKmpInjector private constructor(
             )
         }
 
+    private fun provideAiClients(): AiClients =
+        AiClients(
+            localAiRepository = localAiInjection?.provideRepository(),
+            genAiRepository = genAiInjection?.provideRepository(),
+            authRepository = authCoreInjection.provideAuthRepository(),
+            providerStore = UiConfigurationAiProviderStore(
+                UiConfigurationCoreInjector.singleton().provideUiConfigurationRepository()
+            ),
+        )
+
+    @Composable
+    fun provideAiSettingsViewModel(): AiSettingsViewModel =
+        viewModel {
+            AiSettingsViewModel(
+                aiClients = provideAiClients(),
+                authRepository = authCoreInjection.provideAuthRepository(),
+            )
+        }
+
     @Composable
     fun provideCloudAiUsageViewModel(): CloudAiUsageViewModel =
         viewModel {
+            val aiClients = provideAiClients()
+
             CloudAiUsageViewModel(
-                genAiApi = genAiInjection?.provideGenAiApi()
+                genAiApi = genAiInjection?.provideGenAiApi(),
+                isCloudAiAvailable = { aiClients.isCloudAiReady() }
+            )
+        }
+
+    /** The header pictures of the current workspace, to delete them. */
+    @Composable
+    fun provideWorkspaceHeaderImagesViewModel(): WorkspaceHeaderImagesViewModel =
+        viewModel {
+            val aiClients = provideAiClients()
+            val authRepository = authCoreInjection.provideAuthRepository()
+
+            WorkspaceHeaderImagesViewModel(
+                resolveHeaderImages = { aiClients.headerImages() },
+                workspaceId = { authRepository.getWorkspace()?.id },
+            )
+        }
+
+    /** The tag catalogue of the current workspace, to create, edit and delete tags. */
+    @Composable
+    fun provideWorkspaceTagsViewModel(): WorkspaceTagsViewModel =
+        viewModel {
+            val authRepository = authCoreInjection.provideAuthRepository()
+            val documentsApi = workspaceInjection.provideDocumentsApi()
+
+            WorkspaceTagsViewModel(
+                tagRepository = DocumentTagsInjector.singleton().provideDocumentTagRepository(),
+                workspaceId = { (authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()).id },
+                sendTags = documentsApi::sendTags,
             )
         }
 

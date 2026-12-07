@@ -1,20 +1,28 @@
 package io.writeopia.auth.di
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
+import io.writeopia.billing.BillingApi
+import io.writeopia.billing.di.BillingInjection
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.auth.email.EmailConfirmationPurpose
 import io.writeopia.auth.email.EmailConfirmationViewModel
 import io.writeopia.auth.forgotpassword.ForgotPasswordViewModel
 import io.writeopia.auth.menu.AuthMenuViewModel
+import io.writeopia.auth.paywall.PaywallViewModel
 import io.writeopia.auth.register.RegisterViewModel
 import io.writeopia.auth.register.ResetPasswordViewModel
+import io.writeopia.auth.spacechoice.LocalFolderSetupViewModel
 import io.writeopia.auth.workspace.ChooseWorkspaceViewModel
+import io.writeopia.auth.workspace.WorkspaceSyncViewModel
 import io.writeopia.auth.core.data.WorkspaceApi
 import io.writeopia.core.configuration.di.AppConfigurationInjector
 import io.writeopia.core.configuration.repository.ConfigurationRepository
 import io.writeopia.core.folders.di.FoldersInjector
+import io.writeopia.core.folders.di.WorkspaceInjection
 import io.writeopia.core.folders.repository.folder.FolderRepository
 import io.writeopia.core.folders.repository.folder.NotesUseCase
 import io.writeopia.di.AppConnectionInjection
@@ -36,8 +44,8 @@ class AuthInjection private constructor(
 
     fun provideWorkspaceApi() =
         WorkspaceApi(
-            WriteopiaConnectionInjector.singleton().httpClient(),
-            WriteopiaConnectionInjector.singleton().baseUrl()
+            clientProvider = { WriteopiaConnectionInjector.singleton().httpClient() },
+            baseUrl = WriteopiaConnectionInjector.singleton().baseUrl()
         )
 
     @Composable
@@ -51,6 +59,26 @@ class AuthInjection private constructor(
         authRepository: AuthRepository = authCoreInjection.provideAuthRepository(),
         authApi: AuthApi = authCoreInjection.provideAuthApi()
     ): EmailConfirmationViewModel = viewModel { EmailConfirmationViewModel(authRepository, authApi) }
+
+    /**
+     * Sign-up's email verification. Scoped to [owner], the auth navigation graph, so the email
+     * screen, the code screen and the register screen share the verified email and code.
+     */
+    @Composable
+    internal fun provideRegistrationEmailViewModel(
+        owner: ViewModelStoreOwner,
+        authRepository: AuthRepository = authCoreInjection.provideAuthRepository(),
+        authApi: AuthApi = authCoreInjection.provideAuthApi()
+    ): EmailConfirmationViewModel = viewModel(viewModelStoreOwner = owner, key = REGISTRATION_EMAIL_KEY) {
+        EmailConfirmationViewModel(authRepository, authApi, EmailConfirmationPurpose.REGISTRATION)
+    }
+
+    @Composable
+    internal fun providePaywallViewModel(
+        authRepository: AuthRepository = authCoreInjection.provideAuthRepository(),
+        authApi: AuthApi = authCoreInjection.provideAuthApi(),
+        billingApi: BillingApi = BillingInjection.provideBillingApi(),
+    ): PaywallViewModel = viewModel { PaywallViewModel(authRepository, authApi, billingApi) }
 
     @Composable
     internal fun provideResetPasswordViewModel(
@@ -88,6 +116,22 @@ class AuthInjection private constructor(
         )
     }
 
+    @Composable
+    fun provideWorkspaceSyncViewModel(): WorkspaceSyncViewModel = viewModel {
+        WorkspaceSyncViewModel(
+            authRepository = authCoreInjection.provideAuthRepository(),
+            workspaceSync = WorkspaceInjection.singleton().provideWorkspaceSync(),
+        )
+    }
+
+    @Composable
+    internal fun provideLocalFolderSetupViewModel(): LocalFolderSetupViewModel = viewModel {
+        LocalFolderSetupViewModel(
+            authRepository = authCoreInjection.provideAuthRepository(),
+            workspaceConfigRepository = appConfigurationInjector.provideNotesConfigurationRepository(),
+        )
+    }
+
     private fun provideNotesUseCase(
         documentRepository: DocumentRepository = provideDocumentRepository(),
         configurationRepository: ConfigurationRepository =
@@ -104,6 +148,8 @@ class AuthInjection private constructor(
         repositoryInjection.provideDocumentRepository()
 
     companion object {
+        private const val REGISTRATION_EMAIL_KEY = "registration_email"
+
         private var instance: AuthInjection? = null
 
         fun singleton() = instance ?: AuthInjection().also {

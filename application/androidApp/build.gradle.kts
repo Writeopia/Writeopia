@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.multiplatform.compiler)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -16,8 +17,8 @@ android {
         applicationId = "io.writeopia"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 71
-        versionName = "0.58.0"
+        versionCode = 72
+        versionName = "0.59.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -45,7 +46,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules-android.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            // Falls back to debug signing when the release keys aren't available (local
+            // builds), so the baseline profile can be generated on any machine.
+            signingConfig = if (System.getenv("WR_ANDROID_SIGNING_STORE_PASSWORD") != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             resValue("string", "app_name", "Writeopia")
         }
     }
@@ -72,7 +79,15 @@ android {
     }
 }
 
+baselineProfile {
+    // Profiles are generated on demand and checked in; don't regenerate on every release build.
+    automaticGenerationDuringBuild = false
+}
+
 dependencies {
+    baselineProfile(project(":application:baselineprofile"))
+    implementation(libs.androidx.profileinstaller)
+
     implementation(project(":application:composeApp"))
     implementation(project(":writeopia_ui"))
     implementation(project(":writeopia"))
@@ -86,6 +101,8 @@ dependencies {
     implementation(project(":application:core:documents"))
     implementation(project(":application:core:auth_core"))
     implementation(project(":application:core:genai"))
+    implementation(project(":application:features:writing_agent"))
+    implementation(project(":application:core:notifications"))
 
     implementation(project(":application:features:editor"))
     implementation(project(":application:features:note_menu"))

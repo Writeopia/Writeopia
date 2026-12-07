@@ -1,15 +1,25 @@
 package io.writeopia.auth.menu
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DividerDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -33,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +62,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import io.writeopia.auth.google.GoogleCredential
+import io.writeopia.auth.google.GoogleSignInResult
+import io.writeopia.auth.google.rememberGoogleSignInLauncher
 import io.writeopia.auth.utils.arrowPadding
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
@@ -60,7 +74,9 @@ import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.ui.drawer.factory.isEnterKey
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthMenuScreen(
@@ -72,10 +88,10 @@ fun AuthMenuScreen(
     emailChanged: (String) -> Unit,
     passwordChanged: (String) -> Unit,
     onLoginRequest: () -> Unit,
+    onGoogleLoginRequest: (GoogleCredential) -> Unit = {},
+    onGoogleSignInFailed: (Throwable) -> Unit = {},
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
-    offlineUsage: () -> Unit,
-    showOfflineOption: Boolean = true,
     navigateUp: () -> Unit,
     navigateNext: () -> Unit,
     navigateToAccountDeletionPending: () -> Unit,
@@ -110,10 +126,10 @@ fun AuthMenuScreen(
                 emailChanged,
                 passwordChanged,
                 onLoginRequest,
+                onGoogleLoginRequest,
+                onGoogleSignInFailed,
                 navigateToRegister,
                 navigateToForgotPassword,
-                offlineUsage,
-                showOfflineOption,
                 modifier,
             )
         }
@@ -187,10 +203,10 @@ private fun AuthMenuContentScreen(
     emailChanged: (String) -> Unit,
     passwordChanged: (String) -> Unit,
     onLoginRequest: () -> Unit,
+    onGoogleLoginRequest: (GoogleCredential) -> Unit,
+    onGoogleSignInFailed: (Throwable) -> Unit,
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
-    offlineUsage: () -> Unit,
-    showOfflineOption: Boolean,
     modifier: Modifier = Modifier
 ) {
     val email by emailState.collectAsState()
@@ -335,49 +351,129 @@ private fun AuthMenuContentScreen(
                 )
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val googleSignInLauncher = rememberGoogleSignInLauncher()
+            if (googleSignInLauncher != null) {
+                // Only between the two ways to sign in, like in the native apps.
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1F))
+
+                    Text(
+                        WrStrings.or(),
+                        color = WriteopiaTheme.colorScheme.textLighter,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+
+                    HorizontalDivider(modifier = Modifier.weight(1F))
+                }
+
+                val scope = rememberCoroutineScope()
+                var googleInProgress by remember { mutableStateOf(false) }
+
+                GoogleSignInButton(
+                    inProgress = googleInProgress,
+                    shape = shape,
+                    modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+                    onClick = {
+                        // UNDISPATCHED keeps the platform call inside the click event, which the
+                        // web popup needs to not be blocked by the browser.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            googleInProgress = true
+                            try {
+                                when (val result = googleSignInLauncher.signIn()) {
+                                    is GoogleSignInResult.Success -> onGoogleLoginRequest(result.credential)
+                                    is GoogleSignInResult.Failure -> onGoogleSignInFailed(result.error)
+                                    GoogleSignInResult.Cancelled -> Unit
+                                }
+                            } finally {
+                                googleInProgress = false
+                            }
+                        }
+                    },
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            // "New to Writeopia? Create an account", a link like in the native apps.
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HorizontalDivider(modifier = Modifier.weight(1F))
-
-                Text(
-                    WrStrings.or(),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold
-                )
-
-                HorizontalDivider(modifier = Modifier.weight(1F))
-            }
-
-            TextButton(
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .background(WriteopiaTheme.colorScheme.defaultButton, shape = shape)
-                    .fillMaxWidth(),
-                onClick = navigateToRegister,
-                contentPadding = PaddingValues(0.dp),
-                shape = shape
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 4.dp),
             ) {
                 Text(
-                    text = WrStrings.createYourAccount(),
-                    color = MaterialTheme.colorScheme.onBackground
+                    text = WrStrings.newToWriteopia(),
+                    color = WriteopiaTheme.colorScheme.textLighter,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
-            }
-
-            if (showOfflineOption) {
-                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = WrStrings.useOffline(),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textDecoration = TextDecoration.Underline,
+                    text = WrStrings.createAnAccount(),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(MaterialTheme.shapes.large)
-                        .clickable(onClick = offlineUsage)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClick = navigateToRegister)
+                        .padding(horizontal = 4.dp, vertical = 8.dp)
+                        .testTag("AuthMenu.register"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Continue with Google", outlined so it stays second to the email sign-in, with Google's own
+ * four-color "G" ([GoogleLogo]). Shows a spinner while the Google page is open (the desktop browser, the
+ * Android account picker, the web popup).
+ */
+@Composable
+private fun GoogleSignInButton(
+    inProgress: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = !inProgress,
+        shape = shape,
+        border = BorderStroke(1.dp, DividerDefaults.color),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            disabledContentColor = MaterialTheme.colorScheme.onBackground,
+        ),
+        modifier = modifier.heightIn(min = 48.dp).testTag("AuthMenu.google"),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.alpha(if (inProgress) 0F else 1F),
+            ) {
+                Image(
+                    imageVector = GoogleLogo,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Text(
+                    text = WrStrings.continueWithGoogle(),
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+
+            if (inProgress) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
                 )
             }
         }

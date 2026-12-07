@@ -61,12 +61,14 @@ kotlin {
                 implementation(project(":application:core:connection"))
                 implementation(project(":application:core:configuration"))
                 implementation(project(":application:core:auth_core"))
+                implementation(project(":application:core:billing"))
                 implementation(project(":application:core:persistence_bridge"))
                 implementation(project(":application:core:theme"))
                 implementation(project(":application:core:resources"))
                 implementation(project(":application:core:common_ui"))
                 implementation(project(":application:core:documents"))
                 implementation(project(":application:core:local_ai"))
+                implementation(project(":application:core:local_ai_config"))
 
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":plugins:writeopia_serialization"))
@@ -89,6 +91,10 @@ kotlin {
         val androidMain by getting {
             dependencies {
                 implementation(project(":plugins:writeopia_persistence_room"))
+                implementation(libs.activity.compose)
+                implementation(libs.androidx.credentials)
+                implementation(libs.androidx.credentials.play.services.auth)
+                implementation(libs.googleid)
             }
         }
 

@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -71,13 +80,18 @@ fun RegisterScreen(
     companyState: StateFlow<String>,
     passwordState: StateFlow<String>,
     registerState: StateFlow<ResultData<Boolean>>,
+    usernameAvailabilityState: StateFlow<UsernameAvailability>,
     passwordValidationState: StateFlow<PasswordValidationResult>,
     canRegisterState: StateFlow<Boolean>,
+    termsAcceptedState: StateFlow<Boolean>,
+    legalDocumentState: StateFlow<LegalDocumentState>,
     nameChanged: (String) -> Unit,
     usernameChanged: (String) -> Unit,
     companyChanged: (String) -> Unit,
-    emailChanged: (String) -> Unit,
     passwordChanged: (String) -> Unit,
+    termsAcceptedChanged: (Boolean) -> Unit,
+    onOpenLegalDocument: (type: String) -> Unit,
+    onCloseLegalDocument: () -> Unit,
     onRegisterRequest: () -> Unit,
     onRegisterSuccess: () -> Unit,
     navigateBack: () -> Unit,
@@ -102,20 +116,31 @@ fun RegisterScreen(
             RegisterContent(
                 nameState,
                 usernameState,
+                usernameAvailabilityState,
                 emailState,
                 companyState,
                 passwordState,
                 passwordValidationState,
                 canRegisterState,
+                termsAcceptedState,
                 nameChanged,
                 usernameChanged,
-                emailChanged,
                 companyChanged,
                 passwordChanged,
+                termsAcceptedChanged,
+                onOpenLegalDocument,
                 onRegisterRequest,
                 modifier
             )
         }
+
+        val legalDocument by legalDocumentState.collectAsState()
+
+        LegalDocumentDialog(
+            state = legalDocument,
+            onRetry = onOpenLegalDocument,
+            onDismiss = onCloseLegalDocument
+        )
 
         when (val register = registerStateValue) {
             is ResultData.Complete -> {
@@ -170,26 +195,32 @@ fun RegisterScreen(
 private fun BoxScope.RegisterContent(
     nameState: StateFlow<String>,
     usernameState: StateFlow<String>,
+    usernameAvailabilityState: StateFlow<UsernameAvailability>,
     emailState: StateFlow<String>,
     companyState: StateFlow<String>,
     passwordState: StateFlow<String>,
     passwordValidationState: StateFlow<PasswordValidationResult>,
     canRegisterState: StateFlow<Boolean>,
+    termsAcceptedState: StateFlow<Boolean>,
     nameChanged: (String) -> Unit,
     usernameChanged: (String) -> Unit,
-    emailChanged: (String) -> Unit,
     companyChanged: (String) -> Unit,
     passwordChanged: (String) -> Unit,
+    termsAcceptedChanged: (Boolean) -> Unit,
+    onOpenLegalDocument: (type: String) -> Unit,
     onRegisterRequest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val name by nameState.collectAsState()
     val username by usernameState.collectAsState()
+    val usernameAvailability by usernameAvailabilityState.collectAsState()
+    val usernameTaken = usernameAvailability == UsernameAvailability.TAKEN
     val company by companyState.collectAsState()
     val email by emailState.collectAsState()
     val password by passwordState.collectAsState()
     val passwordValidation by passwordValidationState.collectAsState()
     val canRegister by canRegisterState.collectAsState()
+    val termsAccepted by termsAcceptedState.collectAsState()
     var showPassword by remember { mutableStateOf(false) }
     val shape = MaterialTheme.shapes.large
 
@@ -244,6 +275,22 @@ private fun BoxScope.RegisterContent(
             label = {
                 Text(WrStrings.username())
             },
+            isError = usernameTaken,
+            supportingText = if (usernameTaken) {
+                { Text(WrStrings.usernameTaken()) }
+            } else {
+                null
+            },
+            trailingIcon = if (usernameAvailability == UsernameAvailability.CHECKING) {
+                {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+            } else {
+                null
+            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         )
 
@@ -251,9 +298,11 @@ private fun BoxScope.RegisterContent(
 
         OutlinedTextField(
             email,
-            onValueChange = emailChanged,
+            onValueChange = {},
             shape = shape,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            // Verified in the previous step, so it can't change here.
+            enabled = false,
             singleLine = true,
             label = {
                 Text(WrStrings.email())
@@ -339,7 +388,15 @@ private fun BoxScope.RegisterContent(
             modifier = Modifier
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        TermsAgreement(
+            accepted = termsAccepted,
+            onAcceptedChanged = termsAcceptedChanged,
+            onOpenLegalDocument = onOpenLegalDocument
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         val buttonColor = if (canRegister) {
             MaterialTheme.colorScheme.primary
@@ -369,6 +426,53 @@ private fun BoxScope.RegisterContent(
     }
 }
 
+/**
+ * "I agree to the Terms of Service and the Privacy Policy", with both names opening the document.
+ */
+@Composable
+internal fun TermsAgreement(
+    accepted: Boolean,
+    onAcceptedChanged: (Boolean) -> Unit,
+    onOpenLegalDocument: (type: String) -> Unit,
+) {
+    val linkStyle = TextLinkStyles(
+        SpanStyle(
+            color = MaterialTheme.colorScheme.primary,
+            textDecoration = TextDecoration.Underline
+        )
+    )
+    val prefix = WrStrings.termsAgreePrefix()
+    val terms = WrStrings.termsOfService()
+    val and = WrStrings.termsAgreeAnd()
+    val privacy = WrStrings.privacyPolicy()
+
+    val text = buildAnnotatedString {
+        append("$prefix ")
+        withLink(LinkAnnotation.Clickable("terms", linkStyle) { onOpenLegalDocument(LEGAL_TERMS) }) {
+            append(terms)
+        }
+        // "l'" in Italian is glued to the word after it.
+        append(if (and.endsWith("'")) " $and" else " $and ")
+        withLink(LinkAnnotation.Clickable("privacy", linkStyle) { onOpenLegalDocument(LEGAL_PRIVACY) }) {
+            append(privacy)
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = accepted, onCheckedChange = onAcceptedChanged)
+
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+    }
+}
+
 @Preview
 @Composable
 fun AuthScreenPreview() {
@@ -379,13 +483,18 @@ fun AuthScreenPreview() {
         companyState = MutableStateFlow(""),
         passwordState = MutableStateFlow(""),
         registerState = MutableStateFlow(ResultData.Idle()),
+        usernameAvailabilityState = MutableStateFlow(UsernameAvailability.UNKNOWN),
         passwordValidationState = MutableStateFlow(PasswordValidator.validate("")),
         canRegisterState = MutableStateFlow(false),
+        termsAcceptedState = MutableStateFlow(false),
+        legalDocumentState = MutableStateFlow(LegalDocumentState.Hidden),
         nameChanged = {},
         usernameChanged = {},
         companyChanged = {},
-        emailChanged = {},
         passwordChanged = {},
+        termsAcceptedChanged = {},
+        onOpenLegalDocument = {},
+        onCloseLegalDocument = {},
         onRegisterRequest = {},
         onRegisterSuccess = {},
         navigateBack = {}

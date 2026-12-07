@@ -2,10 +2,10 @@
 
 package io.writeopia.api.core.auth.service
 
-import io.writeopia.api.core.auth.dto.AccountDeletionEventPayload
-import io.writeopia.api.core.auth.models.ACCOUNT_DELETION_AGGREGATE_TYPE
-import io.writeopia.api.core.auth.models.AccountDeletionEventTypes
-import io.writeopia.api.core.auth.models.AccountDeletionTopics
+import io.writeopia.pubsub.AccountDeletionEventPayload
+import io.writeopia.pubsub.ACCOUNT_DELETION_AGGREGATE_TYPE
+import io.writeopia.pubsub.AccountDeletionEventTypes
+import io.writeopia.pubsub.AccountDeletionTopics
 import io.writeopia.api.core.auth.repository.insertOutboxEvent
 import io.writeopia.api.core.auth.repository.selectStuckAccountDeletions
 import io.writeopia.connection.logger
@@ -27,8 +27,8 @@ object AccountDeletionReconciliationService {
 
     /**
      * For deletions stuck past the grace period, either nudge a stuck leg (re-insert a fresh
-     * AccountDeletionRequested outbox event - documents/media's processing is idempotent, so
-     * redelivery is harmless) or finalize if both legs actually completed but the finalize
+     * AccountDeletionRequested outbox event - documents/media/billing's processing is idempotent,
+     * so redelivery is harmless) or finalize if all three legs actually completed but the finalize
      * step never ran (e.g. a crash between the two). Returns the number of deletions it acted
      * on, for logging.
      */
@@ -37,7 +37,11 @@ object AccountDeletionReconciliationService {
         val stuck = writeopiaDb.selectStuckAccountDeletions(cutoff)
 
         stuck.forEach { deletion ->
-            if (deletion.workspacesCompletedAt != null && deletion.mediaCompletedAt != null) {
+            val legsDone = deletion.workspacesCompletedAt != null &&
+                deletion.mediaCompletedAt != null &&
+                deletion.billingCompletedAt != null
+
+            if (legsDone) {
                 AccountDeletionService.checkAndFinalize(deletion.userId, writeopiaDb)
             } else {
                 val payload = writeopiaJson.encodeToString(

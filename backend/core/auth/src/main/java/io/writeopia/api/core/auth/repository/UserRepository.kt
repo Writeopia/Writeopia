@@ -4,6 +4,7 @@ package io.writeopia.api.core.auth.repository
 
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.models.WriteopiaBeUser
+import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlin.time.Clock
 import java.util.UUID
@@ -23,8 +24,8 @@ fun WriteopiaDbBackend.getUserByEmail(email: String): WriteopiaBeUser? =
                 salt = userEntity.salt,
                 confirmationCode = userEntity.confirmation_code,
                 confirmationCodeExpiry = userEntity.confirmation_code_expiry,
-                status = UserStatus.fromString(userEntity.status)
-
+                status = UserStatus.fromString(userEntity.status),
+                tier = Tier.fromName(userEntity.account_type),
             )
         }
 
@@ -42,7 +43,8 @@ fun WriteopiaDbBackend.getUserByUsernameOrEmail(identifier: String): WriteopiaBe
                 salt = userEntity.salt,
                 confirmationCode = userEntity.confirmation_code,
                 confirmationCodeExpiry = userEntity.confirmation_code_expiry,
-                status = UserStatus.fromString(userEntity.status)
+                status = UserStatus.fromString(userEntity.status),
+                tier = Tier.fromName(userEntity.account_type),
             )
         }
 
@@ -60,7 +62,8 @@ fun WriteopiaDbBackend.getUserById(id: String): WriteopiaBeUser? =
                 salt = userEntity.salt,
                 confirmationCode = userEntity.confirmation_code,
                 confirmationCodeExpiry = userEntity.confirmation_code_expiry,
-                status = UserStatus.fromString(userEntity.status)
+                status = UserStatus.fromString(userEntity.status),
+                tier = Tier.fromName(userEntity.account_type),
             )
         }
 
@@ -106,6 +109,11 @@ fun WriteopiaDbBackend.insertUser(
         confirmationCodeExpiry = user.confirmationCodeExpiry,
     )
 }
+
+fun WriteopiaDbBackend.usernameExists(username: String): Boolean =
+    this.userEntityQueries
+        .usernameExists(username)
+        .executeAsOne()
 
 fun WriteopiaDbBackend.userExistsByUsernameOrEmail(username: String, email: String): Boolean =
     this.userEntityQueries
@@ -175,18 +183,33 @@ fun WriteopiaDbBackend.isCodeValid(email: String, code: String): Boolean {
 
 data class UserSearchResult(val id: String, val name: String, val email: String)
 
-fun WriteopiaDbBackend.searchUsersByEmail(
-    emailQuery: String,
+fun escapeLikeWildcards(query: String): String =
+    query
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+
+
+data class UsernameSearchResult(val id: String, val name: String, val username: String)
+
+fun WriteopiaDbBackend.searchUsersByUsernameNotInWorkspace(
+    workspaceId: String,
+    usernameQuery: String,
     limit: Long,
-    offset: Long
-): List<UserSearchResult> =
+    offset: Long,
+): List<UsernameSearchResult> =
     this.userEntityQueries
-        .searchUsersByEmail(emailQuery, limit, offset)
+        .searchUsersByUsernameNotInWorkspace(
+            workspaceId,
+            escapeLikeWildcards(usernameQuery),
+            limit,
+            offset
+        )
         .executeAsList()
         .map { result ->
-            UserSearchResult(
+            UsernameSearchResult(
                 id = result.id,
                 name = result.name,
-                email = result.email
+                username = result.username,
             )
         }

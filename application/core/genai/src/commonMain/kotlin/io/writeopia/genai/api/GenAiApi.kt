@@ -2,6 +2,8 @@ package io.writeopia.genai.api
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
@@ -9,8 +11,21 @@ import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
+import io.writeopia.app.dto.ai.AiCommandIntentResponse
+import io.writeopia.app.dto.ai.AiCommandRequest
+import io.writeopia.app.dto.ai.AiImageRequest
+import io.writeopia.app.dto.ai.AiImageResponse
+import io.writeopia.app.dto.ai.EquationRecognizeRequest
+import io.writeopia.app.dto.ai.EquationRenderRequest
+import io.writeopia.app.dto.ai.EquationResponse
+import io.writeopia.sdk.serialization.response.HeaderImageApi
+import io.writeopia.sdk.serialization.request.HeaderImageGenerateRequest
+import io.writeopia.sdk.serialization.response.HeaderImageGenerateResponse
+import io.writeopia.sdk.serialization.request.HeaderImageSaveRequest
+import io.writeopia.sdk.serialization.response.HeaderImagesResponse
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.response.AiUsageResponse
@@ -147,6 +162,155 @@ class GenAiApi(
         streamFromEndpoint(EndPoints.aiTags(), prompt, model)
 
     /**
+     * Asks the backend what a free command does with the text it is about: replace it or add
+     * to it. The answer is an error when the backend could not decide.
+     */
+    suspend fun commandIntent(request: AiCommandRequest): ResultData<AiCommandIntentResponse> = try {
+        val response = client.post("$baseUrl/${EndPoints.aiCommandIntent()}") {
+            contentType(ContentType.Application.Json)
+            setBody(request.copy(stream = false))
+        }
+        val body = response.body<AiCommandIntentResponse>()
+
+        if (body.intent != null) {
+            ResultData.Complete(body)
+        } else {
+            ResultData.Error(
+                GenAiException(body.error ?: "The AI could not decide what to do (${response.status})")
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ResultData.Error(e)
+    }
+
+    /** Streams the answer of a free command, written for the intent the request carries. */
+    fun streamCommand(request: AiCommandRequest): Flow<ResultData<String>> =
+        streamFromEndpoint(EndPoints.aiCommand()) { setBody(request.copy(stream = true)) }
+
+    /** Asks the backend to draw a picture for a paragraph. The answer carries its URL. */
+    suspend fun generateImage(request: AiImageRequest): ResultData<AiImageResponse> = try {
+        val response = client.post("$baseUrl/${EndPoints.aiImage()}") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        val body = response.body<AiImageResponse>()
+
+        if (body.imageUrl != null) {
+            ResultData.Complete(body)
+        } else {
+            ResultData.Error(GenAiException(body.error ?: "The AI drew no picture (${response.status})"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ResultData.Error(e)
+    }
+
+    /**
+     * Asks the backend to read the equation in a drawing. The answer carries its LaTeX and the
+     * CDN URL of its picture; a drawing without mathematics is an error.
+     */
+    suspend fun recognizeEquation(request: EquationRecognizeRequest): ResultData<EquationResponse> =
+        equationCall(EndPoints.aiEquationRecognize(), request)
+
+    /** Asks the backend to render LaTeX to a picture. The answer carries the CDN URL. */
+    suspend fun renderEquation(request: EquationRenderRequest): ResultData<EquationResponse> =
+        equationCall(EndPoints.aiEquationRender(), request)
+
+    private suspend inline fun <reified T> equationCall(endpoint: String, request: T): ResultData<EquationResponse> =
+        try {
+            val response = client.post("$baseUrl/$endpoint") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+            val body = response.body<EquationResponse>()
+
+            if (body.latex != null && body.imageUrl != null) {
+                ResultData.Complete(body)
+            } else {
+                ResultData.Error(GenAiException(body.error ?: "The equation could not be read (${response.status})"))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ResultData.Error(e)
+        }
+
+    /** Asks the backend to draw a header for a document. The answer carries its CDN URL. */
+    suspend fun generateHeaderImage(request: HeaderImageGenerateRequest): ResultData<String> = try {
+        val response = client.post("$baseUrl/${EndPoints.aiHeaderImage()}") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        val body = response.body<HeaderImageGenerateResponse>()
+        val url = body.imageUrl
+
+        if (url != null) {
+            ResultData.Complete(url)
+        } else {
+            ResultData.Error(GenAiException(body.error ?: "The AI drew no picture (${response.status})"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ResultData.Error(e)
+    }
+
+    /** The header pictures of [workspaceId], the newest first. */
+    suspend fun headerImages(workspaceId: String): ResultData<List<HeaderImageApi>> = try {
+        val response = client.get("$baseUrl/${EndPoints.workspaceHeaderImages(workspaceId)}")
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(response.body<HeaderImagesResponse>().images)
+        } else {
+            ResultData.Error(GenAiException("The header pictures could not be loaded (${response.status})"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ResultData.Error(e)
+    }
+
+    /**
+     * Takes the picture [imageId] out of the pictures of [workspaceId]. The documents that use it
+     * as their header keep showing it.
+     */
+    suspend fun deleteHeaderImage(workspaceId: String, imageId: String): ResultData<Unit> = try {
+        val response = client.delete("$baseUrl/${EndPoints.workspaceHeaderImage(workspaceId, imageId)}")
+
+        if (response.status.isSuccess() || response.status.value == 404) {
+            // Gone already, maybe deleted from another device: the workspace no longer has it.
+            ResultData.Complete(Unit)
+        } else {
+            ResultData.Error(GenAiException("The header picture could not be deleted (${response.status})"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ResultData.Error(e)
+    }
+
+    /** Keeps an approved header with the pictures of [workspaceId]. */
+    suspend fun saveHeaderImage(workspaceId: String, imageUrl: String): ResultData<HeaderImageApi> = try {
+        val response = client.post("$baseUrl/${EndPoints.workspaceHeaderImages(workspaceId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(HeaderImageSaveRequest(imageUrl))
+        }
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(response.body())
+        } else {
+            ResultData.Error(GenAiException("The header picture could not be saved (${response.status})"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ResultData.Error(e)
+    }
+
+    /**
      * Shared streaming implementation that delivers results incrementally as they arrive.
      * Uses callbackFlow to safely emit from within the HTTP execute callback,
      * preserving real-time streaming behavior for callers.
@@ -155,12 +319,19 @@ class GenAiApi(
         endpoint: String,
         prompt: String,
         model: String?
+    ): Flow<ResultData<String>> =
+        streamFromEndpoint(endpoint) { setBody(GenAiRequest(prompt, model, stream = true)) }
+
+    /** Streams the SSE answer of [endpoint] to a request whose [body] the caller sets. */
+    private fun streamFromEndpoint(
+        endpoint: String,
+        body: HttpRequestBuilder.() -> Unit
     ): Flow<ResultData<String>> = callbackFlow {
         try {
             client.preparePost {
                 url("$baseUrl/$endpoint")
                 contentType(ContentType.Application.Json)
-                setBody(GenAiRequest(prompt, model, stream = true))
+                body()
             }.execute { response ->
                 val channel = response.body<ByteReadChannel>()
 

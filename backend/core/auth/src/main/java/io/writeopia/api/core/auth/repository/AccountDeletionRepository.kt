@@ -13,6 +13,7 @@ private fun Account_deletion.toModel(): AccountDeletion =
         requestedAt = requested_at,
         workspacesCompletedAt = workspaces_completed_at,
         mediaCompletedAt = media_completed_at,
+        billingCompletedAt = billing_completed_at,
         completedAt = completed_at,
     )
 
@@ -37,6 +38,7 @@ fun WriteopiaDbBackend.insertAccountDeletion(
         requested_at = requestedAt,
         workspaces_completed_at = null,
         media_completed_at = null,
+        billing_completed_at = null,
         completed_at = null,
     ).value > 0
 
@@ -73,9 +75,13 @@ fun WriteopiaDbBackend.setAccountDeletionWorkspacesCompleted(userId: String, com
 fun WriteopiaDbBackend.setAccountDeletionMediaCompleted(userId: String, completedAt: Long): Boolean =
     this.accountDeletionQueries.setMediaCompleted(completedAt, userId).value > 0
 
+/** Idempotent: no-op if this leg was already marked complete. Returns true if this call changed it. */
+fun WriteopiaDbBackend.setAccountDeletionBillingCompleted(userId: String, completedAt: Long): Boolean =
+    this.accountDeletionQueries.setBillingCompleted(completedAt, userId).value > 0
+
 /**
- * Guarded conditional UPDATE: flips status to COMPLETED only if both legs are done and it
- * hasn't already been flipped. Safe under concurrent callers (the two completion push
+ * Guarded conditional UPDATE: flips status to COMPLETED only if all three legs are done and it
+ * hasn't already been flipped. Safe under concurrent callers (the completion push
  * endpoints racing) - at most one caller's call returns true, any other returns false and
  * must no-op rather than proceed to finalize again.
  */

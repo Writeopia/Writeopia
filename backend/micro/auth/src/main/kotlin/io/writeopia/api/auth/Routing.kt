@@ -10,16 +10,23 @@ import io.writeopia.api.core.auth.routing.adminProtectedRoute
 import io.writeopia.api.core.auth.routing.authRoute
 import io.writeopia.api.core.auth.routing.cookieAuthRoute
 import io.writeopia.api.core.auth.routing.emailRoute
+import io.writeopia.api.core.auth.routing.googleAuthRoute
 import io.writeopia.api.core.auth.routing.jwksRouting
 import io.writeopia.api.core.auth.routing.passwordResetRoute
-import io.writeopia.api.core.auth.routing.workspaceRoute
+import io.writeopia.api.core.auth.service.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.workspaces.routing.workspaceRoute
+import io.writeopia.api.core.workspaces.service.WorkspaceService
+import io.writeopia.api.documents.documents.TutorialsService
 import io.writeopia.connection.logger
 import io.writeopia.sql.WriteopiaDbBackend
 
 fun Application.configureRouting(
     writeopiaDb: WriteopiaDbBackend?,
     debugMode: Boolean = false,
-    adminKey: String?
+    adminKey: String?,
+    googleTokenVerifier: GoogleTokenVerifier,
+    googleCodeExchanger: GoogleCodeExchanger
 ) {
     routing {
         // Health check endpoint for Cloud Run
@@ -34,21 +41,58 @@ fun Application.configureRouting(
 
         // Version check endpoint
         get("/api/auth/version") {
-            call.respondText("Auth Service v0.80.0 - JWKS endpoint included", status = HttpStatusCode.OK)
+            call.respondText(
+                "Auth Service v0.80.0 - JWKS endpoint included",
+                status = HttpStatusCode.OK
+            )
         }
 
         appVersionRoute()
+
+        legalRoute()
 
         // JWKS (JSON Web Key Set) endpoint for ESPv2 JWT validation
         // ESPv2 uses this to get the public key for JWT signature verification
         jwksRouting()
 
         if (writeopiaDb != null) {
+            val provisionWorkspaceForNewUser: (WriteopiaDbBackend, String, String, String) -> Unit =
+                { db, workspaceId, workspaceName, userId ->
+                    WorkspaceService.createWorkspaceWithOwner(
+                        workspaceId,
+                        workspaceName,
+                        userId,
+                        db
+                    )
+                }
+            val onWorkspaceProvisioned: (String, String) -> Unit = { userId, workspaceId ->
+                TutorialsService.initializeTutorialsForUser(
+                    userId = userId,
+                    workspaceId = workspaceId,
+                    writeopiaDb = writeopiaDb
+                )
+            }
+
             // Auth routes: login, register, password reset, account deletion, current user
-            authRoute(writeopiaDb, debugMode)
+            authRoute(
+                writeopiaDb,
+                debugMode,
+                provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned = onWorkspaceProvisioned
+            )
 
             // Web-specific auth routes using HttpOnly cookies
             cookieAuthRoute(writeopiaDb, debugMode)
+
+            // Sign in with Google (token-in-body and cookie variants)
+            googleAuthRoute(
+                writeopiaDb,
+                debugMode,
+                verifier = googleTokenVerifier,
+                exchanger = googleCodeExchanger,
+                provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned = onWorkspaceProvisioned
+            )
 
             // Workspace routes: workspace CRUD operations
             workspaceRoute(adminKey, writeopiaDb, debugMode)

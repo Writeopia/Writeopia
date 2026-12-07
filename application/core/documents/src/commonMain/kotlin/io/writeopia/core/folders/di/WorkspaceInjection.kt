@@ -1,5 +1,6 @@
 package io.writeopia.core.folders.di
 
+import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.auth.core.data.WorkspaceApi
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
 import io.writeopia.auth.core.manager.WorkspaceHandler
@@ -10,9 +11,11 @@ import io.writeopia.core.folders.image.CloudImageUploader
 import io.writeopia.core.folders.repository.folder.DocumentLoadUseCase
 import io.writeopia.ui.image.ImageUploader
 import io.writeopia.core.folders.sync.ConfigFileWatcher
-import io.writeopia.core.folders.sync.DocumentConflictHandler
+import io.writeopia.core.folders.sync.DocumentSyncService
 import io.writeopia.core.folders.sync.DocumentMerger
+import io.writeopia.core.folders.sync.DocumentTagConflictHandler
 import io.writeopia.core.folders.sync.FolderConflictHandler
+import io.writeopia.core.folders.sync.FolderSync
 import io.writeopia.core.folders.sync.ImageSync
 import io.writeopia.core.folders.sync.WorkspaceSync
 import io.writeopia.core.folders.sync.createConfigFileWatcher
@@ -53,14 +56,12 @@ class WorkspaceInjection private constructor(
     fun provideWorkspaceSync(): WorkspaceSync {
         val documentRepo = repositoryInjection.provideDocumentRepository()
         val folderRepo = FoldersInjector.singleton().provideFoldersRepository()
+        val tagRepo = DocumentTagsInjector.singleton().provideDocumentTagRepository()
         return WorkspaceSync(
             folderRepository = folderRepo,
             documentRepository = documentRepo,
-            authRepository = authCoreInjection.provideAuthRepository(),
             documentsApi = provideDocumentsApi(),
-            documentConflictHandler = DocumentConflictHandler(
-                documentRepository = documentRepo
-            ),
+            documentSyncService = provideDocumentSyncService(),
             folderConflictHandler = FolderConflictHandler(
                 folderRepository = folderRepo
             ),
@@ -68,13 +69,44 @@ class WorkspaceInjection private constructor(
                 connectionInjector().httpClient(),
                 connectionInjector().baseUrl(),
                 repositoryInjection.provideDocumentRepository()
-            )
+            ),
+            documentTagRepository = tagRepo,
+            documentTagConflictHandler = DocumentTagConflictHandler(tagRepo),
         )
     }
+
+    /** Syncs one folder with the backend, like the folder screen does when it opens. */
+    fun provideFolderSync(): FolderSync {
+        val documentRepo = repositoryInjection.provideDocumentRepository()
+        val folderRepo = FoldersInjector.singleton().provideFoldersRepository()
+        val tagRepo = DocumentTagsInjector.singleton().provideDocumentTagRepository()
+        return FolderSync(
+            documentRepository = documentRepo,
+            documentsApi = provideDocumentsApi(),
+            documentSyncService = provideDocumentSyncService(),
+            folderConflictHandler = FolderConflictHandler(folderRepository = folderRepo),
+            folderRepository = folderRepo,
+            authRepository = authCoreInjection.provideAuthRepository(),
+            documentTagRepository = tagRepo,
+            documentTagConflictHandler = DocumentTagConflictHandler(tagRepo),
+        )
+    }
+
+    /** The step-level sync the folder and workspace syncs send and receive documents through. */
+    fun provideDocumentSyncService(): DocumentSyncService = DocumentSyncService(
+        documentRepository = repositoryInjection.provideDocumentRepository(),
+        syncApi = { request -> connectionInjector().storyStepSyncApi().syncStorySteps(request) },
+        documentsApi = provideDocumentsApi(),
+    )
 
     fun provideDocumentsApi(): DocumentsApi = DocumentsApi(
         connectionInjector().httpClient(),
         connectionInjector().baseUrl()
+    )
+
+    fun provideWebPresentationsApi(): WebPresentationsApi = WebPresentationsApi(
+        clientProvider = { connectionInjector().httpClient() },
+        baseUrl = connectionInjector().baseUrl()
     )
 
     fun provideMediaApi(): MediaApi = MediaApi(

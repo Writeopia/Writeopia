@@ -1,0 +1,19 @@
+-- The Stripe webhook events already handled: Stripe delivers an event at least once, and
+-- retries it until it is answered with a 2xx.
+CREATE TABLE billing_event (
+  event_id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  processed_at BIGINT NOT NULL
+);
+
+isProcessed:
+SELECT EXISTS(
+  SELECT 1
+  FROM billing_event
+  WHERE event_id = ?
+);
+
+insertEvent:
+INSERT INTO billing_event(event_id, type, processed_at)
+VALUES (?, ?, ?)
+ON CONFLICT(event_id) DO NOTHING;

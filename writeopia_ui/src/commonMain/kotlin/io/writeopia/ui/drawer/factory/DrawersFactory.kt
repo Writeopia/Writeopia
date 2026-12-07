@@ -19,11 +19,10 @@ interface DrawersFactory {
         onHeaderClick: () -> Unit = {},
         drawConfig: DrawConfig = DrawConfig(),
         fontFamily: FontFamily? = null,
-        generateSection: (Double) -> Unit = {},
-        receiveExternalFile: (List<ExternalFile>, Double) -> Unit = { _, _ -> },
+        generateSection: (String) -> Unit = {},
+        receiveExternalFile: (List<ExternalFile>, String) -> Unit = { _, _ -> },
         onDocumentLinkClick: (String) -> Unit = {},
         linkLeadingIcon: ImageVector? = null,
-        equationToImageUrl: String? = null,
         customDrawers: Map<Int, StoryStepDrawer> = emptyMap()
     ): Map<Int, StoryStepDrawer>
 }

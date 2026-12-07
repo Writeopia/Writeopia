@@ -1,10 +1,12 @@
 package io.writeopia.notemenu.ui.screen
 
+import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,14 +27,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.file.directoryChooserSave
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.common.utils.ui.LocalToastInfo
 import io.writeopia.common.utils.NotesNavigation
+import io.writeopia.resources.WrStrings
+import io.writeopia.notemenu.ui.screen.menu.TagHeader
 import io.writeopia.notemenu.ui.screen.actions.DesktopNoteActionsMenu
 import io.writeopia.notemenu.ui.screen.configuration.molecules.NotesConfigurationMenu
 import io.writeopia.notemenu.ui.screen.configuration.molecules.NotesSelectionMenu
@@ -47,11 +48,11 @@ import io.writeopia.notemenu.ui.screen.documents.NotesCardsScreen
 import io.writeopia.notemenu.ui.screen.file.fileChooserLoad
 import io.writeopia.notemenu.ui.screen.menu.CreateFolderDialog
 import io.writeopia.notemenu.ui.screen.menu.EditFileDialog
+import io.writeopia.commonui.folders.MoveSelectionDialog
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 import io.writeopia.notemenu.viewmodel.ConfigState
 import io.writeopia.notemenu.viewmodel.getPath
 import io.writeopia.notemenu.viewmodel.toNumberDesktop
-import io.writeopia.onboarding.OnboardingWorkspace
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -70,6 +71,10 @@ fun DesktopNotesMenu(
 //    editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
+    // The edit screen of a presentation, over the menu while one is open.
+    chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
+
     LaunchedEffect(
         key1 = "refresh",
         block = {
@@ -82,21 +87,41 @@ fun DesktopNotesMenu(
 
     sharedTransitionScope.run {
         Box(modifier = modifier.fillMaxSize().padding(end = 12.dp)) {
+            // The background is part of the shared bounds: the folder card grows as a solid
+            // surface instead of fading out over an empty area.
             Column(
                 modifier = Modifier.padding(top = borderPadding)
                     .sharedBounds(
-                        rememberSharedContentState(key = "folderTransition$folderId"),
+                        rememberSharedContentState(key = FolderSharedKeys.card(folderId)),
                         animatedVisibilityScope = animatedVisibilityScope,
                         resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds
                     )
+                    .background(MaterialTheme.colorScheme.background)
             ) {
+                val currentTag by chooseNoteViewModel.currentTag.collectAsState()
+                currentTag?.let { tag -> TagHeader(tag, modifier = Modifier.padding(start = 24.dp)) }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(start = 40.dp)
                 ) {
                     NotesCardsScreen(
+                        showTapToStart = chooseNoteViewModel.currentFolderId == NotesNavigation.Root.id,
+                        emptyMessage = if (currentTag != null) {
+                            WrStrings.tagScreenEmpty()
+                        } else {
+                            WrStrings.folderScreenEmpty()
+                        },
+                        showCreateNoteWhenEmpty = currentTag == null,
                         isDarkTheme = isDarkTheme,
                         documents = chooseNoteViewModel.documentsState.collectAsState().value,
+                        onPresentationClick = { id, url ->
+                            if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
+                        },
+                        onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
+                        onEditPresentation = chooseNoteViewModel::editPresentation,
+                        presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
+                        onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
                         showAddMenuState = chooseNoteViewModel.showAddMenuState,
                         loadNote = { id, title ->
                             val handled = chooseNoteViewModel.handleMenuItemTap(id)
@@ -167,49 +192,17 @@ fun DesktopNotesMenu(
                 )
             }
 
-            val showOnboard by chooseNoteViewModel.showOnboardingState.collectAsState()
-
-            LocalToastInfo.current.hideGlobalContent = showOnboard.shouldShow()
-
             FloatingActionButton(
                 modifier = Modifier.align(Alignment.BottomEnd)
                     .padding(horizontal = 40.dp - borderPadding, vertical = 40.dp)
                     .testTag("addNote"),
-                onClick = {
-                    chooseNoteViewModel.requestInitFlow(chooseNoteViewModel::showAddMenu)
-                },
+                onClick = chooseNoteViewModel::showAddMenu,
                 content = {
                     Icon(
                         imageVector = WrIcons.add,
                         contentDescription = "New note",
                         tint = MaterialTheme.colorScheme.onPrimary
                     )
-
-                    if (localAiConfigController != null) {
-                        DropdownMenu(
-                            expanded = showOnboard.shouldShow(),
-                            onDismissRequest = chooseNoteViewModel::hideOnboarding,
-                            offset = DpOffset(20.dp, 0.dp),
-                            shape = MaterialTheme.shapes.large,
-                            border = BorderStroke(
-                                1.dp,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2F)
-                            )
-                        ) {
-                            OnboardingWorkspace(
-                                showOnboard = showOnboard,
-                                downloadModelState = localAiConfigController.downloadModelState,
-                                downloadModel = { model ->
-                                    localAiConfigController.modelToDownload(
-                                        model,
-                                        onComplete = { chooseNoteViewModel.completeOnboarding() }
-                                    )
-                                },
-                                onCloseClick = chooseNoteViewModel::hideOnboarding,
-                                onClosePermanentlyClick = chooseNoteViewModel::closeOnboardingPermanently,
-                            )
-                        }
-                    }
                 },
                 containerColor = MaterialTheme.colorScheme.primary
             )
@@ -226,10 +219,11 @@ fun DesktopNotesMenu(
             }
 
             val hasSelectedNotes by chooseNoteViewModel.hasSelectedNotes.collectAsState()
-            val currentPlatform = LocalPlatform.current
+            val selectionHasFolders by chooseNoteViewModel.selectionHasFolders.collectAsState()
 
-            // Enable AI summary for desktop (with Local AI) or web (with GenAI backend)
-            val showAiSummary = localAiConfigController != null || currentPlatform == PlatformType.WEB
+            // The summary runs with the AI the user picked, local or cloud. Folders can't be
+            // summarized nor duplicated: with one selected, only favorite and delete stay.
+            val showAiSummary = !selectionHasFolders
 
             NotesSelectionMenu(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
@@ -240,6 +234,8 @@ fun DesktopNotesMenu(
                 onFavorite = chooseNoteViewModel::favoriteSelectedNotes,
                 onSummary = if (showAiSummary) chooseNoteViewModel::showAiOptions else null,
                 onClose = chooseNoteViewModel::clearSelection,
+                onMove = chooseNoteViewModel::showMoveSelection,
+                showCopy = !selectionHasFolders,
                 shape = RoundedCornerShape(CornerSize(16.dp)),
                 exitAnimationOffset = 2.3F,
                 enterAnimationSpec = spring(dampingRatio = 0.6F)
@@ -253,6 +249,20 @@ fun DesktopNotesMenu(
                 onCancelTask = aiTaskManager::cancelTask,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp)
             )
+
+            val showMoveSelection by chooseNoteViewModel.moveSelectionState.collectAsState()
+
+            if (showMoveSelection) {
+                val selectedNotes by chooseNoteViewModel.selectedNotes.collectAsState()
+
+                MoveSelectionDialog(
+                    loadFolders = chooseNoteViewModel::workspaceFolders,
+                    excludedIds = selectedNotes,
+                    currentParentId = chooseNoteViewModel.currentFolderId,
+                    onMove = chooseNoteViewModel::moveSelectionTo,
+                    onDismissRequest = chooseNoteViewModel::hideMoveSelection
+                )
+            }
 
             val showAiOptions by chooseNoteViewModel.showAiOptionsState.collectAsState()
 

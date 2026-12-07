@@ -2,15 +2,16 @@
 
 package io.writeopia.api.core.auth.service
 
-import io.writeopia.api.core.auth.dto.AccountDeletionEventPayload
-import io.writeopia.api.core.auth.models.ACCOUNT_DELETION_AGGREGATE_TYPE
+import io.writeopia.pubsub.AccountDeletionEventPayload
+import io.writeopia.pubsub.ACCOUNT_DELETION_AGGREGATE_TYPE
 import io.writeopia.api.core.auth.models.AccountDeletion
-import io.writeopia.api.core.auth.models.AccountDeletionEventTypes
-import io.writeopia.api.core.auth.models.AccountDeletionTopics
+import io.writeopia.pubsub.AccountDeletionEventTypes
+import io.writeopia.pubsub.AccountDeletionTopics
 import io.writeopia.api.core.auth.repository.getAccountDeletionByUserId
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.insertAccountDeletion
 import io.writeopia.api.core.auth.repository.insertOutboxEvent
+import io.writeopia.api.core.auth.repository.setAccountDeletionBillingCompleted
 import io.writeopia.api.core.auth.repository.setAccountDeletionMediaCompleted
 import io.writeopia.api.core.auth.repository.setAccountDeletionWorkspacesCompleted
 import io.writeopia.api.core.auth.repository.tryFinalizeAccountDeletion
@@ -22,13 +23,16 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /**
- * Orchestrates the auth side of the account-deletion saga: kicking it off, receiving the two
- * completion legs (documents, media), guarded finalization (hard-deleting the user only once
- * both legs are done), and weekly reconciliation. See the plan/PR description for the full
+ * Orchestrates the auth side of the account-deletion saga: kicking it off, receiving the three
+ * completion legs (documents, media, billing), guarded finalization (hard-deleting the user only
+ * once all three legs are done), and weekly reconciliation. The billing leg means the user is
+ * never deleted while Stripe may still charge them: billing completes it only once their Stripe
+ * customer (and so the subscription) is gone. See the plan/PR description for the full
  * event-flow design; in short:
  *   - requestDeletion: user_entity.status -> DELETION_PENDING, plus an outbox_event insert,
  *     atomically (Debezium picks up the outbox row and publishes account-deletion-requested).
- *   - handleWorkspacesCompleted / handleMediaCompleted: record each leg, then try to finalize.
+ *   - handleWorkspacesCompleted / handleMediaCompleted / handleBillingCompleted: record each
+ *     leg, then try to finalize.
  *   - checkAndFinalize: hard-deletes user_entity and inserts the finalized outbox_event
  *     atomically, guarded so it only ever runs once even if both completion events race.
  *   - reconcileStuckDeletions: the weekly sweep, delegated to AccountDeletionReconciliationService
@@ -116,6 +120,17 @@ object AccountDeletionService {
         checkAndFinalize(userId, writeopiaDb)
     }
 
+    fun handleBillingCompleted(
+        userId: String,
+        writeopiaDb: WriteopiaDbBackend,
+    ) {
+        writeopiaDb.setAccountDeletionBillingCompleted(
+            userId,
+            Clock.System.now().toEpochMilliseconds()
+        )
+        checkAndFinalize(userId, writeopiaDb)
+    }
+
     /**
      * Guarded finalize: only actually deletes the user + inserts the finalized outbox event if
      * this call is the one that flips status to COMPLETED. The guard (tryFinalizeAccountDeletion)
@@ -125,8 +140,8 @@ object AccountDeletionService {
      * completion email would never be sent), because a retry's guard UPDATE would then see
      * status already COMPLETED and no-op. Keeping them atomic means either both happen or
      * neither does, so a retry after a crash safely re-attempts the whole thing.
-     * Safe to call redundantly - a losing caller (both legs already finalized by someone else,
-     * or not both legs done yet) just no-ops.
+     * Safe to call redundantly - a losing caller (already finalized by someone else,
+     * or not all three legs done yet) just no-ops.
      *
      * [afterGuardWon] runs right after the guard succeeds, still inside the transaction - only
      * ever passed by tests, to force a failure at exactly that point and prove the guard rolls
@@ -148,9 +163,9 @@ object AccountDeletionService {
 
                 if (deletion != null) {
                     // Cascades refresh_token_entity via its existing FK. Everything else
-                    // (workspaces, documents, story steps, favorites, media) was already torn
-                    // down by the documents/media legs before either completion event could
-                    // have fired.
+                    // (workspaces, documents, story steps, favorites, media, the Stripe
+                    // customer and billing_customer) was already torn down by the
+                    // documents/media/billing legs before their completion events fired.
                     writeopiaDb.userEntityQueries.deleteUser(deletion.userId)
                     writeopiaDb.insertOutboxEvent(
                         id = GenerateId.generate(),

@@ -9,9 +9,11 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,10 +46,13 @@ import io.writeopia.ui.drawer.SimpleTextDrawer
 import io.writeopia.ui.drawer.StoryStepDrawer
 import io.writeopia.ui.drawer.factory.EndOfText
 import io.writeopia.ui.icons.WrSdkIcons
+import io.writeopia.ui.image.HeaderImage
 import io.writeopia.ui.manager.WriteopiaStateManager
 import io.writeopia.ui.model.DrawConfig
 import io.writeopia.ui.model.DrawInfo
 import io.writeopia.ui.model.EmptyErase
+import io.writeopia.ui.utils.OutlinedTitle
+import io.writeopia.ui.utils.Spans
 import io.writeopia.ui.utils.transparentTextInputColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,8 +67,19 @@ import writeopia.writeopia_ui.generated.resources.title
 class HeaderDrawer(
     private val modifier: Modifier = Modifier,
     private val forceEditorButtonAppear: Boolean = false,
+    /** False for a document that can't be edited (locked, a slide of a presentation): no edit button. */
+    private val showsEditButton: Boolean = true,
     private val headerClick: () -> Unit = {},
     private val textDrawer: () -> SimpleTextDrawer,
+    /** The theme, which picks the outline of the title: dark on a dark theme, light on a light one. */
+    private val isDarkTheme: Boolean = false,
+    /** The style of the title, which the outline behind it copies so both line up. */
+    private val titleStyle: @Composable () -> TextStyle = {
+        MaterialTheme.typography.displaySmall.copy(
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+    },
 //    private val multipleSelection: (Int) -> Unit,
     private val placeHolderStyle: @Composable () -> TextStyle = {
         MaterialTheme.typography.displaySmall.copy(
@@ -76,78 +92,111 @@ class HeaderDrawer(
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Step(step: StoryStep, drawInfo: DrawInfo) {
-        val backgroundColor = step.decoration.backgroundColor
+        // A picture in the header takes the place of its color.
+        val imageUrl = step.url?.takeIf { it.isNotBlank() }
+        val backgroundColor = step.decoration.backgroundColor.takeIf { imageUrl == null }
         val focusRequester = remember { FocusRequester() }
 
         val interactionSource = remember { MutableInteractionSource() }
         val isHovered by interactionSource.collectIsHoveredAsState()
 
         Box(modifier = Modifier.hoverable(interactionSource).padding(bottom = 16.dp)) {
-            Row(
-                modifier = modifier
-                    .let { modifierLet ->
-                        if (backgroundColor != null) {
-                            modifierLet
-                                .background(Color(backgroundColor))
-                                .padding(top = 114.dp)
-                        } else {
-                            modifierLet.padding(top = 14.dp)
-                        }
-                    }
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val interactionSource = remember { MutableInteractionSource() }
-
-                val extraData = drawInfo.extraData
-
-                if (extraData.containsKey("imageVector")) {
-                    val imageVector = extraData["imageVector"] as ImageVector
-
-                    val tint = if (extraData.containsKey("imageVectorTint")) {
-                        val tintColor = extraData["imageVectorTint"] as Int
-                        Color(tintColor)
-                    } else {
-                        MaterialTheme.colorScheme.onBackground
-                    }
-
-                    Spacer(modifier = Modifier.width(20.dp))
-
-                    Icon(
-                        imageVector = imageVector,
-                        "header icon",
-                        tint = tint,
-                        modifier = Modifier.size(42.dp)
+            Column {
+                if (imageUrl != null) {
+                    // The drawing of the picture covers the band, cropped to keep its proportions.
+                    HeaderImage(
+                        url = imageUrl,
+                        contentDescription = "Header image",
+                        modifier = modifier
+                            .fillMaxWidth()
+                            .height(HEADER_IMAGE_HEIGHT)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
                 }
 
-                textDrawer().Text(
-                    step = step,
-                    drawInfo = drawInfo,
-                    interactionSource = interactionSource,
-                    focusRequester = focusRequester,
-                    decorationBox = @Composable { innerTextField ->
-                        TextFieldDefaults.DecorationBox(
-                            value = step.text ?: "",
-                            innerTextField = innerTextField,
-                            enabled = true,
-                            singleLine = false,
-                            visualTransformation = VisualTransformation.None,
-                            interactionSource = interactionSource,
-                            placeholder = {
-                                Text(
-                                    text = stringResource(Res.string.title),
-                                    style = placeHolderStyle(),
-                                )
-                            },
-                            colors = transparentTextInputColors(),
+                Row(
+                    modifier = (if (imageUrl != null) Modifier else modifier)
+                        .let { modifierLet ->
+                            if (backgroundColor != null) {
+                                modifierLet
+                                    .background(Color(backgroundColor))
+                                    .padding(top = 131.dp)
+                            } else {
+                                modifierLet.padding(top = 14.dp)
+                            }
+                        }
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val interactionSource = remember { MutableInteractionSource() }
+
+                    val extraData = drawInfo.extraData
+
+                    if (extraData.containsKey("imageVector")) {
+                        val imageVector = extraData["imageVector"] as ImageVector
+
+                        val tint = if (extraData.containsKey("imageVectorTint")) {
+                            val tintColor = extraData["imageVectorTint"] as Int
+                            Color(tintColor)
+                        } else {
+                            MaterialTheme.colorScheme.onBackground
+                        }
+
+                        Spacer(modifier = Modifier.width(20.dp))
+
+                        Icon(
+                            imageVector = imageVector,
+                            "header icon",
+                            tint = tint,
+                            modifier = Modifier.size(42.dp)
                         )
-                    },
-                )
+                    }
+
+                    textDrawer().Text(
+                        step = step,
+                        drawInfo = drawInfo,
+                        interactionSource = interactionSource,
+                        focusRequester = focusRequester,
+                        decorationBox = @Composable { innerTextField ->
+                            TextFieldDefaults.DecorationBox(
+                                value = step.text ?: "",
+                                innerTextField = {
+                                    // Over a color or a picture the title gets an outline, so
+                                    // it reads on any background.
+                                    if (backgroundColor != null || imageUrl != null) {
+                                        OutlinedTitle(
+                                            text = Spans.createStringWithSpans(
+                                                step.text,
+                                                step.spans,
+                                                isDarkTheme
+                                            ),
+                                            style = titleStyle(),
+                                            isDarkTheme = isDarkTheme,
+                                            content = innerTextField,
+                                        )
+                                    } else {
+                                        innerTextField()
+                                    }
+                                },
+                                enabled = true,
+                                singleLine = false,
+                                visualTransformation = VisualTransformation.None,
+                                interactionSource = interactionSource,
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(Res.string.title),
+                                        style = placeHolderStyle(),
+                                    )
+                                },
+                                colors = transparentTextInputColors(),
+                            )
+                        },
+                    )
+                }
             }
 
             AnimatedVisibility(
-                isHovered || forceEditorButtonAppear,
+                showsEditButton && (isHovered || forceEditorButtonAppear),
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -174,10 +223,13 @@ class HeaderDrawer(
     }
 }
 
+/** The height of the picture of a header, a band above the title. */
+private val HEADER_IMAGE_HEIGHT = 230.dp
+
 fun headerDrawer(
     manager: WriteopiaStateManager,
     headerClick: () -> Unit,
-    onKeyEvent: (KeyEvent, TextFieldValue, StoryStep, Double, EmptyErase, Int, EndOfText) -> Boolean,
+    onKeyEvent: (KeyEvent, TextFieldValue, StoryStep, String, EmptyErase, Int, EndOfText) -> Boolean,
     modifier: Modifier = Modifier,
     lineBreakByContent: Boolean,
     selectionState: StateFlow<Boolean>,
@@ -206,7 +258,10 @@ fun headerDrawer(
         },
         headerClick = headerClick,
         forceEditorButtonAppear = forceEditorButtonAppear,
-        placeHolderStyle = { drawConfig.titlePlaceHolderStyle(fontFamily) }
+        showsEditButton = enabled,
+        placeHolderStyle = { drawConfig.titlePlaceHolderStyle(fontFamily) },
+        isDarkTheme = isDarkTheme,
+        titleStyle = { drawConfig.titleStyle(fontFamily) },
     )
 
 @Preview

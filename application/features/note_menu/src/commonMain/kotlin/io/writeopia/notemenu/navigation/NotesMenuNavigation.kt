@@ -5,8 +5,10 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
@@ -44,6 +46,8 @@ fun NavGraphBuilder.notesMenuNavigation(
     nestedScrollConnection: NestedScrollConnection? = null,
     isToolbarVisible: Boolean = true,
     navigationBar: @Composable () -> Unit,
+    isWideLayout: Boolean = false,
+    sideMenuContent: @Composable () -> Unit = {},
 ) {
     composable(
         route = NoteMenuDestiny.noteMenu(),
@@ -73,6 +77,8 @@ fun NavGraphBuilder.notesMenuNavigation(
             notesMenuInjection.provideChooseNoteViewModel(notesNavigation = notesNavigation)
         val localAiConfigController = localAiConfigInjector?.provideLocalAiConfigController()
 
+        ClearSelectionOnEnter(chooseNoteViewModel)
+
         NotesMenuScreen(
             isDarkTheme = isDarkTheme,
             folderId = notesNavigation.id,
@@ -92,6 +98,8 @@ fun NavGraphBuilder.notesMenuNavigation(
             nestedScrollConnection = nestedScrollConnection,
             isToolbarVisible = isToolbarVisible,
             navigationBar = navigationBar,
+            isWideLayout = isWideLayout,
+            sideMenuContent = sideMenuContent,
             modifier = Modifier.background(MaterialTheme.colorScheme.background)
         )
     }
@@ -103,6 +111,8 @@ fun NavGraphBuilder.notesMenuNavigation(
             notesMenuInjection.provideChooseNoteViewModel(notesNavigation = notesNavigation)
         val localAiConfigController = localAiConfigInjector?.provideLocalAiConfigController()
 
+        ClearSelectionOnEnter(chooseNoteViewModel)
+
         NotesMenuScreen(
             isDarkTheme = isDarkTheme,
             folderId = notesNavigation.id,
@@ -122,14 +132,27 @@ fun NavGraphBuilder.notesMenuNavigation(
             nestedScrollConnection = nestedScrollConnection,
             isToolbarVisible = isToolbarVisible,
             navigationBar = navigationBar,
+            isWideLayout = isWideLayout,
+            sideMenuContent = sideMenuContent,
             modifier = Modifier.background(MaterialTheme.colorScheme.background)
         )
     }
 }
 
+/**
+ * The selection is shared by every notes screen, so it would follow the user into another
+ * folder or back to the previous one. It's dropped each time a notes screen is shown.
+ */
+@Composable
+private fun ClearSelectionOnEnter(chooseNoteViewModel: ChooseNoteViewModel) {
+    LaunchedEffect(Unit) {
+        chooseNoteViewModel.clearSelection()
+    }
+}
+
 fun NavController.navigateToNotes(navigation: NotesNavigation) {
     when (navigation) {
-        is NotesNavigation.Folder -> {
+        is NotesNavigation.Folder, is NotesNavigation.Tag -> {
             navigate(
                 "${Destinations.CHOOSE_NOTE.id}/${navigation.navigationType.type}/${navigation.id}",
             )
@@ -140,3 +163,40 @@ fun NavController.navigateToNotes(navigation: NotesNavigation) {
         )
     }
 }
+
+/**
+ * Goes back to a folder of the breadcrumb (or the root), popping the screens above it when it's
+ * already on the back stack, so the stack doesn't grow with each tap; opens it otherwise.
+ */
+fun NavController.navigateBackToNotes(navigation: NotesNavigation) {
+    // Popping by route can't tell two folders apart: the route matching ignores the arguments
+    // of the entries, so the first folder screen from the top always matches. The entry is
+    // found by its arguments instead and everything above it is popped.
+    @Suppress("RestrictedApi")
+    val stack = currentBackStack.value
+    val target = stack.lastOrNull { entry -> entry.shows(navigation) }
+
+    when {
+        target == null -> navigateToNotes(navigation)
+
+        else -> repeat(stack.size - 1 - stack.indexOf(target)) { popBackStack() }
+    }
+}
+
+private fun NavBackStackEntry.shows(navigation: NotesNavigation): Boolean =
+    when (navigation) {
+        is NotesNavigation.Folder, is NotesNavigation.Tag ->
+            destination.route == NoteMenuDestiny.noteMenu() &&
+                savedStateHandle.get<String?>(NAVIGATION_TYPE) == navigation.navigationType.type &&
+                savedStateHandle.get<String?>(NAVIGATION_PATH) == navigation.id
+
+        NotesNavigation.Favorites ->
+            destination.route == NoteMenuDestiny.noteMenu() &&
+                savedStateHandle.get<String?>(NAVIGATION_TYPE) == navigation.navigationType.type
+
+        NotesNavigation.Root -> destination.route == Destinations.MAIN_APP.id || showsRootNotes()
+    }
+
+private fun NavBackStackEntry.showsRootNotes(): Boolean =
+    destination.route == NoteMenuDestiny.noteMenu() &&
+        savedStateHandle.get<String?>(NAVIGATION_TYPE) == NotesNavigationType.ROOT.type

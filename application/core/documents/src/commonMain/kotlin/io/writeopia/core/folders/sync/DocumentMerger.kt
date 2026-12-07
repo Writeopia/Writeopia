@@ -2,8 +2,11 @@
 
 package io.writeopia.core.folders.sync
 
+import io.writeopia.sdk.models.comment.Comment
 import io.writeopia.sdk.models.document.Document
+import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.story.StoryStep
+import io.writeopia.sdk.utils.iterables.Rank
 import kotlin.time.ExperimentalTime
 
 /**
@@ -18,7 +21,7 @@ class DocumentMerger {
      * The merge logic:
      * - StorySteps only in local → keep local
      * - StorySteps only in backend → keep backend
-     * - StorySteps in both → compare lastUpdatedAt, keep newer (local wins on tie or null timestamps)
+     * - StorySteps in both → compare lastUpdatedAt, keep newer (local wins on a tie; a local step without a timestamp counts as the oldest)
      * - Document metadata uses the newer document's metadata
      *
      * @param localDocument The document from the local database (can be null)
@@ -43,19 +46,74 @@ class DocumentMerger {
             backendDocument
         }
 
-        return baseDocument.copy(content = mergedContent)
+        val fallbackDocument = if (baseDocument === localDocument) backendDocument else localDocument
+        val commentConversations = mergeCommentConversations(
+            mergedContent = mergedContent,
+            primary = baseDocument.commentConversations,
+            fallback = fallbackDocument.commentConversations,
+        )
+        return baseDocument.copy(
+            content = mergedContent,
+            commentConversations = commentConversations,
+        )
+    }
+
+    private fun mergeCommentConversations(
+        mergedContent: Map<String, StoryStep>,
+        primary: Map<String, List<Comment>>,
+        fallback: Map<String, List<Comment>>,
+    ): Map<String, List<Comment>> {
+        val referencedIds = mergedContent.values
+            .asSequence()
+            .flatMap { step -> step.referencedCommentConversationIds() }
+            .toSet()
+
+        return referencedIds.mapNotNull { conversationId ->
+            val primaryComments = primary[conversationId].orEmpty()
+            val fallbackComments = fallback[conversationId].orEmpty()
+            val primaryById = primaryComments.associateBy { comment -> comment.id }
+            val fallbackById = fallbackComments.associateBy { comment -> comment.id }
+            val commentIds = (primaryComments + fallbackComments)
+                .map { comment -> comment.id }
+                .distinct()
+
+            val mergedComments = commentIds.mapNotNull { commentId ->
+                val primaryComment = primaryById[commentId]
+                val fallbackComment = fallbackById[commentId]
+                when {
+                    primaryComment?.deleted == true -> primaryComment
+                    fallbackComment?.deleted == true -> fallbackComment
+                    primaryComment != null -> primaryComment
+                    else -> fallbackComment
+                }
+            }
+
+            mergedComments.takeIf { comments -> comments.isNotEmpty() }
+                ?.let { comments -> conversationId to comments }
+        }.toMap()
+    }
+
+    private fun StoryStep.referencedCommentConversationIds(): Sequence<String> = sequence {
+        spans.asSequence()
+            .filter { span -> span.span == Span.COMMENT }
+            .mapNotNull { span -> span.extra }
+            .forEach { conversationId -> yield(conversationId) }
+
+        steps.forEach { child ->
+            yieldAll(child.referencedCommentConversationIds())
+        }
     }
 
     private fun mergeContent(
-        localContent: Map<Double, StoryStep>,
-        backendContent: Map<Double, StoryStep>
-    ): Map<Double, StoryStep> {
+        localContent: Map<String, StoryStep>,
+        backendContent: Map<String, StoryStep>
+    ): Map<String, StoryStep> {
         // Build maps from StoryStep ID to (position, StoryStep) for lookup
         val localById = localContent.entries.associate { (pos, step) -> step.id to (pos to step) }
         val backendById = backendContent.entries.associate { (pos, step) -> step.id to (pos to step) }
 
         val allStepIds = localById.keys + backendById.keys
-        val mergedSteps = mutableListOf<Pair<Double, StoryStep>>()
+        val mergedSteps = mutableListOf<Pair<String, StoryStep>>()
 
         for (stepId in allStepIds) {
             val localEntry = localById[stepId]
@@ -65,8 +123,10 @@ class DocumentMerger {
                 localEntry == null && backendEntry != null -> backendEntry
                 localEntry != null && backendEntry == null -> localEntry
                 localEntry != null && backendEntry != null -> {
-                    // Both exist - compare lastUpdatedAt, local wins on tie or null
-                    val localTimestamp = localEntry.second.lastUpdatedAt ?: Long.MAX_VALUE
+                    // Both exist - compare lastUpdatedAt, local wins on a tie. A step without a
+                    // stamp (saved before stamps existed) counts as the oldest, as when sending;
+                    // as the newest it could never receive a change made on another device.
+                    val localTimestamp = localEntry.second.lastUpdatedAt ?: 0L
                     val backendTimestamp = backendEntry.second.lastUpdatedAt ?: 0L
 
                     if (localTimestamp >= backendTimestamp) {
@@ -81,7 +141,30 @@ class DocumentMerger {
             mergedSteps.add(position to step)
         }
 
-        // Sort by position and rebuild the map
-        return mergedSteps.sortedBy { it.first }.toMap()
+        return mergedSteps.sortedBy { it.first }.withDistinctPositions()
+    }
+
+    /**
+     * The steps as a map, in order. Two different steps at the same position (each side added
+     * one there) can't share a key: the later one goes half way to the next position, so no
+     * step is lost and the order holds.
+     */
+    private fun List<Pair<String, StoryStep>>.withDistinctPositions(): Map<String, StoryStep> {
+        val result = linkedMapOf<String, StoryStep>()
+        var lastKey: String? = null
+
+        forEachIndexed { index, (position, step) ->
+            val key = if (lastKey == null || position > lastKey) {
+                position
+            } else {
+                val nextDistinct = subList(index + 1, size).firstOrNull { (next, _) -> next > position }?.first
+                // A rank between the last one and the next distinct position: there always is one
+                Rank.between(lastKey, nextDistinct)
+            }
+            result[key] = step
+            lastKey = key
+        }
+
+        return result
     }
 }

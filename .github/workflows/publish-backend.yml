@@ -40,6 +40,11 @@ jobs:
             context: './backend/micro/media'
             image: writeopia-media
             ghcr: false
+          - service: billing
+            gradle_module: ':backend:micro:billing:buildFatJar'
+            context: './backend/micro/billing'
+            image: writeopia-billing
+            ghcr: false
           - service: export
             gradle_module: ':backend:micro:export:buildFatJar'
             context: './backend/micro/export'
@@ -49,6 +54,11 @@ jobs:
             gradle_module: ':backend:micro:ai:buildFatJar'
             context: './backend/micro/ai'
             image: writeopia-ai
+            ghcr: false
+          - service: renderer
+            gradle_module: ':backend:micro:renderer:buildFatJar'
+            context: './backend/micro/renderer'
+            image: writeopia-renderer
             ghcr: false
     steps:
       - name: Check out code

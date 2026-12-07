@@ -39,12 +39,39 @@ sealed interface MenuItemUi : Node, Traversable {
         override fun getNodes(): List<Node> = emptyList()
     }
 
+    /**
+     * A presentation Claude Code published: selected, favorited and moved like a document, opened
+     * in the browser ([url]) instead of the editor.
+     */
+    data class PresentationUi(
+        override val documentId: String,
+        override val title: String,
+        override val selected: Boolean,
+        override val isFavorite: Boolean,
+        override val parentId: String,
+        val url: String,
+        val workspaceId: String,
+        override var depth: Int = 0,
+        override val highlighted: Boolean = false,
+        override val icon: MenuItem.Icon? = null,
+    ) : MenuItemUi {
+
+        override val id: String = documentId
+
+        override fun addNotes(nodes: List<Node>) {
+            throw IllegalStateException("A PresentationUi doesn't contain other items. Use FolderUi")
+        }
+
+        override fun getNodes(): List<Node> = emptyList()
+    }
+
     data class FolderUi(
         override val documentId: String,
         override val title: String,
         override val selected: Boolean = false,
         override val isFavorite: Boolean = false,
         val itemsCount: Long = 0,
+        val lastUpdatedAt: Long = 0,
         override val parentId: String = "root",
         val expanded: Boolean = false,
         override var depth: Int = 0,

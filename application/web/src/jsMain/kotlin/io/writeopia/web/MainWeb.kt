@@ -21,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.writeopia.account.ui.AccountDeletionStartedScreen
+import io.writeopia.auth.core.di.setupBearerTokenHandler
 import io.writeopia.auth.navigation.authNavigation
 import io.writeopia.auth.navigation.startScreen
 import io.writeopia.common.utils.ALLOW_BACKEND
@@ -37,6 +38,7 @@ import io.writeopia.notemenu.di.NotesMenuWebInjection
 import io.writeopia.notemenu.di.UiConfigurationInjector
 import io.writeopia.notes.desktop.components.DesktopApp
 import io.writeopia.genai.di.GenAiInjection
+import io.writeopia.writingagent.di.WritingAgentInjection
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
 import io.writeopia.sdk.persistence.core.di.RepositoryInjector
 import io.writeopia.sqldelight.di.SqlDelightDaoInjector
@@ -106,7 +108,7 @@ fun CreateSiteView(documentId: String) {
 
     WriteopiaTheme(
         darkTheme = colorThemeValue.isDarkTheme(),
-        accentColor = accentColorValue ?: AccentColor.PURPLE
+        accentColor = accentColorValue ?: AccentColor.DYNAMIC
     ) {
         SiteScreen(
             documentId = documentId,
@@ -128,14 +130,15 @@ fun CreateAppInMemory() {
     val baseUrl = window.location.origin
     WriteopiaConnectionInjector.setBaseUrl(baseUrl)
     WriteopiaConnectionInjector.setDisableWebsocket(true)
-    // Don't call setupBearerTokenHandler() - webapp uses HttpOnly cookies for auth,
-    // not Bearer tokens. The Bearer plugin would add an empty Authorization header
-    // that prevents the server from falling back to cookie-based authentication.
+    // The webapp authenticates with HttpOnly cookies, so the handler never provides a
+    // bearer token; it's registered to renew the session cookies when they expire.
+    setupBearerTokenHandler()
 
     // Initialize GenAI (Gemini) for the webapp
     GenAiInjection.initialize(
         baseUrl = baseUrl
     )
+    WritingAgentInjection.initialize(baseUrl = baseUrl)
 
     val uiConfigurationViewModel = UiConfigurationInjector.singleton()
         .provideUiConfigurationViewModel()
@@ -158,7 +161,7 @@ fun CreateAppInMemory() {
     CompositionLocalProvider(LocalPlatform provides PlatformType.WEB) {
         WriteopiaTheme(
             darkTheme = colorTheme.value.isDarkTheme(),
-            accentColor = accentColorValue ?: AccentColor.PURPLE
+            accentColor = accentColorValue ?: AccentColor.DYNAMIC
         ) {
             Box(
                 modifier = Modifier
@@ -202,6 +205,13 @@ fun CreateAppInMemory() {
                                     }
                                 }
                             },
+                            navigateToSpaceChoice = {
+                                navigationController.navigate(Destinations.WORKSPACE_TYPE_CHOICE.id) {
+                                    popUpTo(navigationController.graph.startDestinationId) {
+                                        inclusive = true
+                                    }
+                                }
+                            },
                             navigateToAccountDeletionStarted = {
                                 navigationController.navigate(
                                     Destinations.ACCOUNT_DELETION_STARTED.id
@@ -213,7 +223,6 @@ fun CreateAppInMemory() {
                             },
                             notesMenuInjection = NotesMenuWebInjection.singleton(),
                             sideMenuInjector = SideMenuKmpInjector(
-                                useBackendOnly = true,
                                 menuItemsRepository = NotesMenuWebInjection.singleton().provideMenuItemsRepository()
                             ),
                         )
