@@ -1,0 +1,142 @@
+package io.writeopia.designsystem.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import io.writeopia.designsystem.WrTheme
+
+enum class WrButtonKind { PRIMARY, SECONDARY, GHOST, DANGER }
+
+enum class WrButtonSize {
+    /** 40 dp, for rows and dialogs. */
+    MEDIUM,
+
+    /** 48 dp, the touch target, for the main action of a screen. */
+    LARGE
+}
+
+/** `Button`. With no [onClick] it is only drawn, for a card that is the button itself. */
+@Composable
+fun WrButton(
+    text: String,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    kind: WrButtonKind = WrButtonKind.SECONDARY,
+    size: WrButtonSize = WrButtonSize.LARGE,
+    fillsWidth: Boolean = false,
+    enabled: Boolean = true,
+    isLoading: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val colors = WrTheme.colors
+    val shape = RoundedCornerShape(WrTheme.radius.md)
+    val foreground = when (kind) {
+        WrButtonKind.PRIMARY -> colors.textOnAccent
+        WrButtonKind.SECONDARY, WrButtonKind.GHOST -> colors.textPrimary
+        WrButtonKind.DANGER -> colors.danger
+    }
+    val background = when (kind) {
+        WrButtonKind.PRIMARY -> colors.accent
+        WrButtonKind.SECONDARY -> colors.bgHover
+        WrButtonKind.GHOST, WrButtonKind.DANGER -> Color.Transparent
+    }
+    val border = when (kind) {
+        WrButtonKind.SECONDARY -> colors.borderSubtle
+        WrButtonKind.DANGER -> colors.danger
+        else -> null
+    }
+    val isActive = enabled && !isLoading
+
+    Box(
+        modifier = modifier
+            .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier)
+            .heightIn(min = if (size == WrButtonSize.LARGE) WrTheme.size.touchTarget else WrTheme.size.controlLg)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(shape)
+            .background(background, shape)
+            .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        enabled = isActive,
+                        role = Role.Button,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = foreground),
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = if (size == WrButtonSize.LARGE) WrTheme.space.s200 else WrTheme.space.s150),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.alpha(if (isLoading) 0f else 1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+        ) {
+            CompositionLocalProvider(LocalContentColor provides foreground) {
+                leading?.invoke()
+            }
+            Text(
+                text = text,
+                style = if (size == WrButtonSize.LARGE) WrTheme.type.labelLarge else WrTheme.type.labelMedium,
+                color = foreground,
+                maxLines = 1,
+            )
+        }
+
+        if (isLoading) {
+            WrSpinner(size = 18.dp, color = foreground)
+        }
+    }
+}
+
+/** A text link in the accent (Forgot password?, Create an account), with a touch-sized target. */
+@Composable
+fun WrTextLink(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: TextStyle = WrTheme.type.labelMedium,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = WrTheme.size.touchTarget)
+            .clip(RoundedCornerShape(WrTheme.radius.sm))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = WrTheme.space.s50),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = if (enabled) WrTheme.colors.textLink else WrTheme.colors.textDisabled,
+        )
+    }
+}

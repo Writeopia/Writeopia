@@ -458,4 +458,6 @@
   <string name="claude_code_writing">Claude Code が書いています…</string>
   <string name="claude_code_working">Claude Code が作業中です…</string>
   <string name="claude_code_stop">停止</string>
+  <string name="show_password">パスワードを表示</string>
+  <string name="hide_password">パスワードを隠す</string>
 </resources>
