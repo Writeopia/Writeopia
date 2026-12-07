@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.components
+package io.writeopia.designsystem.forms
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,9 +26,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +60,7 @@ fun WrField(
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(20.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // The field carries the label itself (it stays once the placeholder is gone), so
@@ -164,7 +162,7 @@ fun WrTextField(
                         modifier = Modifier
                             .size(WrTheme.size.touchTarget)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button) { revealed = !revealed },
+                            .clickable(enabled = enabled, role = Role.Button) { revealed = !revealed },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -178,18 +176,4 @@ fun WrTextField(
             }
         }
     )
-}
-
-/** A tile with an icon, like the space cards' (40 dp, 12 dp corners). */
-@Composable
-fun WrIconTile(icon: ImageVector, accent: Boolean, modifier: Modifier = Modifier) {
-    val colors = WrTheme.colors
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .background(if (accent) colors.accentSubtle else colors.bgHover, RoundedCornerShape(WrTheme.radius.lg)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = if (accent) colors.accent else colors.iconPrimary, modifier = Modifier.size(20.dp))
-    }
 }

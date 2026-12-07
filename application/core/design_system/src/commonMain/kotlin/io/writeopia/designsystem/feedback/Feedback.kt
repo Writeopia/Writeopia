@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.components
+package io.writeopia.designsystem.feedback
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,8 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.WrTheme
 
 enum class WrPillKind { SUCCESS, WARNING, INFO, DANGER, ACCENT, AI, NEUTRAL }
@@ -125,4 +128,31 @@ fun WrErrorText(text: String?, modifier: Modifier = Modifier) {
             modifier = modifier.fillMaxWidth()
         )
     }
+}
+
+/** `CheckItem`. */
+@Composable
+fun WrCheckItem(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+    ) {
+        Icon(WrIcons.check, contentDescription = null, tint = WrTheme.colors.accent, modifier = Modifier.size(14.dp))
+        Text(text = text, style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+    }
+}
+
+/** `Chip`: an identifier, like a model name. */
+@Composable
+fun WrChip(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = WrTheme.type.code,
+        color = WrTheme.colors.textSecondary,
+        maxLines = 1,
+        modifier = modifier
+            .background(WrTheme.colors.bgHover, CircleShape)
+            .padding(horizontal = 10.dp, vertical = WrTheme.space.s50)
+    )
 }
