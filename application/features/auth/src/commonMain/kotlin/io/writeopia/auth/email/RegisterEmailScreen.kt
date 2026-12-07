@@ -9,11 +9,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import io.writeopia.auth.onboarding.AuthStep
-import io.writeopia.designsystem.components.WrButton
-import io.writeopia.designsystem.components.WrButtonKind
-import io.writeopia.designsystem.components.WrErrorText
-import io.writeopia.designsystem.components.WrField
-import io.writeopia.designsystem.components.WrTextField
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.feedback.WrErrorText
+import io.writeopia.designsystem.forms.WrField
+import io.writeopia.designsystem.forms.WrTextField
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.flow.StateFlow

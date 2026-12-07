@@ -28,12 +28,12 @@ import io.writeopia.auth.onboarding.CenteredStep
 import io.writeopia.auth.onboarding.OnboardingFrame
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.WrTheme
-import io.writeopia.designsystem.components.WrBrandMark
-import io.writeopia.designsystem.components.WrButton
-import io.writeopia.designsystem.components.WrButtonKind
-import io.writeopia.designsystem.components.WrDivider
-import io.writeopia.designsystem.components.WrStatusBanner
-import io.writeopia.designsystem.components.WrTitleBlock
+import io.writeopia.designsystem.icons.WrBrandMark
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.layout.WrDivider
+import io.writeopia.designsystem.feedback.WrStatusBanner
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import kotlinx.coroutines.flow.StateFlow
 

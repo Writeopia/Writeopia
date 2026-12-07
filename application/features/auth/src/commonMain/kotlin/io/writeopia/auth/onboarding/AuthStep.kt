@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import io.writeopia.designsystem.components.WrBrandMark
-import io.writeopia.designsystem.components.WrTitleBlock
+import io.writeopia.designsystem.icons.WrBrandMark
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.resources.WrStrings

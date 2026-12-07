@@ -16,11 +16,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.writeopia.auth.onboarding.CenteredStep
 import io.writeopia.designsystem.WrTheme
-import io.writeopia.designsystem.components.WrBrandMark
-import io.writeopia.designsystem.components.WrButton
-import io.writeopia.designsystem.components.WrButtonKind
-import io.writeopia.designsystem.components.WrProgressBar
-import io.writeopia.designsystem.components.WrTitleBlock
+import io.writeopia.designsystem.icons.WrBrandMark
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.feedback.WrProgressBar
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 
 /** The first sync of the chosen workspace, before the documents. */

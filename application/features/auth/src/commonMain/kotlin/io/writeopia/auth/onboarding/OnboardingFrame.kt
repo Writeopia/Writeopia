@@ -34,8 +34,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.WrTheme
-import io.writeopia.designsystem.components.WrCard
-import io.writeopia.designsystem.components.WrSystemBars
+import io.writeopia.designsystem.cards.WrCard
+import io.writeopia.designsystem.layout.WrSystemBars
 
 /** Below this width an onboarding step is the whole screen (a phone); above it, a card. */
 val COMPACT_WIDTH: Dp = 600.dp
