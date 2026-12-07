@@ -14,30 +14,87 @@ public protocol StepStore: AnyObject {
 ///
 /// Steps are rows of their own so an edit writes only what changed; the content of a step is
 /// kept as JSON, which carries nested steps, tags, spans and links as they are.
-public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
+public final class LocalDocumentsRepository: DocumentsRepository, StepStore, WebPresentationStoring {
     private let directory: URL
-    private let workspaceId: String
+    /// The workspace the documents belong to.
+    public let workspaceId: String
     private let seedsWelcome: Bool
     private let db: SQLiteDatabase
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    public init(
+    public convenience init(
         directory: URL = LocalDocumentsRepository.defaultDirectory,
         workspaceId: String = Workspace.localId,
-        seedsWelcome: Bool = true
+        seedsWelcome: Bool = true,
+        composeDatabase: URL? = nil
     ) {
-        self.directory = directory
-        self.workspaceId = workspaceId
-        self.seedsWelcome = seedsWelcome
         do {
-            db = try SQLiteDatabase(url: directory.appending(path: "writeopia.sqlite"))
-            try createSchema()
-            try importJsonFilesIfNeeded()
+            try self.init(
+                opening: directory,
+                workspaceId: workspaceId,
+                seedsWelcome: seedsWelcome,
+                importsLegacyJson: true,
+                journalMode: .wal,
+                composeDatabase: composeDatabase
+            )
         } catch {
             fatalError("Could not open the documents database: \(error)")
         }
     }
+
+    /// The private space in a folder the user picked (the Mac app). The folder is left as it
+    /// is: JSON files already there are not imported nor moved, and the database uses a single
+    /// file so folders synced by iCloud Drive or Dropbox stay consistent. Throws when the folder
+    /// can't be written, so a stale choice can fall back to the default location.
+    public static func inUserFolder(_ directory: URL, composeDatabase: URL? = nil) throws -> LocalDocumentsRepository {
+        try LocalDocumentsRepository(
+            opening: directory,
+            workspaceId: Workspace.localId,
+            seedsWelcome: true,
+            importsLegacyJson: false,
+            journalMode: .delete,
+            composeDatabase: composeDatabase
+        )
+    }
+
+    /// The database of the Compose desktop app, whose offline space the private space of the
+    /// Mac app takes over. Nil on iOS.
+    public static var composeDatabaseLocation: URL? {
+        #if os(macOS)
+        ComposeDatabase.defaultLocation
+        #else
+        nil
+        #endif
+    }
+
+    init(
+        opening directory: URL,
+        workspaceId: String,
+        seedsWelcome: Bool,
+        importsLegacyJson: Bool,
+        journalMode: SQLiteDatabase.JournalMode,
+        composeDatabase: URL? = nil
+    ) throws {
+        self.directory = directory
+        self.workspaceId = workspaceId
+        self.seedsWelcome = seedsWelcome
+        db = try SQLiteDatabase(url: directory.appending(path: "writeopia.sqlite"), journalMode: journalMode)
+        try createSchema()
+        try dropSlidePresentations()
+        try migratePositionsIfNeeded()
+        try addStepDepthIfNeeded()
+        if importsLegacyJson {
+            try importJsonFilesIfNeeded()
+        }
+        if let composeDatabase {
+            // An unreadable database is tried again on the next launch; the app opens anyway.
+            try? importComposeDatabaseIfNeeded(from: composeDatabase)
+        }
+    }
+
+    /// Where the documents are kept.
+    public var location: URL { directory }
 
     public static var defaultDirectory: URL {
         URL.applicationSupportDirectory.appending(path: "Writeopia/PrivateSpace", directoryHint: .isDirectory)
@@ -77,6 +134,27 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
         return FolderContents(folders: folders, documents: documents)
     }
 
+    public func favorites() async throws -> FolderContents {
+        try seedIfNeeded()
+
+        let folders = try db.query(
+            "\(Self.folderColumns) FROM folder WHERE favorite = 1 AND deleted = 0",
+            row: folder
+        ).map { folder -> Folder in
+            var folder = folder
+            folder.itemCount = (try? itemCount(of: folder.id)) ?? 0
+            return folder
+        }
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+
+        let documents = try db.query(
+            "\(Self.documentColumns) FROM document WHERE favorite = 1 AND deleted = 0 ORDER BY last_updated_at DESC",
+            row: documentRow
+        ).map(withContent)
+
+        return FolderContents(folders: folders, documents: documents)
+    }
+
     public func document(id: String) async throws -> WrDocument {
         try seedIfNeeded()
         guard let document = try storedDocument(id: id), !document.deleted else {
@@ -85,32 +163,45 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
         return document
     }
 
+    /// The documents with every word of `query` in their title or inside one of their steps, by
+    /// prefix and ignoring case, like the full-text search of the backend (`SearchTerms`). The
+    /// SQL narrows the rows; the words are checked again on the text itself, since the JSON of a
+    /// step also holds its keys. `LIKE` only folds the case of ASCII, so a word with other
+    /// letters ("ótimo", which must find "Ótimo") skips the narrowing and every document is
+    /// checked: the database of a workspace is small.
     public func search(query: String) async throws -> [WrDocument] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        let terms = SearchTerms(query)
+        guard !terms.isEmpty else { return [] }
         try seedIfNeeded()
 
-        let pattern = "%\(trimmed)%"
-        let byTitle = try db.query(
-            "SELECT id FROM document WHERE deleted = 0 AND title LIKE ?",
-            [.text(pattern)],
-            row: { $0.text(0) }
-        )
-        // The JSON also matches keys, so the steps found are checked again below.
-        let byContent = try db.query(
-            "SELECT DISTINCT document_id FROM story_step WHERE content LIKE ?",
-            [.text(pattern)],
-            row: { $0.text(0) }
-        )
+        let candidates: [String]
+        if terms.tokens.allSatisfy({ token in token.allSatisfy(\.isASCII) }) {
+            let patterns = terms.tokens.map { token in "%\(token)%" }
+            let titleClause = patterns.map { _ in "title LIKE ?" }.joined(separator: " AND ")
+            let contentClause = patterns.map { _ in "content LIKE ?" }.joined(separator: " AND ")
+            let byTitle = try db.query(
+                "SELECT id FROM document WHERE deleted = 0 AND \(titleClause)",
+                patterns.map { .text($0) },
+                row: { $0.text(0) }
+            )
+            let byContent = try db.query(
+                "SELECT DISTINCT document_id FROM story_step WHERE \(contentClause)",
+                patterns.map { .text($0) },
+                row: { $0.text(0) }
+            )
+            candidates = byTitle + byContent
+        } else {
+            candidates = try db.query("SELECT id FROM document WHERE deleted = 0", row: { $0.text(0) })
+        }
 
-        return try Set(byTitle + byContent)
+        return try Set(candidates)
             .compactMap(storedDocument)
             .filter { !$0.deleted }
             .filter { document in
-                document.title.localizedCaseInsensitiveContains(trimmed) ||
+                terms.matches(document.title) ||
                     document.content.contains { step in
                         step.type.number != StoryType.drawing.number &&
-                            step.text?.localizedCaseInsensitiveContains(trimmed) == true
+                            step.text.map(terms.matches) == true
                     }
             }
             .sorted { $0.lastUpdatedAt > $1.lastUpdatedAt }
@@ -131,10 +222,12 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
     }
 
     public func moveDocument(id: String, toFolder folderId: String) async throws {
-        guard try storedDocument(id: id) != nil else { throw APIError.notFound }
+        guard let stored = try storedDocument(id: id) else { throw APIError.notFound }
+        // Always later than the last sync, so a move right after a sync is still sent.
+        let time = max(Date.nowMillis, (stored.lastSyncedAt ?? 0) + 1)
         try db.run(
             "UPDATE document SET parent_document_id = ?, last_updated_at = ? WHERE id = ?",
-            [.text(folderId), .integer(Date.nowMillis), .text(id)]
+            [.text(folderId), .integer(time), .text(id)]
         )
     }
 
@@ -162,7 +255,31 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
     }
 
     public func save(_ document: WrDocument) async throws {
-        try store(document)
+        try store(keepingStoredIcon(document))
+    }
+
+    /// The editor's copy with the icon that is stored: the icon is chosen in the sidebar, maybe
+    /// while the document is open, and saving the editor's older copy must not undo it.
+    func keepingStoredIcon(_ document: WrDocument) throws -> WrDocument {
+        guard let stored = try storedDocument(id: document.id) else { return document }
+        var document = document
+        document.icon = stored.icon
+        return document
+    }
+
+    public func updateDocumentIcon(id: String, icon: IconInfo?) async throws {
+        guard let stored = try storedDocument(id: id), !stored.deleted else { throw APIError.notFound }
+        // Newer than its last sync, so the next sync sends it, like the Compose app.
+        let changedAt = max(Date.nowMillis, (stored.lastSyncedAt ?? 0) + 1, stored.lastUpdatedAt + 1)
+        try db.run(
+            "UPDATE document SET icon = ?, icon_tint = ?, last_updated_at = ? WHERE id = ?",
+            [.text(icon?.label), .integer(icon?.tint.map(Int64.init)), .integer(changedAt), .text(id)]
+        )
+        NotificationCenter.default.post(
+            name: .documentIconChanged,
+            object: id,
+            userInfo: icon.map { ["icon": $0] } ?? [:]
+        )
     }
 
     /// The private space has nothing to sync, so the document is removed for good.
@@ -214,7 +331,8 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
                     StoryStep(
                         id: UUID().uuidString, type: step.type, text: step.text, checked: step.checked, url: step.url,
                         path: step.path, steps: step.steps, tags: step.tags, spans: step.spans, position: step.position,
-                        documentLink: step.documentLink, parentId: step.parentId, decoration: step.decoration, lastUpdatedAt: now
+                        documentLink: step.documentLink, parentId: step.parentId, decoration: step.decoration, lastUpdatedAt: now,
+                        depth: step.depth
                     )
                 },
                 createdAt: now,
@@ -266,6 +384,22 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
         }
     }
 
+    /// Makes the favorite documents those of `ids`, as the backend has them, except the ones
+    /// `changedHere`: a favorite changed on this device is recorded and on its way to the
+    /// backend, not to be undone by it. The timestamps stay: nothing is to be sent because of
+    /// it. Folders keep theirs, they travel whole.
+    public func applyFavorites(_ ids: Set<String>, keeping changedHere: Set<String> = []) throws {
+        let favoriteHere = Set(try db.query("SELECT id FROM document WHERE favorite = 1") { $0.text(0) })
+        try db.transaction {
+            for id in favoriteHere.subtracting(ids) where !changedHere.contains(id) {
+                try db.run("UPDATE document SET favorite = 0 WHERE id = ?", [.text(id)])
+            }
+            for id in ids.subtracting(favoriteHere) where !changedHere.contains(id) {
+                try db.run("UPDATE document SET favorite = 1 WHERE id = ?", [.text(id)])
+            }
+        }
+    }
+
     /// The private space has nothing to sync, so everything is removed for good.
     public func deleteItems(ids: [String]) async throws {
         for id in ids {
@@ -300,16 +434,195 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
 
     // MARK: - StepStore
 
+    /// The editor's word: a step it deletes leaves a tombstone, so no sync brings it back until
+    /// the backend is told; a step it writes again (an undo, say) loses its tombstone.
     public func saveEdit(document: WrDocument, changedSteps: [StoryStep], deletedStepIds: [String]) throws {
+        let document = try keepingStoredIcon(document)
+        let now = Date.nowMillis
         try db.transaction {
             try writeMetadata(document)
             for step in changedSteps {
+                try db.run("DELETE FROM story_step_tombstone WHERE step_id = ?", [.text(step.id)])
                 try writeStep(step, documentId: document.id)
             }
             for id in deletedStepIds {
                 try db.run("DELETE FROM story_step WHERE id = ? AND document_id = ?", [.text(id), .text(document.id)])
+                try db.run(
+                    "INSERT OR REPLACE INTO story_step_tombstone (step_id, document_id, workspace_id, deleted_at) VALUES (?, ?, ?, ?)",
+                    [.text(id), .text(document.id), .text(document.workspaceId.isEmpty ? workspaceId : document.workspaceId), .integer(now)]
+                )
             }
         }
+    }
+
+    // MARK: - Step tombstones, used by the sync
+
+    /// The steps deleted here that the backend has not been told about yet, oldest first.
+    public func storedStepTombstones() throws -> [StepTombstone] {
+        try db.query(
+            "SELECT step_id, document_id, workspace_id, deleted_at FROM story_step_tombstone ORDER BY deleted_at"
+        ) { row in
+            guard let stepId = row.text(0) else { return nil }
+            return StepTombstone(
+                stepId: stepId,
+                documentId: row.text(1) ?? "",
+                workspaceId: row.text(2) ?? workspaceId,
+                deletedAt: row.integer(3) ?? 0
+            )
+        }
+    }
+
+    /// Forgets the tombstones of `stepIds`, once the backend has them.
+    public func deleteStepTombstones(_ stepIds: [String]) throws {
+        for id in stepIds {
+            try db.run("DELETE FROM story_step_tombstone WHERE step_id = ?", [.text(id)])
+        }
+    }
+
+    // MARK: - Published presentations (the local copy of their cards)
+
+    public func storedWebPresentations(workspaceId: String) throws -> [StoredWebPresentation] {
+        try db.query(
+            """
+            SELECT id, document_id, folder_id, title, url, favorite, created_at, updated_at, pending_folder, pending_favorite
+            FROM web_presentation WHERE workspace_id = ?
+            """,
+            [.text(workspaceId)]
+        ) { row in
+            guard let id = row.text(0) else { return nil }
+            return StoredWebPresentation(
+                presentation: WebPresentation(
+                    id: id,
+                    documentId: row.text(1) ?? "",
+                    title: row.text(3) ?? "",
+                    url: row.text(4) ?? "",
+                    updatedAt: row.integer(7) ?? 0,
+                    folderId: row.text(2) ?? WebPresentation.rootFolder,
+                    favorite: (row.integer(5) ?? 0) != 0,
+                    createdAt: row.integer(6) ?? 0
+                ),
+                workspaceId: workspaceId,
+                pendingFolder: (row.integer(8) ?? 0) != 0,
+                pendingFavorite: (row.integer(9) ?? 0) != 0
+            )
+        }
+    }
+
+    public func storeWebPresentations(_ presentations: [StoredWebPresentation]) throws {
+        try db.transaction {
+            for stored in presentations {
+                let presentation = stored.presentation
+                try db.run(
+                    """
+                    INSERT OR REPLACE INTO web_presentation
+                    (id, workspace_id, document_id, folder_id, title, url, favorite, created_at, updated_at, pending_folder, pending_favorite)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        .text(presentation.id), .text(stored.workspaceId), .text(presentation.documentId),
+                        .text(presentation.folderId), .text(presentation.title), .text(presentation.url),
+                        .bool(presentation.favorite), .integer(presentation.createdAt), .integer(presentation.updatedAt),
+                        .bool(stored.pendingFolder), .bool(stored.pendingFavorite),
+                    ]
+                )
+            }
+        }
+    }
+
+    public func deleteWebPresentations(ids: [String]) throws {
+        try db.transaction {
+            for id in ids {
+                try db.run("DELETE FROM web_presentation WHERE id = ?", [.text(id)])
+            }
+        }
+    }
+
+    // MARK: - Pending favorites, used by the sync
+
+    /// The favorites changed here that the backend has not been told about yet, oldest first.
+    public func storedPendingFavorites() throws -> [PendingFavorite] {
+        try db.query(
+            "SELECT document_id, workspace_id, favorite, changed_at FROM pending_favorite ORDER BY changed_at"
+        ) { row in
+            guard let documentId = row.text(0) else { return nil }
+            return PendingFavorite(
+                documentId: documentId,
+                workspaceId: row.text(1) ?? workspaceId,
+                favorite: (row.integer(2) ?? 0) != 0,
+                changedAt: row.integer(3) ?? 0
+            )
+        }
+    }
+
+    /// Records favorites changed here, one record per document: a new change replaces the older.
+    public func storePendingFavorites(_ changes: [PendingFavorite]) throws {
+        try db.transaction {
+            for change in changes {
+                try db.run(
+                    "INSERT OR REPLACE INTO pending_favorite (document_id, workspace_id, favorite, changed_at) VALUES (?, ?, ?, ?)",
+                    [.text(change.documentId), .text(change.workspaceId), .bool(change.favorite), .integer(change.changedAt)]
+                )
+            }
+        }
+    }
+
+    /// Forgets the record once the backend has the change, unless the favorite changed again
+    /// since: a newer record stays.
+    public func deletePendingFavorite(_ change: PendingFavorite) throws {
+        try db.run(
+            "DELETE FROM pending_favorite WHERE document_id = ? AND changed_at <= ?",
+            [.text(change.documentId), .integer(change.changedAt)]
+        )
+    }
+
+    /// Removes steps deleted elsewhere. No tombstone is kept: the backend has one already.
+    public func deleteSteps(ids stepIds: [String]) throws {
+        try db.transaction {
+            for id in stepIds {
+                try db.run("DELETE FROM story_step WHERE id = ?", [.text(id)])
+            }
+        }
+    }
+
+    /// The ids among `stepIds` with a tombstone: a sync must not write them.
+    func tombstonedIds(among stepIds: [String]) throws -> Set<String> {
+        var found: Set<String> = []
+        for id in stepIds {
+            let rows = try db.query("SELECT step_id FROM story_step_tombstone WHERE step_id = ?", [.text(id)]) { $0.text(0) }
+            if !rows.isEmpty { found.insert(id) }
+        }
+        return found
+    }
+
+    /// Where the next request for the deletions made elsewhere starts from: the backend's time
+    /// (epoch milliseconds) before it answered the last one; nil before the first time.
+    public func stepDeletionsSyncedAt() throws -> Int64? {
+        try meta("step_deletions_synced_at").flatMap(Int64.init)
+    }
+
+    public func setStepDeletionsSyncedAt(_ millis: Int64) throws {
+        try setMeta("step_deletions_synced_at", String(millis))
+    }
+
+    /// Where the next request for what changed in the whole workspace starts from (epoch
+    /// milliseconds, this device's clock before the last request); nil before the first time.
+    public func workspaceContentsSyncedAt() throws -> Int64? {
+        try meta("workspace_contents_synced_at").flatMap(Int64.init)
+    }
+
+    public func setWorkspaceContentsSyncedAt(_ millis: Int64) throws {
+        try setMeta("workspace_contents_synced_at", String(millis))
+    }
+
+    /// Where the next request for the deletions and moves made elsewhere (the backend's sync
+    /// events) starts from: the backend's time (epoch milliseconds) when it answered the last
+    /// one, like `Workspace.lastEventSync` of the Compose app; nil before the first time.
+    public func eventsSyncedAt() throws -> Int64? {
+        try meta("events_synced_at").flatMap(Int64.init)
+    }
+
+    public func setEventsSyncedAt(_ millis: Int64) throws {
+        try setMeta("events_synced_at", String(millis))
     }
 
     // MARK: - Direct access, used by the sync
@@ -334,18 +647,75 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
         ).map(withContent)
     }
 
+    /// Documents changed since they were last sent, wherever they are (edited, created or moved
+    /// while the backend couldn't be reached).
+    public func storedOutdatedDocuments() throws -> [WrDocument] {
+        try db.query(
+            "\(Self.documentColumns) FROM document WHERE deleted = 0 AND (last_synced_at IS NULL OR last_updated_at > last_synced_at)",
+            row: documentRow
+        ).map(withContent)
+    }
+
+    /// Folders changed since they were last sent, wherever they are.
+    public func storedOutdatedFolders() throws -> [Folder] {
+        try db.query(
+            "\(Self.folderColumns) FROM folder WHERE deleted = 0 AND (last_synced_at IS NULL OR last_updated_at > last_synced_at)",
+            row: folder
+        )
+    }
+
     /// Folders directly inside `folderId`, soft deleted ones included.
     public func storedFolders(inFolder folderId: String) throws -> [Folder] {
         try db.query("\(Self.folderColumns) FROM folder WHERE parent_id = ?", [.text(folderId)], row: folder)
     }
 
-    /// Stores the whole document, replacing its steps.
+    /// Documents deleted here that the backend hasn't confirmed yet, wherever they are.
+    public func storedDeletedDocuments() throws -> [WrDocument] {
+        try db.query("\(Self.documentColumns) FROM document WHERE deleted = 1", row: documentRow).map(withContent)
+    }
+
+    /// Folders deleted here that the backend hasn't confirmed yet, wherever they are.
+    public func storedDeletedFolders() throws -> [Folder] {
+        try db.query("\(Self.folderColumns) FROM folder WHERE deleted = 1", row: folder)
+    }
+
+    /// A move made elsewhere, received from the backend: the document goes to its new folder
+    /// as it is, with no change of its own to send, unlike `moveDocument`.
+    public func applyReceivedMove(documentId: String, toFolder folderId: String) throws {
+        try db.run("UPDATE document SET parent_document_id = ? WHERE id = ?", [.text(folderId), .text(documentId)])
+    }
+
+    /// A move made elsewhere, received from the backend, like `applyReceivedMove`.
+    public func applyReceivedMove(folderId: String, toFolder parentId: String) throws {
+        try db.run("UPDATE folder SET parent_id = ? WHERE id = ?", [.text(parentId), .text(folderId)])
+    }
+
+    /// Stores the whole document, replacing its steps. A step deleted here (it has a tombstone
+    /// the backend doesn't know of yet) is never written back.
     public func store(_ document: WrDocument) throws {
+        let tombstoned = try tombstonedIds(among: document.content.map(\.id))
         try db.transaction {
             try writeMetadata(document)
             try db.run("DELETE FROM story_step WHERE document_id = ?", [.text(document.id)])
-            for step in document.content {
+            for step in document.content where !tombstoned.contains(step.id) {
                 try writeStep(step, documentId: document.id)
+            }
+        }
+    }
+
+    /// Stores the document's metadata and tags; its steps are left as they are.
+    public func storeMetadata(_ document: WrDocument) throws {
+        try db.transaction {
+            try writeMetadata(document)
+        }
+    }
+
+    /// Writes these steps of the document, the rest untouched; a step deleted here is skipped.
+    public func storeSteps(_ steps: [StoryStep], documentId: String) throws {
+        let tombstoned = try tombstonedIds(among: steps.map(\.id))
+        try db.transaction {
+            for step in steps where !tombstoned.contains(step.id) {
+                try writeStep(step, documentId: documentId)
             }
         }
     }
@@ -369,16 +739,77 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
     /// Removes the document from this device for good (it was deleted elsewhere).
     public func hardDeleteDocument(id: String) throws {
         try db.transaction {
+            try db.run("DELETE FROM document_tag_link WHERE document_id = ?", [.text(id)])
             try db.run("DELETE FROM story_step WHERE document_id = ?", [.text(id)])
+            try db.run("DELETE FROM story_step_tombstone WHERE document_id = ?", [.text(id)])
             try db.run("DELETE FROM document WHERE id = ?", [.text(id)])
         }
     }
+
 
     public func hardDeleteFolder(id: String) throws {
         try db.run("DELETE FROM folder WHERE id = ?", [.text(id)])
     }
 
     // MARK: - Schema
+
+    /// Story step positions became ranks (`Rank`): ten zero-padded digits plus an optional base-36
+    /// fraction, kept in a TEXT column; before, the column held numbers: indexes (0, 1, 2...),
+    /// fractions (1.5) or whole numbers 10000 apart. Once, the steps of every document are
+    /// renumbered in their order to the ranks of 0, 1, 2... (children are nested in the JSON, so
+    /// only the top-level rows are here) and the table is rebuilt, since SQLite can't change the
+    /// type of a column. The JSON of a row may still carry the old number; the column wins.
+    private func migratePositionsIfNeeded() throws {
+        guard try meta("positions_rank") == nil else { return }
+
+        try db.transaction {
+            try db.execute(
+                """
+                CREATE TABLE story_step_ranks (
+                    id TEXT NOT NULL,
+                    document_id TEXT NOT NULL,
+                    position TEXT NOT NULL,
+                    last_updated_at INTEGER,
+                    content TEXT NOT NULL,
+                    PRIMARY KEY (document_id, id)
+                );
+                INSERT INTO story_step_ranks (id, document_id, position, last_updated_at, content)
+                SELECT s.id, s.document_id,
+                    printf('%010d', 1000000 + (SELECT COUNT(*) FROM story_step o
+                     WHERE o.document_id = s.document_id
+                       AND (o.position < s.position OR (o.position = s.position AND o.id < s.id)))),
+                    s.last_updated_at, s.content
+                FROM story_step s;
+                DROP TABLE story_step;
+                ALTER TABLE story_step_ranks RENAME TO story_step;
+                CREATE INDEX IF NOT EXISTS story_step_document ON story_step(document_id);
+                """
+            )
+            try setMeta("positions_rank", "1")
+        }
+    }
+
+    /// The indentation of a step (`StoryStep.depth`) got its own column; databases made before
+    /// get it with every step at 0, which is what their JSON says too. The positions migration
+    /// above rebuilds the table without it, so this runs after.
+    private func addStepDepthIfNeeded() throws {
+        let columns = try db.query("PRAGMA table_info(story_step)") { $0.text(1) }
+        guard !columns.contains("depth") else { return }
+        try db.execute("ALTER TABLE story_step ADD COLUMN depth INTEGER NOT NULL DEFAULT 0")
+    }
+
+    /// The slides the AI made inside the app are gone (presentations are published web pages,
+    /// `web_presentation`): their tables go from the databases made before. Safe to run every time.
+    private func dropSlidePresentations() throws {
+        try db.execute(
+            """
+            DROP INDEX IF EXISTS presentation_step_presentation;
+            DROP INDEX IF EXISTS presentation_document;
+            DROP TABLE IF EXISTS presentation_step;
+            DROP TABLE IF EXISTS presentation;
+            """
+        )
+    }
 
     private func createSchema() throws {
         try db.execute(
@@ -403,12 +834,27 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
             CREATE TABLE IF NOT EXISTS story_step (
                 id TEXT NOT NULL,
                 document_id TEXT NOT NULL,
-                position REAL NOT NULL,
+                position TEXT NOT NULL,
                 last_updated_at INTEGER,
                 content TEXT NOT NULL,
+                depth INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (document_id, id)
             );
             CREATE INDEX IF NOT EXISTS story_step_document ON story_step(document_id);
+
+            CREATE TABLE IF NOT EXISTS story_step_tombstone (
+                step_id TEXT PRIMARY KEY NOT NULL,
+                document_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                deleted_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS pending_favorite (
+                document_id TEXT PRIMARY KEY NOT NULL,
+                workspace_id TEXT NOT NULL,
+                favorite INTEGER NOT NULL,
+                changed_at INTEGER NOT NULL
+            );
 
             CREATE TABLE IF NOT EXISTS folder (
                 id TEXT PRIMARY KEY NOT NULL,
@@ -426,8 +872,146 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
             CREATE INDEX IF NOT EXISTS folder_parent ON folder(parent_id);
 
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY NOT NULL, value TEXT);
+
+            CREATE TABLE IF NOT EXISTS document_tag (
+                id TEXT PRIMARY KEY NOT NULL,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                last_updated_at INTEGER NOT NULL,
+                last_synced_at INTEGER,
+                deleted INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS document_tag_workspace ON document_tag(workspace_id);
+
+            CREATE TABLE IF NOT EXISTS document_tag_link (
+                document_id TEXT NOT NULL,
+                tag_id TEXT NOT NULL,
+                PRIMARY KEY (document_id, tag_id)
+            );
+            CREATE INDEX IF NOT EXISTS document_tag_link_document ON document_tag_link(document_id);
+
+            CREATE TABLE IF NOT EXISTS web_presentation (
+                id TEXT PRIMARY KEY NOT NULL,
+                workspace_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                folder_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                pending_folder INTEGER NOT NULL DEFAULT 0,
+                pending_favorite INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS web_presentation_workspace ON web_presentation(workspace_id);
             """
         )
+    }
+
+    // MARK: - Tags
+
+    private static let tagColumns = """
+        SELECT id, workspace_id, name, description, created_at, last_updated_at, last_synced_at, deleted
+        """
+
+    private func tag(_ row: SQLiteDatabase.Row) -> DocumentTag? {
+        guard let id = row.text(0) else { return nil }
+        return DocumentTag(
+            id: id,
+            workspaceId: row.text(1) ?? workspaceId,
+            name: row.text(2) ?? "",
+            description: row.text(3) ?? "",
+            createdAt: row.integer(4) ?? 0,
+            lastUpdatedAt: row.integer(5) ?? 0,
+            lastSyncedAt: row.integer(6),
+            deleted: row.bool(7)
+        )
+    }
+
+    public func tags() async throws -> [DocumentTag] {
+        try storedTags()
+    }
+
+    public func documents(withTag tagId: String) async throws -> [WrDocument] {
+        try db.query(
+            """
+            \(Self.documentColumns) FROM document
+            WHERE deleted = 0 AND id IN (SELECT document_id FROM document_tag_link WHERE tag_id = ?)
+            ORDER BY last_updated_at DESC
+            """,
+            [.text(tagId)],
+            row: documentRow
+        ).map(withContent)
+    }
+
+    public func allContents() async throws -> FolderContents {
+        try seedIfNeeded()
+        let folders = try db.query("\(Self.folderColumns) FROM folder WHERE deleted = 0", row: folder)
+        let documents = try db.query(
+            "\(Self.documentColumns) FROM document WHERE deleted = 0 ORDER BY last_updated_at DESC",
+            row: documentRow
+        )
+        return FolderContents(folders: folders, documents: documents)
+    }
+
+    public func saveTag(_ tag: DocumentTag) async throws {
+        try storeTag(tag)
+    }
+
+    /// The tags of the workspace that are not tombstones, by name.
+    public func storedTags() throws -> [DocumentTag] {
+        try db.query("\(Self.tagColumns) FROM document_tag WHERE deleted = 0 ORDER BY name", row: tag)
+    }
+
+    /// Every tag, tombstones included: what the sync compares.
+    public func storedAllTags() throws -> [DocumentTag] {
+        try db.query("\(Self.tagColumns) FROM document_tag ORDER BY name", row: tag)
+    }
+
+    /// Tags changed since they were last sent, tombstones included.
+    public func storedOutdatedTags() throws -> [DocumentTag] {
+        try db.query(
+            "\(Self.tagColumns) FROM document_tag WHERE last_synced_at IS NULL OR last_updated_at > last_synced_at",
+            row: tag
+        )
+    }
+
+    public func storedTag(id: String) throws -> DocumentTag? {
+        try db.query("\(Self.tagColumns) FROM document_tag WHERE id = ?", [.text(id)], row: tag).first
+    }
+
+    public func storeTag(_ tag: DocumentTag) throws {
+        try db.run(
+            """
+            INSERT OR REPLACE INTO document_tag
+            (id, workspace_id, name, description, created_at, last_updated_at, last_synced_at, deleted)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                .text(tag.id), .text(tag.workspaceId.isEmpty ? workspaceId : tag.workspaceId), .text(tag.name),
+                .text(tag.description), .integer(tag.createdAt), .integer(tag.lastUpdatedAt),
+                .integer(tag.lastSyncedAt), .bool(tag.deleted),
+            ]
+        )
+    }
+
+    /// Marks the tag deleted and bumps its time, so the removal syncs like an edit.
+    public func softDeleteTag(id: String) throws {
+        try db.run("UPDATE document_tag SET deleted = 1, last_updated_at = ? WHERE id = ?", [.integer(Date.nowMillis), .text(id)])
+    }
+
+    private func tagIds(of documentId: String) throws -> [String] {
+        try db.query("SELECT tag_id FROM document_tag_link WHERE document_id = ? ORDER BY tag_id", [.text(documentId)]) { $0.text(0) }
+    }
+
+    /// The document's links are replaced whole, like its steps.
+    private func writeTagLinks(_ document: WrDocument) throws {
+        try db.run("DELETE FROM document_tag_link WHERE document_id = ?", [.text(document.id)])
+        for tagId in document.tagIds {
+            try db.run("INSERT OR IGNORE INTO document_tag_link (document_id, tag_id) VALUES (?, ?)", [.text(document.id), .text(tagId)])
+        }
     }
 
     private static let documentColumns = """
@@ -455,7 +1039,8 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
             isLocked: row.bool(10),
             published: row.bool(11),
             deleted: row.bool(12),
-            icon: row.text(8).map { IconInfo(label: $0, tint: row.integer(9).map(Int.init)) }
+            icon: row.text(8).map { IconInfo(label: $0, tint: row.integer(9).map(Int.init)) },
+            tagIds: (try? tagIds(of: id)) ?? []
         )
     }
 
@@ -483,14 +1068,17 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
 
     private func steps(of documentId: String) throws -> [StoryStep] {
         try db.query(
-            "SELECT content, position, last_updated_at FROM story_step WHERE document_id = ? ORDER BY position",
+            "SELECT content, position, last_updated_at, depth FROM story_step WHERE document_id = ? ORDER BY position",
             [.text(documentId)]
         ) { row in
             guard let json = row.text(0), var step = try? decoder.decode(StoryStep.self, from: Data(json.utf8)) else {
                 return nil
             }
-            step.position = row.real(1) ?? step.position
+            step.position = row.text(1) ?? step.position
             step.lastUpdatedAt = row.integer(2) ?? step.lastUpdatedAt
+            if step.type.number != StoryType.title.number {
+                step.depth = StoryStep.clampedDepth(Int(row.integer(3) ?? 0))
+            }
             return step
         }
     }
@@ -518,13 +1106,14 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
                 .bool(document.deleted),
             ]
         )
+        try writeTagLinks(document)
     }
 
     private func writeStep(_ step: StoryStep, documentId: String) throws {
         let json = String(decoding: try encoder.encode(step), as: UTF8.self)
         try db.run(
-            "INSERT OR REPLACE INTO story_step (id, document_id, position, last_updated_at, content) VALUES (?, ?, ?, ?, ?)",
-            [.text(step.id), .text(documentId), .real(step.position), .integer(step.lastUpdatedAt), .text(json)]
+            "INSERT OR REPLACE INTO story_step (id, document_id, position, last_updated_at, content, depth) VALUES (?, ?, ?, ?, ?, ?)",
+            [.text(step.id), .text(documentId), .text(step.position), .integer(step.lastUpdatedAt), .text(json), .integer(Int64(step.depth))]
         )
     }
 
@@ -533,6 +1122,30 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
         let documents = try db.query("SELECT COUNT(*) FROM document WHERE parent_document_id = ? AND deleted = 0", [.text(folderId)]) { $0.integer(0) }
         return Int((folders.first ?? 0) + (documents.first ?? 0))
     }
+
+    // MARK: - Reset
+
+    /// Erases every document, folder, step, tag and presentation of this database, with what was
+    /// still waiting to be sent (tombstones, favorites) and the sync watermarks, so the next
+    /// workspace sync brings the whole workspace again. The markers of the one-time migrations
+    /// and imports are kept: those must not run again. Changes not yet sent are lost.
+    public func eraseAll() throws {
+        try db.transaction {
+            for table in Self.contentTables {
+                try db.run("DELETE FROM \(table)")
+            }
+            for key in Self.syncMetaKeys {
+                try db.run("DELETE FROM meta WHERE key = ?", [.text(key)])
+            }
+        }
+    }
+
+    private static let contentTables = [
+        "story_step", "story_step_tombstone", "pending_favorite", "document", "folder",
+        "document_tag_link", "document_tag", "web_presentation",
+    ]
+
+    private static let syncMetaKeys = ["step_deletions_synced_at", "workspace_contents_synced_at", "events_synced_at"]
 
     // MARK: - Meta
 
@@ -573,34 +1186,105 @@ public final class LocalDocumentsRepository: DocumentsRepository, StepStore {
         }
     }
 
-    /// Gives a brand new private space something to look at.
+    /// Brings over, once, the offline space of the Compose desktop app. Its database is left as
+    /// it is. A document or folder that is already here and was changed later is kept.
+    func importComposeDatabaseIfNeeded(from url: URL) throws {
+        guard try meta("compose_db_imported") == nil else { return }
+        guard let compose = try ComposeDatabase(url: url) else {
+            try setMeta("compose_db_imported", "1")
+            return
+        }
+        let contents = try compose.contents(workspaceId: workspaceId)
+
+        try db.transaction {
+            for folder in contents.folders {
+                if let stored = try storedFolder(id: folder.id),
+                   (stored.lastUpdatedAt ?? .distantPast) >= (folder.lastUpdatedAt ?? .distantPast) {
+                    continue
+                }
+                try store(folder)
+            }
+            for tag in contents.tags where try storedTag(id: tag.id) == nil {
+                try storeTag(tag)
+            }
+            for document in contents.documents {
+                if let stored = try storedDocument(id: document.id), stored.lastUpdatedAt >= document.lastUpdatedAt {
+                    continue
+                }
+                try writeMetadata(document)
+                try db.run("DELETE FROM story_step WHERE document_id = ?", [.text(document.id)])
+                for step in document.content {
+                    try writeStep(step, documentId: document.id)
+                }
+            }
+            // The Compose app already gave this space its tutorials.
+            if !contents.isEmpty {
+                try setMeta("seeded", "1")
+            }
+            try setMeta("compose_db_imported", "1")
+        }
+    }
+
+    /// Gives a brand new private space the tutorial notes of the Compose app, so both apps
+    /// start the same way; a single welcome note when they can't be read.
     private func seedIfNeeded() throws {
         guard seedsWelcome, try meta("seeded") == nil else { return }
         try setMeta("seeded", "1")
         guard try db.query("SELECT COUNT(*) FROM document", row: { $0.integer(0) }).first == 0 else { return }
+
+        let tutorials = Self.tutorialDocuments(workspaceId: workspaceId)
+        guard tutorials.isEmpty else {
+            for document in tutorials {
+                try store(document)
+            }
+            return
+        }
 
         let welcome = WrDocument(
             id: UUID().uuidString,
             title: String(localized: "Welcome to Writeopia"),
             workspaceId: workspaceId,
             content: [
-                StoryStep(type: .title, text: String(localized: "Welcome to Writeopia"), position: 0),
+                StoryStep(type: .title, text: String(localized: "Welcome to Writeopia"), position: Rank.first),
                 StoryStep(
                     type: .message,
                     text: String(localized: "This is your private space. Everything you write here stays on this device."),
-                    position: 1
+                    position: Rank.at(1)
                 ),
-                StoryStep(type: .message, text: String(localized: "Getting started"), tags: [TagInfo(tag: "H2")], position: 2),
-                StoryStep(type: .checkItem, text: String(localized: "Create a folder to organise your notes"), checked: false, position: 3),
-                StoryStep(type: .checkItem, text: String(localized: "Create your first document"), checked: false, position: 4),
+                StoryStep(type: .message, text: String(localized: "Getting started"), tags: [TagInfo(tag: "H2")], position: Rank.at(2)),
+                StoryStep(type: .checkItem, text: String(localized: "Create a folder to organise your notes"), checked: false, position: Rank.at(3)),
+                StoryStep(type: .checkItem, text: String(localized: "Create your first document"), checked: false, position: Rank.at(4)),
                 StoryStep(
                     type: .unorderedListItem,
                     text: String(localized: "Sign in from Settings > Account to sync your notes"),
-                    position: 5
+                    position: Rank.at(5)
                 ),
             ],
             parentId: Folder.rootId
         )
         try store(welcome)
+    }
+
+    /// The tutorial notes bundled with the app (`Resources/Tutorials`, the same JSON as the
+    /// `tutorials` module of the Compose app), newest first so the welcome note leads the list.
+    static func tutorialDocuments(workspaceId: String) -> [WrDocument] {
+        guard let urls = Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: "Tutorials") else { return [] }
+        let decoder = JSONDecoder()
+        let now = Date.nowMillis
+        return urls
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { url -> WrDocument? in
+                guard let data = try? Data(contentsOf: url), let document = try? decoder.decode(WrDocument.self, from: data) else { return nil }
+                return document
+            }
+            .enumerated()
+            .map { index, document in
+                var document = document
+                document.workspaceId = workspaceId
+                document.parentId = Folder.rootId
+                document.createdAt = now - Int64(index)
+                document.lastUpdatedAt = now - Int64(index)
+                return document
+            }
     }
 }

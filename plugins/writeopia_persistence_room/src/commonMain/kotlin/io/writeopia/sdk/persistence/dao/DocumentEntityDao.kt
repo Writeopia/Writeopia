@@ -30,11 +30,17 @@ interface DocumentEntityDao {
     @Query("DELETE FROM $DOCUMENT_ENTITY WHERE workspace_id = :userId")
     suspend fun purgeDocumentsByUserId(userId: String)
 
-    @Query("SELECT * FROM $DOCUMENT_ENTITY ORDER BY $DOCUMENT_ENTITY.last_updated_at LIMIT 10")
-    suspend fun selectByLastUpdated(): List<DocumentEntity>
+    @Query(
+        "SELECT * FROM $DOCUMENT_ENTITY WHERE workspace_id = :workspaceId AND is_deleted = FALSE " +
+            "ORDER BY $DOCUMENT_ENTITY.last_updated_at LIMIT 10"
+    )
+    suspend fun selectByLastUpdated(workspaceId: String): List<DocumentEntity>
 
-    @Query("SELECT * FROM $DOCUMENT_ENTITY WHERE title LIKE '%' || :query || '%' ORDER BY last_updated_at")
-    suspend fun search(query: String): List<DocumentEntity>
+    @Query(
+        "SELECT * FROM $DOCUMENT_ENTITY WHERE title LIKE '%' || :query || '%' " +
+            "AND workspace_id = :workspaceId AND is_deleted = FALSE ORDER BY last_updated_at"
+    )
+    suspend fun search(query: String, workspaceId: String): List<DocumentEntity>
 
     @Query("SELECT * FROM $DOCUMENT_ENTITY WHERE $DOCUMENT_ENTITY.id = :id")
     suspend fun loadDocumentById(id: String): DocumentEntity?
@@ -195,6 +201,26 @@ interface DocumentEntityDao {
     @Query("SELECT * FROM $DOCUMENT_ENTITY WHERE $DOCUMENT_ENTITY.id = :id")
     fun listenForDocumentById(id: String): Flow<DocumentEntity?>
 
+    @Query(
+        "SELECT * FROM $DOCUMENT_ENTITY " +
+            "JOIN $STORY_UNIT_ENTITY ON $DOCUMENT_ENTITY.id = $STORY_UNIT_ENTITY.document_id " +
+            "WHERE workspace_id = :workspaceId AND favorite = TRUE AND is_deleted = FALSE " +
+            "ORDER BY $STORY_UNIT_ENTITY.position"
+    )
+    suspend fun loadFavoriteDocumentsWithContentForWorkspace(
+        workspaceId: String,
+    ): Map<DocumentEntity, List<StoryStepEntity>>
+
+    @Query(
+        "SELECT * FROM $DOCUMENT_ENTITY " +
+            "JOIN $STORY_UNIT_ENTITY ON $DOCUMENT_ENTITY.id = $STORY_UNIT_ENTITY.document_id " +
+            "WHERE workspace_id = :workspaceId AND favorite = TRUE AND is_deleted = FALSE " +
+            "ORDER BY $STORY_UNIT_ENTITY.position"
+    )
+    fun listenForFavoriteDocumentsWithContentForWorkspace(
+        workspaceId: String,
+    ): Flow<Map<DocumentEntity, List<StoryStepEntity>>>
+
     @Query("UPDATE $DOCUMENT_ENTITY set workspace_id = :newUserId WHERE workspace_id = :oldUserId")
     suspend fun moveDocumentsToNewUser(oldUserId: String, newUserId: String)
 
@@ -206,6 +232,8 @@ interface DocumentEntityDao {
             "FROM $DOCUMENT_ENTITY " +
             "JOIN $STORY_UNIT_ENTITY ON $DOCUMENT_ENTITY.id = $STORY_UNIT_ENTITY.document_id " +
             "WHERE $DOCUMENT_ENTITY.workspace_id = :workspaceId AND is_deleted = FALSE " +
+            "AND ($DOCUMENT_ENTITY.last_updated_at > $DOCUMENT_ENTITY.last_synced_at " +
+            "OR $DOCUMENT_ENTITY.last_synced_at IS NULL) " +
             "ORDER BY " +
             "$STORY_UNIT_ENTITY.position"
     )

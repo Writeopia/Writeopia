@@ -11,7 +11,7 @@ import kotlin.time.Instant
 data class Document(
     override val id: String = GenerateId.generate(),
     override val title: String = "",
-    val content: Map<Double, StoryStep> = emptyMap(),
+    val content: Map<String, StoryStep> = emptyMap(),
     override val createdAt: Instant,
     override val lastUpdatedAt: Instant,
     val lastSyncedAt: Instant?,
@@ -23,6 +23,8 @@ data class Document(
     val deleted: Boolean = false,
     val published: Boolean = false,
     val commentConversations: Map<String, List<Comment>> = emptyMap(),
+    /** The ids of the [DocumentTag]s of this document, from the workspace catalogue. */
+    val tagIds: Set<String> = emptySet(),
 ) : MenuItem {
 
     init {

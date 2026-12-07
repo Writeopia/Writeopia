@@ -2,7 +2,9 @@
 
 package io.writeopia.api.documents.documents.repository
 
+import io.writeopia.sdk.utils.iterables.Rank
 import io.writeopia.sdk.models.document.Document
+import io.writeopia.sdk.models.document.DocumentTag
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.extensions.sortWithOrderBy
@@ -15,9 +17,14 @@ import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.story.TagInfo
 import io.writeopia.sdk.search.DocumentSearch
 import io.writeopia.sql.DocumentEntityQueries
+import io.writeopia.sql.DocumentTagEntityQueries
+import io.writeopia.sql.DocumentTagLinkEntityQueries
+import io.writeopia.sql.Document_tag_entity
 import io.writeopia.sql.FolderEntityQueries
 import io.writeopia.sql.Folder_entity
 import io.writeopia.sql.StoryStepEntityQueries
+import io.writeopia.databse.tombstone.StoryStepTombstoneStore
+import io.writeopia.sql.Story_step_entity
 import io.writeopia.sql.UserFavoriteEntityQueries
 import java.math.BigDecimal
 import kotlin.time.Clock
@@ -29,6 +36,9 @@ class DocumentSqlBeDao(
     private val storyStepQueries: StoryStepEntityQueries?,
     private val foldersQueries: FolderEntityQueries?,
     private val userFavoriteQueries: UserFavoriteEntityQueries? = null,
+    private val documentTagQueries: DocumentTagEntityQueries? = null,
+    private val documentTagLinkQueries: DocumentTagLinkEntityQueries? = null,
+    private val tombstones: StoryStepTombstoneStore? = null,
 ) : DocumentSearch {
 
     override suspend fun search(query: String, workspaceId: String): List<Document> =
@@ -67,20 +77,111 @@ class DocumentSqlBeDao(
                 )
             } ?: emptyList()
 
+    /**
+     * Saves the document row and the steps it carries. The steps already stored are kept: a
+     * step is written only when it is newer than the stored copy (or the copy has no time),
+     * a step deleted at some point is never written back, and a step absent from [document]
+     * is left alone. Deleting steps is the step sync's job, through the tombstones.
+     */
     fun insertDocumentWithContent(document: Document) {
-        val result =
-            documentQueries?.selectById(document.id, document.workspaceId)?.executeAsOneOrNull()
+        val queries = documentQueries ?: return
 
-        if (result != null) {
-            storyStepQueries?.deleteByDocumentId(document.id)
+        queries.transaction {
+            val stored = storyStepQueries?.selectTimestampsByDocumentId(document.id)
+                ?.executeAsList()
+                ?.associate { row -> row.id to row.last_updated_at }
+                ?: emptyMap()
+            val tombstoned = tombstones?.tombstonedAmong(document.content.values.flatMap { step -> step.allIds() }, document.workspaceId)
+                ?: emptySet()
+
+            // Each step at its position: the key is the position, never the index in the map
+            document.content.forEach { (position, storyStep) ->
+                if (storyStep.id in tombstoned) return@forEach
+                if (!storyStep.isNewerThan(stored[storyStep.id], stored.containsKey(storyStep.id))) return@forEach
+                insertStoryStep(storyStep, position, document.id)
+            }
+
+            replaceTagLinks(document)
+            insertDocument(document)
         }
-
-        document.content.values.forEachIndexed { i, storyStep ->
-            insertStoryStep(storyStep, i.toDouble(), document.id)
-        }
-
-        insertDocument(document)
     }
+
+    /** A step wins over the stored copy when there is none, when the copy has no time, or when it is newer. */
+    private fun StoryStep.isNewerThan(storedTimestamp: Long?, stored: Boolean): Boolean =
+        !stored || storedTimestamp == null || (lastUpdatedAt ?: 0L) >= storedTimestamp
+
+    private fun StoryStep.allIds(): List<String> = listOf(id) + steps.flatMap { child -> child.allIds() }
+
+    /** The document of each of [stepIds], for the ones that exist. */
+    fun storyStepDocumentIds(stepIds: Collection<String>): Map<String, String> {
+        if (stepIds.isEmpty()) return emptyMap()
+        return storyStepQueries?.selectDocumentIdsByIds(stepIds.distinct())
+            ?.executeAsList()
+            ?.associate { row -> row.id to row.document_id }
+            ?: emptyMap()
+    }
+
+    /** Deletes [stepIds] where they belong to a document of [workspaceId]. */
+    fun deleteStoryStepsByIdsForWorkspace(stepIds: Collection<String>, workspaceId: String) {
+        if (stepIds.isEmpty()) return
+        storyStepQueries?.deleteByIdsForWorkspace(stepIds.distinct(), workspaceId)
+    }
+
+    /** The document's tag links are replaced whole, like its story steps. */
+    private fun replaceTagLinks(document: Document) {
+        val linkQueries = documentTagLinkQueries ?: return
+
+        linkQueries.deleteByDocumentId(document.id)
+        document.tagIds.forEach { tagId ->
+            linkQueries.insert(document_id = document.id, tag_id = tagId, workspace_id = document.workspaceId)
+        }
+    }
+
+    /** The [documents] with their tag ids, read in one query for all of them. */
+    private fun attachTagIds(documents: List<Document>): List<Document> {
+        val linkQueries = documentTagLinkQueries ?: return documents
+        if (documents.isEmpty()) return documents
+
+        val tagIdsByDocument = linkQueries.selectByDocumentIds(documents.map { it.id })
+            .executeAsList()
+            .groupBy({ it.document_id }, { it.tag_id })
+
+        return documents.map { document ->
+            val tagIds = tagIdsByDocument[document.id]
+            if (tagIds.isNullOrEmpty()) document else document.copy(tagIds = tagIds.toSet())
+        }
+    }
+
+    fun insertDocumentTag(tag: DocumentTag) {
+        documentTagQueries?.insert(
+            id = tag.id,
+            workspace_id = tag.workspaceId,
+            name = tag.name,
+            description = tag.description,
+            created_at = tag.createdAt.toEpochMilliseconds(),
+            last_updated_at = tag.lastUpdatedAt.toEpochMilliseconds(),
+            deleted = tag.deleted,
+        )
+    }
+
+    /** The whole catalogue of the workspace, tombstones included. */
+    fun loadDocumentTagsByWorkspaceId(workspaceId: String): List<DocumentTag> =
+        documentTagQueries?.selectByWorkspace(workspaceId)
+            ?.executeAsList()
+            ?.map { it.toModel() }
+            ?: emptyList()
+
+    private fun Document_tag_entity.toModel(): DocumentTag =
+        DocumentTag(
+            id = id,
+            workspaceId = workspace_id,
+            name = name,
+            description = description,
+            createdAt = Instant.fromEpochMilliseconds(created_at),
+            lastUpdatedAt = Instant.fromEpochMilliseconds(last_updated_at),
+            lastSyncedAt = Instant.fromEpochMilliseconds(last_updated_at),
+            deleted = deleted,
+        )
 
     private fun insertDocument(document: Document) {
         documentQueries?.insert(
@@ -101,7 +202,7 @@ class DocumentSqlBeDao(
         )
     }
 
-    private fun insertStoryStep(storyStep: io.writeopia.sdk.models.story.StoryStep, position: Double, documentId: String) {
+    private fun insertStoryStep(storyStep: io.writeopia.sdk.models.story.StoryStep, position: String, documentId: String) {
         storyStep.run {
             storyStepQueries?.insert(
                 id = id,
@@ -112,7 +213,7 @@ class DocumentSqlBeDao(
                 path = path,
                 text = text,
                 checked = checked ?: false,
-                position = BigDecimal.valueOf(position),
+                position = position,
                 document_id = documentId,
                 is_group = isGroup,
                 has_inner_steps = steps.isNotEmpty(),
@@ -120,13 +221,14 @@ class DocumentSqlBeDao(
                 tags = tags.joinToString(separator = ",") { it.tag.label },
                 spans = spans.joinToString(separator = ",") { it.toText() },
                 link_to_document = documentLink?.id,
-                last_updated_at = lastUpdatedAt?.toInt()
+                last_updated_at = lastUpdatedAt,
+                depth = StoryStep.clampDepth(depth)
             )
 
             // Recursively save nested steps with parent_id set to this step's id
             steps.forEachIndexed { index, childStep ->
                 val childWithParent = childStep.copy(parentId = id)
-                insertStoryStep(childWithParent, index.toDouble(), documentId)
+                insertStoryStep(childWithParent, Rank.at(index), documentId)
             }
         }
     }
@@ -137,61 +239,85 @@ class DocumentSqlBeDao(
     private fun loadChildSteps(parentId: String): List<StoryStep> {
         return storyStepQueries?.selectByParentId(parentId)
             ?.executeAsList()
-            ?.map { entity ->
-                val childSteps = if (entity.has_inner_steps) {
-                    loadChildSteps(entity.id)
-                } else {
-                    emptyList()
-                }
-
-                StoryStep(
-                    id = entity.id,
-                    localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type).type,
-                    parentId = entity.parent_id,
-                    url = entity.url,
-                    path = entity.path,
-                    text = entity.text,
-                    checked = entity.checked,
-                    steps = childSteps,
-                    decoration = Decoration(
-                        backgroundColor = entity.background_color,
-                    ),
-                    tags = entity.tags
-                        .split(",")
-                        .filter { it.isNotEmpty() }
-                        .mapNotNull(TagInfo.Companion::fromString)
-                        .toSet(),
-                    spans = entity.spans
-                        .split(",")
-                        .filter { it.isNotEmpty() }
-                        .map(SpanInfo::fromString)
-                        .toSet(),
-                    documentLink = entity.link_to_document?.let { docId ->
-                        val title = documentQueries?.selectTitleByDocumentId(docId)
-                            ?.executeAsOneOrNull()
-                        DocumentLink(docId, title)
-                    },
-                    dbPosition = entity.position.toDouble(),
-                    lastUpdatedAt = entity.last_updated_at?.toLong()
-                )
-            } ?: emptyList()
+            ?.map { entity -> entity.toStoryStep() }
+            ?: emptyList()
     }
 
-    fun insertFolder(folder: Folder) {
-        foldersQueries?.insert(
-            id = folder.id,
-            parent_id = folder.parentId,
-            workspace_id = folder.workspaceId,
-            title = folder.title,
-            created_at = folder.lastUpdatedAt.toEpochMilliseconds().toInt(),
-            last_updated_at = folder.lastUpdatedAt.toEpochMilliseconds(),
-            last_synced_at = folder.lastSyncedAt?.toEpochMilliseconds(),
-            favorite = folder.favorite,
-            icon = folder.icon?.label,
-            icon_tint = folder.icon?.tint
+    /** Maps a step row, loading its nested steps recursively. */
+    private fun Story_step_entity.toStoryStep(): StoryStep {
+        val childSteps = if (has_inner_steps) loadChildSteps(id) else emptyList()
+
+        return StoryStep(
+            id = id,
+            localId = local_id,
+            type = StoryTypes.storyTypeOf(type),
+            parentId = parent_id,
+            url = url,
+            path = path,
+            text = text,
+            checked = checked,
+            steps = childSteps,
+            decoration = Decoration(
+                backgroundColor = background_color,
+            ),
+            tags = tags
+                .split(",")
+                .filter { it.isNotEmpty() }
+                .mapNotNull(TagInfo.Companion::fromString)
+                .toSet(),
+            spans = spans
+                .split(",")
+                .filter { it.isNotEmpty() }
+                .map(SpanInfo::fromString)
+                .toSet(),
+            documentLink = link_to_document?.let { docId ->
+                val title = documentQueries?.selectTitleByDocumentId(docId)
+                    ?.executeAsOneOrNull()
+                DocumentLink(docId, title)
+            },
+            dbPosition = position,
+            lastUpdatedAt = last_updated_at,
+            depth = StoryStep.clampDepth(depth)
         )
     }
+
+    /**
+     * Upserts [folder] unless a tombstone exists for its id or for its parent, in which case
+     * nothing is written.
+     *
+     * @return true when the folder was written, false when it was dropped because it, or the
+     * folder it sits in, was deleted earlier (a stale copy re-sent by another device must not
+     * resurrect a folder, nor leave an orphan inside a deleted one).
+     */
+    fun insertFolder(folder: Folder): Boolean {
+        val queries = foldersQueries ?: return false
+
+        return queries.transactionWithResult {
+            val parentTombstoned =
+                folder.parentId != Folder.ROOT_PATH && isFolderTombstoned(folder.parentId)
+
+            if (parentTombstoned || isFolderTombstoned(folder.id)) {
+                false
+            } else {
+                queries.insert(
+                    id = folder.id,
+                    parent_id = folder.parentId,
+                    workspace_id = folder.workspaceId,
+                    title = folder.title,
+                    created_at = folder.lastUpdatedAt.toEpochMilliseconds().toInt(),
+                    last_updated_at = folder.lastUpdatedAt.toEpochMilliseconds(),
+                    last_synced_at = folder.lastSyncedAt?.toEpochMilliseconds(),
+                    favorite = folder.favorite,
+                    icon = folder.icon?.label,
+                    icon_tint = folder.icon?.tint
+                )
+                true
+            }
+        }
+    }
+
+    fun isFolderTombstoned(folderId: String): Boolean =
+        (foldersQueries?.isTombstoned(folderId)?.executeAsOneOrNull() ?: 0L) > 0L
 
     fun loadDocumentById(id: String, workspaceId: String): Document? =
         documentQueries?.selectById(id, workspaceId)
@@ -223,6 +349,9 @@ class DocumentSqlBeDao(
             ?.toModel(0)
 
     fun loadDocumentWithContentByIds(id: List<String>): List<Document> =
+        attachTagIds(loadDocumentWithContentByIdsRaw(id))
+
+    private fun loadDocumentWithContentByIdsRaw(id: List<String>): List<Document> =
         documentQueries?.selectWithContentByIds(id)
             ?.executeAsList()
             ?.groupBy { it.id }
@@ -242,7 +371,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -264,6 +393,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -271,7 +402,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -312,7 +443,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -334,6 +465,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -341,7 +474,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -385,7 +518,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -407,6 +540,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -414,7 +549,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -458,7 +593,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -480,6 +615,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -487,7 +624,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -509,7 +646,14 @@ class DocumentSqlBeDao(
             } ?: emptyList()
     }
 
-    fun loadDocumentsWithContentFolderIdAfterTime(folderId: String, workspaceId: String, time: Long): List<Document> {
+    fun loadDocumentsWithContentFolderIdAfterTime(folderId: String, workspaceId: String, time: Long): List<Document> =
+        attachTagIds(loadDocumentsWithContentFolderIdAfterTimeRaw(folderId, workspaceId, time))
+
+    private fun loadDocumentsWithContentFolderIdAfterTimeRaw(
+        folderId: String,
+        workspaceId: String,
+        time: Long
+    ): List<Document> {
         return documentQueries?.selectWithContentByFolderIdAfterTime(folderId, time, workspaceId)
             ?.executeAsList()
             ?.groupBy { it.id }
@@ -529,7 +673,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -551,6 +695,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -558,7 +704,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -580,7 +726,10 @@ class DocumentSqlBeDao(
             } ?: emptyList()
     }
 
-    fun loadDocumentsWithContentByWorkspaceIdAfterTime(workspaceId: String, time: Long): List<Document> {
+    fun loadDocumentsWithContentByWorkspaceIdAfterTime(workspaceId: String, time: Long): List<Document> =
+        attachTagIds(loadDocumentsWithContentByWorkspaceIdAfterTimeRaw(workspaceId, time))
+
+    private fun loadDocumentsWithContentByWorkspaceIdAfterTimeRaw(workspaceId: String, time: Long): List<Document> {
         return documentQueries?.selectWithContentByWorkspaceIdAfterTime(time, workspaceId)
             ?.executeAsList()
             ?.groupBy { it.id }
@@ -600,7 +749,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -622,6 +771,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -629,7 +780,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -652,6 +803,10 @@ class DocumentSqlBeDao(
     }
 
     fun loadDocumentWithContentById(documentId: String, workspaceId: String): Document? =
+        loadDocumentWithContentByIdRaw(documentId, workspaceId)
+            ?.let { document -> attachTagIds(listOf(document)).first() }
+
+    private fun loadDocumentWithContentByIdRaw(documentId: String, workspaceId: String): Document? =
         documentQueries?.selectWithContentById(documentId, workspaceId)
             ?.executeAsList()
             ?.groupBy { it.id }
@@ -671,7 +826,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -693,6 +848,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { linkDocId ->
                                 val title = documentQueries.selectTitleByDocumentId(linkDocId)
                                     .executeAsOneOrNull()
@@ -700,7 +857,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -722,7 +879,10 @@ class DocumentSqlBeDao(
             }
             ?.firstOrNull()
 
-    fun loadDocumentByParentId(parentId: String): List<Document> {
+    fun loadDocumentByParentId(parentId: String): List<Document> =
+        attachTagIds(loadDocumentByParentIdRaw(parentId))
+
+    private fun loadDocumentByParentIdRaw(parentId: String): List<Document> {
         return documentQueries?.selectWithContentByParentId(parentId)
             ?.executeAsList()
             ?.groupBy { it.id }
@@ -742,7 +902,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -764,6 +924,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val title = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -771,7 +933,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -813,7 +975,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -835,6 +997,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { docId ->
                                 val docTitle = documentQueries.selectTitleByDocumentId(docId)
                                     .executeAsOneOrNull()
@@ -843,7 +1007,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep
+                        innerContent.position!! to storyStep
                     }
 
                     Document(
@@ -892,6 +1056,54 @@ class DocumentSqlBeDao(
             ?: emptyList()
     }
 
+    /**
+     * The documents of a folder with only their first [stepsPerDocument] top-level steps (nested
+     * steps of those come along). Meant for listings, like the web app's folder view, that show
+     * a preview and load the full document only when it is opened.
+     */
+    fun loadDocumentsPreviewByParentId(
+        parentId: String,
+        workspaceId: String,
+        stepsPerDocument: Int
+    ): List<Document> {
+        val documents = documentQueries?.selectByParentIdAndWorkspace(parentId, workspaceId)
+            ?.executeAsList()
+            ?: return emptyList()
+
+        return attachTagIds(
+            documents.map { entity ->
+                val content = if (stepsPerDocument > 0) {
+                    storyStepQueries?.selectTopLevelByDocumentIdLimited(entity.id, stepsPerDocument.toLong())
+                        ?.executeAsList()
+                        ?.associate { step -> step.position to step.toStoryStep() }
+                        ?: emptyMap()
+                } else {
+                    emptyMap()
+                }
+
+                Document(
+                    id = entity.id,
+                    title = entity.title,
+                    content = content,
+                    createdAt = Instant.fromEpochMilliseconds(entity.created_at),
+                    lastUpdatedAt = Instant.fromEpochMilliseconds(entity.last_updated_at),
+                    lastSyncedAt = Instant.fromEpochMilliseconds(entity.last_synced),
+                    workspaceId = entity.workspace_id,
+                    favorite = entity.favorite,
+                    parentId = entity.parent_document_id,
+                    icon = entity.icon?.let { MenuItem.Icon(it, entity.icon_tint) },
+                    isLocked = entity.is_locked
+                )
+            }
+        )
+    }
+
+    fun loadFoldersByParentId(parentId: String, workspaceId: String): List<Folder> =
+        foldersQueries?.selectChildrenFolderByWorkspace(parentId, workspaceId)
+            ?.executeAsList()
+            ?.map { it.toModel(0) }
+            ?: emptyList()
+
     fun loadFoldersByParentId(parentId: String): List<Folder> {
         return foldersQueries?.selectChildrenFolder(parentId)
             ?.executeAsList()
@@ -938,8 +1150,15 @@ class DocumentSqlBeDao(
         )
     }
 
+    /** Soft delete: leaves a tombstone so the folder cannot be recreated by a stale client. */
     fun deleteFolder(folderId: String, workspaceId: String) {
-        foldersQueries?.deleteFolder(folderId, workspaceId)
+        val now = Clock.System.now().toEpochMilliseconds()
+        foldersQueries?.deleteFolder(
+            deleted_at = now,
+            last_updated_at = now,
+            id = folderId,
+            workspace_id = workspaceId
+        )
     }
 
     fun moveFolderToFolder(folderId: String, parentId: String) {
@@ -953,7 +1172,7 @@ class DocumentSqlBeDao(
     /**
      * Inserts or updates a StoryStep with a specific timestamp.
      */
-    fun upsertStoryStep(storyStep: StoryStep, position: Double, documentId: String, lastUpdatedAt: Long) {
+    fun upsertStoryStep(storyStep: StoryStep, position: String, documentId: String, lastUpdatedAt: Long) {
         storyStep.run {
             storyStepQueries?.insert(
                 id = id,
@@ -964,7 +1183,7 @@ class DocumentSqlBeDao(
                 path = path,
                 text = text,
                 checked = checked ?: false,
-                position = BigDecimal.valueOf(position),
+                position = position,
                 document_id = documentId,
                 is_group = isGroup,
                 has_inner_steps = steps.isNotEmpty(),
@@ -972,7 +1191,8 @@ class DocumentSqlBeDao(
                 tags = tags.joinToString(separator = ",") { it.tag.label },
                 spans = spans.joinToString(separator = ",") { it.toText() },
                 link_to_document = documentLink?.id,
-                last_updated_at = lastUpdatedAt.toInt()
+                last_updated_at = lastUpdatedAt,
+                depth = StoryStep.clampDepth(depth)
             )
         }
     }
@@ -980,14 +1200,14 @@ class DocumentSqlBeDao(
     /**
      * Gets story steps for a document that were updated after the given timestamp.
      */
-    fun getStoryStepsAfterTime(documentId: String, afterTime: Long): List<Pair<Double, StoryStep>> {
-        return storyStepQueries?.selectByDocumentIdAfterTime(documentId, afterTime.toInt())
+    fun getStoryStepsAfterTime(documentId: String, afterTime: Long): List<Pair<String, StoryStep>> {
+        return storyStepQueries?.selectByDocumentIdAfterTime(documentId, afterTime)
             ?.executeAsList()
             ?.map { entity ->
                 val storyStep = StoryStep(
                     id = entity.id,
                     localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type).type,
+                    type = StoryTypes.storyTypeOf(entity.type),
                     parentId = entity.parent_id,
                     url = entity.url,
                     path = entity.path,
@@ -1011,23 +1231,24 @@ class DocumentSqlBeDao(
                             ?.executeAsOneOrNull()
                         DocumentLink(docId, title)
                     },
-                    lastUpdatedAt = entity.last_updated_at?.toLong()
+                    lastUpdatedAt = entity.last_updated_at,
+                    depth = StoryStep.clampDepth(entity.depth)
                 )
-                entity.position.toDouble() to storyStep
+                entity.position to storyStep
             } ?: emptyList()
     }
 
     /**
      * Gets a single StoryStep by ID.
      */
-    fun getStoryStepById(storyStepId: String): Pair<Double, StoryStep>? {
+    fun getStoryStepById(storyStepId: String): Pair<String, StoryStep>? {
         return storyStepQueries?.selectById(storyStepId)
             ?.executeAsOneOrNull()
             ?.let { entity ->
                 val storyStep = StoryStep(
                     id = entity.id,
                     localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type).type,
+                    type = StoryTypes.storyTypeOf(entity.type),
                     parentId = entity.parent_id,
                     url = entity.url,
                     path = entity.path,
@@ -1051,10 +1272,19 @@ class DocumentSqlBeDao(
                             ?.executeAsOneOrNull()
                         DocumentLink(docId, title)
                     },
-                    lastUpdatedAt = entity.last_updated_at?.toLong()
+                    lastUpdatedAt = entity.last_updated_at,
+                    depth = StoryStep.clampDepth(entity.depth)
                 )
-                entity.position.toDouble() to storyStep
+                entity.position to storyStep
             }
+    }
+
+    /**
+     * The id of the document the StoryStep with [storyStepId] belongs to, or null when there is
+     * no such step.
+     */
+    fun getStoryStepDocumentId(storyStepId: String): String? {
+        return storyStepQueries?.selectDocumentIdById(storyStepId)?.executeAsOneOrNull()
     }
 
     /**
@@ -1095,7 +1325,7 @@ class DocumentSqlBeDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -1117,6 +1347,8 @@ class DocumentSqlBeDao(
                                 ?.map(SpanInfo::fromString)
                                 ?.toSet()
                                 ?: emptySet(),
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth),
                             documentLink = innerContent.link_to_document?.let { linkDocId ->
                                 val title = documentQueries.selectTitleByDocumentId(linkDocId)
                                     .executeAsOneOrNull()
@@ -1124,7 +1356,7 @@ class DocumentSqlBeDao(
                             }
                         )
 
-                        innerContent.position!!.toDouble() to storyStep.copy(dbPosition = innerContent.position?.toDouble())
+                        innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
                     }
 
                     Document(
@@ -1163,6 +1395,14 @@ class DocumentSqlBeDao(
     }
 
     /**
+     * Marks the document as changed at [lastUpdatedAt] (client time, compared by the clients)
+     * and synced at [lastSynced] (server time, the watermark of the folder diffs).
+     */
+    fun touchDocument(documentId: String, lastUpdatedAt: Long, lastSynced: Long) {
+        documentQueries?.touch(lastUpdatedAt, lastSynced, documentId)
+    }
+
+    /**
      * Checks if a document is published.
      */
     fun isDocumentPublished(documentId: String): Boolean {
@@ -1196,5 +1436,6 @@ fun Folder_entity.toModel(count: Long) =
             Instant.fromEpochMilliseconds(last_synced_at!!)
         } else {
             null
-        }
+        },
+        deleted = deleted
     )

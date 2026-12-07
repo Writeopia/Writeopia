@@ -10,14 +10,13 @@ import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.updateConfirmationCode
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordResponse
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
 import io.writeopia.sdk.serialization.data.auth.PasswordResetWithCodeRequest
 import io.writeopia.sdk.serialization.data.auth.PasswordVerifyCodeRequest
-import io.writeopia.sdk.serialization.data.auth.RegisterRequest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -46,7 +45,7 @@ class PasswordResetIntegrationTest {
         client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "Test Workspace",
                     name = "Test User",
                     email = testEmail,

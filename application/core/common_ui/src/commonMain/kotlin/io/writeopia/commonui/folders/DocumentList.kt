@@ -1,5 +1,7 @@
 package io.writeopia.commonui.folders
 
+import androidx.compose.ui.platform.LocalUriHandler
+import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -38,6 +40,8 @@ import io.writeopia.common.utils.icons.IconChange
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.commonui.IconsPicker
 import io.writeopia.commonui.dtos.MenuItemUi
+import io.writeopia.commonui.tabs.OpenInNewTabMenu
+import io.writeopia.commonui.tabs.openInNewTabGestures
 import io.writeopia.sdk.model.draganddrop.DropInfo
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.ui.draganddrop.target.DragRowTarget
@@ -52,6 +56,8 @@ fun LazyListScope.documentList(
     moveRequest: (MenuItemUi, String) -> Unit,
     expandFolder: (String) -> Unit,
     changeIcon: (String, String, Int, IconChange) -> Unit,
+    /** Opens an item in a new tab (id, title, is a folder); null where there are no tabs. */
+    openInNewTab: ((String, String, Boolean) -> Unit)? = null,
 ) {
     itemsIndexed(
         menuItems,
@@ -63,19 +69,24 @@ fun LazyListScope.documentList(
             is MenuItemUi.DocumentUi -> {
                 DocumentItem(
                     item,
-                    position = i.toDouble(),
+                    position = Rank.at(i),
                     selectedDocument,
                     changeIcon = { id, icon, tint ->
                         changeIcon(id, icon, tint, IconChange.DOCUMENT)
                     },
+                    openInNewTab = openInNewTab?.let { open -> { open(item.id, item.title, false) } },
                     modifier = itemModifier
                 )
+            }
+
+            is MenuItemUi.PresentationUi -> {
+                PresentationRow(item, position = Rank.at(i), modifier = itemModifier)
             }
 
             is MenuItemUi.FolderUi -> {
                 FolderItem(
                     item,
-                    position = i.toDouble(),
+                    position = Rank.at(i),
                     editFolder,
                     selectedFolder,
                     moveRequest,
@@ -83,6 +94,7 @@ fun LazyListScope.documentList(
                     changeIcon = { id, icon, tint ->
                         changeIcon(id, icon, tint, IconChange.FOLDER)
                     },
+                    openInNewTab = openInNewTab?.let { open -> { open(item.id, item.title, true) } },
                     modifier = itemModifier
                 )
             }
@@ -93,15 +105,17 @@ fun LazyListScope.documentList(
 @Composable
 private fun FolderItem(
     folder: MenuItemUi.FolderUi,
-    position: Double,
+    position: String,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     navigateToFolder: (String) -> Unit,
     moveRequest: (MenuItemUi, String) -> Unit,
     expandFolder: (String) -> Unit,
     changeIcon: (String, String, Int) -> Unit,
+    openInNewTab: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val depth = folder.depth - 1
+    var showTabMenu by remember { mutableStateOf(false) }
     val dropInfo = DropInfo(folder, position)
 
     DropTarget { inBound, data ->
@@ -126,6 +140,7 @@ private fun FolderItem(
             modifier = modifier
                 .padding(start = 4.dp)
                 .clip(MaterialTheme.shapes.medium)
+                .openInNewTabGestures(openInNewTab, onContextMenu = { showTabMenu = true })
                 .clickable { navigateToFolder(folder.id) }
                 .background(bgColor)
                 .hoverable(interactionSource)
@@ -139,6 +154,14 @@ private fun FolderItem(
             showIcon = isHovered,
         ) {
             Spacer(modifier = Modifier.width(4.dp + 12.dp * depth))
+
+            if (openInNewTab != null) {
+                OpenInNewTabMenu(
+                    expanded = showTabMenu,
+                    onDismissRequest = { showTabMenu = false },
+                    onOpenInNewTab = openInNewTab
+                )
+            }
 
             val imageVector = if (folder.expanded) {
                 WrSdkIcons.smallArrowDown
@@ -185,6 +208,8 @@ private fun FolderItem(
                 offset = DpOffset(y = 6.dp, x = 6.dp)
             ) {
                 IconsPicker(
+                    initialIconName = folder.icon?.label,
+                    initialTint = folder.icon?.tint,
                     iconSelect = { icon, tint -> changeIcon(folder.id, icon, tint) }
                 )
             }
@@ -218,15 +243,61 @@ private fun FolderItem(
     }
 }
 
+/** A presentation Claude Code published: dragged like a document, opened in the browser. */
+@Composable
+private fun PresentationRow(
+    presentation: MenuItemUi.PresentationUi,
+    position: String,
+    modifier: Modifier = Modifier,
+) {
+    val depth = presentation.depth - 1
+    val uriHandler = LocalUriHandler.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    DragRowTarget(
+        modifier = modifier
+            .padding(start = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable { uriHandler.openUri(presentation.url) }
+            .background(WriteopiaTheme.colorScheme.globalBackground)
+            .hoverable(interactionSource)
+            .padding(start = 4.dp, bottom = 6.dp, top = 6.dp),
+        dataToDrop = DropInfo(presentation, position),
+        position = position,
+        emptySpaceClick = { uriHandler.openUri(presentation.url) },
+        isHoldDraggable = false,
+        showIcon = isHovered
+    ) {
+        Spacer(modifier = Modifier.width(4.dp + 12.dp * depth))
+        Spacer(modifier = Modifier.width(6.dp))
+        Icon(
+            imageVector = WrIcons.play,
+            contentDescription = "Presentation",
+            tint = WriteopiaTheme.colorScheme.textLight,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = presentation.title,
+            color = WriteopiaTheme.colorScheme.textLight,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 private fun DocumentItem(
     document: MenuItemUi.DocumentUi,
-    position: Double,
+    position: String,
     navigateToEditDocument: (String, String) -> Unit,
     changeIcon: (String, String, Int) -> Unit,
+    openInNewTab: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val depth = document.depth - 1
+    var showTabMenu by remember { mutableStateOf(false) }
     val dropInfo = DropInfo(document, position)
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -243,6 +314,7 @@ private fun DocumentItem(
         modifier = modifier
             .padding(start = 4.dp)
             .clip(MaterialTheme.shapes.medium)
+            .openInNewTabGestures(openInNewTab, onContextMenu = { showTabMenu = true })
             .clickable { navigateToEditDocument(document.id, document.title) }
             .background(background)
             .hoverable(interactionSource)
@@ -256,6 +328,14 @@ private fun DocumentItem(
         showIcon = isHovered
     ) {
         Spacer(modifier = Modifier.width(4.dp + 12.dp * depth))
+
+        if (openInNewTab != null) {
+            OpenInNewTabMenu(
+                expanded = showTabMenu,
+                onDismissRequest = { showTabMenu = false },
+                onOpenInNewTab = openInNewTab
+            )
+        }
 
         var showIconsOptions by remember {
             mutableStateOf(false)
@@ -283,6 +363,8 @@ private fun DocumentItem(
             offset = DpOffset(y = 6.dp, x = 6.dp)
         ) {
             IconsPicker(
+                initialIconName = document.icon?.label,
+                initialTint = document.icon?.tint,
                 iconSelect = { icon, tint -> changeIcon(document.documentId, icon, tint) }
             )
         }

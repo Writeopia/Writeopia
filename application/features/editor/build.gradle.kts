@@ -54,7 +54,8 @@ kotlin {
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":plugins:writeopia_serialization"))
                 implementation(project(":plugins:writeopia_network"))
-                implementation(project(":plugins:writeopia_presentation"))
+                implementation(project(":plugins:writeopia_import_document"))
+                implementation(project(":plugins:writeopia_persistence_sqldelight"))
 
 //                implementation(project(":application:core:resources"))
                 implementation(project(":application:core:utils"))
@@ -67,10 +68,17 @@ kotlin {
                 implementation(project(":application:core:models"))
                 implementation(project(":application:core:local_ai"))
                 implementation(project(":application:core:genai"))
+                implementation(project(":application:core:ai"))
                 implementation(project(":application:core:resources"))
                 implementation(project(":application:core:connection"))
                 implementation(project(":application:core:configuration"))
                 implementation(project(":application:features:drawing"))
+                implementation(project(":application:features:writing_agent"))
+                implementation(project(":application:features:claude_code"))
+                implementation(project(":common:endpoints"))
+
+                // The header pictures of the workspace in the header menu.
+                implementation(libs.coil.compose)
 
                 implementation(libs.kotlinx.serialization.json)
                 //
@@ -94,6 +102,19 @@ kotlin {
 
         val jvmMain by getting {
             dependencies {
+                implementation(compose.desktop.currentOs)
+            }
+        }
+
+        val jvmTest by getting {
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.mockk)
+                implementation(libs.ktor.client.mock)
+                // An in-memory database for the store of the presentations.
+                implementation(project(":application:core:persistence_sqldelight"))
+                implementation(libs.sqldelight.jvm)
             }
         }
     }

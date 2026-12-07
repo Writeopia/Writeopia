@@ -6,22 +6,21 @@ import io.writeopia.auth.core.di.AuthCoreInjectionNeo
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.core.configuration.di.AppConfigurationInjector
 import io.writeopia.core.configuration.di.UiConfigurationCoreInjector
+import io.writeopia.core.folders.di.DocumentTagsInjector
 import io.writeopia.core.folders.di.FoldersInjector
-import io.writeopia.core.folders.di.InDocumentSearchInjection
 import io.writeopia.core.folders.di.WorkspaceInjection
 import io.writeopia.di.LocalAiInjection
 import io.writeopia.genai.di.GenAiInjection
 import io.writeopia.editor.features.editor.copy.CopyManager
 import io.writeopia.editor.features.editor.viewmodel.NoteEditorKmpViewModel
 import io.writeopia.editor.features.editor.viewmodel.NoteEditorViewModel
-import io.writeopia.editor.features.presentation.viewmodel.PresentationKmpViewModel
-import io.writeopia.editor.features.presentation.viewmodel.PresentationViewModel
 import io.writeopia.editor.features.site.viewmodel.SiteViewModel
 import io.writeopia.sdk.manager.WriteopiaManager
 import io.writeopia.sdk.models.drawing.DrawingData
 import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
+import io.writeopia.sdk.utils.iterables.Rank
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
 import io.writeopia.sdk.persistence.core.di.RepositoryInjector
 import io.writeopia.sdk.repository.DocumentRepository
@@ -29,6 +28,7 @@ import io.writeopia.sdk.sharededition.SharedEditionManager
 import io.writeopia.ui.image.ImageUploader
 import io.writeopia.ui.keyboard.KeyboardEvent
 import io.writeopia.ui.manager.WriteopiaStateManager
+import io.writeopia.writingagent.di.WritingAgentInjection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,7 +48,7 @@ import kotlinx.serialization.json.Json
 data class DrawingSaveEvent(
     val documentId: String,
     val storyStep: StoryStep,
-    val position: Double
+    val position: String
 )
 
 class EditorKmpInjector private constructor(
@@ -61,17 +61,19 @@ class EditorKmpInjector private constructor(
         AppConfigurationInjector.singleton(),
     private val localAiInjection: LocalAiInjection? = null,
     private val genAiInjection: GenAiInjection? = null,
-    private val inDocumentSearchInjection: InDocumentSearchInjection =
-        InDocumentSearchInjection.singleton(),
     private val workspaceInjection: WorkspaceInjection =
         WorkspaceInjection.singleton(),
     private val imageUploader: ImageUploader? = null,
     val textSelectionActiveState: MutableStateFlow<Boolean> = MutableStateFlow(false),
+    private val writingAgentInjection: WritingAgentInjection? = WritingAgentInjection.singleton(),
+    /** The AI suggestions box starts folded on phones; the desktop opens it. */
+    private val writingAgentStartsCollapsed: Boolean = false,
 ) : TextEditorInjector {
 
-    // SharedFlow for drawing save events - ViewModel subscribes to this
-    private val _drawingSaveEvents = MutableSharedFlow<DrawingSaveEvent>(replay = 0)
-    val drawingSaveEvents: SharedFlow<DrawingSaveEvent> = _drawingSaveEvents.asSharedFlow()
+    // Drawing save events - the editor ViewModel subscribes to this. The flow is shared by every
+    // injector: on Android a rotation recreates the activity and with it the injector, while the
+    // editor's ViewModel survives still collecting the flow it got first.
+    val drawingSaveEvents: SharedFlow<DrawingSaveEvent> = sharedDrawingSaveEvents.asSharedFlow()
 
     private fun provideDocumentRepository(): DocumentRepository =
         repositoryInjection.provideDocumentRepository()
@@ -115,19 +117,18 @@ class EditorKmpInjector private constructor(
             copyManager = copyManager,
             workspaceConfigRepository = appConfigurationInjector.provideWorkspaceConfigRepository(),
             authRepository = authCoreInjection.provideAuthRepository(),
-            inDocumentSearchRepository = inDocumentSearchInjection.provideInDocumentSearchRepo(),
             drawingSaveEvents = drawingSaveEvents,
             documentLoadUseCase = workspaceInjection.provideDocumentLoadUseCase(),
             storyStepSyncApi = { request ->
                 connectionInjection.storyStepSyncApi().syncStorySteps(request)
             },
-            documentsApi = workspaceInjection.provideDocumentsApi()
+            documentsApi = workspaceInjection.provideDocumentsApi(),
+            documentSyncService = workspaceInjection.provideDocumentSyncService(),
+            webPresentationsApi = workspaceInjection.provideWebPresentationsApi(),
+            writingAgentApi = writingAgentInjection?.provideApi(),
+            writingAgentStartsCollapsed = writingAgentStartsCollapsed,
+            documentTagRepository = DocumentTagsInjector.singleton().provideDocumentTagRepository(),
         )
-
-    @Composable
-    override fun providePresentationViewModel(): PresentationViewModel = viewModel {
-        PresentationKmpViewModel(documentRepository = provideDocumentRepository())
-    }
 
     @Composable
     override fun provideNoteDetailsViewModel(
@@ -174,31 +175,26 @@ class EditorKmpInjector private constructor(
                 )
             }
 
-            // Calculate position: end of document for new drawings
+            // Positions are sort keys: an existing drawing keeps its own, a new one goes after
+            // the last step.
+            val afterLast = document?.content?.keys?.maxOrNull()?.let(Rank::after) ?: Rank.FIRST
             val position = if (storyStepId.isNotEmpty()) {
-                // For updates, find the existing position
-                document?.content?.entries?.find { it.value.id == storyStepId }?.key
-                    ?: (document?.content?.size ?: 0).toDouble()
+                document?.content?.entries?.find { it.value.id == storyStepId }?.key ?: afterLast
             } else {
-                // For new drawings, add at the end with title protection
-                val endPosition = (document?.content?.size ?: 0).toDouble()
-                val storyAtEnd = document?.content?.get(endPosition)
-                if (storyAtEnd?.type == StoryTypes.TITLE.type) {
-                    endPosition + 1
-                } else {
-                    endPosition
-                }
+                afterLast
             }
 
             // Save to database
             documentRepository.saveStoryStep(storyStep, position, documentId)
 
             // Emit event to notify ViewModel to update in-memory state
-            _drawingSaveEvents.emit(DrawingSaveEvent(documentId, storyStep, position))
+            sharedDrawingSaveEvents.emit(DrawingSaveEvent(documentId, storyStep, position))
         }
     }
 
     companion object {
+        private val sharedDrawingSaveEvents = MutableSharedFlow<DrawingSaveEvent>(replay = 0)
+
         fun mobile(
             connectionInjector: WriteopiaConnectionInjector =
                 WriteopiaConnectionInjector.singleton(),
@@ -214,6 +210,7 @@ class EditorKmpInjector private constructor(
             localAiInjection = null,
             genAiInjection = genAiInjection,
             imageUploader = imageUploader,
+            writingAgentStartsCollapsed = true,
         )
 
         fun desktop(
@@ -224,6 +221,8 @@ class EditorKmpInjector private constructor(
             selectionState: StateFlow<Boolean>,
             keyboardEventFlow: Flow<KeyboardEvent>,
             localAiInjection: LocalAiInjection = LocalAiInjection.singleton(),
+            // The cloud AI answers on the desktop too, when the user picks it or has no local model.
+            genAiInjection: GenAiInjection? = GenAiInjection.singleton(),
             imageUploader: ImageUploader? = null,
         ) = EditorKmpInjector(
             authCoreInjection,
@@ -232,6 +231,7 @@ class EditorKmpInjector private constructor(
             selectionState,
             keyboardEventFlow,
             localAiInjection = localAiInjection,
+            genAiInjection = genAiInjection,
             imageUploader = imageUploader,
         )
 

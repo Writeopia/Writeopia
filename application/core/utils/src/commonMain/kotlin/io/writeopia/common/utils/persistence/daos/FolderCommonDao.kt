@@ -12,11 +12,16 @@ interface FolderCommonDao {
 
     suspend fun getFoldersForWorkspace(workspaceId: String): List<Folder>
 
+    /** Folders changed locally since they were last sent to the backend, or never sent. */
+    suspend fun getOutdatedFoldersForWorkspace(workspaceId: String): List<Folder>
+
     suspend fun getLastUpdated(): List<Folder>
 
-    suspend fun getFolderByParentId(id: String): List<Folder>
+    suspend fun getFolderByParentId(id: String, workspaceId: String): List<Folder>
 
-    fun listenForFolderByParentId(id: String): Flow<List<Folder>>
+    fun listenForFolderByParentId(id: String, workspaceId: String): Flow<List<Folder>>
+
+    fun listenForFavoriteFolders(workspaceId: String): Flow<List<Folder>>
 
     /**
      * Soft delete: marks folder as deleted but keeps in database (scoped to workspace).
@@ -36,4 +41,9 @@ interface FolderCommonDao {
      * Use this to find folders that need to be synced to backend for deletion.
      */
     suspend fun getSoftDeletedByWorkspace(workspaceId: String): List<Folder>
+
+    /** When this device last received the contents of the folder, in epoch milliseconds. */
+    suspend fun getContentSyncedAt(folderId: String, workspaceId: String): Long?
+
+    suspend fun setContentSyncedAt(folderId: String, workspaceId: String, contentSyncedAt: Long)
 }

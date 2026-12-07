@@ -3,15 +3,22 @@ package io.writeopia.notemenu.di
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.writeopia.LocalAiRepository
+import io.writeopia.ai.AiClients
+import io.writeopia.ai.UiConfigurationAiProviderStore
+import io.writeopia.core.configuration.di.UiConfigurationCoreInjector
+import io.writeopia.genai.di.GenAiInjection
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.core.configuration.di.AppConfigurationInjector
 import io.writeopia.core.configuration.repository.ConfigurationRepository
 import io.writeopia.core.folders.api.DocumentsApi
+import io.writeopia.core.folders.di.DocumentTagsInjector
 import io.writeopia.core.folders.di.FoldersInjector
+import io.writeopia.core.folders.di.WorkspaceInjection
 import io.writeopia.core.folders.repository.folder.FolderRepository
 import io.writeopia.core.folders.repository.folder.NotesUseCase
-import io.writeopia.core.folders.sync.DocumentConflictHandler
+import io.writeopia.core.folders.sync.DocumentSyncService
+import io.writeopia.core.folders.sync.DocumentTagConflictHandler
 import io.writeopia.core.folders.sync.EventSync
 import io.writeopia.core.folders.sync.FolderConflictHandler
 import io.writeopia.core.folders.sync.FolderSync
@@ -36,7 +43,8 @@ class NotesMenuKmpInjection private constructor(
     private val selectionState: StateFlow<Boolean>,
     private val keyboardEventFlow: Flow<KeyboardEvent>,
     private val appConnectionInjection: AppConnectionInjection = AppConnectionInjection.singleton(),
-    private val localAiInjection: LocalAiInjection? = null
+    private val localAiInjection: LocalAiInjection? = null,
+    private val genAiInjection: GenAiInjection? = GenAiInjection.singleton(),
 ) : NotesMenuInjection {
     // Always get fresh connection to handle logout/login scenarios
     private fun connectionInjector() = WriteopiaConnectionInjector.singleton()
@@ -71,18 +79,23 @@ class NotesMenuKmpInjection private constructor(
     private fun provideDocumentSync(): FolderSync {
         val documentRepository = repositoryInjection.provideDocumentRepository()
         val folderRepository = provideFolderRepository()
+        val tagRepository = DocumentTagsInjector.singleton().provideDocumentTagRepository()
 
         return FolderSync(
             documentRepository = documentRepository,
             documentsApi = provideDocumentsApi(),
-            documentConflictHandler = DocumentConflictHandler(
-                documentRepository = documentRepository
+            documentSyncService = DocumentSyncService(
+                documentRepository = documentRepository,
+                syncApi = { request -> connectionInjector().storyStepSyncApi().syncStorySteps(request) },
+                documentsApi = provideDocumentsApi(),
             ),
             folderConflictHandler = FolderConflictHandler(
                 folderRepository = folderRepository
             ),
             folderRepository = folderRepository,
-            authRepository = authCoreInjection.provideAuthRepository()
+            authRepository = authCoreInjection.provideAuthRepository(),
+            documentTagRepository = tagRepository,
+            documentTagConflictHandler = DocumentTagConflictHandler(tagRepository),
         )
     }
 
@@ -102,18 +115,30 @@ class NotesMenuKmpInjection private constructor(
         localAiRepository: LocalAiRepository? = localAiInjection?.provideRepository()
     ): ChooseNoteKmpViewModel =
         ChooseNoteKmpViewModel(
+            aiClients = AiClients(
+                localAiRepository = localAiRepository,
+                genAiRepository = genAiInjection?.provideRepository(),
+                authRepository = authCoreInjection.provideAuthRepository(),
+                providerStore = UiConfigurationAiProviderStore(
+                    UiConfigurationCoreInjector.singleton().provideUiConfigurationRepository()
+                ),
+            ),
             notesUseCase = notesUseCase,
             notesConfig = notesConfig,
             authRepository = authCoreInjection.provideAuthRepository(),
             documentsApi = provideDocumentsApi(),
+            documentSyncService = WorkspaceInjection.singleton().provideDocumentSyncService(),
             localAiRepository = localAiRepository,
             selectionState = selectionState,
             notesNavigation = notesNavigation,
+            documentTagRepository = DocumentTagsInjector.singleton().provideDocumentTagRepository(),
             folderController = provideFolderStateController(),
             keyboardEventFlow = keyboardEventFlow,
             workspaceConfigRepository = appConfigurationInjector.provideWorkspaceConfigRepository(),
             folderSync = provideDocumentSync(),
             eventSync = provideEventSync(),
+            workspaceSync = WorkspaceInjection.singleton().provideWorkspaceSync(),
+            webPresentationsApi = WorkspaceInjection.singleton().provideWebPresentationsApi(),
         )
 
     @Composable
@@ -146,5 +171,19 @@ class NotesMenuKmpInjection private constructor(
         ).also {
             instanceDesktop = it
         }
+
+        /**
+         * Not cached: each desktop tab gets its own, with the keys that reach only that tab, so
+         * a shortcut doesn't act on the notes of a tab out of sight.
+         */
+        fun desktopForTab(
+            selectionState: StateFlow<Boolean>,
+            keyboardEventFlow: Flow<KeyboardEvent>,
+            localAiInjection: LocalAiInjection = LocalAiInjection.singleton(),
+        ) = NotesMenuKmpInjection(
+            selectionState = selectionState,
+            keyboardEventFlow = keyboardEventFlow,
+            localAiInjection = localAiInjection,
+        )
     }
 }

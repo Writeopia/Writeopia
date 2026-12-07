@@ -53,7 +53,18 @@ interface FolderRepository {
 
     suspend fun listenForFoldersByParentId(parentId: String, workspaceId: String): Flow<Map<String, List<Folder>>>
 
+    /** The favorite folders of the whole workspace, wherever they are, updated as they change. */
+    suspend fun listenForFavoriteFolders(workspaceId: String): Flow<List<Folder>>
+
     suspend fun stopListeningForFoldersByParentId(parentId: String, workspaceId: String)
 
     suspend fun localOutDatedFolders(workspaceId: String): List<Folder>
+
+    /**
+     * When this device last received the contents (documents and subfolders) of a folder, or
+     * null if never. Works the same for the root, which has no folder row of its own.
+     */
+    suspend fun getContentSyncedAt(folderId: String, workspaceId: String): Instant?
+
+    suspend fun setContentSyncedAt(folderId: String, workspaceId: String, contentSyncedAt: Instant)
 }

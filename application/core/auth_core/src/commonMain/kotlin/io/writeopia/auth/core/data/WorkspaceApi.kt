@@ -34,20 +34,29 @@ import kotlin.time.ExperimentalTime
  * API for workspace operations. Authentication is handled automatically by the HTTP client's
  * bearer auth plugin - no manual token passing required.
  */
-class WorkspaceApi(private val client: HttpClient, private val baseUrl: String) {
+class WorkspaceApi(
+    private val clientProvider: () -> HttpClient,
+    private val baseUrl: String
+) {
+    constructor(client: HttpClient, baseUrl: String) : this({ client }, baseUrl)
+
+    private val client: HttpClient get() = clientProvider()
 
     private val workspaceUsersCache = MutableStateFlow<ResultData<List<String>>>(ResultData.Idle())
 
+    /** The workspace whose users are in [workspaceUsersCache], so another one never reuses them. */
+    private var cachedUsersWorkspaceId: String? = null
+
     suspend fun addUserToWorkspace(
         workspaceId: String,
-        userEmail: String
+        username: String
     ): ResultData<Unit> {
         val cache = workspaceUsersCache.value
         workspaceUsersCache.value = ResultData.Loading()
 
         val response = client.post("$baseUrl/api/workspace/user") {
             contentType(ContentType.Application.Json)
-            setBody(AddUserToWorkspaceRequest(userEmail, workspaceId, Role.EDITOR.value))
+            setBody(AddUserToWorkspaceRequest(username, workspaceId, Role.EDITOR.value))
         }
 
         workspaceUsersCache.value = cache
@@ -96,32 +105,26 @@ class WorkspaceApi(private val client: HttpClient, private val baseUrl: String) 
         workspaceId: String,
         forceRefresh: Boolean = false
     ): StateFlow<ResultData<List<String>>> {
-        val cache = workspaceUsersCache.value
+        val cache = cachedUsers(workspaceId)
 
         if (!forceRefresh && cache is ResultData.Complete) {
             return workspaceUsersCache
         }
 
-        try {
-            workspaceUsersCache.value = ResultData.Loading()
-
-            val response = client.get("$baseUrl/api/workspace/$workspaceId/users")
-
-            val users = response.body<List<WorkspaceUserApi>>().map { it.name }
-
-            workspaceUsersCache.value = ResultData.Complete(users)
-        } catch (e: Exception) {
-            if (cache !is ResultData.Complete) {
-                workspaceUsersCache.value = ResultData.Error(e)
-            }
-        }
+        loadUsers(workspaceId, cache)
 
         return workspaceUsersCache
     }
 
     suspend fun refreshUsersInWorkspace(workspaceId: String) {
-        val cache = workspaceUsersCache.value
+        loadUsers(workspaceId, cachedUsers(workspaceId))
+    }
 
+    /** The cached users when they are the ones of [workspaceId]; otherwise nothing is cached. */
+    private fun cachedUsers(workspaceId: String): ResultData<List<String>> =
+        if (cachedUsersWorkspaceId == workspaceId) workspaceUsersCache.value else ResultData.Idle()
+
+    private suspend fun loadUsers(workspaceId: String, cache: ResultData<List<String>>) {
         try {
             workspaceUsersCache.value = ResultData.Loading()
 
@@ -130,9 +133,11 @@ class WorkspaceApi(private val client: HttpClient, private val baseUrl: String) 
             val users = response.body<List<WorkspaceUserApi>>().map { it.name }
 
             workspaceUsersCache.value = ResultData.Complete(users)
+            cachedUsersWorkspaceId = workspaceId
         } catch (e: Exception) {
             if (cache !is ResultData.Complete) {
                 workspaceUsersCache.value = ResultData.Error(e)
+                cachedUsersWorkspaceId = workspaceId
             }
         }
     }
@@ -161,13 +166,13 @@ class WorkspaceApi(private val client: HttpClient, private val baseUrl: String) 
 
     suspend fun searchUsers(
         workspaceId: String,
-        emailQuery: String,
-        page: Int,
-        pageSize: Int
+        usernameQuery: String,
+        page: Int = 1,
+        pageSize: Int = 5
     ): ResultData<PaginatedUserSearchResponse> = try {
         val response = client.get("$baseUrl/api/workspace/$workspaceId/users/search") {
             url {
-                parameters.append("email", emailQuery)
+                parameters.append("username", usernameQuery)
                 parameters.append("page", page.toString())
                 parameters.append("pageSize", pageSize.toString())
             }
@@ -185,7 +190,7 @@ class WorkspaceApi(private val client: HttpClient, private val baseUrl: String) 
 
     suspend fun addUserToWorkspaceWithRole(
         workspaceId: String,
-        userEmail: String,
+        username: String,
         role: Role
     ): ResultData<Unit> {
         val cache = workspaceUsersCache.value
@@ -193,7 +198,7 @@ class WorkspaceApi(private val client: HttpClient, private val baseUrl: String) 
 
         val response = client.post("$baseUrl/api/workspace/user") {
             contentType(ContentType.Application.Json)
-            setBody(AddUserToWorkspaceRequest(userEmail, workspaceId, role.value))
+            setBody(AddUserToWorkspaceRequest(username, workspaceId, role.value))
         }
 
         workspaceUsersCache.value = cache

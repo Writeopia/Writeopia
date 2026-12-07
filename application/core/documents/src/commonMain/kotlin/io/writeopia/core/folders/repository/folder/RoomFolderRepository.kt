@@ -54,10 +54,11 @@ class RoomFolderRepository(
     override suspend fun getSoftDeletedFolders(workspaceId: String): List<Folder> =
         folderRoomDao.getSoftDeletedByWorkspace(workspaceId)
 
+    // The change bumps lastUpdatedAt so the folder is sent with the next sync.
     override suspend fun favoriteDocumentByIds(ids: Set<String>) {
         ids.forEach { folderId ->
             updateFolderById(folderId) { folder ->
-                folder.copy(favorite = true)
+                folder.copy(favorite = true, lastUpdatedAt = Clock.System.now())
             }
         }
     }
@@ -65,7 +66,7 @@ class RoomFolderRepository(
     override suspend fun unFavoriteDocumentByIds(ids: Set<String>) {
         ids.forEach { folderId ->
             updateFolderById(folderId) { folder ->
-                folder.copy(favorite = false)
+                folder.copy(favorite = false, lastUpdatedAt = Clock.System.now())
             }
         }
     }
@@ -82,20 +83,30 @@ class RoomFolderRepository(
         folderRoomDao.getFolderById(id)
 
     override suspend fun getFolderByParentId(parentId: String, workspaceId: String): List<Folder> =
-        folderRoomDao.getFolderByParentId(parentId)
+        folderRoomDao.getFolderByParentId(parentId, workspaceId)
 
     override suspend fun listenForFoldersByParentId(
         parentId: String,
         workspaceId: String,
     ): Flow<Map<String, List<Folder>>> =
         // Room stops listening by itself once the flow isn't collected anymore.
-        folderRoomDao.listenForFolderByParentId(parentId)
+        folderRoomDao.listenForFolderByParentId(parentId, workspaceId)
             .map { folders -> folders.groupBy { folder -> folder.parentId } }
+
+    override suspend fun listenForFavoriteFolders(workspaceId: String): Flow<List<Folder>> =
+        folderRoomDao.listenForFavoriteFolders(workspaceId)
 
     override suspend fun stopListeningForFoldersByParentId(parentId: String, workspaceId: String) {}
 
     override suspend fun localOutDatedFolders(workspaceId: String): List<Folder> =
-        folderRoomDao.getFoldersForWorkspace(workspaceId)
+        folderRoomDao.getOutdatedFoldersForWorkspace(workspaceId)
+
+    override suspend fun getContentSyncedAt(folderId: String, workspaceId: String): Instant? =
+        folderRoomDao.getContentSyncedAt(folderId, workspaceId)?.let(Instant::fromEpochMilliseconds)
+
+    override suspend fun setContentSyncedAt(folderId: String, workspaceId: String, contentSyncedAt: Instant) {
+        folderRoomDao.setContentSyncedAt(folderId, workspaceId, contentSyncedAt.toEpochMilliseconds())
+    }
 
     override suspend fun search(query: String, workspaceId: String): List<Folder> =
         folderRoomDao.search(query, workspaceId)

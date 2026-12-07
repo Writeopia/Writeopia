@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -71,6 +72,8 @@ internal fun MobileConfigurationsMenu(
     onEditFolder: () -> Unit = {},
     onMoveFolder: () -> Unit = {},
     onDeleteFolder: () -> Unit = {},
+    /** Opens the documents graph; null where the app has no graph screen. */
+    onOpenGraph: (() -> Unit)? = null,
 ) {
     if (!visibilityState) return
 
@@ -103,6 +106,7 @@ internal fun MobileConfigurationsMenu(
             onEditFolder = hideThen(onEditFolder),
             onMoveFolder = hideThen(onMoveFolder),
             onDeleteFolder = hideThen(onDeleteFolder),
+            onOpenGraph = onOpenGraph?.let(hideThen),
         )
     }
 }
@@ -119,6 +123,7 @@ private fun ConfigurationsMenuContent(
     onEditFolder: () -> Unit,
     onMoveFolder: () -> Unit,
     onDeleteFolder: () -> Unit,
+    onOpenGraph: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -135,6 +140,10 @@ private fun ConfigurationsMenuContent(
             onMoveFolder = onMoveFolder,
             onDeleteFolder = onDeleteFolder,
         )
+
+        if (onOpenGraph != null) {
+            GraphSection(onOpenGraph)
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
     }
@@ -289,11 +298,11 @@ private fun SortingSection(sortingSelected: (OrderBy) -> Unit, sortingState: Sta
 private fun Modifier.sortingOptionModifier(): Modifier = fillMaxWidth().padding(12.dp)
 
 /**
- * Editing, moving and deleting the folder being displayed. Outside a folder ([folderTitle] null)
- * there's nothing to act on, so nothing is shown.
+ * Editing, moving and deleting a folder, under an "Actions" heading. Without a folder
+ * ([folderTitle] null) there's nothing to act on, so nothing is shown.
  */
 @Composable
-private fun FolderSection(
+internal fun FolderSection(
     folderTitle: String?,
     onEditFolder: () -> Unit,
     onMoveFolder: () -> Unit,
@@ -301,7 +310,7 @@ private fun FolderSection(
 ) {
     if (folderTitle == null) return
 
-    SectionText(text = folderTitle.ifBlank { "Folder" })
+    SectionText(text = WrStrings.actions())
 
     Column(
         modifier = Modifier
@@ -310,7 +319,7 @@ private fun FolderSection(
             .clip(RoundedCornerShape(6.dp))
             .background(WriteopiaTheme.colorScheme.defaultButton)
     ) {
-        FolderAction(
+        MenuAction(
             text = "Edit folder",
             icon = WrIcons.edit,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,7 +328,7 @@ private fun FolderSection(
 
         HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
 
-        FolderAction(
+        MenuAction(
             text = "Move to…",
             icon = WrIcons.move,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -328,7 +337,7 @@ private fun FolderSection(
 
         HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
 
-        FolderAction(
+        MenuAction(
             text = "Delete folder",
             icon = WrIcons.delete,
             color = MaterialTheme.colorScheme.error,
@@ -338,7 +347,7 @@ private fun FolderSection(
 }
 
 @Composable
-private fun FolderAction(
+private fun MenuAction(
     text: String,
     icon: ImageVector,
     color: Color,
@@ -392,4 +401,26 @@ private fun ConfigurationsMenu_Preview() {
 @Composable
 private fun ArrangementOptions_Preview() {
     ArrangementOptions(MutableStateFlow(1), {}, {}, {})
+}
+
+/** The way to the documents graph on phones, which have no side menu to offer it. */
+@Composable
+private fun GraphSection(onOpenGraph: () -> Unit) {
+    SectionText(text = WrStrings.graphSection())
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = INNER_PADDING.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(WriteopiaTheme.colorScheme.defaultButton)
+            .testTag("configurationsMenu.graph")
+    ) {
+        MenuAction(
+            text = WrStrings.documentsGraph(),
+            icon = WrIcons.chart,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = onOpenGraph,
+        )
+    }
 }

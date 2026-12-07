@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -26,6 +27,9 @@ import io.writeopia.account.navigation.navigateToSettingsAccount
 import io.writeopia.account.navigation.navigateToSettingsAi
 import io.writeopia.account.navigation.navigateToSettingsAppearance
 import io.writeopia.account.navigation.navigateToSettingsCloudAi
+import io.writeopia.account.navigation.navigateToSettingsHeaderImages
+import io.writeopia.account.navigation.navigateToSettingsTags
+import io.writeopia.account.navigation.navigateToSettingsWorkspace
 import io.writeopia.account.navigation.navigateToSettingsTeams
 import io.writeopia.account.navigation.navigateToUserAdd
 import io.writeopia.account.navigation.navigateToUserEdit
@@ -55,11 +59,13 @@ import io.writeopia.navigation.notes.navigateToAccount
 import io.writeopia.navigation.notes.navigateToFolder
 import io.writeopia.navigation.notes.navigateToNewNote
 import io.writeopia.navigation.notes.navigateToNote
-import io.writeopia.navigation.presentation.navigateToPresentation
+import io.writeopia.navigation.notes.navigateToNoteMobile
+import io.writeopia.navigation.notes.navigateToNoteWithSearch
 import io.writeopia.navigation.search.navigateToSearch
 import io.writeopia.notemenu.di.NotesMenuInjection
 import io.writeopia.notemenu.navigation.navigateToNotes
 import io.writeopia.notemenu.navigation.notesMenuNavigation
+import io.writeopia.notemenu.viewmodel.FolderStateController
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -69,6 +75,10 @@ fun Navigation(
     navController: NavHostController = rememberNavController(),
     notesMenuInjection: NotesMenuInjection,
     documentsGraphInjection: DocumentsGraphInjection? = null,
+    graphNavigateBack: (() -> Unit)? = null,
+    graphBottomBarPadding: Dp = 0.dp,
+    graphTouchControls: Boolean = false,
+    settingsAsTab: Boolean = false,
     sideMenuKmpInjector: SideMenuKmpInjector? = null,
     notesMenuWideLayout: Boolean = false,
     editorInjector: TextEditorInjector,
@@ -112,6 +122,11 @@ fun Navigation(
                     width = density.run { sideMenuWidth.toDp() },
                     homeClick = { navController.navigateToNotes(NotesNavigation.Root) },
                     favoritesClick = { navController.navigateToNotes(NotesNavigation.Favorites) },
+                    graphClick = if (documentsGraphInjection != null) {
+                        { navController.navigateToForceGraph() }
+                    } else {
+                        null
+                    },
                     settingsClick = { navController.navigateToAccount() },
                     addFolder = globalShellViewModel::addFolder,
                     editFolder = globalShellViewModel::editFolder,
@@ -124,7 +139,9 @@ fun Navigation(
                     searchClick = { navController.navigateToSearch() },
                     highlightContent = {},
                     changeIcon = globalShellViewModel::changeIcons,
-                    toggleMaxScreen = {}
+                    toggleMaxScreen = {},
+                    isSyncingState = globalShellViewModel.isSyncingState,
+                    isLoadingContentState = globalShellViewModel.isLoadingContentState
                 )
 
                 Box(
@@ -167,7 +184,13 @@ fun Navigation(
 
             if (documentsGraphInjection != null) {
                 documentsGraphNavigation(
-                    documentsGraphInjection = documentsGraphInjection
+                    documentsGraphInjection = documentsGraphInjection,
+                    onOpenDocument = navController::navigateToNote,
+                    onOpenFolder = { id -> navController.navigateToNotes(NotesNavigation.Folder(id)) },
+                    onOpenTag = { id -> navController.navigateToNotes(NotesNavigation.Tag(id)) },
+                    navigateBack = graphNavigateBack,
+                    bottomBarPadding = graphBottomBarPadding,
+                    touchControls = graphTouchControls,
                 )
             }
 
@@ -175,7 +198,6 @@ fun Navigation(
                 isDarkTheme = isDarkTheme,
                 navigateBack = navController::navigateUp,
                 editorInjector = editorInjector,
-                navigateToPresentation = navController::navigateToPresentation,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 nestedScrollConnection = nestedScrollConnection,
                 isToolbarVisible = isToolbarVisible,
@@ -221,12 +243,24 @@ fun Navigation(
                 resetPassword = {
                     navController.navigate(Destinations.AUTH_RESET_PASSWORD.id)
                 },
+                navigateToAccountDeletionStarted = {
+                    FolderStateController.clearInstance()
+
+                    navController.navigate(Destinations.ACCOUNT_DELETION_STARTED.id) {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                    }
+                },
                 navigationClick = navController::navigateUp,
+                showSettingsBackArrow = !settingsAsTab,
                 navigateToSettingsTeams = navController::navigateToSettingsTeams,
                 navigateToSettingsAppearance = navController::navigateToSettingsAppearance,
                 navigateToSettingsAccount = navController::navigateToSettingsAccount,
                 navigateToSettingsAi = navController::navigateToSettingsAi,
+                navigateToDocument = navController::navigateToNoteMobile,
                 navigateToSettingsCloudAi = navController::navigateToSettingsCloudAi,
+                navigateToSettingsWorkspace = navController::navigateToSettingsWorkspace,
+                navigateToSettingsHeaderImages = navController::navigateToSettingsHeaderImages,
+                navigateToSettingsTags = navController::navigateToSettingsTags,
                 navigateToWorkspaceUsers = navController::navigateToWorkspaceUsers,
                 navigateToUserSearch = navController::navigateToUserSearch,
                 navigateToUserAdd = navController::navigateToUserAdd,
@@ -242,7 +276,8 @@ fun Navigation(
                 selectedAccentColor = selectedAccentColor,
                 selectColorTheme = selectColorTheme,
                 selectAccentColor = selectAccentColor,
-                isToolbarVisible = isToolbarVisible
+                isToolbarVisible = isToolbarVisible,
+                nestedScrollConnection = nestedScrollConnection
             )
 
             if (searchInjection != null) {
@@ -250,6 +285,7 @@ fun Navigation(
                     searchInjection,
                     navigateToDocument = navController::navigateToNote,
                     navigateToFolder = navController::navigateToFolder,
+                    navigateToDocumentWithSearch = navController::navigateToNoteWithSearch,
                     navigationClick = navController::navigateUp,
                     nestedScrollConnection = nestedScrollConnection,
                     isToolbarVisible = isToolbarVisible,

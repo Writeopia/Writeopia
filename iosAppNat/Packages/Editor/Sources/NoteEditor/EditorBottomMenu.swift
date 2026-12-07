@@ -1,4 +1,3 @@
-#if canImport(UIKit)
 import PhotosUI
 import SwiftUI
 import Writeopia
@@ -8,7 +7,7 @@ import WrData
 import WrDesign
 
 /// Menu under the editor, like `MobileInputScreen` of the Compose app when no text is
-/// selected. AI, the text formats, drawing and images work; undo and redo are placeholders.
+/// selected: AI, the text formats, link, drawing, images, undo and redo.
 ///
 /// Drawn as a floating Liquid Glass capsule on iOS 26+, and as a material capsule before that.
 struct EditorBottomMenu: View {
@@ -50,6 +49,7 @@ struct EditorBottomMenu: View {
                     .accessibilityIdentifier("editor.menu.highlight")
                     MenuButton(systemImage: "link", label: "Link", isActive: manager.isSpanActive(.link), action: onLinkClick)
                         .accessibilityIdentifier("editor.menu.link")
+                    DepthButtons(manager: manager, identifierPrefix: "editor.menu")
                     MenuButton(systemImage: "pencil.and.scribble", label: "Drawing", action: onDrawingClick)
                         .accessibilityIdentifier("editor.menu.drawing")
                     PhotosPicker(selection: $pickedPhoto, matching: .images, photoLibrary: .shared()) {
@@ -63,9 +63,14 @@ struct EditorBottomMenu: View {
                         onImagePicked(item)
                         pickedPhoto = nil
                     }
-                    // No undo history yet, so they look disabled like in the Compose app.
-                    MenuButton(systemImage: "arrow.uturn.backward", label: "Undo", isEnabled: false)
-                    MenuButton(systemImage: "arrow.uturn.forward", label: "Redo", isEnabled: false)
+                    MenuButton(systemImage: "arrow.uturn.backward", label: "Undo", isEnabled: manager.canUndo) {
+                        manager.undo()
+                    }
+                    .accessibilityIdentifier("editor.menu.undo")
+                    MenuButton(systemImage: "arrow.uturn.forward", label: "Redo", isEnabled: manager.canRedo) {
+                        manager.redo()
+                    }
+                    .accessibilityIdentifier("editor.menu.redo")
                 }
                 .padding(.horizontal, 10)
             }
@@ -92,6 +97,7 @@ struct SelectionMenu: View {
     let showsAi: Bool
     let onAiClick: () -> Void
     let onLinkToPage: () -> Void
+    let onLinkToPageCard: () -> Void
     let onCopy: () -> Void
     let onCut: () -> Void
     @State private var panel: Panel?
@@ -134,6 +140,7 @@ struct SelectionMenu: View {
                         typeButton(.checkItem, systemImage: "checkmark.square", label: "Checkbox")
                         typeButton(.unorderedListItem, systemImage: "list.bullet", label: "List item")
                         typeButton(.codeBlock, systemImage: "chevron.left.forwardslash.chevron.right", label: "Code block")
+                        DepthButtons(manager: manager, identifierPrefix: "selection")
                         MenuButton(
                             systemImage: "square.dashed.inset.filled",
                             label: "Box/Card",
@@ -145,8 +152,22 @@ struct SelectionMenu: View {
                             isActive: panel == .headings || BlockTag.headings.contains(where: manager.selectedLinesHave)
                         ) { toggle(.headings) }
                         separator
-                        MenuButton(systemImage: "doc.badge.plus", label: "Link to page", action: onLinkToPage)
-                            .accessibilityIdentifier("selection.linkPage")
+                        // A link drawn as a line of text, or as a card with the first lines of the page.
+                        Menu {
+                            Button("Page link", systemImage: "link", action: onLinkToPage)
+                                .accessibilityIdentifier("selection.linkPage.text")
+                            Button("Page card", systemImage: "doc.richtext", action: onLinkToPageCard)
+                                .accessibilityIdentifier("selection.linkPage.card")
+                        } label: {
+                            Image(systemName: "doc.badge.plus")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Link to page")
+                        .accessibilityIdentifier("selection.linkPage")
                         MenuButton(systemImage: "doc.on.doc", label: "Copy", action: onCopy)
                             .accessibilityIdentifier("selection.copy")
                         MenuButton(systemImage: "scissors", label: "Cut", action: onCut)
@@ -249,7 +270,7 @@ private struct SelectedLinesChip: View {
 }
 
 /// The highlight colors, shown above the menu like the color row of the Compose app.
-private struct HighlightColors: View {
+struct HighlightColors: View {
     let manager: WriteopiaStateManager
 
     var body: some View {
@@ -298,7 +319,7 @@ private extension Span {
 }
 
 /// The look of a menu button, for controls that aren't plain buttons (e.g. the photo picker).
-private struct MenuIcon: View {
+struct MenuIcon: View {
     let systemImage: String
 
     var body: some View {
@@ -310,7 +331,25 @@ private struct MenuIcon: View {
     }
 }
 
-private struct MenuButton: View {
+/// Indent and outdent of the line with the cursor or the selected lines, for the devices with no
+/// Tab key (Tab and Shift+Tab do the same on a hardware keyboard).
+struct DepthButtons: View {
+    let manager: WriteopiaStateManager
+    let identifierPrefix: String
+
+    var body: some View {
+        MenuButton(systemImage: "decrease.indent", label: "Outdent", isEnabled: manager.canChangeDepthOfBlocks(by: -1)) {
+            manager.changeDepthOfBlocks(by: -1)
+        }
+        .accessibilityIdentifier("\(identifierPrefix).outdent")
+        MenuButton(systemImage: "increase.indent", label: "Indent", isEnabled: manager.canChangeDepthOfBlocks(by: 1)) {
+            manager.changeDepthOfBlocks(by: 1)
+        }
+        .accessibilityIdentifier("\(identifierPrefix).indent")
+    }
+}
+
+struct MenuButton: View {
     let systemImage: String
     let label: LocalizedStringKey
     var tint: Color = .primary
@@ -335,7 +374,7 @@ private struct MenuButton: View {
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder
     func glassCapsule() -> some View {
         if #available(iOS 26.0, *) {
@@ -348,61 +387,138 @@ private extension View {
     }
 }
 
-/// Picks what the AI should do, like `MobileAiDialog` of the Compose app. Picking a command
-/// closes the dialog so the answer can be seen streaming into the document.
+/// The AI options, like `AiOptionsTabs` of the Compose app, in two tabs: a free command about
+/// the document and the lines selected when it is typed, which the AI either applies to that
+/// text or answers after it, and the quick actions (summary, action points, FAQ, tags), with
+/// "Apply to" picking the text they work on. Picking something closes the dialog so the answer
+/// can be seen arriving in the document.
 struct AiDialog: View {
-    /// When set, the dialog works on this target and doesn't offer the picker, like the dialog
-    /// the Compose app opens for selected lines.
+    /// When set, the quick actions work on this target and don't offer the picker, like the
+    /// dialog the Compose app opens for selected lines.
     var fixedMode: AiTargetMode?
+    /// Actions for the line with the cursor (write a section, suggest list items).
+    var cursorActions: [AiCursorAction] = []
+    /// An AI command is running: a new one would be dropped, so Run waits for it.
+    var isRunning = false
     let onCommand: (AiCommand, AiTargetMode) -> Void
+    /// Runs the free command typed in the command tab.
+    let onFreeCommand: (String) -> Void
+    @State private var tab: Tab = .command
     @State private var pickedMode: AiTargetMode = .document
+    @State private var freeCommand = ""
     @Environment(\.dismiss) private var dismiss
 
+    enum Tab: Hashable {
+        case command
+        case quickActions
+    }
+
     private var mode: AiTargetMode { fixedMode ?? pickedMode }
+    private var trimmedCommand: String { freeCommand.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("Apply to:") {
-                    if let fixedMode {
-                        Text(fixedMode.title)
-                            .font(.headline)
-                    } else {
-                        Picker("Apply to", selection: $pickedMode) {
-                            ForEach(AiTargetMode.pickable) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
+            WrSheetList {
+                Section {
+                    Picker("Tab", selection: $tab) {
+                        Text("Command").tag(Tab.command)
+                        Text("Quick actions").tag(Tab.quickActions)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .accessibilityIdentifier("ai.tabs")
                 }
 
-                Section {
-                    ForEach(NoteEditorViewModel.commands(for: mode)) { command in
-                        Button {
-                            dismiss()
-                            onCommand(command, mode)
-                        } label: {
-                            Label(command.title, systemImage: command.systemImage)
-                        }
-                        .accessibilityIdentifier("ai.\(command.rawValue)")
-                    }
+                switch tab {
+                case .command:
+                    commandSection
+                case .quickActions:
+                    applyToSection
+                    quickActionsSection
                 }
             }
             .navigationTitle("Ask AI")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .tint(WrColors.accent)
     }
+
+    private var commandSection: some View {
+        Section {
+            TextField("Tell the AI what to do with the text", text: $freeCommand, axis: .vertical)
+                .lineLimit(3...6)
+                .accessibilityIdentifier("ai.command")
+            Button {
+                dismiss()
+                onFreeCommand(trimmedCommand)
+            } label: {
+                Label("Run", systemImage: "paperplane")
+            }
+            .disabled(trimmedCommand.isEmpty || isRunning)
+            .accessibilityIdentifier("ai.run")
+        }
+    }
+
+    private var applyToSection: some View {
+        Section("Apply to:") {
+            if let fixedMode {
+                Text(fixedMode.title)
+                    .font(.headline)
+            } else {
+                Picker("Apply to", selection: $pickedMode) {
+                    ForEach(AiTargetMode.pickable) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var quickActionsSection: some View {
+        let commands = NoteEditorViewModel.commands(for: mode)
+        let actions = mode == .cursor ? cursorActions : []
+
+        Section {
+            ForEach(commands) { command in
+                WrSheetRow(verbatim: command.title, systemImage: command.systemImage) {
+                    dismiss()
+                    onCommand(command, mode)
+                }
+                .accessibilityIdentifier("ai.\(command.rawValue)")
+            }
+            ForEach(actions) { action in
+                WrSheetRow(verbatim: action.title, systemImage: action.systemImage) {
+                    dismiss()
+                    action.run()
+                }
+                .accessibilityIdentifier("ai.\(action.id)")
+            }
+            if commands.isEmpty && actions.isEmpty {
+                Text("Quick actions work on the document or on selected lines.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct AiCursorAction: Identifiable {
+    let id: String
+    let title: String
+    let systemImage: String
+    let run: () -> Void
 }
 
 extension AiCommand {
@@ -426,4 +542,3 @@ extension AiCommand {
         }
     }
 }
-#endif

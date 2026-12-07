@@ -1,12 +1,10 @@
 package io.writeopia.account.navigation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
@@ -17,18 +15,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import io.writeopia.commonui.ScrollAwareTopBar
+import io.writeopia.commonui.splitForTopBar
 import io.writeopia.account.di.AccountMenuKmpInjector
 import io.writeopia.account.ui.AccountMenuScreen
+import io.writeopia.account.ui.ScrollingSettingsPage
+import io.writeopia.account.ui.SettingsHeaderImagesRoute
+import io.writeopia.account.ui.SettingsTagsRoute
+import io.writeopia.account.ui.SettingsWorkspaceScreen
 import io.writeopia.account.ui.SettingsAccountScreen
 import io.writeopia.account.ui.SettingsAiScreen
 import io.writeopia.account.ui.SettingsAppearanceScreen
@@ -43,7 +49,6 @@ import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.model.AccentColor
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.resources.WrStrings
-import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.StateFlow
 
 fun NavController.navigateToSettingsTeams() {
@@ -66,6 +71,18 @@ fun NavController.navigateToSettingsCloudAi() {
     navigate(Destinations.SETTINGS_CLOUD_AI.id)
 }
 
+fun NavController.navigateToSettingsWorkspace() {
+    navigate(Destinations.SETTINGS_WORKSPACE.id)
+}
+
+fun NavController.navigateToSettingsHeaderImages() {
+    navigate(Destinations.SETTINGS_HEADER_IMAGES.id)
+}
+
+fun NavController.navigateToSettingsTags() {
+    navigate(Destinations.SETTINGS_TAGS.id)
+}
+
 fun NavController.navigateToWorkspaceUsers(workspaceId: String, workspaceName: String) {
     // Replace special characters that could break the URL
     val safeName = workspaceName.replace("/", "_").replace("?", "_").replace("#", "_")
@@ -82,12 +99,12 @@ fun NavController.navigateToUserAdd(
     workspaceName: String,
     userId: String,
     userName: String,
-    userEmail: String
+    username: String
 ) {
     val safeName = workspaceName.replace("/", "_").replace("?", "_").replace("#", "_")
     val safeUserName = userName.replace("/", "_").replace("?", "_").replace("#", "_")
-    val safeEmail = userEmail.replace("/", "_").replace("?", "_").replace("#", "_")
-    navigate("${Destinations.SETTINGS_USER_ADD.id}/$workspaceId/$safeName/$userId/$safeUserName/$safeEmail")
+    val safeUsername = username.replace("/", "_").replace("?", "_").replace("#", "_")
+    navigate("${Destinations.SETTINGS_USER_ADD.id}/$workspaceId/$safeName/$userId/$safeUserName/$safeUsername")
 }
 
 fun NavController.navigateToUserEdit(
@@ -110,12 +127,18 @@ fun NavGraphBuilder.accountMenuNavigation(
     navigateToChooseWorkspace: () -> Unit,
     navigateToSpaceChoice: () -> Unit,
     resetPassword: () -> Unit,
+    navigateToAccountDeletionStarted: () -> Unit,
     navigationClick: () -> Unit,
+    showSettingsBackArrow: Boolean = true,
     navigateToSettingsTeams: () -> Unit,
     navigateToSettingsAppearance: () -> Unit,
     navigateToSettingsAccount: () -> Unit,
     navigateToSettingsAi: () -> Unit,
+    navigateToDocument: (id: String, title: String) -> Unit = { _, _ -> },
     navigateToSettingsCloudAi: () -> Unit,
+    navigateToSettingsWorkspace: () -> Unit,
+    navigateToSettingsHeaderImages: () -> Unit,
+    navigateToSettingsTags: () -> Unit,
     navigateToWorkspaceUsers: (String, String) -> Unit,
     navigateToUserSearch: (String, String) -> Unit,
     navigateToUserAdd: (String, String, String, String, String) -> Unit,
@@ -126,6 +149,7 @@ fun NavGraphBuilder.accountMenuNavigation(
     selectColorTheme: (ColorThemeOption) -> Unit,
     selectAccentColor: (AccentColor) -> Unit,
     isToolbarVisible: Boolean = true,
+    nestedScrollConnection: NestedScrollConnection? = null,
 ) {
     composable(
         Destinations.ACCOUNT.id,
@@ -142,11 +166,7 @@ fun NavGraphBuilder.accountMenuNavigation(
     ) {
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -155,32 +175,40 @@ fun NavGraphBuilder.accountMenuNavigation(
                             )
                         },
                         navigationIcon = {
-                            Row(
-                                modifier = Modifier.fillMaxHeight(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable(onClick = navigationClick)
-                                        .padding(10.dp),
-                                    imageVector = WrIcons.backArrowMobile,
-                                    contentDescription = "",
-                                    tint = MaterialTheme.colorScheme.onPrimary
-                                )
+                            if (showSettingsBackArrow) {
+                                Row(
+                                    modifier = Modifier.fillMaxHeight(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable(onClick = navigationClick)
+                                            .padding(10.dp),
+                                        imageVector = WrIcons.backArrowMobile,
+                                        contentDescription = "",
+                                        tint = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
                             }
                         }
                     )
                 }
             }
         ) { paddingValues ->
+            val accountMenuViewModel = AccountMenuKmpInjector.singleton().provideAccountMenuViewModel()
+
             AccountMenuScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                onVersionEasterEgg = {
+                    accountMenuViewModel.createVersionEasterEgg(navigateToDocument)
+                },
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 navigateToAppearance = navigateToSettingsAppearance,
                 navigateToTeams = navigateToSettingsTeams,
                 navigateToAccount = navigateToSettingsAccount,
                 navigateToAi = navigateToSettingsAi,
+                navigateToWorkspace = navigateToSettingsWorkspace,
             )
         }
     }
@@ -203,11 +231,7 @@ fun NavGraphBuilder.accountMenuNavigation(
 
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -236,7 +260,7 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             SettingsTeamsScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 workspacesState = accountMenuViewModel.availableWorkspaces,
                 onWorkspaceClick = { workspaceId, workspaceName ->
@@ -276,11 +300,7 @@ fun NavGraphBuilder.accountMenuNavigation(
 
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -309,7 +329,7 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             WorkspaceUsersScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 workspaceName = viewModel.getWorkspaceName(),
                 usersState = viewModel.users,
@@ -353,11 +373,7 @@ fun NavGraphBuilder.accountMenuNavigation(
 
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -386,7 +402,7 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             UserSearchScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 workspaceName = viewModel.getWorkspaceName(),
                 searchQuery = viewModel.searchQuery,
@@ -396,7 +412,7 @@ fun NavGraphBuilder.accountMenuNavigation(
                 onSearchQueryChange = viewModel::updateSearchQuery,
                 onLoadMore = viewModel::loadMoreResults,
                 onUserClick = { user ->
-                    navigateToUserAdd(workspaceId, workspaceName, user.id, user.name, user.email)
+                    navigateToUserAdd(workspaceId, workspaceName, user.id, user.name, user.username)
                 }
             )
         }
@@ -404,13 +420,13 @@ fun NavGraphBuilder.accountMenuNavigation(
 
     // User Add Screen
     composable(
-        route = "${Destinations.SETTINGS_USER_ADD.id}/{workspaceId}/{workspaceName}/{userId}/{userName}/{userEmail}",
+        route = "${Destinations.SETTINGS_USER_ADD.id}/{workspaceId}/{workspaceName}/{userId}/{userName}/{username}",
         arguments = listOf(
             navArgument("workspaceId") { type = NavType.StringType },
             navArgument("workspaceName") { type = NavType.StringType },
             navArgument("userId") { type = NavType.StringType },
             navArgument("userName") { type = NavType.StringType },
-            navArgument("userEmail") { type = NavType.StringType }
+            navArgument("username") { type = NavType.StringType }
         ),
         enterTransition = {
             slideInHorizontally(
@@ -427,18 +443,14 @@ fun NavGraphBuilder.accountMenuNavigation(
         val workspaceName = backStackEntry.savedStateHandle.get<String?>("workspaceName") ?: ""
         val userId = backStackEntry.savedStateHandle.get<String?>("userId") ?: ""
         val userName = backStackEntry.savedStateHandle.get<String?>("userName") ?: ""
-        val userEmail = backStackEntry.savedStateHandle.get<String?>("userEmail") ?: ""
+        val username = backStackEntry.savedStateHandle.get<String?>("username") ?: ""
 
         val viewModel = AccountMenuKmpInjector.singleton()
-            .provideUserAddViewModel(workspaceId, workspaceName, userId, userName, userEmail)
+            .provideUserAddViewModel(workspaceId, workspaceName, userId, userName, username)
 
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -467,11 +479,11 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             UserAddScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 workspaceName = viewModel.getWorkspaceName(),
                 userName = viewModel.getUserName(),
-                userEmail = viewModel.getUserEmail(),
+                username = viewModel.getUsername(),
                 selectedRole = viewModel.selectedRole,
                 addUserState = viewModel.addUserState,
                 onRoleSelect = viewModel::selectRole,
@@ -517,11 +529,7 @@ fun NavGraphBuilder.accountMenuNavigation(
 
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -550,7 +558,7 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             UserEditScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 workspaceName = viewModel.getWorkspaceName(),
                 userName = viewModel.getUserName(),
@@ -583,11 +591,7 @@ fun NavGraphBuilder.accountMenuNavigation(
     ) {
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -616,7 +620,7 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             SettingsAppearanceScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 selectedColorTheme = selectedColorTheme,
                 selectedAccentColor = selectedAccentColor,
@@ -644,11 +648,7 @@ fun NavGraphBuilder.accountMenuNavigation(
 
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -677,11 +677,14 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             SettingsAccountScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 isLoggedInState = accountMenuViewModel.isLoggedIn,
                 workspacesState = accountMenuViewModel.availableWorkspaces,
                 exportWorkspaceState = accountMenuViewModel.exportWorkspaceState,
+                deleteAccountInProgress = accountMenuViewModel.deleteAccountInProgress,
+                deleteAccountFailed = accountMenuViewModel.deleteAccountFailed,
+                userEmail = accountMenuViewModel.userEmail,
                 goToRegister = navigateToAuthMenu,
                 switchSpace = navigateToSpaceChoice,
                 changeWorkspace = {
@@ -700,6 +703,9 @@ fun NavGraphBuilder.accountMenuNavigation(
                     accountMenuViewModel.logout {
                         navigateToChooseWorkspace()
                     }
+                },
+                deleteAccount = {
+                    accountMenuViewModel.deleteAccount(navigateToAccountDeletionStarted)
                 }
             )
         }
@@ -721,11 +727,7 @@ fun NavGraphBuilder.accountMenuNavigation(
     ) {
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -753,8 +755,14 @@ fun NavGraphBuilder.accountMenuNavigation(
                 }
             }
         ) { paddingValues ->
+            val aiSettingsViewModel = AccountMenuKmpInjector.singleton().provideAiSettingsViewModel()
+
             SettingsAiScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                aiProviderState = aiSettingsViewModel.aiProvider,
+                aiProviderChoices = aiSettingsViewModel.aiProviderChoices,
+                isOnlineState = aiSettingsViewModel.isOnline,
+                selectAiProvider = aiSettingsViewModel::selectAiProvider,
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 navigateToCloudAi = navigateToSettingsCloudAi
             )
@@ -779,11 +787,7 @@ fun NavGraphBuilder.accountMenuNavigation(
 
         Scaffold(
             topBar = {
-                AnimatedVisibility(
-                    visible = isToolbarVisible,
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it }
-                ) {
+                ScrollAwareTopBar(visible = isToolbarVisible) {
                     TopAppBar(
                         title = {
                             Text(
@@ -812,10 +816,115 @@ fun NavGraphBuilder.accountMenuNavigation(
             }
         ) { paddingValues ->
             SettingsCloudAiScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.lightBackground)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     .padding(paddingValues),
                 usageState = cloudAiViewModel.usageState
             )
         }
     }
+
+    // Workspace Section: what the workspace keeps, each on a page of its own
+    composable(
+        Destinations.SETTINGS_WORKSPACE.id,
+        enterTransition = { slideInHorizontally(initialOffsetX = { intSize -> intSize }) },
+        exitTransition = { slideOutHorizontally(targetOffsetX = { intSize -> intSize }) }
+    ) {
+        SettingsScaffold(
+            title = WrStrings.workspaceName(),
+            isToolbarVisible = isToolbarVisible,
+            navigationClick = navigationClick
+        ) { paddingValues ->
+            SettingsWorkspaceScreen(
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
+                    .padding(paddingValues),
+                navigateToHeaderImages = navigateToSettingsHeaderImages,
+                navigateToTags = navigateToSettingsTags,
+            )
+        }
+    }
+
+    composable(
+        Destinations.SETTINGS_HEADER_IMAGES.id,
+        enterTransition = { slideInHorizontally(initialOffsetX = { intSize -> intSize }) },
+        exitTransition = { slideOutHorizontally(targetOffsetX = { intSize -> intSize }) }
+    ) {
+        SettingsScaffold(
+            title = WrStrings.settingsHeaderImages(),
+            isToolbarVisible = isToolbarVisible,
+            navigationClick = navigationClick
+        ) { paddingValues ->
+            val (outerPadding, contentTopPadding, contentBottomPadding) = paddingValues.splitForTopBar()
+
+            ScrollingSettingsPage(
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
+                    .padding(outerPadding),
+                nestedScrollConnection = nestedScrollConnection,
+                contentTopPadding = contentTopPadding,
+                contentBottomPadding = contentBottomPadding,
+            ) {
+                SettingsHeaderImagesRoute()
+            }
+        }
+    }
+
+    composable(
+        Destinations.SETTINGS_TAGS.id,
+        enterTransition = { slideInHorizontally(initialOffsetX = { intSize -> intSize }) },
+        exitTransition = { slideOutHorizontally(targetOffsetX = { intSize -> intSize }) }
+    ) {
+        SettingsScaffold(
+            title = WrStrings.settingsTags(),
+            isToolbarVisible = isToolbarVisible,
+            navigationClick = navigationClick
+        ) { paddingValues ->
+            val (outerPadding, contentTopPadding, contentBottomPadding) = paddingValues.splitForTopBar()
+
+            ScrollingSettingsPage(
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
+                    .padding(outerPadding),
+                nestedScrollConnection = nestedScrollConnection,
+                contentTopPadding = contentTopPadding,
+                contentBottomPadding = contentBottomPadding,
+            ) {
+                SettingsTagsRoute()
+            }
+        }
+    }
+}
+
+/** A settings page of the phones: the toolbar with its title and the back arrow, over [content]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsScaffold(
+    title: String,
+    isToolbarVisible: Boolean,
+    navigationClick: () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            ScrollAwareTopBar(visible = isToolbarVisible) {
+                TopAppBar(
+                    title = { Text(title, color = MaterialTheme.colorScheme.onPrimary) },
+                    navigationIcon = {
+                        Row(
+                            modifier = Modifier.fillMaxHeight(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = navigationClick)
+                                    .padding(10.dp),
+                                imageVector = WrIcons.backArrowMobile,
+                                contentDescription = "",
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                )
+            }
+        },
+        content = content
+    )
 }

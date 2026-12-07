@@ -56,7 +56,6 @@ kotlin {
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":plugins:writeopia_serialization"))
                 implementation(project(":plugins:writeopia_network"))
-                implementation(project(":plugins:writeopia_presentation"))
 
                 implementation(project(":application:common_flows:wide_screen_common"))
                 implementation(project(":application:core:persistence_bridge"))
@@ -87,8 +86,9 @@ kotlin {
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":application:core:models"))
                 implementation(project(":application:core:genai"))
+                implementation(project(":application:features:writing_agent"))
+                implementation(project(":application:features:claude_code"))
                 implementation(project(":application:features:update"))
-                implementation(project(":plugins:writeopia_presentation"))
                 implementation(compose.desktop.currentOs)
             }
         }
@@ -120,7 +120,7 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Writeopia"
             packageVersion = "1.0.0"
-            modules("java.sql")
+            modules("java.sql", "jdk.httpserver")
 
             val iconsRoot = project.file("./src/jvmMain/resources/images")
 

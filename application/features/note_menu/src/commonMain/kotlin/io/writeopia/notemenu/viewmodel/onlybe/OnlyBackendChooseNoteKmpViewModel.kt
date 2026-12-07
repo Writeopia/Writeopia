@@ -19,9 +19,12 @@ import io.writeopia.notemenu.ui.dto.NotesUi
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 import io.writeopia.notemenu.viewmodel.ConfigState
 import io.writeopia.notemenu.viewmodel.FolderController
-import io.writeopia.notemenu.viewmodel.FolderDestination
+import io.writeopia.notemenu.viewmodel.FolderMove
 import io.writeopia.notemenu.viewmodel.SyncState
 import io.writeopia.notemenu.viewmodel.UserState
+import io.writeopia.notemenu.viewmodel.pathTo
+import io.writeopia.sdk.models.document.Document
+import io.writeopia.sdk.models.document.DocumentTag
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.id.GenerateId
@@ -70,6 +73,17 @@ internal class OnlyBackendChooseNoteKmpViewModel(
     private val _selectedNotes = MutableStateFlow<Set<String>>(emptySet())
     override val selectedNotes: StateFlow<Set<String>> = _selectedNotes.asStateFlow()
 
+    override val selectionHasFolders: StateFlow<Boolean> by lazy {
+        combine(selectedNotes, menuItemsState) { selectedIds, items ->
+            (items as? ResultData.Complete<List<MenuItem>>)
+                ?.data
+                ?.any { item -> item is Folder && selectedIds.contains(item.id) }
+                ?: false
+        }.stateIn(viewModelScope, SharingStarted.Lazily, false)
+    }
+
+    override val currentFolderId: String get() = notesNavigation.id
+
     override val hasSelectedNotes: StateFlow<Boolean> by lazy {
         _selectedNotes.stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
             .let { flow ->
@@ -86,12 +100,27 @@ internal class OnlyBackendChooseNoteKmpViewModel(
     private val _userName = MutableStateFlow<UserState<String>>(UserState.Idle())
     override val userName: StateFlow<UserState<String>> = _userName.asStateFlow()
 
+    private val _workspaceName = MutableStateFlow<String?>(null)
+    override val workspaceName: StateFlow<String?> = _workspaceName.asStateFlow()
+
     override val currentFolderTitle: StateFlow<String?> = MutableStateFlow(
-        if (notesNavigation == NotesNavigation.Favorites) "Favorites" else null
+        when (notesNavigation) {
+            NotesNavigation.Favorites -> "Favorites"
+            is NotesNavigation.Tag -> "Tag"
+            else -> null
+        }
     )
 
     // Editing, moving and deleting the current folder is not offered in the backend only mode.
     override val currentFolder: StateFlow<Folder?> = MutableStateFlow(null)
+
+    // The backend only mode has no tag catalogue to name the tag with.
+    override val currentTag: StateFlow<DocumentTag?> = MutableStateFlow(null)
+
+    // Asked to the backend: the cached items only hold the folders visited on the way down, so
+    // they are not enough when the app starts straight inside a folder.
+    private val _folderPath = MutableStateFlow<List<Folder>>(emptyList())
+    override val folderPath: StateFlow<List<Folder>> = _folderPath.asStateFlow()
 
     private val _notesArrangement = MutableStateFlow(NotesArrangement.GRID)
     override val notesArrangement: StateFlow<NotesArrangement> = _notesArrangement.asStateFlow()
@@ -117,6 +146,9 @@ internal class OnlyBackendChooseNoteKmpViewModel(
 
     private val _showAddMenuState = MutableStateFlow(false)
     override val showAddMenuState: StateFlow<Boolean> = _showAddMenuState.asStateFlow()
+
+    // Everything is read from the backend directly: there is no sync step to show.
+    override val isSyncingState: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
     private val _showAiOptionsState = MutableStateFlow(false)
     override val showAiOptionsState: StateFlow<Boolean> = _showAiOptionsState.asStateFlow()
@@ -191,6 +223,22 @@ internal class OnlyBackendChooseNoteKmpViewModel(
 
         // Initial load
         loadFolderContents()
+        loadFolderPath()
+    }
+
+    private fun loadFolderPath() {
+        if (notesNavigation !is NotesNavigation.Folder) return
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+            val result = documentsApi.getFolderPath(notesNavigation.id, workspace.id)
+
+            _folderPath.value = when (result) {
+                is ResultData.Complete -> result.data
+                // Offline or failing: whatever the visited folders tell is better than nothing.
+                else -> menuItemsPerFolderId.value.pathTo(notesNavigation.id)
+            }
+        }
     }
 
     private fun loadFolderContents() {
@@ -201,7 +249,7 @@ internal class OnlyBackendChooseNoteKmpViewModel(
 
             val folderId = when (notesNavigation) {
                 is NotesNavigation.Folder -> notesNavigation.id
-                NotesNavigation.Root, NotesNavigation.Favorites -> Folder.ROOT_PATH
+                NotesNavigation.Root, NotesNavigation.Favorites, is NotesNavigation.Tag -> Folder.ROOT_PATH
             }
 
             // Use the shared repository to load folder contents
@@ -213,6 +261,8 @@ internal class OnlyBackendChooseNoteKmpViewModel(
                 // Filter for favorites if needed
                 val pageItems = when (notesNavigation) {
                     NotesNavigation.Favorites -> allItems.filter { it.favorite }
+                    is NotesNavigation.Tag ->
+                        allItems.filter { item -> (item as? Document)?.tagIds?.contains(notesNavigation.id) == true }
                     else -> allItems
                 }
 
@@ -225,6 +275,8 @@ internal class OnlyBackendChooseNoteKmpViewModel(
 
     override suspend fun requestUser() {
         try {
+            _workspaceName.value = authRepository.getWorkspace()?.name
+
             if (authRepository.isLoggedIn()) {
                 val user = authRepository.getUser()
                 _userName.value = UserState.ConnectedUser(user.name)
@@ -244,9 +296,11 @@ internal class OnlyBackendChooseNoteKmpViewModel(
             false
         }
 
-    override suspend fun currentFolderMoveDestinations(): List<FolderDestination> = emptyList()
+    override fun moveFolder(folderId: String, parentId: String) {}
 
-    override fun moveCurrentFolder(parentId: String) {}
+    // Only the folders loaded so far are known here: this ViewModel has no local database.
+    override suspend fun workspaceFolders(): List<Folder> =
+        menuItemsPerFolderId.value.values.flatten().filterIsInstance<Folder>()
 
     override fun showEditMenu() {
         _editState.value = true
@@ -484,7 +538,7 @@ internal class OnlyBackendChooseNoteKmpViewModel(
 
             if (result is ResultData.Complete) {
                 // Fetch the contents of the newly created folder
-                documentsApi.getFolderContents(result.data.id, workspace.id)
+                documentsApi.getFolderContentsPreview(result.data.id, workspace.id)
                 // Refresh the parent folder contents
                 loadFolderContents()
             }
@@ -503,7 +557,7 @@ internal class OnlyBackendChooseNoteKmpViewModel(
             )
 
             if (result is ResultData.Complete) {
-                documentsApi.getFolderContents(result.data.id, workspace.id)
+                documentsApi.getFolderContentsPreview(result.data.id, workspace.id)
                 loadFolderContents()
             }
         }
@@ -532,6 +586,7 @@ internal class OnlyBackendChooseNoteKmpViewModel(
             if (result is ResultData.Complete) {
                 stopEditingFolder()
                 loadFolderContents()
+                loadFolderPath()
             }
         }
     }
@@ -557,6 +612,43 @@ internal class OnlyBackendChooseNoteKmpViewModel(
         // No-op: this ViewModel directly uses the backend API, folders are already synced on creation
     }
 
+    private val _moveSelectionState = MutableStateFlow(false)
+    override val moveSelectionState: StateFlow<Boolean> = _moveSelectionState.asStateFlow()
+
+    override fun showMoveSelection() {
+        if (_selectedNotes.value.isNotEmpty()) {
+            _moveSelectionState.value = true
+        }
+    }
+
+    override fun hideMoveSelection() {
+        _moveSelectionState.value = false
+    }
+
+    override fun moveSelectionTo(parentId: String) {
+        val ids = _selectedNotes.value - parentId
+        _moveSelectionState.value = false
+        if (ids.isEmpty()) return
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val workspace = authRepository.getWorkspace() ?: return@launch
+            val items = (menuItemsState.value as? ResultData.Complete<List<MenuItem>>)
+                ?.data
+                ?.filter { item -> ids.contains(item.id) }
+                ?: emptyList()
+
+            _menuItemsState.value = ResultData.Loading()
+            items.forEach { item ->
+                when (item) {
+                    is Folder -> documentsApi.moveFolder(item.id, parentId, workspace.id)
+                    else -> documentsApi.moveDocument(item.id, parentId, workspace.id)
+                }
+            }
+            _selectedNotes.value = emptySet()
+            loadFolderContents()
+        }
+    }
+
     override fun moveToFolder(menuItemUi: MenuItemUi, parentId: String) {
         if (menuItemUi.documentId == parentId) return
 
@@ -573,6 +665,8 @@ internal class OnlyBackendChooseNoteKmpViewModel(
                     is MenuItemUi.DocumentUi -> {
                         documentsApi.moveDocument(menuItemUi.documentId, parentId, workspace.id)
                     }
+                    // The web app lists no published presentations.
+                    is MenuItemUi.PresentationUi -> {}
                 }
 
                 // Refresh the folder contents to update the UI
@@ -580,6 +674,13 @@ internal class OnlyBackendChooseNoteKmpViewModel(
             }
         }
     }
+
+    // Moves go straight to the backend here and aren't offered to be undone.
+    override val lastMoveState: StateFlow<FolderMove?> = MutableStateFlow(null)
+
+    override fun undoMove(move: FolderMove) {}
+
+    override fun dismissMove(move: FolderMove) {}
 
     override fun changeIcons(menuItemId: String, icon: String, tint: Int, iconChange: IconChange) {
         viewModelScope.launch(Dispatchers.Default) {

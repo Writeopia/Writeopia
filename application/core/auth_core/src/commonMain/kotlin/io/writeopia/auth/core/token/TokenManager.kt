@@ -14,10 +14,17 @@ import kotlin.time.ExperimentalTime
 
 class TokenManager(
     private val authRepository: AuthRepository,
-    private val authApi: AuthApi
+    private val authApiProvider: () -> AuthApi
 ) : BearerTokenHandler {
 
+    constructor(
+        authRepository: AuthRepository,
+        authApi: AuthApi
+    ) : this(authRepository, { authApi })
+
     private val refreshMutex = Mutex()
+
+    private var lastSessionRefreshAt = 0L
 
     override suspend fun getIdToken(): String? =
         authRepository.getAccessToken()
@@ -25,12 +32,32 @@ class TokenManager(
     override suspend fun getRefreshToken(): String? =
         authRepository.getRefreshToken()
 
+    /**
+     * Web sessions live in HttpOnly cookies, so they're renewed by the backend rotating the
+     * cookies instead of by handing tokens back. The backend rotates the refresh token on
+     * every call, so concurrent 401s are serialized and a caller that waited on a refresh
+     * finished meanwhile reuses it instead of rotating again.
+     */
+    override suspend fun refreshSession(): Boolean {
+        if (!authRepository.useWebLogin) return false
+
+        val requestedAt = Clock.System.now().toEpochMilliseconds()
+
+        return refreshMutex.withLock {
+            if (lastSessionRefreshAt > requestedAt) return@withLock true
+
+            val refreshed = authApiProvider().refreshWeb() is ResultData.Complete<*>
+            if (refreshed) lastSessionRefreshAt = Clock.System.now().toEpochMilliseconds()
+            refreshed
+        }
+    }
+
     override suspend fun refreshTokens(): TokenRefreshResult =
         refreshMutex.withLock {
             val refreshToken = authRepository.getRefreshToken()
                 ?: return@withLock TokenRefreshResult.NoRefreshToken
 
-            when (val result = authApi.refreshToken(refreshToken)) {
+            when (val result = authApiProvider().refreshToken(refreshToken)) {
                 is ResultData.Complete -> {
                     val tokenResponse = result.data
                     val userId = authRepository.getUser().id

@@ -52,6 +52,9 @@ class DocumentRoomRepositoryTest {
             storyUnitEntityDao,
             commentEntityDao,
             database,
+            database.documentTagLinkDao(),
+            database.storyStepTombstoneDao(),
+            database.pendingFavoriteDao(),
         )
         documentRepositoryTests = DocumentRepositoryTests(documentRepository)
     }
@@ -59,6 +62,11 @@ class DocumentRoomRepositoryTest {
     @After
     fun closeDb() {
         database.close()
+    }
+
+    @Test
+    fun saveAndLoadStepDepth() = runTest {
+        documentRepositoryTests.saveAndLoadStepDepth()
     }
 
     @Test
@@ -85,6 +93,31 @@ class DocumentRoomRepositoryTest {
     @Test
     fun saveSimpleDocumentInRepository() = runTest {
         documentRepositoryTests.saveAndLoadADocumentWithoutContent()
+    }
+
+    @Test
+    fun deletedStepLeavesATombstoneAndNeverComesBack() = runTest {
+        documentRepositoryTests.deletedStepLeavesATombstoneAndNeverComesBack()
+    }
+
+    @Test
+    fun stepsDeletedElsewhereGoWithoutTombstone() = runTest {
+        documentRepositoryTests.stepsDeletedElsewhereGoWithoutTombstone()
+    }
+
+    @Test
+    fun aFavoriteChangedHereStaysPendingUntilTheBackendHasIt() = runTest {
+        documentRepositoryTests.aFavoriteChangedHereStaysPendingUntilTheBackendHasIt()
+    }
+
+    @Test
+    fun stepTimestampsAreKept() = runTest {
+        documentRepositoryTests.stepTimestampsAreKept()
+    }
+
+    @Test
+    fun aDocumentWithMoreStepsThanOneQueryCanBindIsSaved() = runTest {
+        documentRepositoryTests.aDocumentWithMoreStepsThanOneQueryCanBindIsSaved()
     }
 
     @Test
@@ -140,6 +173,30 @@ class DocumentRoomRepositoryTest {
     @Test
     fun commentIdCannotMoveBetweenDocuments() = runTest {
         documentRepositoryTests.commentIdCannotMoveBetweenDocuments()
+    }
+
+    @Test
+    fun saveAndLoadDocumentWithTags() = runTest {
+        documentRepositoryTests.saveAndLoadDocumentWithTags()
+    }
+
+    @Test
+    fun savingAgainReplacesTags() = runTest {
+        documentRepositoryTests.savingAgainReplacesTags()
+    }
+
+    @Test
+    fun metadataSaveKeepsTags() = runTest {
+        documentRepositoryTests.metadataSaveKeepsTags()
+    }
+
+    @Test
+    fun hardDeleteRemovesTagLinks() = runTest {
+        val document = documentRepositoryTests.saveDocumentWithTags()
+
+        documentRepository.hardDeleteDocumentByIds(setOf(document.id), document.workspaceId)
+
+        assertTrue(database.documentTagLinkDao().loadTagIdsByDocumentId(document.id).isEmpty())
     }
 
     @Test

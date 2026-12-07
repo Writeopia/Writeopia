@@ -14,14 +14,21 @@ import io.ktor.server.routing.put
 import io.writeopia.api.core.auth.utils.requirePremiumUserId
 import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.api.documents.documents.DocumentsService
+import io.writeopia.api.documents.documents.LinkCardDescription
 import io.writeopia.api.documents.documents.TutorialsService
+import io.writeopia.api.documents.documents.repository.allDocumentTagsByWorkspaceId
 import io.writeopia.api.documents.documents.repository.allFoldersByWorkspaceId
 import io.writeopia.api.documents.documents.repository.getDocumentsByParentId
+import io.writeopia.api.documents.documents.repository.getDocumentsPreviewByParentId
 import io.writeopia.api.documents.documents.repository.getFoldersByParentId
 import io.writeopia.api.documents.documents.repository.getIdsByParentId
 import io.writeopia.api.documents.documents.repository.getSyncEventsAfterTime
+import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.backend.models.ImageStorageService
+import io.writeopia.backend.models.WebPresentationStorage
+import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.api.documents.webpresentation.webPresentationsRoute
 import io.writeopia.buckets.GcpBucketImageStorageService
 import io.writeopia.connection.ResultData
 import io.writeopia.connection.logger
@@ -31,6 +38,7 @@ import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.serialization.extensions.toApi
 import io.writeopia.sdk.serialization.extensions.toModel
 import io.writeopia.sdk.serialization.json.SendDocumentsRequest
+import io.writeopia.sdk.serialization.json.SendDocumentTagsRequest
 import io.writeopia.sdk.serialization.json.SendFoldersRequest
 import io.writeopia.sdk.serialization.request.CloneDocumentsRequest
 import io.writeopia.sdk.serialization.request.CreateFolderRequest
@@ -39,15 +47,20 @@ import io.writeopia.sdk.serialization.request.EventDiffRequest
 import io.writeopia.sdk.serialization.request.FavoriteDocumentRequest
 import io.writeopia.sdk.serialization.request.GenerateSummaryRequest
 import io.writeopia.sdk.serialization.request.ImageUploadRequest
+import io.writeopia.sdk.serialization.request.LinkCardDescriptionRequest
 import io.writeopia.sdk.serialization.request.MoveDocumentRequest
 import io.writeopia.sdk.serialization.request.MoveFolderRequest
 import io.writeopia.sdk.serialization.request.StoryStepSyncRequest
+import io.writeopia.sdk.serialization.request.DeleteStoryStepsRequest
+import io.writeopia.sdk.serialization.response.DeletedStoryStepsResponse
 import io.writeopia.sdk.serialization.request.UpdateFolderRequest
 import io.writeopia.sdk.serialization.request.UpsertDocumentRequest
 import io.writeopia.sdk.serialization.request.WorkspaceDiffRequest
 import io.writeopia.sdk.serialization.response.EventDiffResponse
 import io.writeopia.sdk.serialization.response.FolderContentResponse
 import io.writeopia.sdk.serialization.response.GenerateSummaryResponse
+import io.writeopia.sdk.serialization.response.LinkCardDescriptionResponse
+import io.writeopia.sdk.serialization.response.SearchResponse
 import io.writeopia.sdk.serialization.response.SyncEventApi
 import io.writeopia.sdk.serialization.response.WorkspaceDiffResponse
 import io.writeopia.sql.WriteopiaDbBackend
@@ -63,8 +76,13 @@ fun Routing.documentsRoute(
     useAi: Boolean,
     debug: Boolean = false,
     imageStorageService: ImageStorageService = GcpBucketImageStorageService,
-    genAiService: GenAiService? = null
+    genAiService: GenAiService? = null,
+    embeddingService: DocumentEmbeddingService? = null,
+    webPresentationStorage: WebPresentationStorage = WebPresentationStorages.of(debug),
 ) {
+    // Presentations written as web pages (by Claude Code or the cloud AI), published to their own bucket.
+    webPresentationsRoute(writeopiaDb, webPresentationStorage, debug, genAiService)
+
     // Public site endpoint - no authentication required
     get("/api/site/{documentId}") {
         val documentId = call.pathParameters["documentId"] ?: ""
@@ -187,7 +205,10 @@ fun Routing.documentsRoute(
 
                 if (result is ResultData.Complete) {
                     logger.info("Search completed - returning ${result.data.size} documents")
-                    call.respond(status = HttpStatusCode.OK, message = result.data)
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = SearchResponse(documents = result.data)
+                    )
                 } else {
                     logger.error("Search failed - internal error")
                     call.respond(HttpStatusCode.InternalServerError)
@@ -213,6 +234,28 @@ fun Routing.documentsRoute(
                 call.respond(
                     status = HttpStatusCode.NotFound,
                     message = "No lead with id: $id"
+                )
+            }
+        }
+    }
+
+    get("/api/docs/workspace/{workspaceId}/folder/{folderId}/path") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val folderId = call.pathParameters["folderId"]!!
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val path = DocumentsService.getFolderPath(folderId, workspaceId, writeopiaDb)
+
+            if (path.isNotEmpty()) {
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = path.map { folder -> folder.toApi() }
+                )
+            } else {
+                call.respond(
+                    status = HttpStatusCode.NotFound,
+                    message = "No folder with id: $folderId"
                 )
             }
         }
@@ -248,11 +291,69 @@ fun Routing.documentsRoute(
                     status = HttpStatusCode.OK,
                     message = FolderContentResponse(
                         folders = folders.map { it.toApi() },
-                        documents = documentsWithFavorites.map { it.toApi() }
+                        documents = documentsWithFavorites.map { it.toApi() },
+                        tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceId).map { it.toApi() },
                     )
                 )
             } catch (e: Exception) {
                 logger.error("Error loading folder contents - folderId: $folderId, workspaceId: $workspaceId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    // The contents of a folder for the web app: each document carries only its first story
+    // steps (7 unless `steps` says otherwise), enough for a preview. The full document is
+    // loaded when it is opened. Scoped to the workspace, the root included.
+    get("/api/docs/workspace/{workspaceId}/folder/{folderId}/contents/preview") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val folderId = call.pathParameters["folderId"]!!
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        val stepsParam = call.request.queryParameters["steps"]
+        val steps = stepsParam?.toIntOrNull() ?: DEFAULT_PREVIEW_STEPS
+        if ((stepsParam != null && stepsParam.toIntOrNull() == null) || steps !in 0..MAX_PREVIEW_STEPS) {
+            call.respond(
+                status = HttpStatusCode.BadRequest,
+                message = "steps must be a number from 0 to $MAX_PREVIEW_STEPS"
+            )
+            return@get
+        }
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val folders = writeopiaDb.getFoldersByParentId(folderId, workspaceId)
+                val documents = writeopiaDb.getDocumentsPreviewByParentId(folderId, workspaceId, steps)
+
+                val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
+                    userId, workspaceId, writeopiaDb
+                ).toSet()
+
+                val documentsWithFavorites = documents.map { doc ->
+                    doc.copy(favorite = userFavoriteIds.contains(doc.id))
+                }
+
+                logger.info(
+                    "Folder contents preview - folderId: $folderId, workspaceId: $workspaceId, steps: $steps, " +
+                        "returning ${folders.size} subfolders and ${documentsWithFavorites.size} documents"
+                )
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = FolderContentResponse(
+                        folders = folders.map { it.toApi() },
+                        documents = documentsWithFavorites.map { it.toApi() },
+                        tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceId).map { it.toApi() },
+                    )
+                )
+            } catch (e: Exception) {
+                logger.error(
+                    "Error loading folder contents preview - folderId: $folderId, workspaceId: $workspaceId",
+                    e
+                )
                 call.respond(
                     status = HttpStatusCode.InternalServerError,
                     message = "${e.message}"
@@ -273,7 +374,8 @@ fun Routing.documentsRoute(
                     title = request.title,
                     workspaceId = workspaceId,
                     icon = request.icon?.toModel(),
-                    writeopiaDb = writeopiaDb
+                    writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService
                 )
 
                 call.respond(
@@ -306,7 +408,8 @@ fun Routing.documentsRoute(
                     title = request.title,
                     icon = icon,
                     favorite = request.favorite,
-                    writeopiaDb = writeopiaDb
+                    writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService
                 )
 
                 if (folder != null) {
@@ -347,7 +450,8 @@ fun Routing.documentsRoute(
                         },
                         workspaceId = workspaceId,
                         writeopiaDb,
-                        useAi
+                        useAi,
+                        embeddingService
                     )
 
                     if (addedToHub) {
@@ -390,6 +494,7 @@ fun Routing.documentsRoute(
                     document = documentModel,
                     workspaceId = workspaceId,
                     writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService,
                 )
 
                 call.respond(
@@ -419,6 +524,7 @@ fun Routing.documentsRoute(
                     val addedToHub = DocumentsService.receiveFolders(
                         folderList.map { folder -> folder.toModel() },
                         writeopiaDb,
+                        embeddingService,
                     )
 
                     if (addedToHub) {
@@ -440,6 +546,31 @@ fun Routing.documentsRoute(
                 }
             } catch (e: Exception) {
                 logger.error("Error receiving folders for workspace $workspaceId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<SendDocumentTagsRequest>("/api/docs/workspace/tag") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = request.workspaceId
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val tags = request.tags
+                    .filter { tag -> tag.id.isNotBlank() }
+                    .map { tag -> tag.copy(workspaceId = workspaceId).toModel() }
+
+                DocumentsService.receiveDocumentTags(tags, writeopiaDb)
+
+                logger.info("Received ${tags.size} tags for workspace $workspaceId")
+
+                call.respond(status = HttpStatusCode.OK, message = "Accepted")
+            } catch (e: Exception) {
+                logger.error("Error receiving tags for workspace $workspaceId", e)
                 call.respond(
                     status = HttpStatusCode.InternalServerError,
                     message = "${e.message}"
@@ -493,7 +624,8 @@ fun Routing.documentsRoute(
                     status = HttpStatusCode.OK,
                     message = FolderContentResponse(
                         folders = subfolders.map { it.toApi() },
-                        documents = documentsWithFavorites.map { document -> document.toApi() }
+                        documents = documentsWithFavorites.map { document -> document.toApi() },
+                        tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceId).map { it.toApi() },
                     )
                 )
             } catch (e: Exception) {
@@ -528,17 +660,29 @@ fun Routing.documentsRoute(
                     writeopiaDb
                 )
                 val folders = writeopiaDb.allFoldersByWorkspaceId(workspaceDiff.workspaceId)
+                val tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceDiff.workspaceId)
+
+                // The favorite is per user, not the column of the document (which holds
+                // whatever the last client to send it had): like the folder diff, each
+                // document carries this user's.
+                val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
+                    userId, workspaceId, writeopiaDb
+                ).toSet()
+                val documentsWithFavorites = documents.map { doc ->
+                    doc.copy(favorite = userFavoriteIds.contains(doc.id))
+                }
 
                 logger.info(
-                    "Workspace diff - workspaceId: $workspaceId, returning ${documents.size} documents " +
-                        "and ${folders.size} folders"
+                    "Workspace diff - workspaceId: $workspaceId, returning ${documents.size} documents, " +
+                        "${folders.size} folders and ${tags.size} tags"
                 )
 
                 call.respond(
                     status = HttpStatusCode.OK,
                     message = WorkspaceDiffResponse(
-                        folders.map { it.toApi() },
-                        documents.map { it.toApi() }
+                        folders = folders.map { it.toApi() },
+                        documents = documentsWithFavorites.map { it.toApi() },
+                        tags = tags.map { it.toApi() },
                     )
                 )
             } catch (e: Exception) {
@@ -585,7 +729,7 @@ fun Routing.documentsRoute(
                     return@runIfMember
                 }
 
-                DocumentsService.deleteFolder(folderId, workspaceId, userId, writeopiaDb)
+                DocumentsService.deleteFolder(folderId, workspaceId, userId, writeopiaDb, embeddingService)
 
                 call.respond(
                     status = HttpStatusCode.OK,
@@ -614,7 +758,7 @@ fun Routing.documentsRoute(
                     return@runIfMember
                 }
 
-                DocumentsService.deleteDocuments(request.documentIds, workspaceId, userId, writeopiaDb)
+                DocumentsService.deleteDocuments(request.documentIds, workspaceId, userId, writeopiaDb, embeddingService)
 
                 call.respond(
                     status = HttpStatusCode.OK,
@@ -651,7 +795,8 @@ fun Routing.documentsRoute(
                     request.targetParentId,
                     workspaceId,
                     userId,
-                    writeopiaDb
+                    writeopiaDb,
+                    embeddingService
                 )
 
                 if (moved) {
@@ -692,7 +837,8 @@ fun Routing.documentsRoute(
                     documentIds = request.documentIds,
                     workspaceId = workspaceId,
                     writeopiaDb = writeopiaDb,
-                    useAi = useAi
+                    useAi = useAi,
+                    embeddingService = embeddingService
                 )
 
                 call.respond(
@@ -951,6 +1097,47 @@ fun Routing.documentsRoute(
         }
     }
 
+    // The steps a device deleted, sent before its content so none of them comes back.
+    post<DeleteStoryStepsRequest>("/api/docs/workspace/{workspaceId}/steps/delete") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                DocumentsService.deleteStorySteps(request.tombstones, workspaceId, writeopiaDb, embeddingService)
+                call.respond(status = HttpStatusCode.OK, message = "Accepted")
+            } catch (e: Exception) {
+                logger.error("Error deleting story steps - workspaceId: $workspaceId", e)
+                call.respond(status = HttpStatusCode.InternalServerError, message = "${e.message}")
+            }
+        }
+    }
+
+    // The ids of the steps deleted in the workspace since `since` (epoch milliseconds).
+    get("/api/docs/workspace/{workspaceId}/steps/deleted") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val since = call.request.queryParameters["since"]?.toLongOrNull()
+        if (since == null) {
+            call.respond(status = HttpStatusCode.BadRequest, message = "since must be epoch milliseconds")
+            return@get
+        }
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val serverTimestamp = Clock.System.now().toEpochMilliseconds()
+                val stepIds = DocumentsService.deletedStoryStepIds(workspaceId, since, writeopiaDb)
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = DeletedStoryStepsResponse(stepIds = stepIds, serverTimestamp = serverTimestamp)
+                )
+            } catch (e: Exception) {
+                logger.error("Error loading deleted story steps - workspaceId: $workspaceId", e)
+                call.respond(status = HttpStatusCode.InternalServerError, message = "${e.message}")
+            }
+        }
+    }
+
     post<StoryStepSyncRequest>("/api/docs/workspace/{workspaceId}/document/{documentId}/steps/sync") { request ->
         val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
         val workspaceId = call.pathParameters["workspaceId"] ?: ""
@@ -962,7 +1149,8 @@ fun Routing.documentsRoute(
                     documentId = documentId,
                     workspaceId = workspaceId,
                     request = request,
-                    writeopiaDb = writeopiaDb
+                    writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService
                 )
 
                 call.respond(
@@ -973,6 +1161,72 @@ fun Routing.documentsRoute(
                 call.respond(
                     status = HttpStatusCode.InternalServerError,
                     message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<LinkCardDescriptionRequest>("/api/docs/workspace/{workspaceId}/document/{documentId}/link-card/describe") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            if (genAiService == null) {
+                call.respond(
+                    status = HttpStatusCode.ServiceUnavailable,
+                    message = LinkCardDescriptionResponse(error = "GenAI service is not available")
+                )
+                return@runIfMember
+            }
+
+            try {
+                val result = DocumentsService.describeLinkCard(
+                    documentId = documentId,
+                    workspaceId = workspaceId,
+                    request = request,
+                    describe = { url ->
+                        val (answer, _) = genAiService.generateWithUrlContextAndUsage(
+                            LinkCardDescription.prompt(url)
+                        )
+                        if (answer.error != null) {
+                            logger.warn("Link card description failed for $url: ${answer.error}")
+                        }
+                        answer.response
+                    },
+                    writeopiaDb = writeopiaDb
+                )
+
+                when (result) {
+                    is DocumentsService.LinkCardDescriptionResult.Success -> {
+                        call.respond(
+                            status = HttpStatusCode.OK,
+                            message = LinkCardDescriptionResponse(
+                                storyStep = result.storyStep.toApi(result.position)
+                            )
+                        )
+                    }
+
+                    is DocumentsService.LinkCardDescriptionResult.InvalidRequest -> {
+                        call.respond(
+                            status = HttpStatusCode.BadRequest,
+                            message = LinkCardDescriptionResponse(error = result.message)
+                        )
+                    }
+
+                    is DocumentsService.LinkCardDescriptionResult.Error -> {
+                        logger.error("Link card description failed in document $documentId: ${result.message}")
+                        call.respond(
+                            status = HttpStatusCode.BadGateway,
+                            message = LinkCardDescriptionResponse(error = "Failed to describe the link")
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                logger.error("Error describing a link card in document $documentId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = LinkCardDescriptionResponse(error = "An unexpected error occurred")
                 )
             }
         }
@@ -1038,7 +1292,8 @@ fun Routing.documentsRoute(
                     request.targetParentId,
                     workspaceId,
                     userId,
-                    writeopiaDb
+                    writeopiaDb,
+                    embeddingService
                 )
 
                 if (moved) {
@@ -1124,3 +1379,8 @@ fun Routing.documentsRoute(
         }
     }
 }
+
+/** Story steps per document in the folder contents preview, unless the request asks otherwise. */
+private const val DEFAULT_PREVIEW_STEPS = 7
+
+private const val MAX_PREVIEW_STEPS = 100

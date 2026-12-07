@@ -6,6 +6,8 @@ import io.writeopia.sdk.model.document.DocumentInfo
 import io.writeopia.sdk.model.document.info
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.models.story.StoryStep
+import io.writeopia.sdk.models.document.PendingFavorite
+import io.writeopia.sdk.models.story.StoryStepTombstone
 import io.writeopia.sdk.search.DocumentSearch
 import io.writeopia.sdk.repository.DocumentRepository
 import io.writeopia.sdk.models.sorting.OrderBy
@@ -13,6 +15,8 @@ import io.writeopia.sdk.persistence.sqldelight.dao.DocumentSqlDao
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -21,6 +25,10 @@ class SqlDelightDocumentRepository(
 ) : DocumentRepository, DocumentSearch by documentSqlDao {
 
     private val _documentByParentState = MutableStateFlow<Map<String, List<Document>>>(emptyMap())
+
+    // Bumped on every refresh: the favorites are read again on each change, since they can be
+    // anywhere in the workspace and not only under the listened parents.
+    private val _refreshCount = MutableStateFlow(0)
 
     override suspend fun loadDocumentsForFolder(
         folderId: String,
@@ -52,6 +60,11 @@ class SqlDelightDocumentRepository(
 
         return _documentByParentState
     }
+
+    override suspend fun listenForFavoriteDocuments(workspaceId: String): Flow<List<Document>> =
+        _refreshCount.map {
+            documentSqlDao.loadFavDocumentsWithContentByUserId(OrderBy.UPDATE.type, workspaceId)
+        }
 
     override suspend fun listenForDocumentInfoById(id: String): Flow<DocumentInfo?> {
         val document = documentSqlDao.loadDocumentById(id)
@@ -120,16 +133,38 @@ class SqlDelightDocumentRepository(
         refreshDocuments()
     }
 
-    override suspend fun saveStoryStep(storyStep: StoryStep, position: Double, documentId: String) {
+    override suspend fun saveStoryStep(storyStep: StoryStep, position: String, documentId: String) {
         documentSqlDao.insertStoryStep(storyStep, position, documentId)
     }
 
-    override suspend fun saveStorySteps(steps: List<Pair<Double, StoryStep>>, documentId: String) {
+    override suspend fun saveStorySteps(steps: List<Pair<String, StoryStep>>, documentId: String) {
         documentSqlDao.insertStorySteps(steps, documentId)
     }
 
     override suspend fun deleteStoryStep(storyStepId: String, documentId: String) {
-        documentSqlDao.deleteStoryStepById(storyStepId)
+        documentSqlDao.deleteStoryStep(storyStepId, documentId, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun loadStoryStepTombstones(workspaceId: String): List<StoryStepTombstone> =
+        documentSqlDao.loadStoryStepTombstones(workspaceId)
+
+    override suspend fun deleteStoryStepTombstones(stepIds: Collection<String>) {
+        documentSqlDao.deleteStoryStepTombstones(stepIds)
+    }
+
+    override suspend fun loadPendingFavorites(workspaceId: String): List<PendingFavorite> =
+        documentSqlDao.loadPendingFavorites(workspaceId)
+
+    override suspend fun savePendingFavorites(changes: Collection<PendingFavorite>) {
+        documentSqlDao.savePendingFavorites(changes)
+    }
+
+    override suspend fun deletePendingFavorite(change: PendingFavorite) {
+        documentSqlDao.deletePendingFavorite(change)
+    }
+
+    override suspend fun deleteStoryStepsByIds(stepIds: Collection<String>, workspaceId: String) {
+        documentSqlDao.deleteStoryStepsByIds(stepIds, workspaceId)
     }
 
     override suspend fun updateStoryStepUrl(url: String, id: String) {
@@ -189,7 +224,7 @@ class SqlDelightDocumentRepository(
 
     override suspend fun updateStoryStep(
         storyStep: StoryStep,
-        position: Double,
+        position: String,
         documentId: String
     ) {
         TODO("Not yet implemented")
@@ -205,6 +240,7 @@ class SqlDelightDocumentRepository(
             val (parentId, workspaceId) = key.split(":", limit = 2)
             documentSqlDao.loadDocumentByParentId(parentId, workspaceId)
         }
+        _refreshCount.update { count -> count + 1 }
     }
 
     override suspend fun queryUnsyncedImagesSteps(): List<StoryStep> =

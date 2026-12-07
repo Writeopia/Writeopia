@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import WrStorage
 
 /// Abstraction over `URLSession` so the client can be tested without the network.
@@ -123,6 +124,17 @@ public final class APIClient {
         _ = try await send(method, path, query: [], body: body, authenticated: authenticated)
     }
 
+    /// Sends an unauthenticated request and returns the body with its status, an error status
+    /// included: for answers whose error bodies carry data (the 422 of a first Google sign-in).
+    public func sendReturningStatus<Body: Encodable>(
+        _ method: Method,
+        _ path: String,
+        body: Body
+    ) async throws -> (data: Data, status: Int) {
+        let request = try makeRequest(method, path, query: [], body: body, authenticated: false)
+        return try await execute(request)
+    }
+
     /// Sends a raw body (e.g. multipart form data) and returns the response body. An expired
     /// session is refreshed once, like the JSON calls.
     public func upload(_ path: String, body: Data, contentType: String) async throws -> Data {
@@ -240,9 +252,39 @@ public final class APIClient {
         return request
     }
 
+    /// Every request and its outcome, for Console.app or `log stream`:
+    /// `log stream --predicate 'subsystem == "io.writeopia.WriteopiaNative"' --level debug`
+    static let logger = Logger(subsystem: "io.writeopia.WriteopiaNative", category: "network")
+
     private func execute(_ request: URLRequest) async throws -> (Data, Int) {
-        let (data, response) = try await transport.data(for: request)
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        let method = request.httpMethod ?? "?"
+        let url = request.url?.absoluteString ?? "?"
+        Self.logger.debug("→ \(method, privacy: .public) \(url, privacy: .public)")
+        do {
+            let (data, response) = try await transport.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(status) {
+                Self.logger.debug("← \(status) \(method, privacy: .public) \(url, privacy: .public) (\(data.count) bytes)")
+            } else {
+                let body = Self.loggedErrorBody(data, for: request.url)
+                Self.logger.error("← \(status) \(method, privacy: .public) \(url, privacy: .public): \(body, privacy: .public)")
+            }
+            return (data, status)
+        } catch {
+            Self.logger.error("✕ \(method, privacy: .public) \(url, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
+    }
+
+    static func isAuthPath(_ url: URL?) -> Bool {
+        url?.path().contains("/api/auth/") ?? false
+    }
+
+    /// What the log shows of an error body. Those of the auth service can carry credentials (the
+    /// Google ID token of a first sign-in): only their size is logged. The caller still gets the
+    /// whole body.
+    static func loggedErrorBody(_ data: Data, for url: URL?) -> String {
+        isAuthPath(url) ? "<\(data.count) bytes, not logged>" : String(decoding: data.prefix(2000), as: UTF8.self)
     }
 
     private func validate(_ data: Data, status: Int) throws -> Data {
@@ -253,6 +295,8 @@ public final class APIClient {
         case 403: throw APIError.forbidden(Self.serverMessage(data))
         case 404: throw APIError.notFound
         case 409: throw APIError.conflict(Self.serverMessage(data))
+        // The request was fine but what it carried could not be worked with (a drawing with no equation).
+        case 422: throw APIError.badRequest(Self.serverMessage(data))
         case 429: throw APIError.quotaExceeded
         default: throw APIError.unexpectedStatus(status)
         }
@@ -265,9 +309,7 @@ public final class APIClient {
         do {
             return try Self.decoder.decode(Response.self, from: data)
         } catch {
-            #if DEBUG
-            print("Decoding \(Response.self) failed: \(error)")
-            #endif
+            Self.logger.error("Decoding \(String(describing: Response.self), privacy: .public) failed: \(String(describing: error), privacy: .public)")
             throw APIError.decoding
         }
     }

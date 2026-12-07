@@ -24,6 +24,9 @@ class SqlDelightDaoInjector(
                     documentEntityQueries,
                     storyStepEntityQueries,
                     commentEntityQueries,
+                    documentTagLinkEntityQueries,
+                    storyStepTombstoneEntityQueries,
+                    pendingFavoriteEntityQueries,
                 )
 
                 documentSqlDao

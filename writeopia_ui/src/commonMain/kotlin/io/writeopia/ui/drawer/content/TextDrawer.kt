@@ -60,6 +60,7 @@ import io.writeopia.ui.model.EmptyErase
 import io.writeopia.ui.model.TextInput
 import io.writeopia.ui.spellcheck.SpellChecker
 import io.writeopia.ui.spellcheck.SpellCheckVisualTransformation
+import io.writeopia.ui.utils.AboveAnchorPositionProvider
 import io.writeopia.ui.utils.Spans
 import io.writeopia.ui.utils.defaultTextStyle
 import kotlinx.coroutines.delay
@@ -78,16 +79,16 @@ class TextDrawer(
     private val modifier: Modifier = Modifier,
     private val isDarkTheme: Boolean,
     private val aiExplanation: String,
-    private val onKeyEvent: (KeyEvent, TextFieldValue, StoryStep, Double, EmptyErase, Int, EndOfText) -> Boolean =
+    private val onKeyEvent: (KeyEvent, TextFieldValue, StoryStep, String, EmptyErase, Int, EndOfText) -> Boolean =
         { _, _, _, _, _, _, _ -> false },
     private val textStyle: @Composable (StoryStep) -> TextStyle = { defaultTextStyle(it) },
-    private val onTextEdit: (TextInput, Double, Boolean) -> Unit = { _, _, _ -> },
+    private val onTextEdit: (TextInput, String, Boolean) -> Unit = { _, _, _ -> },
     private val lineBreakByContent: Boolean = true,
     private val enabled: Boolean = true,
     private val emptyErase: EmptyErase = EmptyErase.CHANGE_TYPE,
-    override var onFocusChanged: (Double, FocusState) -> Unit = { _, _ -> },
+    override var onFocusChanged: (String, FocusState) -> Unit = { _, _ -> },
     private val selectionState: StateFlow<Boolean>,
-    private val onSelectionLister: (Double) -> Unit,
+    private val onSelectionLister: (String) -> Unit,
     private val textToolbox: @Composable (Boolean) -> Unit = {},
     private val slashCommands: List<SlashCommand> = defaultSlashCommands,
     private val slashCommandsEnabled: Boolean = true,
@@ -127,6 +128,10 @@ class TextDrawer(
         var textLayoutResult by remember {
             mutableStateOf<TextLayoutResult?>(null)
         }
+
+        // The field keeps its selection after the focus moves to another step, so the link
+        // popup must look at the focus too, not only at where the cursor was left.
+        var isFocused by remember { mutableStateOf(false) }
 
         // Spell checking state
         var misspelledRanges by remember { mutableStateOf<List<IntRange>>(emptyList()) }
@@ -173,12 +178,16 @@ class TextDrawer(
 
         val selectedLink by remember {
             derivedStateOf {
-                spans
-                    .filter { spanInfo -> spanInfo.span == Span.LINK }
-                    .firstOrNull { (start, end, _, _) ->
-                        selection.start in start..end
-                    }
-                    ?.extra
+                if (!isFocused) {
+                    null
+                } else {
+                    spans
+                        .filter { spanInfo -> spanInfo.span == Span.LINK }
+                        .firstOrNull { (start, end, _, _) ->
+                            selection.start in start..end
+                        }
+                        ?.extra
+                }
             }
         }
 
@@ -244,6 +253,7 @@ class TextDrawer(
                             )
                         }
                         .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
                             onFocusChanged(drawInfo.position, focusState)
                         }
                         .testTag("MessageDrawer_${drawInfo.position}")
@@ -376,7 +386,7 @@ class TextDrawer(
             textToolbox(hasSelection)
 
             if (selectedLink != null) {
-                Popup(offset = IntOffset(0, -20)) {
+                Popup(popupPositionProvider = AboveAnchorPositionProvider) {
                     LinkHandler(selectedLink ?: "")
                 }
             }
@@ -413,9 +423,9 @@ private fun SlashCommandPopup(
     inputText: TextFieldValue,
     slashStartPosition: Int,
     spans: Set<SpanInfo>,
-    position: Double,
+    position: String,
     lineBreakByContent: Boolean,
-    onTextEdit: (TextInput, Double, Boolean) -> Unit,
+    onTextEdit: (TextInput, String, Boolean) -> Unit,
     onInputTextChange: (TextFieldValue) -> Unit,
     onDismiss: () -> Unit
 ) {

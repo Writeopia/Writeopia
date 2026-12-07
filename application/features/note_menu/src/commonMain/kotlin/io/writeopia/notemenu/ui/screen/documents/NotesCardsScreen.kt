@@ -1,9 +1,22 @@
 package io.writeopia.notemenu.ui.screen.documents
 
+import io.writeopia.commonui.tabs.LocalOpenInNewTab
+import io.writeopia.commonui.tabs.OpenInNewTabMenu
+import io.writeopia.commonui.tabs.openInNewTabGestures
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,8 +40,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -62,6 +78,7 @@ import io.writeopia.commonui.buttons.CommonButton
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.core.configuration.models.NotesArrangement
 import io.writeopia.notemenu.ui.dto.NotesUi
+import io.writeopia.notemenu.ui.screen.FolderSharedKeys
 import io.writeopia.notemenu.utils.minimalNoteCardWidth
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.model.draganddrop.DropInfo
@@ -69,15 +86,18 @@ import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.ui.components.AutoScrollLazyVerticalGrid
+import io.writeopia.ui.utils.depthIndent
 import io.writeopia.ui.components.AutoScrollLazyVerticalStaggeredGrid
 import io.writeopia.ui.components.SwipeBox
 import io.writeopia.ui.components.multiselection.SelectableByDrag
 import io.writeopia.ui.draganddrop.target.DragCardTarget
 import io.writeopia.ui.draganddrop.target.DropTarget
+import io.writeopia.ui.draganddrop.target.draggedData
 import io.writeopia.ui.drawer.StoryStepDrawer
 import io.writeopia.ui.drawer.preview.AiAnswerPreviewDrawer
 import io.writeopia.ui.drawer.preview.CheckItemPreviewDrawer
 import io.writeopia.ui.drawer.preview.DocumentLinkPreviewDrawer
+import io.writeopia.ui.drawer.preview.LinkCardPreviewDrawer
 import io.writeopia.ui.drawer.preview.HeaderPreviewDrawer
 import io.writeopia.ui.drawer.preview.ImagePreviewDrawer
 import io.writeopia.ui.drawer.preview.TextPreviewDrawer
@@ -86,13 +106,38 @@ import io.writeopia.ui.drawer.preview.VideoPreviewDrawer
 import io.writeopia.ui.model.DrawInfo
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
+import io.writeopia.common.utils.date.formatRelativeTime
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
 const val DOCUMENT_ITEM_TEST_TAG = "DocumentItem_"
 const val ADD_NOTE_TEST_TAG = "addNote"
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+/**
+ * Lets the list scroll past its last item, so it is not stuck at the bottom edge of the screen,
+ * and starts it [top] lower and ends it [bottom] higher, clear of the bars drawn over it.
+ */
+private fun notesContentPadding(top: Dp = 0.dp, bottom: Dp = 0.dp) =
+    PaddingValues(
+        start = NOTES_SIDE_PADDING,
+        top = 12.dp + top,
+        end = NOTES_SIDE_PADDING,
+        bottom = 240.dp + bottom
+    )
+
+private val NOTES_SIDE_PADDING = 12.dp
+
+/** The header of the lists spans the whole width, out of their side padding. */
+private fun Modifier.bleedOutOfNotesPadding(): Modifier = layout { measurable, constraints ->
+    val bleed = NOTES_SIDE_PADDING.roundToPx()
+    val width = constraints.maxWidth + bleed * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+
+    layout(constraints.maxWidth, placeable.height) {
+        placeable.place(-bleed, 0)
+    }
+}
+
 @Composable
 fun NotesCardsScreen(
     isDarkTheme: Boolean,
@@ -112,15 +157,61 @@ fun NotesCardsScreen(
     hideShowMenu: () -> Unit,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
+    /** Only true in the root folder: inside a folder or a tag, the new note button is enough. */
+    showTapToStart: Boolean = true,
+    /** Shown instead of the tap to start button when the screen is empty and it is hidden. */
+    emptyMessage: String = "",
+    /** Shows a button to create a note below [emptyMessage]. */
+    showCreateNoteWhenEmpty: Boolean = false,
+    /**
+     * Space at the start of what scrolls, for a top bar drawn over the notes: they scroll under
+     * it instead of being cut at its edge.
+     */
+    contentTopPadding: Dp = 0.dp,
+    /** Space at the end of what scrolls, for the bars drawn over the bottom of the notes. */
+    contentBottomPadding: Dp = 0.dp,
+    /** Shown above the notes, full width, and scrolled with them. */
+    header: (@Composable () -> Unit)? = null,
+    /** A published presentation was clicked: its id and its public link. */
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** Why the last unpublish failed, shown until dismissed. */
+    presentationError: String? = null,
+    onDismissPresentationError: () -> Unit = {},
 ) {
+    val contentPadding = notesContentPadding(contentTopPadding, contentBottomPadding)
+
+    if (presentationError != null) {
+        AlertDialog(
+            onDismissRequest = onDismissPresentationError,
+            title = { Text("Could not unpublish the presentation") },
+            text = { Text(presentationError) },
+            confirmButton = { TextButton(onClick = onDismissPresentationError) { Text("OK") } }
+        )
+    }
+
     when (documents) {
         is ResultData.Complete -> {
             sharedTransitionScope.run {
-                Column(modifier = modifier) {
-                    val isEmpty = documents.data.documentUiList.isEmpty()
+                val isEmpty = documents.data.documentUiList.isEmpty()
+                // An empty screen doesn't scroll: the header and the message start below the bar.
+                val columnModifier = if (isEmpty) {
+                    modifier.padding(top = contentTopPadding, bottom = contentBottomPadding)
+                } else {
+                    modifier
+                }
 
-                    if (isEmpty) {
-                        TapToStartButton(isEmpty, animatedVisibilityScope, newNote)
+                Column(modifier = columnModifier) {
+                    if (isEmpty) header?.invoke()
+
+                    if (isEmpty && !showTapToStart) {
+                        EmptyMessage(
+                            message = emptyMessage,
+                            newNote = newNote.takeIf { showCreateNoteWhenEmpty }
+                        )
+                    } else if (isEmpty) {
+                        TapToStartButton(isEmpty, newNote)
                     } else {
                         val notesUi: NotesUi = documents.data
 
@@ -145,6 +236,12 @@ fun NotesCardsScreen(
                                     newNote = newNote,
                                     editFolder = editFolder,
                                     modifier = listModifier,
+                                    showTapToStart = showTapToStart,
+                                    contentPadding = contentPadding,
+                                    header = header,
+                                    onPresentationClick = onPresentationClick,
+                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onEditPresentation = onEditPresentation,
                                 )
                             }
 
@@ -164,6 +261,12 @@ fun NotesCardsScreen(
                                     newNote = newNote,
                                     editFolder = editFolder,
                                     modifier = listModifier,
+                                    showTapToStart = showTapToStart,
+                                    contentPadding = contentPadding,
+                                    header = header,
+                                    onPresentationClick = onPresentationClick,
+                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onEditPresentation = onEditPresentation,
                                 )
                             }
 
@@ -182,6 +285,12 @@ fun NotesCardsScreen(
                                     newNote = newNote,
                                     editFolder = editFolder,
                                     modifier = listModifier,
+                                    showTapToStart = showTapToStart,
+                                    contentPadding = contentPadding,
+                                    header = header,
+                                    onPresentationClick = onPresentationClick,
+                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onEditPresentation = onEditPresentation,
                                 )
                             }
                         }
@@ -195,18 +304,25 @@ fun NotesCardsScreen(
                 documents.exception?.printStackTrace()
             }
 
-            Box(modifier = modifier.fillMaxSize()) {
-                Text(
-                    modifier = Modifier.align(Alignment.Center),
-                    // stringResource(R.string.error_loading_notes)
-                    text = "Error!!"
-                )
+            // The header stays, so the folders above can still be reached.
+            Column(modifier = modifier.fillMaxSize().padding(top = contentTopPadding)) {
+                header?.invoke()
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        modifier = Modifier.align(Alignment.Center),
+                        // stringResource(R.string.error_loading_notes)
+                        text = "Error!!"
+                    )
+                }
             }
         }
 
+        // Only the header is shown while the items load, as the screen is often still in its
+        // transition.
         is ResultData.Loading, is ResultData.Idle, is ResultData.InProgress -> {
-            Box(modifier = modifier.fillMaxSize()) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            Column(modifier = modifier.fillMaxSize().padding(top = contentTopPadding)) {
+                header?.invoke()
             }
         }
     }
@@ -266,7 +382,6 @@ fun NotesCardsScreen(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun LazyStaggeredGridNotes(
     isDarkTheme: Boolean,
@@ -279,11 +394,16 @@ private fun LazyStaggeredGridNotes(
     moveRequest: (MenuItemUi, String) -> Unit,
     folderClick: (String) -> Unit,
     changeIcon: (String, String, Int, IconChange) -> Unit,
-    contentPadding: PaddingValues = PaddingValues(12.dp),
+    contentPadding: PaddingValues = notesContentPadding(),
+    header: (@Composable () -> Unit)? = null,
     onDragIconClick: (String) -> Unit,
     newNote: () -> Unit,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showTapToStart: Boolean = true,
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
 ) {
     val spacing = 6.dp
 
@@ -294,11 +414,16 @@ private fun LazyStaggeredGridNotes(
         verticalItemSpacing = spacing,
         contentPadding = contentPadding,
         content = {
-            item(span = StaggeredGridItemSpan.FullLine) {
-                sharedTransitionScope.run {
+            if (header != null) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Box(modifier = Modifier.bleedOutOfNotesPadding()) { header() }
+                }
+            }
+
+            if (showTapToStart) {
+                item(span = StaggeredGridItemSpan.FullLine) {
                     TapToStartButton(
                         isEmpty = false,
-                        animatedVisibilityScope = animatedVisibilityScope,
                         newNote = newNote,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -326,6 +451,19 @@ private fun LazyStaggeredGridNotes(
                         )
                     }
 
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onEdit = onEditPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+
                     is MenuItemUi.FolderUi -> {
                         FolderItem(
                             menuItem,
@@ -349,7 +487,6 @@ private fun LazyStaggeredGridNotes(
     )
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun LazyGridNotes(
     isDarkTheme: Boolean,
@@ -362,11 +499,16 @@ private fun LazyGridNotes(
     moveRequest: (MenuItemUi, String) -> Unit,
     selectionListener: (String, Boolean) -> Unit,
     changeIcon: (String, String, Int, IconChange) -> Unit,
-    contentPadding: PaddingValues = PaddingValues(12.dp),
+    contentPadding: PaddingValues = notesContentPadding(),
+    header: (@Composable () -> Unit)? = null,
     onDragIconClick: (String) -> Unit,
     newNote: () -> Unit,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
+    showTapToStart: Boolean = true,
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
 ) {
     val spacing = Arrangement.spacedBy(6.dp)
 
@@ -377,11 +519,16 @@ private fun LazyGridNotes(
         verticalArrangement = spacing,
         contentPadding = contentPadding,
         content = {
-            item(span = { GridItemSpan(this.maxLineSpan) }) {
-                sharedTransitionScope.run {
+            if (header != null) {
+                item(span = { GridItemSpan(this.maxLineSpan) }) {
+                    Box(modifier = Modifier.bleedOutOfNotesPadding()) { header() }
+                }
+            }
+
+            if (showTapToStart) {
+                item(span = { GridItemSpan(this.maxLineSpan) }) {
                     TapToStartButton(
                         isEmpty = false,
-                        animatedVisibilityScope = animatedVisibilityScope,
                         newNote = newNote,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -400,10 +547,25 @@ private fun LazyGridNotes(
                             animatedVisibilityScope = animatedVisibilityScope,
                             onDocumentClick,
                             selectionListener,
-                            previewDrawers(isDarkTheme),
+                            previewDrawers(isDarkTheme, imageMaxHeight = GRID_CARD_IMAGE_MAX_HEIGHT),
                             position = i,
                             { onDragIconClick(menuItem.documentId) },
-                            modifier = Modifier.animateItem()
+                            // Fixed height, like the grid cards of the native apps: a long
+                            // document is clipped instead of stretching its card (and its row).
+                            modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT)
+                        )
+                    }
+
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onEdit = onEditPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
                         )
                     }
 
@@ -421,6 +583,7 @@ private fun LazyGridNotes(
                             position = i,
                             editFolder = editFolder,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
                         )
                     }
                 }
@@ -429,7 +592,6 @@ private fun LazyGridNotes(
     )
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun LazyColumnNotes(
     isDarkTheme: Boolean,
@@ -441,22 +603,32 @@ private fun LazyColumnNotes(
     selectionListener: (String, Boolean) -> Unit,
     moveRequest: (MenuItemUi, String) -> Unit,
     changeIcon: (String, String, Int, IconChange) -> Unit,
-    contentPadding: PaddingValues = PaddingValues(12.dp),
+    contentPadding: PaddingValues = notesContentPadding(),
+    header: (@Composable () -> Unit)? = null,
     onDragIconClick: (String) -> Unit,
     newNote: () -> Unit,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
+    showTapToStart: Boolean = true,
+    onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    onUnpublishPresentation: (String) -> Unit = {},
+    onEditPresentation: (String, String) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = contentPadding,
         content = {
-            item {
-                sharedTransitionScope.run {
+            if (header != null) {
+                item {
+                    Box(modifier = Modifier.bleedOutOfNotesPadding()) { header() }
+                }
+            }
+
+            if (showTapToStart) {
+                item {
                     TapToStartButton(
                         isEmpty = false,
-                        animatedVisibilityScope = animatedVisibilityScope,
                         newNote = newNote,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -482,6 +654,19 @@ private fun LazyColumnNotes(
                         )
                     }
 
+                    is MenuItemUi.PresentationUi -> {
+                        PresentationItem(
+                            presentationUi = menuItem,
+                            selectionListener = selectionListener,
+                            position = i,
+                            onClick = onPresentationClick,
+                            onUnpublish = onUnpublishPresentation,
+                            onEdit = onEditPresentation,
+                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+
                     is MenuItemUi.FolderUi -> {
                         FolderItem(
                             menuItem,
@@ -504,7 +689,6 @@ private fun LazyColumnNotes(
     )
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun FolderItem(
     folderUi: MenuItemUi.FolderUi,
@@ -519,15 +703,33 @@ private fun FolderItem(
     modifier: Modifier = Modifier,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
 ) {
-//    sharedTransitionScope.run {
-    Box(
-        shadowModifier()
-//                .sharedBounds(
-//                rememberSharedContentState(key = "folderTransition${folderUi.documentId}"),
-//                animatedVisibilityScope = animatedVisibilityScope,
-//                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds
-//            )
-    ) {
+    val folderId = folderUi.documentId
+    val openInNewTab = LocalOpenInNewTab.current?.let { open -> { open(folderId, folderUi.title, true) } }
+    var showTabMenu by remember { mutableStateOf(false) }
+
+    // The card grows into the folder screen and the title flies into its toolbar.
+    val cardModifier = with(sharedTransitionScope) {
+        Modifier.padding(2.dp).sharedBounds(
+            rememberSharedContentState(key = FolderSharedKeys.card(folderId)),
+            animatedVisibilityScope = animatedVisibilityScope,
+            resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds
+        )
+    }
+    val titleModifier = with(sharedTransitionScope) {
+        Modifier.sharedBounds(
+            rememberSharedContentState(key = FolderSharedKeys.title(folderId)),
+            animatedVisibilityScope = animatedVisibilityScope
+        )
+    }
+
+    // Folders are selected by the drag box too, like the documents.
+    SelectableByDrag(cardModifier) { isInsideDrag ->
+        if (isInsideDrag != null) {
+            LaunchedEffect(isInsideDrag) {
+                selectionListener(folderUi.documentId, isInsideDrag)
+            }
+        }
+
         DropTarget { inBound, data ->
             val menuItemUI = data?.info as? MenuItemUi
             if (inBound && menuItemUI != null) {
@@ -536,20 +738,38 @@ private fun FolderItem(
                 }
             }
 
-            val bgColor =
-                when {
-                    inBound && menuItemUI?.id != folderUi.id -> WriteopiaTheme.colorScheme.highlight
-                    folderUi.selected -> WriteopiaTheme.colorScheme.selectedBg
+            // A card held over the folder, other than the folder itself, is about to be moved into it.
+            val hoveringItem = draggedData()?.info as? MenuItemUi
+            val isDropTarget = inBound && hoveringItem != null && hoveringItem.id != folderUi.id
+
+            // Like the folder cards of the native apps: an accent border and tint, and the icon
+            // crossfading into the move icon.
+            val accent = WriteopiaTheme.colorScheme.accentForeground
+            val borderColor by animateColorAsState(
+                targetValue = if (isDropTarget) accent else accent.copy(alpha = 0F),
+                label = "folderDropBorder"
+            )
+
+            val bgColor by animateColorAsState(
+                targetValue = when {
+                    isDropTarget -> accent.copy(alpha = 0.15F)
+                        .compositeOver(WriteopiaTheme.colorScheme.cardBg)
+
                     else -> WriteopiaTheme.colorScheme.cardBg
-                }
+                },
+                label = "folderDropBackground"
+            )
 
             val textColor = WriteopiaTheme.colorScheme.textLight
 
             SwipeBox(
                 modifier = modifier
                     .fillMaxWidth()
-                    .background(WriteopiaTheme.colorScheme.cardPlaceHolderBackground)
                     .clip(MaterialTheme.shapes.large)
+                    .background(WriteopiaTheme.colorScheme.cardBg)
+                    .cardBorder(folderUi.selected)
+                    .border(width = 2.dp, color = borderColor, shape = MaterialTheme.shapes.large)
+                    .openInNewTabGestures(openInNewTab, onContextMenu = { showTabMenu = true })
                     .clickable {
                         folderClick(folderUi.documentId)
                     },
@@ -560,14 +780,23 @@ private fun FolderItem(
                 cornersShape = MaterialTheme.shapes.large,
                 defaultColor = WriteopiaTheme.colorScheme.cardBg,
                 activeColor = bgColor,
-                activeBorderColor = MaterialTheme.colorScheme.primary
+                activeBorderColor = WriteopiaTheme.colorScheme.accentForeground
             ) {
+                if (openInNewTab != null) {
+                    OpenInNewTabMenu(
+                        expanded = showTabMenu,
+                        onDismissRequest = { showTabMenu = false },
+                        onOpenInNewTab = openInNewTab
+                    )
+                }
+
                 DragCardTarget(
-                    modifier = modifier.clip(MaterialTheme.shapes.large),
-                    position = position.toDouble(),
-                    dataToDrop = DropInfo(folderUi, position.toDouble()),
+                    modifier = Modifier.clip(MaterialTheme.shapes.large),
+                    position = Rank.at(position),
+                    dataToDrop = DropInfo(folderUi, Rank.at(position)),
                     iconTintOnHover = MaterialTheme.colorScheme.onBackground,
                     onIconClick = onDragIconClick,
+                    dragOnLongPress = true,
                 ) {
                     Column(
                         modifier = Modifier
@@ -579,20 +808,30 @@ private fun FolderItem(
                     ) {
                         var showIconsOptions by remember { mutableStateOf(false) }
                         val tint = folderUi.icon?.tint?.let(::Color)
-                            ?: MaterialTheme.colorScheme.primary
+                            ?: WriteopiaTheme.colorScheme.accentForeground
 
-                        Icon(
+                        Crossfade(
+                            targetState = if (isDropTarget) {
+                                WrIcons.moveToFolder
+                            } else {
+                                folderUi.icon?.label?.let(WrIcons::fromName) ?: folder
+                            },
                             modifier = Modifier
                                 .padding(6.dp)
                                 .clip(MaterialTheme.shapes.large)
                                 .clickable { showIconsOptions = !showIconsOptions }
                                 .size(56.dp)
                                 .padding(6.dp),
-                            imageVector = folderUi.icon?.label?.let(WrIcons::fromName)
-                                ?: folder,
-                            contentDescription = "Folder",
-                            tint = tint
-                        )
+                            animationSpec = tween(200),
+                            label = "folderDropIcon"
+                        ) { icon ->
+                            Icon(
+                                modifier = Modifier.fillMaxSize(),
+                                imageVector = icon,
+                                contentDescription = "Folder",
+                                tint = tint
+                            )
+                        }
 
                         DropdownMenu(
                             expanded = showIconsOptions,
@@ -600,6 +839,8 @@ private fun FolderItem(
                             modifier = Modifier.background(WriteopiaTheme.colorScheme.cardBg),
                         ) {
                             IconsPicker(
+                                initialIconName = folderUi.icon?.label,
+                                initialTint = folderUi.icon?.tint,
                                 iconSelect = { icon, tint ->
                                     changeIcon(
                                         folderUi.id,
@@ -610,8 +851,10 @@ private fun FolderItem(
                             )
                         }
 
+                        Spacer(modifier = Modifier.height(6.dp))
+
                         Text(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp).then(titleModifier),
                             text = folderUi.title,
                             color = textColor,
                             fontWeight = FontWeight.Bold,
@@ -622,7 +865,7 @@ private fun FolderItem(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = "${folderUi.itemsCount} items",
+                            text = formatRelativeTime(folderUi.lastUpdatedAt),
                             color = textColor,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -662,7 +905,6 @@ private fun FolderItem(
 //    }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun DocumentItem(
     documentUi: MenuItemUi.DocumentUi,
@@ -677,16 +919,17 @@ private fun DocumentItem(
 ) {
     val titleFallback = "untitled"
 //        stringResource(R.string.untitled)
-
-    val backgroundColor = if (documentUi.selected) {
-        WriteopiaTheme.colorScheme.selectedBg
-    } else {
-        WriteopiaTheme.colorScheme.cardBg
+    val openInNewTab = LocalOpenInNewTab.current?.let { open ->
+        { open(documentUi.documentId, documentUi.title, false) }
     }
+    var showTabMenu by remember { mutableStateOf(false) }
+
+    // Selection is shown by the border, the background stays the same.
+    val backgroundColor = WriteopiaTheme.colorScheme.cardBg
 
     sharedTransitionScope.run {
         SelectableByDrag(
-            shadowModifier().sharedBounds(
+            Modifier.padding(2.dp).sharedBounds(
                 rememberSharedContentState(key = "noteInit${documentUi.documentId}"),
                 animatedVisibilityScope = animatedVisibilityScope,
                 resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds
@@ -702,7 +945,9 @@ private fun DocumentItem(
                 modifier = modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.large)
-                    .background(WriteopiaTheme.colorScheme.cardPlaceHolderBackground)
+                    .background(WriteopiaTheme.colorScheme.cardBg)
+                    .cardBorder(documentUi.selected)
+                    .openInNewTabGestures(openInNewTab, onContextMenu = { showTabMenu = true })
                     .clickable {
                         documentClick(
                             documentUi.documentId,
@@ -720,11 +965,20 @@ private fun DocumentItem(
                 defaultColor = WriteopiaTheme.colorScheme.cardBg,
                 activeColor = backgroundColor
             ) {
+                if (openInNewTab != null) {
+                    OpenInNewTabMenu(
+                        expanded = showTabMenu,
+                        onDismissRequest = { showTabMenu = false },
+                        onOpenInNewTab = openInNewTab
+                    )
+                }
+
                 DragCardTarget(
-                    position = position.toDouble(),
-                    dataToDrop = DropInfo(documentUi, position.toDouble()),
+                    position = Rank.at(position),
+                    dataToDrop = DropInfo(documentUi, Rank.at(position)),
                     iconTintOnHover = MaterialTheme.colorScheme.onBackground,
-                    onIconClick = onDragIconClick
+                    onIconClick = onDragIconClick,
+                    dragOnLongPress = true
                 ) {
                     Column(
                         modifier = Modifier.background(
@@ -745,15 +999,17 @@ private fun DocumentItem(
                                 }
                             }
 
-                            drawers[storyStep.type.number]?.Step(
-                                step = storyStep,
-                                drawInfo = DrawInfo(
-                                    editable = false,
-                                    position = i.toDouble(),
-                                    selectMode = documentUi.selected,
-                                    extraData = extraData
-                                ),
-                            )
+                            Box(modifier = Modifier.depthIndent(storyStep)) {
+                                drawers[storyStep.type.number]?.Step(
+                                    step = storyStep,
+                                    drawInfo = DrawInfo(
+                                        editable = false,
+                                        position = Rank.at(i),
+                                        selectMode = documentUi.selected,
+                                        extraData = extraData
+                                    ),
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -784,6 +1040,210 @@ private fun DocumentItem(
     }
 }
 
+/**
+ * A presentation Claude Code published, among the documents: selected, dragged into folders and
+ * favorited like a document card, with the same border. A click opens it in the browser (or
+ * selects it, while selecting); the "…" menu copies its link or unpublishes it (its link stops
+ * working for everyone, so it asks first).
+ */
+@Composable
+private fun PresentationItem(
+    presentationUi: MenuItemUi.PresentationUi,
+    selectionListener: (String, Boolean) -> Unit,
+    position: Int,
+    onClick: (String, String) -> Unit,
+    onUnpublish: (String) -> Unit,
+    onEdit: (String, String) -> Unit,
+    onDragIconClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    var showMenu by remember { mutableStateOf(false) }
+    var confirmUnpublish by remember { mutableStateOf(false) }
+    val backgroundColor = WriteopiaTheme.colorScheme.cardBg
+
+    SelectableByDrag(Modifier.padding(2.dp)) { isInsideDrag ->
+        if (isInsideDrag != null) {
+            LaunchedEffect(isInsideDrag) {
+                selectionListener(presentationUi.documentId, isInsideDrag)
+            }
+        }
+
+        SwipeBox(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .background(backgroundColor)
+                .cardBorder(presentationUi.selected)
+                .clickable { onClick(presentationUi.documentId, presentationUi.url) }
+                .semantics { testTag = "$PRESENTATION_ITEM_TEST_TAG${presentationUi.title}" },
+            isOnEditState = presentationUi.selected,
+            swipeListener = { state -> selectionListener(presentationUi.documentId, state) },
+            cornersShape = MaterialTheme.shapes.large,
+            defaultColor = backgroundColor,
+            activeColor = backgroundColor
+        ) {
+            DragCardTarget(
+                position = Rank.at(position),
+                dataToDrop = DropInfo(presentationUi, Rank.at(position)),
+                iconTintOnHover = MaterialTheme.colorScheme.onBackground,
+                onIconClick = onDragIconClick,
+                dragOnLongPress = true
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp).padding(end = 44.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = WrIcons.play,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = presentationUi.title.ifBlank { "Untitled presentation" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Presentation · on the web",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (presentationUi.isFavorite) {
+                        Icon(
+                            imageVector = WrIcons.favorites,
+                            contentDescription = "Favorite",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Box {
+                        Icon(
+                            imageVector = WrIcons.moreHoriz,
+                            contentDescription = "Presentation options",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { showMenu = true }
+                                .padding(4.dp)
+                                .size(20.dp)
+                        )
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Edit") },
+                                onClick = {
+                                    showMenu = false
+                                    onEdit(presentationUi.documentId, presentationUi.title)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Open in the browser") },
+                                onClick = {
+                                    showMenu = false
+                                    uriHandler.openUri(presentationUi.url)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Copy link") },
+                                onClick = {
+                                    showMenu = false
+                                    clipboard.setText(AnnotatedString(presentationUi.url))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Unpublish", color = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMenu = false
+                                    confirmUnpublish = true
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmUnpublish) {
+        AlertDialog(
+            onDismissRequest = { confirmUnpublish = false },
+            title = { Text("Unpublish this presentation?") },
+            text = { Text("The link of \"${presentationUi.title}\" will stop working for everyone who has it.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmUnpublish = false
+                        onUnpublish(presentationUi.documentId)
+                    }
+                ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUnpublish = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun EmptyMessage(message: String, newNote: (() -> Unit)?) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = message,
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        if (newNote != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Filled with the accent color, so it stands out from the screen background.
+            Button(
+                modifier = Modifier.heightIn(min = 44.dp),
+                shape = RoundedCornerShape(10.dp),
+                onClick = newNote
+            ) {
+                Icon(
+                    modifier = Modifier.size(18.dp),
+                    imageVector = WrIcons.add,
+                    contentDescription = null
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(
+                    text = WrStrings.folderScreenCreateNote(),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+    }
+}
+
 @Preview
 @Composable
 private fun NoNotesScreen() {
@@ -801,39 +1261,61 @@ private fun NoNotesScreen() {
 }
 
 @Composable
-private fun previewDrawers(isDarkTheme: Boolean): Map<Int, StoryStepDrawer> {
+private fun previewDrawers(
+    isDarkTheme: Boolean,
+    imageMaxHeight: Dp = 200.dp
+): Map<Int, StoryStepDrawer> {
     val unOrderedListItemPreviewDrawer = UnOrderedListItemPreviewDrawer(isDarkTheme = true)
 
     return mapOf(
         StoryTypes.TITLE.type.number to HeaderPreviewDrawer(
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
-            )
+            ),
+            isDarkTheme = isDarkTheme,
         ),
         StoryTypes.CHECK_ITEM.type.number to CheckItemPreviewDrawer(),
         StoryTypes.TEXT.type.number to TextPreviewDrawer(isDarkTheme = isDarkTheme),
         StoryTypes.DOCUMENT_LINK.type.number to DocumentLinkPreviewDrawer(),
+        StoryTypes.DOCUMENT_CARD.type.number to DocumentLinkPreviewDrawer(),
+        StoryTypes.LINK_CARD.type.number to LinkCardPreviewDrawer(),
         StoryTypes.UNORDERED_LIST_ITEM.type.number to unOrderedListItemPreviewDrawer,
-        StoryTypes.IMAGE.type.number to ImagePreviewDrawer(),
+        StoryTypes.IMAGE.type.number to ImagePreviewDrawer(maxHeight = imageMaxHeight),
         StoryTypes.AI_ANSWER.type.number to AiAnswerPreviewDrawer(),
         StoryTypes.VIDEO.type.number to VideoPreviewDrawer()
     )
 }
 
-@Composable
-private fun shadowModifier(): Modifier =
-    Modifier.padding(4.dp)
-        .shadow(
-            8.dp,
-            shape = MaterialTheme.shapes.large,
-            spotColor = WriteopiaTheme.colorScheme.cardShadow
-        )
+/** Documents and folders of the grid share it: a document is never taller than a folder. */
+private val GRID_CARD_HEIGHT = 170.dp
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+const val PRESENTATION_ITEM_TEST_TAG = "presentationItem_"
+
+/** A picture in a grid card leaves room for the text under it. */
+private val GRID_CARD_IMAGE_MAX_HEIGHT = 50.dp
+
+/**
+ * The card outline: one dynamic color when idle and another one when selected. It is part of the
+ * swiped card (not of the box around it), so it moves with the card when swiping to select.
+ */
 @Composable
-private fun SharedTransitionScope.TapToStartButton(
+private fun Modifier.cardBorder(selected: Boolean): Modifier {
+    val colors = WriteopiaTheme.colorScheme
+    val color by animateColorAsState(
+        targetValue = if (selected) colors.cardBorderSelected else colors.cardBorder,
+        label = "cardBorder"
+    )
+
+    return this.border(
+        width = if (selected) 3.dp else 1.dp,
+        color = color,
+        shape = MaterialTheme.shapes.large
+    )
+}
+
+@Composable
+private fun TapToStartButton(
     isEmpty: Boolean,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     newNote: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -841,11 +1323,6 @@ private fun SharedTransitionScope.TapToStartButton(
 
     Box(
         modifier
-            .sharedBounds(
-                rememberSharedContentState(key = "noteInit"),
-                animatedVisibilityScope = animatedVisibilityScope,
-                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds
-            )
             .fillMaxWidth()
             .let { modifierLet ->
                 if (isEmpty) {
@@ -862,6 +1339,11 @@ private fun SharedTransitionScope.TapToStartButton(
             .background(
                 WriteopiaTheme.colorScheme.cardBg,
                 MaterialTheme.shapes.large
+            )
+            .border(
+                width = 1.dp,
+                color = WriteopiaTheme.colorScheme.cardBorder,
+                shape = MaterialTheme.shapes.large
             )
             .clip(MaterialTheme.shapes.large)
             .clickable(onClick = newNote)

@@ -16,8 +16,22 @@ final class FakeDocumentsRepository: DocumentsRepository {
         return document
     }
     func search(query: String) async throws -> [WrDocument] { [] }
-    func createFolder(title: String, parentId: String) async throws -> Folder { throw APIError.notFound }
-    func createDocument(title: String, parentId: String) async throws -> WrDocument { throw APIError.notFound }
+    var createdFolders: [Folder] = []
+
+    func createFolder(title: String, parentId: String) async throws -> Folder {
+        let folder = Folder(id: "new-\(createdFolders.count)", parentId: parentId, title: title, workspaceId: "w")
+        createdFolders.append(folder)
+        return folder
+    }
+    func createDocument(title: String, parentId: String) async throws -> WrDocument {
+        WrDocument(
+            id: UUID().uuidString,
+            title: title,
+            workspaceId: "w",
+            content: [StoryStep(type: .title, text: title, position: Rank.at(0))],
+            parentId: parentId
+        )
+    }
 
     func moveDocument(id: String, toFolder folderId: String) async throws {
         if let moveError { throw moveError }
@@ -69,6 +83,25 @@ final class FakeDocumentsRepository: DocumentsRepository {
         return (viewModel, repository)
     }
 
+    @Test func favoritesListsTheFavoritesOfTheWholeTreeWithoutCreation() async {
+        let repository = FakeDocumentsRepository()
+        var favoriteDraft = draft
+        favoriteDraft.isFavorite = true
+        var favoriteIdeas = ideas
+        favoriteIdeas.favorite = true
+        repository.contents = FolderContents(folders: [favoriteIdeas, work], documents: [favoriteDraft])
+        let viewModel = FolderContentsViewModel(folderId: FolderContentsViewModel.favoritesId, repository: repository)
+        await viewModel.load()
+
+        #expect(viewModel.isFavorites)
+        #expect(!viewModel.canCreateItems)
+        // "Ideas" is a favorite folder, "Draft" a favorite document; "Work" isn't a favorite.
+        #expect(viewModel.folders.map(\.id) == ["f1"])
+        #expect(viewModel.documents.map(\.id) == ["d1"])
+        #expect(viewModel.ancestors.isEmpty)
+        #expect(await viewModel.deleteFolder() == false)
+    }
+
     @Test func payloadRoundTrips() {
         let payload = FolderItem.document(draft).payload
         #expect(FolderItem.Payload(payload.rawValue) == payload)
@@ -109,6 +142,77 @@ final class FakeDocumentsRepository: DocumentsRepository {
         #expect(await viewModel.move(FolderItem.folder(work).payload.rawValue, into: ideas) == false)
         #expect(viewModel.folders.map(\.id) == ["f1", "f2"])
         #expect(viewModel.actionError == MoveError.folderIntoItself.userMessage)
+        #expect(viewModel.lastDrop == nil)
+    }
+
+    @Test func dropTellsWhatMovedAndUndoMovesItBack() async throws {
+        let (viewModel, repository) = await makeViewModel()
+
+        #expect(await viewModel.move(FolderItem.document(draft).payload.rawValue, into: ideas))
+        let drop = try #require(viewModel.lastDrop)
+        #expect(drop.itemTitle == "Draft")
+        #expect(drop.folderTitle == "Ideas")
+
+        await viewModel.undo(drop)
+
+        #expect(repository.moves == ["document d1 -> f1", "document d1 -> \(Folder.rootId)"])
+        #expect(viewModel.lastDrop == nil)
+    }
+
+    @Test func undoingADropFromFavoritesPutsARootDocumentBackAtTheRoot() async throws {
+        let repository = FakeDocumentsRepository()
+        var loose = WrDocument(id: "d9", title: "Loose", workspaceId: "w", isFavorite: true)
+        loose.parentId = nil
+        var favoriteIdeas = ideas
+        favoriteIdeas.favorite = true
+        repository.contents = FolderContents(folders: [favoriteIdeas], documents: [loose])
+        let viewModel = FolderContentsViewModel(folderId: FolderContentsViewModel.favoritesId, repository: repository)
+        await viewModel.load()
+
+        #expect(await viewModel.move(FolderItem.document(loose).payload.rawValue, into: ideas))
+        #expect(viewModel.lastDrop?.previousParentId == Folder.rootId)
+    }
+
+    @Test func aFailedUndoKeepsTheBannerForAnotherTry() async throws {
+        let (viewModel, repository) = await makeViewModel()
+        #expect(await viewModel.move(FolderItem.document(draft).payload.rawValue, into: ideas))
+        let drop = try #require(viewModel.lastDrop)
+
+        repository.moveError = MoveError.folderIntoItself
+        await viewModel.undo(drop)
+        #expect(viewModel.lastDrop == drop)
+        #expect(viewModel.actionError != nil)
+
+        repository.moveError = nil
+        await viewModel.undo(drop)
+        #expect(viewModel.lastDrop == nil)
+        #expect(repository.moves == ["document d1 -> f1", "document d1 -> \(Folder.rootId)"])
+    }
+
+    @Test func aDropFromAnotherWindowCanBeUndone() async throws {
+        let (viewModel, repository) = await makeViewModel()
+        let elsewhere = WrDocument(id: "d5", title: "Elsewhere", workspaceId: "w", parentId: "f9")
+        repository.documentsById = ["d5": elsewhere]
+
+        #expect(await viewModel.move(FolderItem.document(elsewhere).payload.rawValue, into: ideas))
+        let drop = try #require(viewModel.lastDrop)
+        #expect(drop.itemTitle == "Elsewhere")
+        #expect(drop.previousParentId == "f9")
+    }
+
+    @Test func dismissingAnOlderDropKeepsTheNewerOne() async throws {
+        let (viewModel, _) = await makeViewModel()
+
+        #expect(await viewModel.move(FolderItem.document(draft).payload.rawValue, into: ideas))
+        let first = try #require(viewModel.lastDrop)
+        #expect(await viewModel.move(FolderItem.folder(work).payload.rawValue, into: ideas))
+        let second = try #require(viewModel.lastDrop)
+
+        viewModel.dismiss(first)
+        #expect(viewModel.lastDrop == second)
+
+        viewModel.dismiss(second)
+        #expect(viewModel.lastDrop == nil)
     }
 }
 
@@ -130,8 +234,8 @@ final class FakeSummaryAi: AiStreaming {
 @Suite struct DocumentsSelectionTests {
     let ideas = Folder(id: "f1", parentId: Folder.rootId, title: "Ideas", workspaceId: "w", favorite: true)
     let draft = WrDocument(id: "d1", title: "Draft", workspaceId: "w", content: [
-        StoryStep(type: .title, text: "Draft", position: 0),
-        StoryStep(type: .text, text: "Body", position: 1),
+        StoryStep(type: .title, text: "Draft", position: Rank.at(0)),
+        StoryStep(type: .text, text: "Body", position: Rank.at(1)),
     ], isFavorite: true, parentId: Folder.rootId)
     let plan = WrDocument(id: "d2", title: "Plan", workspaceId: "w", parentId: Folder.rootId)
 
@@ -195,7 +299,10 @@ final class FakeSummaryAi: AiStreaming {
 
         viewModel.toggleSelection("d1")
         viewModel.toggleSelection("f1")
-        await viewModel.summarizeSelected()
+        viewModel.summarizeSelected()
+        #expect(viewModel.isSummarizing)
+        await viewModel.summaryTask?.value
+        #expect(!viewModel.isSummarizing)
 
         let prompt = try #require(ai.prompts.first)
         #expect(prompt.0 == .summary)
@@ -206,8 +313,87 @@ final class FakeSummaryAi: AiStreaming {
         #expect(!viewModel.hasSelection)
     }
 
+    @Test func summaryCanBeCancelledAndSavesNothing() async {
+        let ai = NeverEndingAi()
+        let (viewModel, repository) = await makeViewModel(ai: ai)
+        viewModel.toggleSelection("d1")
+        viewModel.summarizeSelected()
+        #expect(viewModel.isSummarizing)
+        for _ in 0..<10 { await Task.yield() }
+
+        viewModel.cancelSummary()
+        await viewModel.summaryTask?.value
+        for _ in 0..<10 { await Task.yield() }
+
+        #expect(!viewModel.isSummarizing)
+        #expect(viewModel.summaryError == nil, "error: \(viewModel.summaryError ?? "none")")
+        #expect(repository.saved.isEmpty)
+    }
+
+    @Test func droppedImagesBecomeUntitledNotesWithTheImage() async throws {
+        let (viewModel, repository) = await makeViewModel()
+        // A 1×1 PNG, and a file that isn't an image.
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")!
+        let directory = URL.temporaryDirectory.appending(path: "drop \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let image = directory.appending(path: "photo.png")
+        try png.write(to: image)
+        let text = directory.appending(path: "notes.txt")
+        try Data("hi".utf8).write(to: text)
+
+        await viewModel.importImages([image, text])
+
+        let created = try #require(repository.saved.first)
+        #expect(created.title == "")
+        #expect(created.parentId == Folder.rootId)
+        #expect(created.content.map(\.type) == [.title, .image])
+        #expect(created.content[1].path?.hasSuffix(".jpg") == true)
+        #expect(repository.saved.count == 1, "the text file was ignored")
+        #expect(viewModel.actionError == nil)
+    }
+
+    @Test func theSelectionMovesToAnotherFolder() async {
+        let (viewModel, repository) = await makeViewModel()
+        viewModel.toggleSelection("d1")
+        viewModel.toggleSelection("f1")
+        #expect(viewModel.selectedFolderIds == ["f1"])
+
+        await viewModel.moveSelected(to: "f2")
+
+        #expect(Set(repository.moves) == ["document d1 -> f2", "folder f1 -> f2"])
+        #expect(!viewModel.hasSelection)
+        #expect(viewModel.actionError == nil)
+    }
+
+    @Test func foldersInTheSelectionHideCopyAndSummary() async {
+        let (viewModel, _) = await makeViewModel()
+        viewModel.toggleSelection("d1")
+        #expect(!viewModel.selectionHasFolders)
+        viewModel.toggleSelection("f1")
+        #expect(viewModel.selectionHasFolders)
+        viewModel.toggleSelection("d1")
+        #expect(viewModel.selectionHasFolders)
+        viewModel.clearSelection()
+        #expect(!viewModel.selectionHasFolders)
+    }
+
     @Test func summaryNeedsTheCloudAi() async {
         let (viewModel, _) = await makeViewModel()
         #expect(!viewModel.canSummarize)
+    }
+}
+
+/// An AI that never answers, so a summary can only end by being cancelled.
+private final class NeverEndingAi: AiStreaming {
+    func stream(_ command: AiCommand, prompt: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+                continuation.finish(throwing: CancellationError())
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 }

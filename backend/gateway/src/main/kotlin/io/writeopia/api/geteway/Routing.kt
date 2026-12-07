@@ -9,12 +9,22 @@ import io.writeopia.api.ai.routing.localAiConfigRoute
 import io.writeopia.api.core.auth.routing.adminProtectedRoute
 import io.writeopia.api.core.auth.routing.authRoute
 import io.writeopia.api.core.auth.routing.cookieAuthRoute
+import io.writeopia.api.core.auth.routing.emailRoute
+import io.writeopia.api.core.auth.routing.googleAuthRoute
 import io.writeopia.api.core.auth.routing.passwordResetRoute
+import io.writeopia.api.core.auth.service.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.GoogleTokenVerifier
 import io.writeopia.api.core.workspaces.routing.workspaceRoute
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.TutorialsService
+import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
 import io.writeopia.api.documents.routing.documentsRoute
+import io.writeopia.api.embeddings.Embedder
+import io.writeopia.api.embeddings.EmbeddingStore
+import io.writeopia.api.embeddings.Embeddings
+import io.writeopia.api.embeddings.EmbeddingsSetup
 import io.writeopia.api.genai.service.GenAiService
+import io.writeopia.databse.HikariCp
 import io.writeopia.connection.logger
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.runBlocking
@@ -23,37 +33,69 @@ fun Application.configureRouting(
     writeopiaDb: WriteopiaDbBackend?,
     useAi: Boolean,
     debugMode: Boolean = false,
-    adminKey: String?
+    adminKey: String?,
+    embedder: Embedder? = null,
+    embeddingStore: EmbeddingStore? = null,
+    googleTokenVerifier: GoogleTokenVerifier,
+    googleCodeExchanger: GoogleCodeExchanger
 ) {
     val useCloudAi = System.getenv("WRITEOPIA_USE_CLOUD_AI")?.toBoolean() == true
     val genAiService = if (useCloudAi) GenAiService() else null
 
+    // The embeddings of documents and folders: the given fakes, else Gemini + pgvector when configured.
+    val embeddings: Embeddings? = when {
+        embedder != null && embeddingStore != null -> Embeddings(embedder, embeddingStore)
+        writeopiaDb != null -> EmbeddingsSetup.create(genAiService, HikariCp.driver())
+        else -> null
+    }
+    val embeddingService = embeddings?.let { DocumentEmbeddingService(it.embedder, it.store) }
+
     routing {
         if (writeopiaDb != null) {
-            documentsRoute(writeopiaDb, useAi, debugMode, genAiService = genAiService)
-
-            authRoute(
+            documentsRoute(
                 writeopiaDb,
+                useAi,
                 debugMode,
-                provisionWorkspaceForNewUser = { db, workspaceId, workspaceName, userId ->
+                genAiService = genAiService,
+                embeddingService = embeddingService
+            )
+
+            val provisionWorkspaceForNewUser: (WriteopiaDbBackend, String, String, String) -> Unit =
+                { db, workspaceId, workspaceName, userId ->
                     WorkspaceService.createWorkspaceWithOwner(
                         workspaceId,
                         workspaceName,
                         userId,
                         db
                     )
-                },
-                onWorkspaceProvisioned = { userId, workspaceId ->
-                    TutorialsService.initializeTutorialsForUser(
-                        userId = userId,
-                        workspaceId = workspaceId,
-                        writeopiaDb = writeopiaDb
-                    )
                 }
+            val onWorkspaceProvisioned: (String, String) -> Unit = { userId, workspaceId ->
+                TutorialsService.initializeTutorialsForUser(
+                    userId = userId,
+                    workspaceId = workspaceId,
+                    writeopiaDb = writeopiaDb
+                )
+            }
+
+            authRoute(
+                writeopiaDb,
+                debugMode,
+                provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned = onWorkspaceProvisioned
             )
 
             // Web-specific auth routes using HttpOnly cookies
             cookieAuthRoute(writeopiaDb, debugMode)
+
+            // Sign in with Google (token-in-body and cookie variants)
+            googleAuthRoute(
+                writeopiaDb,
+                debugMode,
+                verifier = googleTokenVerifier,
+                exchanger = googleCodeExchanger,
+                provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned = onWorkspaceProvisioned
+            )
 
             workspaceRoute(
                 apiKey = adminKey,
@@ -68,6 +110,8 @@ fun Application.configureRouting(
                 }
             )
 
+            emailRoute(writeopiaDb)
+
             passwordResetRoute(writeopiaDb)
 
             if (adminKey != null || debugMode) {
@@ -80,7 +124,7 @@ fun Application.configureRouting(
 
         if (useCloudAi) {
             logger.info("Cloud AI routes are enabled.")
-            aiRoute(debugMode, writeopiaDb)
+            aiRoute(debugMode, writeopiaDb, embeddings)
         } else {
             logger.info("Cloud AI routes are disabled. Set WRITEOPIA_USE_CLOUD_AI=true to enable.")
         }

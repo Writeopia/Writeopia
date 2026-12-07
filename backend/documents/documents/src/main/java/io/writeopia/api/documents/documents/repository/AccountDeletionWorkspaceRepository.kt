@@ -62,7 +62,13 @@ fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
         this.storyStepEntityQueries.deleteByDocumentIds(documentIds)
     }
     this.documentEntityQueries.hardDeleteByWorkspaceId(workspaceId)
+    this.webPresentationEntityQueries.deleteByWorkspaceId(workspaceId)
+    this.webPresentationJobEntityQueries.deleteByWorkspaceId(workspaceId)
+    this.userPresentationFavoriteEntityQueries.deleteByWorkspace(workspaceId)
     this.folderEntityQueries.deleteByWorkspace(workspaceId)
+    this.documentTagLinkEntityQueries.deleteByWorkspace(workspaceId)
+    this.documentTagEntityQueries.deleteByWorkspace(workspaceId)
+    this.workspaceHeaderImageEntityQueries.deleteByWorkspace(workspaceId)
     this.userFavoriteEntityQueries.deleteByWorkspace(workspaceId)
     this.workspaceTutorialStatusQueries.deleteByWorkspace(workspaceId)
     this.workspaceToUserQueries.deleteByWorkspaceId(workspaceId)
@@ -77,6 +83,7 @@ fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
 fun WriteopiaDbBackend.removeUserFromWorkspaceContents(userId: String, workspaceId: String) {
     this.workspaceToUserQueries.removeUserFromWorkspace(workspaceId, userId)
     this.userFavoriteEntityQueries.deleteByUserAndWorkspace(userId, workspaceId)
+    this.userPresentationFavoriteEntityQueries.deleteByUserAndWorkspace(userId, workspaceId)
     this.workspaceTutorialStatusQueries.deleteByWorkspaceAndUser(workspaceId, userId)
 }
 
@@ -88,5 +95,7 @@ fun WriteopiaDbBackend.removeUserFromWorkspaceContents(userId: String, workspace
  */
 fun WriteopiaDbBackend.sweepRemainingUserAccountData(userId: String) {
     this.userFavoriteEntityQueries.deleteByUser(userId)
+    this.userPresentationFavoriteEntityQueries.deleteByUser(userId)
     this.workspaceTutorialStatusQueries.deleteByUser(userId)
+    this.userLegalAcceptanceQueries.deleteByUser(userId)
 }

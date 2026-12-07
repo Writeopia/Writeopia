@@ -17,7 +17,11 @@ public enum StoryTypes {
         StoryType.image.number,
         StoryType.divider.number,
         StoryType.documentLink.number,
+        StoryType.documentCard.number,
+        StoryType.linkCard.number,
+        StoryType.equation.number,
         StoryType.loading.number,
+        StoryType.skeleton.number,
         StoryType.space.number,
         StoryType.onDragSpace.number,
         StoryType.lastSpace.number,
@@ -26,6 +30,7 @@ public enum StoryTypes {
     /// Steps that only exist while editing and are never part of the document.
     public static let ephemeral: Set<Int> = [
         StoryType.loading.number,
+        StoryType.skeleton.number,
         StoryType.space.number,
         StoryType.onDragSpace.number,
         StoryType.lastSpace.number,
@@ -35,12 +40,27 @@ public enum StoryTypes {
 public extension StoryStep {
     var isTextStep: Bool { StoryTypes.textTypes.contains(type.number) }
     var isTitle: Bool { type.number == StoryType.title.number }
+    /// A link to another document, drawn as a line (`documentLink`) or as a card (`documentCard`).
+    var isDocumentLink: Bool {
+        type.number == StoryType.documentLink.number || type.number == StoryType.documentCard.number
+    }
     /// Steps that go back to a regular paragraph on backspace at the start, or on Return when empty.
     var isListLike: Bool {
         type.number == StoryType.checkItem.number ||
             type.number == StoryType.unorderedListItem.number ||
             type.number == StoryType.codeBlock.number
     }
+
+    /// List items suggested by the AI, shown in gray until accepted. Like `AI_SUGGESTION` of the SDK.
+    var isAiSuggestion: Bool { hasTag(AiTag.suggestion) }
+    /// The first suggestion of a group, which shows the accept and dismiss buttons.
+    var isFirstAiSuggestion: Bool { hasTag(AiTag.firstSuggestion) }
+}
+
+/// Tags of the steps suggested by the AI, the same as the Compose app.
+public enum AiTag {
+    public static let suggestion = "AI_SUGGESTION"
+    public static let firstSuggestion = "FIRST_AI_SUGGESTION"
 }
 
 /// Block tags that can be toggled from the selection menu. Mirrors `Tag` of the Kotlin models.

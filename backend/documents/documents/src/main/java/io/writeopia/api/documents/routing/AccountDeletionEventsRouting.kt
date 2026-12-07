@@ -5,8 +5,11 @@ import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.post
-import io.writeopia.api.core.auth.dto.AccountDeletionEventPayload
+import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.api.documents.documents.service.AccountDeletionWorkspaceService
+import io.writeopia.api.embeddings.EmbeddingStore
+import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.connection.logger
 import io.writeopia.pubsub.decodePubsubPushData
 import io.writeopia.sdk.serialization.json.writeopiaJson
@@ -28,7 +31,12 @@ import io.writeopia.sql.WriteopiaDbBackend
  * (the token's aud must match this service's URL). A second verification here would just
  * duplicate what the infrastructure already guarantees.
  */
-fun Routing.accountDeletionEventsRoute(writeopiaDb: WriteopiaDbBackend, debugMode: Boolean = false) {
+fun Routing.accountDeletionEventsRoute(
+    writeopiaDb: WriteopiaDbBackend,
+    debugMode: Boolean = false,
+    embeddingStore: EmbeddingStore? = null,
+    webPresentationStorage: WebPresentationStorage? = WebPresentationStorages.of(debugMode),
+) {
     post("/api/docs/internal/events/account-deletion-requested") {
         val rawPayload = decodePubsubPushData(call.receiveText())
         val payload = writeopiaJson.decodeFromString(AccountDeletionEventPayload.serializer(), rawPayload)
@@ -45,6 +53,8 @@ fun Routing.accountDeletionEventsRoute(writeopiaDb: WriteopiaDbBackend, debugMod
             userId = payload.userId,
             writeopiaDb = writeopiaDb,
             debugMode = debugMode,
+            embeddingStore = embeddingStore,
+            webPresentationStorage = webPresentationStorage,
         )
 
         logger.info(

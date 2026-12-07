@@ -26,10 +26,13 @@ dependencies {
     implementation(project(":writeopia"))
     implementation(project(":writeopia_models"))
     implementation(project(":plugins:writeopia_serialization"))
+    implementation(project(":plugins:writeopia_import_document"))
+    implementation(project(":plugins:writeopia_export"))
     implementation(project(":tutorials"))
 
     implementation(project(":common:endpoints"))
     implementation(project(":backend:core:database"))
+    implementation(project(":backend:core:embeddings"))
     implementation(project(":backend:core:connection"))
     implementation(project(":backend:core:auth"))
     implementation(project(":backend:core:workspaces"))
@@ -41,6 +44,7 @@ dependencies {
     //
 
     implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
 
     implementation(libs.ktor.server.auth)
     implementation(libs.ktor.server.auth.jwt)

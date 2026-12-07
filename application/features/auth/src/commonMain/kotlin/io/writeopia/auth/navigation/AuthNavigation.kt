@@ -16,29 +16,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.navigation
 import io.writeopia.auth.core.manager.LoginStatus
 import io.writeopia.auth.di.AuthInjection
 import io.writeopia.auth.email.EmailConfirmationScreen
+import io.writeopia.auth.email.EmailConfirmationViewModel
+import io.writeopia.auth.email.RegisterEmailScreen
 import io.writeopia.auth.forgotpassword.ForgotPasswordCodeScreen
 import io.writeopia.auth.forgotpassword.ForgotPasswordEmailScreen
 import io.writeopia.auth.forgotpassword.ForgotPasswordNewPasswordScreen
 import io.writeopia.auth.menu.AuthMenuScreen
 import io.writeopia.auth.menu.AuthMenuViewModel
+import io.writeopia.auth.menu.GoogleSignUpDialog
+import io.writeopia.auth.register.LegalDocumentDialog
+import io.writeopia.auth.paywall.PaywallScreen
 import io.writeopia.auth.register.RegisterPasswordScreen
 import io.writeopia.auth.register.RegisterScreen
 import io.writeopia.auth.spacechoice.LocalAiSetupScreen
+import io.writeopia.auth.spacechoice.LocalFolderSetupScreen
 import io.writeopia.auth.spacechoice.SpaceChoiceScreen
 import io.writeopia.auth.workspace.ChooseWorkspace
+import io.writeopia.auth.workspace.WorkspaceSyncScreen
+import io.writeopia.auth.workspace.WorkspaceSyncState
 import io.writeopia.common.utils.Destinations
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.localaiconfig.di.LocalAiConfigKmpInjector
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.model.isDarkTheme
+import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.delay
@@ -74,11 +85,13 @@ fun NavGraphBuilder.startScreen(
                     } else {
                         Destinations.WORKSPACE_TYPE_CHOICE.id
                     }
+
                     LoginStatus.CHOOSE_WORKSPACE -> Destinations.CHOOSE_WORKSPACE.id
+                    LoginStatus.SUBSCRIPTION_REQUIRED -> Destinations.PAYWALL.id
                     LoginStatus.EMAIL_NOT_CONFIRMED -> Destinations.EMAIL_CONFIRM.id
                     LoginStatus.ONLINE, LoginStatus.OFFLINE_CHOSEN -> Destinations.MAIN_APP.id
                 }
-                navigationController.navigate(destination)
+                navigationController.navigateAndResetStack(destination)
             }
         }
     }
@@ -152,14 +165,12 @@ fun NavGraphBuilder.authNavigation(
                 codeChanged = emailConfirmViewModel::codeChanged,
                 onConfirm = {
                     emailConfirmViewModel.onConfirm {
-                        navController.navigateToWorkspaceChoice()
+                        navController.navigateToPaywall()
                     }
                 },
                 onResend = emailConfirmViewModel::onResend,
                 navigateBack = {
-                    navController.navigate(Destinations.AUTH_MENU_INNER_NAVIGATION.id) {
-                        popUpTo(Destinations.EMAIL_CONFIRM.id) { inclusive = true }
-                    }
+                    navController.navigateAndResetStack(Destinations.AUTH_MENU_INNER_NAVIGATION.id)
                 }
             )
         }
@@ -201,6 +212,39 @@ fun NavGraphBuilder.authNavigation(
         }
     }
 
+    // Right after signing in or signing up: a user who is not premium is asked to subscribe. Signing
+    // out leads back to the space choice, where the free offline space is.
+    composable(Destinations.PAYWALL.id) {
+        val paywallViewModel = authInjection.providePaywallViewModel()
+        val colorTheme by colorThemeOption.collectAsState()
+        var leaving by remember { mutableStateOf(false) }
+
+        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            PaywallScreen(
+                modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
+                stateFlow = paywallViewModel.state,
+                isWeb = isWeb,
+                onPremium = navController::navigateToWorkspaceChoice,
+                onCheckAgain = paywallViewModel::checkAgain,
+                onSignOut = {
+                    if (!leaving) {
+                        leaving = true
+                        paywallViewModel.signOut(onFailed = { leaving = false }) {
+                            // Back to choosing a space, like signing out from the settings. The
+                            // web has no offline space: its only choice is the login.
+                            val destination = if (isWeb) {
+                                Destinations.AUTH_MENU_INNER_NAVIGATION.id
+                            } else {
+                                Destinations.WORKSPACE_TYPE_CHOICE.id
+                            }
+                            navController.navigateAndResetStack(destination)
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     // Local AI first-run setup - desktop only, shown right after choosing the offline space.
     composable(Destinations.LOCAL_AI_SETUP.id) {
         val colorTheme by colorThemeOption.collectAsState()
@@ -212,6 +256,22 @@ fun NavGraphBuilder.authNavigation(
         WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             LocalAiSetupScreen(
                 controller = localAiConfigController,
+                onContinueClick = {
+                    navController.navigate(Destinations.LOCAL_FOLDER_SETUP.id)
+                }
+            )
+        }
+    }
+
+    // Local folder first-run setup - desktop only, shown right after the local AI setup.
+    composable(Destinations.LOCAL_FOLDER_SETUP.id) {
+        val colorTheme by colorThemeOption.collectAsState()
+        val localFolderSetupViewModel = authInjection.provideLocalFolderSetupViewModel()
+
+        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            LocalFolderSetupScreen(
+                workplacePathState = localFolderSetupViewModel.workspaceLocalPath,
+                selectWorkplacePath = localFolderSetupViewModel::changeWorkspaceLocalPath,
                 onContinueClick = toAppNavigation
             )
         }
@@ -236,6 +296,8 @@ fun NavGraphBuilder.authNavigation(
                     emailChanged = authMenuViewModel::emailChanged,
                     passwordChanged = authMenuViewModel::passwordChanged,
                     onLoginRequest = authMenuViewModel::onLoginRequest,
+                    onGoogleLoginRequest = authMenuViewModel::onGoogleLoginRequest,
+                    onGoogleSignInFailed = authMenuViewModel::onGoogleSignInFailed,
                     navigateToRegister = navController::navigateAuthRegister,
                     navigateToForgotPassword = navController::navigateToForgotPasswordEmail,
                     navigateUp = navController::navigateUp,
@@ -243,16 +305,39 @@ fun NavGraphBuilder.authNavigation(
                         if (emailConfirmationRequired) {
                             navController.navigateToEmailConfirm()
                         } else {
-                            navController.navigateToWorkspaceChoice()
+                            navController.navigateToPaywall()
                         }
                     },
                     navigateToAccountDeletionPending = navController::navigateToAccountDeletionPending
+                )
+
+                // The first sign-in of a Google account: the username and the Terms.
+                val googleSignUp by authMenuViewModel.googleSignUp.collectAsState()
+                googleSignUp?.let { signUp ->
+                    GoogleSignUpDialog(
+                        state = signUp,
+                        onUsernameChanged = authMenuViewModel::googleUsernameChanged,
+                        onTermsAcceptedChanged = authMenuViewModel::googleTermsAcceptedChanged,
+                        onOpenLegalDocument = authMenuViewModel::openLegalDocument,
+                        onConfirm = authMenuViewModel::confirmGoogleSignUp,
+                        onDismiss = authMenuViewModel::dismissGoogleSignUp,
+                    )
+                }
+
+                val legalDocument by authMenuViewModel.legalDocument.collectAsState()
+                LegalDocumentDialog(
+                    state = legalDocument,
+                    onRetry = authMenuViewModel::openLegalDocument,
+                    onDismiss = authMenuViewModel::closeLegalDocument,
                 )
             }
         }
 
         composable(Destinations.CHOOSE_WORKSPACE.id) {
             val workspacesViewModel = authInjection.provideChooseWorkspaceViewModel()
+
+            val canGoBack =
+                navController.previousBackStackEntry?.destination?.route == Destinations.MAIN_APP.id
 
             LaunchedEffect(Unit) {
                 workspacesViewModel.loadWorkspaces()
@@ -269,24 +354,115 @@ fun NavGraphBuilder.authNavigation(
                     onWorkspaceSelected = { workspace ->
                         workspacesViewModel.chooseWorkspace(
                             workspace.copy(selected = true),
-                            sideEffect = toAppNavigation
+                            sideEffect = {
+                                // The web keeps nothing on the device: there is no sync to
+                                // wait for before the documents.
+                                if (isWeb) toAppNavigation() else navController.navigateToWorkspaceSync()
+                            }
                         )
                     },
                     onCreateWorkspace = { name -> workspacesViewModel.createWorkspace(name) },
                     onResetCreateWorkspaceState = workspacesViewModel::resetCreateWorkspaceState,
                     retry = workspacesViewModel::loadWorkspaces,
-                    onBackClick = {
-                        navController.navigate(Destinations.AUTH_MENU.id) {
-                            popUpTo(Destinations.CHOOSE_WORKSPACE.id) { inclusive = true }
-                        }
-                    }
+                    onBackClick = { navController.navigateUp() },
+                    canGoBack
                 )
             }
         }
 
-        composable(Destinations.AUTH_REGISTER.id) {
+        composable(Destinations.WORKSPACE_SYNC.id) {
+            val syncViewModel = authInjection.provideWorkspaceSyncViewModel()
+            val state by syncViewModel.state.collectAsState()
+            // Left once: the sync may end right as the person asks to go on.
+            var left by remember { mutableStateOf(false) }
+            val leave = {
+                if (!left) {
+                    left = true
+                    // This screen takes no place in the stack: back from the documents goes
+                    // where it went before, and the sync goes on in the background.
+                    navController.popBackStack()
+                    toAppNavigation()
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                syncViewModel.startSync()
+            }
+
+            LaunchedEffect(state) {
+                if (state == WorkspaceSyncState.DONE) leave()
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(WriteopiaTheme.colorScheme.globalBackground)
+            ) {
+                WorkspaceSyncScreen(state = state, onContinue = leave)
+            }
+        }
+
+        // Sign-up verifies the email first (email, then code) and only then asks for the
+        // account details. One view model, scoped to this graph, carries the email and code.
+        composable(Destinations.AUTH_REGISTER_EMAIL.id) { backStackEntry ->
+            val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
+            val colorTheme by colorThemeOption.collectAsState()
+
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+                RegisterEmailScreen(
+                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
+                    emailState = emailViewModel.email,
+                    sendCodeState = emailViewModel.sendCodeState,
+                    canSendCodeState = emailViewModel.canSendCode,
+                    emailChanged = emailViewModel::emailChanged,
+                    onSendCode = {
+                        emailViewModel.onSendCode {
+                            navController.navigate(Destinations.AUTH_REGISTER_CODE.id)
+                        }
+                    },
+                    navigateBack = navController::navigateUp
+                )
+            }
+        }
+
+        composable(Destinations.AUTH_REGISTER_CODE.id) { backStackEntry ->
+            val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
+            val colorTheme by colorThemeOption.collectAsState()
+
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+                EmailConfirmationScreen(
+                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
+                    emailState = emailViewModel.email,
+                    codeState = emailViewModel.code,
+                    confirmState = emailViewModel.confirmState,
+                    resendState = emailViewModel.resendState,
+                    resendCooldownSeconds = emailViewModel.resendCooldownSeconds,
+                    codeChanged = emailViewModel::codeChanged,
+                    onConfirm = {
+                        emailViewModel.onConfirm {
+                            navController.navigate(Destinations.AUTH_REGISTER.id)
+                        }
+                    },
+                    onResend = emailViewModel::onResend,
+                    navigateBack = navController::navigateUp,
+                    title = { WrStrings.verifyYourEmail() },
+                    subtitle = { email -> WrStrings.weSentVerificationCodeTo(email) },
+                    confirmLabel = { WrStrings.verify() },
+                )
+            }
+        }
+
+        composable(Destinations.AUTH_REGISTER.id) { backStackEntry ->
+            val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
             val registerViewModel = authInjection.provideRegisterViewModel()
             val colorTheme by colorThemeOption.collectAsState()
+
+            LaunchedEffect(Unit) {
+                registerViewModel.setVerifiedEmail(
+                    email = emailViewModel.email.value,
+                    code = emailViewModel.code.value
+                )
+            }
 
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 RegisterScreen(
@@ -297,15 +473,22 @@ fun NavGraphBuilder.authNavigation(
                     emailState = registerViewModel.email,
                     passwordState = registerViewModel.password,
                     registerState = registerViewModel.register,
+                    usernameAvailabilityState = registerViewModel.usernameAvailability,
                     passwordValidationState = registerViewModel.passwordValidation,
                     canRegisterState = registerViewModel.canRegister,
+                    termsAcceptedState = registerViewModel.termsAccepted,
+                    legalDocumentState = registerViewModel.legalDocument,
                     nameChanged = registerViewModel::nameChanged,
                     usernameChanged = registerViewModel::usernameChanged,
                     companyChanged = registerViewModel::workspaceChanged,
-                    emailChanged = registerViewModel::emailChanged,
                     passwordChanged = registerViewModel::passwordChanged,
+                    termsAcceptedChanged = registerViewModel::termsAcceptedChanged,
+                    onOpenLegalDocument = registerViewModel::openLegalDocument,
+                    onCloseLegalDocument = registerViewModel::closeLegalDocument,
                     onRegisterRequest = registerViewModel::onRegister,
-                    onRegisterSuccess = navController::navigateToEmailConfirm,
+                    // The email was verified before the account was created, so the new
+                    // account is already active and signed in.
+                    onRegisterSuccess = navController::navigateToPaywall,
                     navigateBack = navController::navigateUp
                 )
             }
@@ -391,15 +574,54 @@ fun NavGraphBuilder.authNavigation(
 }
 
 fun NavController.navigateAuthRegister() {
-    navigate(Destinations.AUTH_REGISTER.id)
+    navigate(Destinations.AUTH_REGISTER_EMAIL.id)
+}
+
+@Composable
+private fun registrationEmailViewModel(
+    navController: NavController,
+    backStackEntry: NavBackStackEntry,
+    authInjection: AuthInjection,
+): EmailConfirmationViewModel {
+    val graphEntry = remember(backStackEntry) {
+        navController.getBackStackEntry(Destinations.AUTH_MENU_INNER_NAVIGATION.id)
+    }
+
+    return authInjection.provideRegistrationEmailViewModel(graphEntry)
+}
+
+fun NavController.navigateAndResetStack(
+    destination: String,
+    builder: (NavOptionsBuilder.() -> Unit)? = null
+) {
+    val popTarget = currentBackStack.value
+        .getOrNull(1)
+        ?.destination?.id ?: graph.startDestinationId
+
+    navigate(destination) {
+        popUpTo(popTarget) {
+            inclusive = true
+        }
+        builder?.invoke(this)
+    }
 }
 
 fun NavController.navigateToApp() {
-    navigate(Destinations.MAIN_APP.id)
+    navigateAndResetStack(Destinations.MAIN_APP.id)
+}
+
+/** Checks whether the user who just signed in is premium, before the workspaces. */
+fun NavController.navigateToPaywall() {
+    navigateAndResetStack(Destinations.PAYWALL.id)
 }
 
 fun NavController.navigateToWorkspaceChoice() {
-    navigate(Destinations.CHOOSE_WORKSPACE.id)
+    navigateAndResetStack(Destinations.CHOOSE_WORKSPACE.id)
+}
+
+/** The sync of the chosen workspace, shown before the documents. */
+fun NavController.navigateToWorkspaceSync() {
+    navigate(Destinations.WORKSPACE_SYNC.id)
 }
 
 fun NavController.navigateToEmailConfirm() {
@@ -419,9 +641,5 @@ fun NavController.navigateToForgotPasswordNewPassword() {
 }
 
 fun NavController.navigateToAccountDeletionPending() {
-    navigate(Destinations.ACCOUNT_DELETION_STARTED.id) {
-        popUpTo(graph.startDestinationId) {
-            inclusive = true
-        }
-    }
+    navigateAndResetStack(Destinations.ACCOUNT_DELETION_STARTED.id)
 }

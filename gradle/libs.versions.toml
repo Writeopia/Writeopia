@@ -1,6 +1,7 @@
 [versions]
 coilVersion = "3.5.0"
 googleGenai = "1.70.0"
+jlatexmath = "1.0.7"
 media3 = "1.11.0"
 espressoCore = "3.7.0"
 firebaseAdmin = "9.10.0"
@@ -25,6 +26,7 @@ composeTest = "1.12.0"
 slf4jApi = "2.0.18"
 webWorkerDriver = "2.2.1"
 mockk = "1.14.11"
+stripe = "34.2.0"
 sqldelight = "2.3.2"
 compose-multiplatform = "1.11.1"
 ksp = "2.3.11"
@@ -32,6 +34,7 @@ dag-command = "1.14.0"
 dokka = "2.2.0"
 google-services = "4.5.0"
 logback-classic = "1.6.3"
+playwright = "1.65.1"
 hikaricp = "7.1.0"
 postgresql = "42.7.13"
 compose-navigation = "2.9.2"
@@ -45,9 +48,15 @@ minSdk = "26"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.0"
+activity = "1.13.0"
+credentials = "1.6.0"
+googleid = "1.2.1"
 
 [libraries]
-activity-compose = { module = "androidx.activity:activity-compose" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espressoCore" }
 androidx-compose-test = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "composeTest" }
 androidx-compose-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "composeTest" }
@@ -63,6 +72,7 @@ google-cloud-storage = { module = "com.google.cloud:google-cloud-storage" }
 google-cloud-run = { module = "com.google.cloud:google-cloud-run" }
 google-cloud-pubsub = { module = "com.google.cloud:google-cloud-pubsub" }
 google-genai = { module = "com.google.genai:google-genai", version.ref = "googleGenai" }
+jlatexmath = { module = "org.scilab.forge:jlatexmath", version.ref = "jlatexmath" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 kotlin-coroutines-reactor = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-reactor", version.ref = "kotlinxCoroutines" }
@@ -89,6 +99,7 @@ ktor-serialization-json = { module = "io.ktor:ktor-serialization-kotlinx-json", 
 ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor" }
 ktor-server-websocket = { module = "io.ktor:ktor-server-websockets-jvm", version.ref = "ktor" }
 ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
+ktor-server-body-limit = { module = "io.ktor:ktor-server-body-limit", version.ref = "ktor" }
 ktor-server-tests = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
 material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "materialIconsCore" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
@@ -101,6 +112,7 @@ room-paging = { group = "androidx.room", name = "room-paging", version.ref = "ro
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+stripe-java = { module = "com.stripe:stripe-java", version.ref = "stripe" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4jApi" }
 sqldelight-jvm = { group = "app.cash.sqldelight", name = "sqlite-driver", version.ref = "sqldelight" }
 sqldelight-dialect-postgres = { group = "app.cash.sqldelight", name = "postgresql-dialect", version.ref = "sqldelight" }
@@ -109,6 +121,7 @@ sqldelight-native = { module = "app.cash.sqldelight:native-driver", version.ref 
 sqldelight-jdbc-driver = { group = "app.cash.sqldelight", name = "jdbc-driver", version.ref = "sqldelight" }
 kotlin-test = { group = "org.jetbrains.kotlin", name = "kotlin-test", version.ref = "kotlin" }
 logback-classic = { group = "ch.qos.logback", name = "logback-classic", version.ref = "logback-classic" }
+playwright = { group = "com.microsoft.playwright", name = "playwright", version.ref = "playwright" }
 database-hikaricp = { group = "com.zaxxer", name = "HikariCP", version.ref = "hikaricp" }
 database-postgresql = { group = "org.postgresql", name = "postgresql", version.ref = "postgresql" }
 database-embedded-postgres = { group = "io.zonky.test", name = "embedded-postgres", version.ref = "embedded-postgres" }

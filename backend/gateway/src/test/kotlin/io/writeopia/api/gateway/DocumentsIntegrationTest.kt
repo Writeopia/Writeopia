@@ -2,25 +2,25 @@
 
 package io.writeopia.api.gateway
 
-import io.ktor.client.request.forms.formData
-import io.ktor.client.request.forms.submitFormWithBinaryData
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.headers
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
 import io.writeopia.api.documents.documents.repository.deleteDocumentById
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.models.api.request.documents.FolderDiffRequest
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
@@ -38,13 +38,15 @@ import io.writeopia.sdk.serialization.request.MoveFolderRequest
 import io.writeopia.sdk.serialization.request.UpsertDocumentRequest
 import io.writeopia.sdk.serialization.request.WorkspaceDiffRequest
 import io.writeopia.sdk.serialization.response.FolderContentResponse
+import io.writeopia.sdk.serialization.response.SearchResponse
 import io.writeopia.sdk.serialization.response.WorkspaceDiffResponse
+import io.writeopia.sdk.utils.iterables.Rank
 import junit.framework.TestCase.assertFalse
-import kotlin.time.Clock
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 class DocumentationIntegrationTests {
@@ -229,11 +231,11 @@ class DocumentationIntegrationTests {
         val client = defaultClient()
         val workspace = Random.nextInt().toString()
 
-        val content: Map<Double, StoryStepApi> = mapOf(
-            0.0 to StoryStep(type = StoryTypes.TEXT.type, text = "message1"),
-            1.0 to StoryStep(type = StoryTypes.TEXT.type, text = "message2"),
-            2.0 to StoryStep(type = StoryTypes.TEXT.type, text = "message3"),
-            3.0 to StoryStep(type = StoryTypes.TEXT.type, text = "message4"),
+        val content: Map<String, StoryStepApi> = mapOf(
+            Rank.at(0) to StoryStep(type = StoryTypes.TEXT.type, text = "message1"),
+            Rank.at(1) to StoryStep(type = StoryTypes.TEXT.type, text = "message2"),
+            Rank.at(2) to StoryStep(type = StoryTypes.TEXT.type, text = "message3"),
+            Rank.at(3) to StoryStep(type = StoryTypes.TEXT.type, text = "message4"),
         ).mapValues { (position, step) ->
             step.toApi(position)
         }
@@ -481,6 +483,51 @@ class DocumentationIntegrationTests {
     }
 
     @Test
+    fun `the workspace diff should not return deleted documents`() = testApplication {
+        application {
+            module(db, debugMode = true)
+        }
+
+        val client = defaultClient()
+
+        val workspaceId = Random.nextInt().toString()
+
+        val kept = DocumentApi(
+            id = "workspace_diff_kept",
+            title = "Kept",
+            workspaceId = workspaceId,
+            parentId = "parentId",
+            isLocked = false,
+            createdAt = 1000L,
+            lastUpdatedAt = 2000L,
+            lastSyncedAt = 4000
+        )
+        val deleted = kept.copy(id = "workspace_diff_deleted", title = "Deleted")
+
+        val sendResponse = client.post("/api/docs/workspace/document") {
+            contentType(ContentType.Application.Json)
+            setBody(SendDocumentsRequest(listOf(kept, deleted), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, sendResponse.status)
+
+        // Soft deleted, as the delete route does.
+        db.deleteDocumentById(deleted.id)
+
+        val diffResponse = client.post("/api/docs/workspace/diff") {
+            contentType(ContentType.Application.Json)
+            setBody(WorkspaceDiffRequest(workspaceId = workspaceId, lastSync = 0))
+        }
+
+        assertEquals(HttpStatusCode.OK, diffResponse.status)
+        assertEquals(
+            listOf(kept.id),
+            diffResponse.body<WorkspaceDiffResponse>().documents.map { it.id }
+        )
+
+        db.deleteDocumentById(kept.id)
+    }
+
+    @Test
     fun `it should be possible to get folder contents with folders and documents`() =
         testApplication {
             application {
@@ -575,6 +622,51 @@ class DocumentationIntegrationTests {
             db.deleteDocumentById(document1.id)
             db.deleteDocumentById(document2.id)
         }
+
+    @Test
+    fun `the path of a folder goes from the root down to it`() = testApplication {
+        application {
+            module(db, debugMode = true)
+        }
+
+        val client = defaultClient()
+        val workspaceId = Random.nextInt().toString()
+        val now = Clock.System.now()
+
+        fun folder(id: String, parentId: String) = FolderApi(
+            id = "$id-$workspaceId",
+            title = "Folder $id",
+            parentId = parentId,
+            createdAt = now,
+            lastUpdatedAt = now,
+            workspaceId = workspaceId,
+            itemCount = 0L,
+        )
+
+        val a = folder("a", "root")
+        val b = folder("b", a.id)
+        val c = folder("c", b.id)
+        val other = folder("other", "root")
+
+        val saveResponse = client.post("/api/docs/workspace/folder") {
+            contentType(ContentType.Application.Json)
+            setBody(SendFoldersRequest(listOf(a, b, c, other), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, saveResponse.status)
+
+        val pathResponse = client.get("/api/docs/workspace/$workspaceId/folder/${c.id}/path")
+        assertEquals(HttpStatusCode.OK, pathResponse.status)
+        assertEquals(listOf(a.id, b.id, c.id), pathResponse.body<List<FolderApi>>().map { it.id })
+
+        val topLevelResponse = client.get("/api/docs/workspace/$workspaceId/folder/${a.id}/path")
+        assertEquals(listOf(a.id), topLevelResponse.body<List<FolderApi>>().map { it.id })
+
+        val missingResponse = client.get("/api/docs/workspace/$workspaceId/folder/missing/path")
+        assertEquals(HttpStatusCode.NotFound, missingResponse.status)
+
+        // Clean up
+        db.deleteDocumentById(a.id, b.id, c.id, other.id)
+    }
 
     @Test
     fun `it should be possible to create a folder inside another folder`() = testApplication {
@@ -793,6 +885,109 @@ class DocumentationIntegrationTests {
         val getAfterDeleteResponse =
             client.get("/api/docs/workspace/$workspaceId/folder/${folder.id}")
         assertEquals(HttpStatusCode.NotFound, getAfterDeleteResponse.status)
+    }
+
+    @Test
+    fun `a deleted folder cannot be recreated by a client re-sending it`() = testApplication {
+        application {
+            module(db, debugMode = true)
+        }
+
+        val client = defaultClient()
+        val workspaceId = Random.nextInt().toString()
+
+        val folder = FolderApi(
+            id = "tombstoned_${Random.nextInt()}",
+            title = "Deleted elsewhere",
+            parentId = "root",
+            createdAt = Clock.System.now(),
+            lastUpdatedAt = Clock.System.now(),
+            workspaceId = workspaceId,
+            itemCount = 0L,
+        )
+
+        val createResponse = client.post("/api/docs/workspace/folder") {
+            contentType(ContentType.Application.Json)
+            setBody(SendFoldersRequest(listOf(folder), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, createResponse.status)
+
+        val deleteResponse = client.delete("/api/docs/workspace/$workspaceId/folder/${folder.id}")
+        assertEquals(HttpStatusCode.OK, deleteResponse.status)
+
+        // A device that still holds the folder re-sends it, as a stale copy with a newer timestamp.
+        val resendResponse = client.post("/api/docs/workspace/folder") {
+            contentType(ContentType.Application.Json)
+            setBody(SendFoldersRequest(listOf(folder.copy(lastUpdatedAt = Clock.System.now())), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, resendResponse.status)
+
+        // The tombstone wins: the folder stays deleted everywhere it could show up.
+        val getResponse = client.get("/api/docs/workspace/$workspaceId/folder/${folder.id}")
+        assertEquals(HttpStatusCode.NotFound, getResponse.status)
+
+        val rootContents = client.get("/api/docs/workspace/$workspaceId/folder/root/contents")
+            .body<FolderContentResponse>()
+        assertFalse(rootContents.folders.any { it.id == folder.id })
+
+        val workspaceDiff = client.post("/api/docs/workspace/diff") {
+            contentType(ContentType.Application.Json)
+            setBody(WorkspaceDiffRequest(workspaceId, 0L))
+        }.body<WorkspaceDiffResponse>()
+        assertFalse(workspaceDiff.folders.any { it.id == folder.id })
+
+        // Deleting it again is a no-op 404, not a crash.
+        val secondDelete = client.delete("/api/docs/workspace/$workspaceId/folder/${folder.id}")
+        assertEquals(HttpStatusCode.NotFound, secondDelete.status)
+    }
+
+    @Test
+    fun `a folder cannot be created inside a deleted folder`() = testApplication {
+        application {
+            module(db, debugMode = true)
+        }
+
+        val client = defaultClient()
+        val workspaceId = Random.nextInt().toString()
+
+        val parent = FolderApi(
+            id = "deletedParent_${Random.nextInt()}",
+            title = "Deleted parent",
+            parentId = "root",
+            createdAt = Clock.System.now(),
+            lastUpdatedAt = Clock.System.now(),
+            workspaceId = workspaceId,
+            itemCount = 0L,
+        )
+
+        val createResponse = client.post("/api/docs/workspace/folder") {
+            contentType(ContentType.Application.Json)
+            setBody(SendFoldersRequest(listOf(parent), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, createResponse.status)
+
+        val deleteResponse = client.delete("/api/docs/workspace/$workspaceId/folder/${parent.id}")
+        assertEquals(HttpStatusCode.OK, deleteResponse.status)
+
+        // A device that created a child offline, before learning the parent was deleted, sends it.
+        val orphan = parent.copy(id = "orphan_${Random.nextInt()}", title = "Made offline", parentId = parent.id)
+        val sendOrphan = client.post("/api/docs/workspace/folder") {
+            contentType(ContentType.Application.Json)
+            setBody(SendFoldersRequest(listOf(orphan), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, sendOrphan.status)
+
+        val getOrphan = client.get("/api/docs/workspace/$workspaceId/folder/${orphan.id}")
+        assertEquals(HttpStatusCode.NotFound, getOrphan.status)
+
+        // A sibling under a live parent is still accepted as usual.
+        val sibling = parent.copy(id = "sibling_${Random.nextInt()}", title = "Under root")
+        client.post("/api/docs/workspace/folder") {
+            contentType(ContentType.Application.Json)
+            setBody(SendFoldersRequest(listOf(sibling), workspaceId))
+        }
+        val getSibling = client.get("/api/docs/workspace/$workspaceId/folder/${sibling.id}")
+        assertEquals(HttpStatusCode.OK, getSibling.status)
     }
 
     @Test
@@ -1302,7 +1497,7 @@ class DocumentationIntegrationTests {
             val registerResponse = client.post("/api/auth/register") {
                 contentType(ContentType.Application.Json)
                 setBody(
-                    io.writeopia.sdk.serialization.data.auth.RegisterRequest(
+                    db.verifiedRegisterRequest(
                         workspaceName = "Test Workspace",
                         name = "Test User",
                         email = email,
@@ -1378,6 +1573,14 @@ class DocumentationIntegrationTests {
             val favoritesAfter = getAfterFavorite.body<List<String>>()
             assertTrue(favoritesAfter.contains(document.id))
 
+            // The listings carry this user's favorite, not the column sent with the document.
+            val diffAfterFavorite = client.post("/api/docs/workspace/diff") {
+                contentType(ContentType.Application.Json)
+                header("X-Forwarded-Authorization", "Bearer $accessToken")
+                setBody(WorkspaceDiffRequest(workspaceId, 0L))
+            }.body<WorkspaceDiffResponse>()
+            assertTrue(diffAfterFavorite.documents.first { it.id == document.id }.isFavorite)
+
             // Unfavorite the document
             val unfavoriteResponse =
                 client.post("/api/docs/workspace/$workspaceId/document/${document.id}/favorite") {
@@ -1396,6 +1599,13 @@ class DocumentationIntegrationTests {
             assertEquals(HttpStatusCode.OK, getAfterUnfavorite.status)
             val favoritesAfterUnfavorite = getAfterUnfavorite.body<List<String>>()
             assertFalse(favoritesAfterUnfavorite.contains(document.id))
+
+            val diffAfterUnfavorite = client.post("/api/docs/workspace/diff") {
+                contentType(ContentType.Application.Json)
+                header("X-Forwarded-Authorization", "Bearer $accessToken")
+                setBody(WorkspaceDiffRequest(workspaceId, 0L))
+            }.body<WorkspaceDiffResponse>()
+            assertFalse(diffAfterUnfavorite.documents.first { it.id == document.id }.isFavorite)
 
             // Cleanup
             db.deleteUserByEmail(email)
@@ -1428,15 +1638,15 @@ class DocumentationIntegrationTests {
         val workspaceId = Random.nextInt().toString()
 
         // Create content for documents
-        val content1: Map<Double, StoryStepApi> = mapOf(
-            0.0 to StoryStep(id = "step1", type = StoryTypes.TEXT.type, text = "message1"),
-            1.0 to StoryStep(id = "step2", type = StoryTypes.TEXT.type, text = "message2"),
+        val content1: Map<String, StoryStepApi> = mapOf(
+            Rank.at(0) to StoryStep(id = "step1", type = StoryTypes.TEXT.type, text = "message1"),
+            Rank.at(1) to StoryStep(id = "step2", type = StoryTypes.TEXT.type, text = "message2"),
         ).mapValues { (position, step) ->
             step.toApi(position)
         }
 
-        val content2: Map<Double, StoryStepApi> = mapOf(
-            0.0 to StoryStep(id = "step3", type = StoryTypes.TEXT.type, text = "content A"),
+        val content2: Map<String, StoryStepApi> = mapOf(
+            Rank.at(0) to StoryStep(id = "step3", type = StoryTypes.TEXT.type, text = "content A"),
         ).mapValues { (position, step) ->
             step.toApi(position)
         }
@@ -1635,7 +1845,7 @@ class DocumentationIntegrationTests {
         val searchResponse = client.get("/api/docs/workspace/$workspaceId/document/search?q=Alpha")
         assertEquals(HttpStatusCode.OK, searchResponse.status)
 
-        val searchResults = searchResponse.body<List<DocumentApi>>()
+        val searchResults = searchResponse.body<SearchResponse>().documents
         assertEquals(2, searchResults.size)
         assertTrue(searchResults.any { it.id == document1.id })
         assertTrue(searchResults.any { it.id == document2.id })
@@ -1679,7 +1889,7 @@ class DocumentationIntegrationTests {
             client.get("/api/docs/workspace/$workspaceId/document/search?q=NonExistentTerm")
         assertEquals(HttpStatusCode.OK, searchResponse.status)
 
-        val searchResults = searchResponse.body<List<DocumentApi>>()
+        val searchResults = searchResponse.body<SearchResponse>().documents
         assertEquals(0, searchResults.size)
 
         // Clean up
@@ -1729,13 +1939,13 @@ class DocumentationIntegrationTests {
         // Search with lowercase
         val searchLower = client.get("/api/docs/workspace/$workspaceId/document/search?q=meeting")
         assertEquals(HttpStatusCode.OK, searchLower.status)
-        val resultsLower = searchLower.body<List<DocumentApi>>()
+        val resultsLower = searchLower.body<SearchResponse>().documents
         assertTrue(resultsLower.any { it.id == document.id })
 
         // Search with uppercase
         val searchUpper = client.get("/api/docs/workspace/$workspaceId/document/search?q=MEETING")
         assertEquals(HttpStatusCode.OK, searchUpper.status)
-        val resultsUpper = searchUpper.body<List<DocumentApi>>()
+        val resultsUpper = searchUpper.body<SearchResponse>().documents
         assertTrue(resultsUpper.any { it.id == document.id })
 
         // Clean up
@@ -1793,7 +2003,7 @@ class DocumentationIntegrationTests {
         val searchResponse1 =
             client.get("/api/docs/workspace/$workspaceId1/document/search?q=Shared")
         assertEquals(HttpStatusCode.OK, searchResponse1.status)
-        val results1 = searchResponse1.body<List<DocumentApi>>()
+        val results1 = searchResponse1.body<SearchResponse>().documents
         assertEquals(1, results1.size)
         assertEquals(document1.id, results1.first().id)
 
@@ -1801,13 +2011,126 @@ class DocumentationIntegrationTests {
         val searchResponse2 =
             client.get("/api/docs/workspace/$workspaceId2/document/search?q=Shared")
         assertEquals(HttpStatusCode.OK, searchResponse2.status)
-        val results2 = searchResponse2.body<List<DocumentApi>>()
+        val results2 = searchResponse2.body<SearchResponse>().documents
         assertEquals(1, results2.size)
         assertEquals(document2.id, results2.first().id)
 
         // Clean up
         db.deleteDocumentById(document1.id)
         db.deleteDocumentById(document2.id)
+    }
+
+    @Test
+    fun `search finds documents by the words inside them, with the matching step as a snippet`() = testApplication {
+        application {
+            module(db, debugMode = true)
+        }
+
+        val client = defaultClient()
+        val workspaceId = Random.nextInt().toString()
+        val suffix = Random.nextInt()
+
+        val byContent = DocumentApi(
+            id = "searchContentDoc_$suffix",
+            title = "Weekly Notes",
+            workspaceId = workspaceId,
+            parentId = "root",
+            isLocked = false,
+            createdAt = 1000L,
+            lastUpdatedAt = 2000L,
+            lastSyncedAt = 0L,
+            content = listOf(
+                StoryStep(id = "intro_$suffix", type = StoryTypes.TEXT.type, text = "Plain introduction").toApi(Rank.at(1)),
+                StoryStep(id = "hit_$suffix", type = StoryTypes.TEXT.type, text = "Remember the zebrafish samples").toApi(Rank.at(2)),
+            )
+        )
+        val byTitle = DocumentApi(
+            id = "searchTitleDoc_$suffix",
+            title = "Zebrafish lab",
+            workspaceId = workspaceId,
+            parentId = "root",
+            isLocked = false,
+            createdAt = 1000L,
+            lastUpdatedAt = 2000L,
+            lastSyncedAt = 0L,
+            content = listOf(
+                StoryStep(id = "other_$suffix", type = StoryTypes.TEXT.type, text = "Nothing to see").toApi(Rank.at(1)),
+            )
+        )
+        val unrelated = byTitle.copy(id = "searchUnrelatedDoc_$suffix", title = "Unrelated", content = emptyList())
+
+        val createResponse = client.post("/api/docs/workspace/document") {
+            contentType(ContentType.Application.Json)
+            setBody(SendDocumentsRequest(listOf(byContent, byTitle, unrelated), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, createResponse.status)
+
+        val response = client.get("/api/docs/workspace/$workspaceId/document/search?q=zebra")
+        assertEquals(HttpStatusCode.OK, response.status)
+        val results = response.body<SearchResponse>().documents
+
+        assertEquals(setOf(byContent.id, byTitle.id), results.map { it.id }.toSet())
+        // The document found by its words carries the matching step, and only it.
+        val contentHit = results.first { it.id == byContent.id }
+        assertEquals(listOf("Remember the zebrafish samples"), contentHit.content.map { it.text })
+        assertEquals(Rank.at(2), contentHit.content.single().position)
+        // The one found by its title alone carries no content.
+        assertTrue(results.first { it.id == byTitle.id }.content.isEmpty())
+
+        // "Weekly Notes" has no "notes" in its body: found by title only, so no snippet.
+        val titleOnly = client.get("/api/docs/workspace/$workspaceId/document/search?q=notes")
+        val titleOnlyResults = titleOnly.body<SearchResponse>().documents
+        assertEquals(listOf(byContent.id), titleOnlyResults.map { it.id })
+        assertTrue(titleOnlyResults.single().content.isEmpty())
+
+        // Symbols only: nothing to search inside the documents, the title search still answers.
+        val symbols = client.get("/api/docs/workspace/$workspaceId/document/search?q=%26%26%26")
+        assertEquals(HttpStatusCode.OK, symbols.status)
+        assertTrue(symbols.body<SearchResponse>().documents.isEmpty())
+
+        // Clean up
+        db.deleteDocumentById(byContent.id, byTitle.id, unrelated.id)
+    }
+
+    @Test
+    fun `a document matched by its title and its words is returned once, with the snippet`() = testApplication {
+        application {
+            module(db, debugMode = true)
+        }
+
+        val client = defaultClient()
+        val workspaceId = Random.nextInt().toString()
+        val suffix = Random.nextInt()
+
+        val document = DocumentApi(
+            id = "searchBothDoc_$suffix",
+            title = "Marathon training",
+            workspaceId = workspaceId,
+            parentId = "root",
+            isLocked = false,
+            createdAt = 1000L,
+            lastUpdatedAt = 2000L,
+            lastSyncedAt = 0L,
+            content = listOf(
+                StoryStep(id = "plan_$suffix", type = StoryTypes.TEXT.type, text = "Marathon in October").toApi(Rank.at(1)),
+            )
+        )
+
+        val createResponse = client.post("/api/docs/workspace/document") {
+            contentType(ContentType.Application.Json)
+            setBody(SendDocumentsRequest(listOf(document), workspaceId))
+        }
+        assertEquals(HttpStatusCode.OK, createResponse.status)
+
+        val response = client.get("/api/docs/workspace/$workspaceId/document/search?q=marathon")
+        assertEquals(HttpStatusCode.OK, response.status)
+        val results = response.body<SearchResponse>().documents
+
+        assertEquals(listOf(document.id), results.map { it.id })
+        assertEquals(listOf("Marathon in October"), results.single().content.map { it.text })
+
+        // Clean up
+        db.deleteDocumentById(document.id)
     }
 
     @Test
@@ -1840,7 +2163,7 @@ class DocumentationIntegrationTests {
         // Verify document is searchable
         val searchBefore = client.get("/api/docs/workspace/$workspaceId/document/search?q=Deleted")
         assertEquals(HttpStatusCode.OK, searchBefore.status)
-        val resultsBefore = searchBefore.body<List<DocumentApi>>()
+        val resultsBefore = searchBefore.body<SearchResponse>().documents
         assertEquals(1, resultsBefore.size)
 
         // Delete the document
@@ -1853,7 +2176,7 @@ class DocumentationIntegrationTests {
         // Verify document is no longer searchable
         val searchAfter = client.get("/api/docs/workspace/$workspaceId/document/search?q=Deleted")
         assertEquals(HttpStatusCode.OK, searchAfter.status)
-        val resultsAfter = searchAfter.body<List<DocumentApi>>()
+        val resultsAfter = searchAfter.body<SearchResponse>().documents
         assertEquals(0, resultsAfter.size)
     }
 
@@ -1886,17 +2209,17 @@ class DocumentationIntegrationTests {
         // Search with partial match at beginning
         val searchBegin = client.get("/api/docs/workspace/$workspaceId/document/search?q=Quarterly")
         assertEquals(HttpStatusCode.OK, searchBegin.status)
-        assertTrue(searchBegin.body<List<DocumentApi>>().any { it.id == document.id })
+        assertTrue(searchBegin.body<SearchResponse>().documents.any { it.id == document.id })
 
         // Search with partial match in middle
         val searchMiddle = client.get("/api/docs/workspace/$workspaceId/document/search?q=Business")
         assertEquals(HttpStatusCode.OK, searchMiddle.status)
-        assertTrue(searchMiddle.body<List<DocumentApi>>().any { it.id == document.id })
+        assertTrue(searchMiddle.body<SearchResponse>().documents.any { it.id == document.id })
 
         // Search with partial match at end
         val searchEnd = client.get("/api/docs/workspace/$workspaceId/document/search?q=2024")
         assertEquals(HttpStatusCode.OK, searchEnd.status)
-        assertTrue(searchEnd.body<List<DocumentApi>>().any { it.id == document.id })
+        assertTrue(searchEnd.body<SearchResponse>().documents.any { it.id == document.id })
 
         // Clean up
         db.deleteDocumentById(document.id)

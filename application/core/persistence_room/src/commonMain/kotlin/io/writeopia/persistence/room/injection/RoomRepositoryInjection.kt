@@ -15,6 +15,9 @@ class RoomRepositoryInjection private constructor(
             database.storyUnitDao(),
             database.commentDao(),
             database,
+            database.documentTagLinkDao(),
+            database.storyStepTombstoneDao(),
+            database.pendingFavoriteDao(),
         )
 
     companion object {

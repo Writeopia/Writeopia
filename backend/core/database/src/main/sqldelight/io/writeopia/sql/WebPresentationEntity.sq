@@ -1,0 +1,67 @@
+-- Presentations written as web pages (HTML) from a document, published to a public bucket.
+-- The page itself lives in the bucket; this row says where and whose it is.
+CREATE TABLE web_presentation_entity (
+  id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  -- The folder whose documents menu shows the presentation ("root" for the top level).
+  folder_id TEXT NOT NULL DEFAULT 'root',
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE INDEX idx_web_presentation_workspace_document ON web_presentation_entity(workspace_id, document_id);
+
+selectPublicById:
+SELECT *
+FROM web_presentation_entity
+WHERE id = ?;
+
+selectById:
+SELECT *
+FROM web_presentation_entity
+WHERE id = ? AND workspace_id = ?;
+
+selectByWorkspaceId:
+SELECT *
+FROM web_presentation_entity
+WHERE workspace_id = ?
+ORDER BY updated_at DESC;
+
+selectByDocumentId:
+SELECT *
+FROM web_presentation_entity
+WHERE workspace_id = ? AND document_id = ?
+ORDER BY updated_at DESC;
+
+insert:
+INSERT INTO web_presentation_entity(id, document_id, workspace_id, folder_id, user_id, title, url, size_bytes, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO
+UPDATE SET folder_id=excluded.folder_id, user_id=excluded.user_id, title=excluded.title, url=excluded.url,
+size_bytes=excluded.size_bytes, updated_at=excluded.updated_at;
+
+-- A new page for a presentation published before: nothing when it was unpublished meanwhile.
+updatePage:
+UPDATE web_presentation_entity
+SET folder_id = ?, user_id = ?, title = ?, url = ?, size_bytes = ?, updated_at = ?
+WHERE id = ? AND workspace_id = ?;
+
+updateFolder:
+UPDATE web_presentation_entity
+SET folder_id = ?
+WHERE id = ? AND workspace_id = ?;
+
+deleteById:
+DELETE
+FROM web_presentation_entity
+WHERE id = ? AND workspace_id = ?;
+
+deleteByWorkspaceId:
+DELETE
+FROM web_presentation_entity
+WHERE workspace_id = ?;

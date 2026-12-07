@@ -1,9 +1,11 @@
 package io.writeopia.global.shell.viewmodel
 
 import io.writeopia.account.ui.CloudAiUsageState
+import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.common.utils.download.DownloadState
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.controller.LocalAiConfigController
+import io.writeopia.model.AiProvider
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.notemenu.viewmodel.FolderController
 import io.writeopia.sdk.models.document.MenuItem
@@ -26,7 +28,8 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     val showSettingsState: StateFlow<Boolean>
 
-    val folderPath: StateFlow<List<String>>
+    /** The folders from the root down to the one shown, for the breadcrumb of the header. */
+    val folderPath: StateFlow<List<Folder>>
 
     val showSearchDialog: StateFlow<Boolean>
 
@@ -38,6 +41,15 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     val lastWorkspaceSync: StateFlow<ResultData<String>>
 
+    /** Whether any sync with the backend is running, so the shell can show a spinner. */
+    val isSyncingState: StateFlow<Boolean>
+
+    /**
+     * Whether content picked in the side menu is loading from the backend (a document opening,
+     * a folder expanding), for the spinner by the folders.
+     */
+    val isLoadingContentState: StateFlow<Boolean>
+
     val isAutoSyncEnabled: StateFlow<Boolean>
 
     val availableWorkspaces: StateFlow<ResultData<List<Workspace>>>
@@ -45,6 +57,10 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
     val workspaceToEdit: Flow<Workspace?>
 
     val usersOfWorkspaceToEdit: Flow<ResultData<List<String>>>
+
+    val userSearchQuery: StateFlow<String>
+
+    val userSearchResults: StateFlow<ResultData<List<SearchUserApi>>>
 
     val exportWorkspaceState: StateFlow<ResultData<Unit>>
 
@@ -62,11 +78,22 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     val cloudAiUsageState: StateFlow<CloudAiUsageState>
 
+    /** The AI the user picked to answer the AI commands, local or cloud. */
+    val aiProviderState: StateFlow<AiProvider>
+
+    /** The providers the user can pick right now, in the order shown. No cloud while offline. */
+    val aiProviderChoices: StateFlow<List<AiProvider>>
+
+    /** True with a session in an online workspace: the cloud AI and its usage can be reached. */
+    val isCloudAiAvailable: StateFlow<Boolean>
+
     override val autoConfigureState: StateFlow<ResultData<Unit>>
 
     fun init()
 
     fun loadCloudAiUsage()
+
+    fun selectAiProvider(provider: AiProvider)
 
     fun expandFolder(id: String)
 
@@ -76,6 +103,9 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     fun hideSettings()
 
+    /** Easter egg: creates the document about the writer of the version and reports it. */
+    fun createVersionEasterEgg(onCreated: (id: String, title: String) -> Unit)
+
     fun saveMenuWidth()
 
     fun moveSideMenu(width: Float)
@@ -83,6 +113,13 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
     fun showSearch()
 
     fun hideSearch()
+
+    /**
+     * The route the navigation is showing, so the search shortcut (Cmd/Ctrl+F) opens the global
+     * search only on the documents menu: elsewhere the shortcut belongs to the screen (the editor
+     * searches inside the document).
+     */
+    fun onDestinationChanged(route: String?)
 
     fun changeWorkspaceLocalPath(path: String)
 
@@ -100,7 +137,11 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     fun deleteAccount(sideEffect: () -> Unit)
 
-    fun addUserToTeam(userEmail: String)
+    fun addUserToTeam(username: String)
+
+    fun onUserSearchQueryChange(query: String)
+
+    fun onUserSuggestionSelect(user: SearchUserApi)
 
     fun selectWorkspaceToManage(workspaceId: String)
 

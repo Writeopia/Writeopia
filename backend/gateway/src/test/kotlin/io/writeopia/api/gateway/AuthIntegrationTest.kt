@@ -1,14 +1,16 @@
 package io.writeopia.api.gateway
 
+import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -16,19 +18,21 @@ import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
-import io.writeopia.app.requests.AddUserToWorkspaceRequest
 import io.writeopia.api.core.auth.models.ManageUserRequest
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
+import io.writeopia.api.core.auth.repository.getConfirmationCode
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.auth.repository.userExistsByUsernameOrEmail
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.app.requests.AddUserToWorkspaceRequest
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.serialization.data.WorkspaceApi
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
+import io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse
+import io.writeopia.sdk.serialization.data.auth.EmailResendRequest
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
-import io.writeopia.sdk.serialization.data.auth.RegisterRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterResponse
 import io.writeopia.sdk.serialization.data.auth.ResetPasswordRequest
 import io.writeopia.sdk.serialization.json.writeopiaJson
@@ -39,6 +43,7 @@ import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -67,7 +72,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = "email@gmail.com",
@@ -92,7 +97,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = email,
@@ -105,7 +110,7 @@ class AuthIntegrationTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = email,
@@ -133,7 +138,7 @@ class AuthIntegrationTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = email1,
@@ -146,7 +151,7 @@ class AuthIntegrationTest {
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name 2",
                     name = "Name",
                     email = email2,
@@ -175,7 +180,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = emailRegistered,
@@ -206,7 +211,7 @@ class AuthIntegrationTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name 1",
                     email = "user1_${Random.nextInt(100000)}@gmail.com",
@@ -219,7 +224,7 @@ class AuthIntegrationTest {
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name 2",
                     email = "user2_${Random.nextInt(100000)}@gmail.com",
@@ -244,7 +249,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = "valid_${Random.nextInt(100000)}@gmail.com",
@@ -303,7 +308,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = "email@gmail.com",
@@ -348,7 +353,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = "email@gmail.com",
@@ -406,7 +411,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = "email@gmail.com",
@@ -496,7 +501,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = "email@gmail.com",
@@ -521,7 +526,7 @@ class AuthIntegrationTest {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "Name",
                     email = "email@gmail.com",
@@ -556,7 +561,7 @@ class AuthIntegrationTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "User 1",
                     email = email1,
@@ -569,15 +574,16 @@ class AuthIntegrationTest {
         assertTrue { response1.status.isSuccess() }
 
         val email2 = "add2_${Random.nextInt(100000)}@gmail.com"
+        val username2 = "user2_${Random.nextInt(100000)}"
 
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "User 2",
                     email = email2,
-                    username = "user2_${Random.nextInt(100000)}",
+                    username = username2,
                     password = "lasjbdalsdq08w9y&",
                 )
             )
@@ -595,7 +601,7 @@ class AuthIntegrationTest {
             contentType(ContentType.Application.Json)
             setBody(
                 AddUserToWorkspaceRequest(
-                    email = email2,
+                    username = username2,
                     workspaceId = workspaceOfUser1.id,
                     role = "user"
                 )
@@ -626,7 +632,7 @@ class AuthIntegrationTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "User 1",
                     email = email1,
@@ -639,15 +645,16 @@ class AuthIntegrationTest {
         assertTrue { response1.status.isSuccess() }
 
         val email2 = "dupws2_${Random.nextInt(100000)}@gmail.com"
+        val username2 = "user2_${Random.nextInt(100000)}"
 
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "User 2",
                     email = email2,
-                    username = "user2_${Random.nextInt(100000)}",
+                    username = username2,
                     password = "lasjbdalsdq08w9y&",
                 )
             )
@@ -666,7 +673,7 @@ class AuthIntegrationTest {
             contentType(ContentType.Application.Json)
             setBody(
                 AddUserToWorkspaceRequest(
-                    email = email2,
+                    username = username2,
                     workspaceId = workspaceOfUser1.id,
                     role = "user"
                 )
@@ -680,7 +687,7 @@ class AuthIntegrationTest {
             contentType(ContentType.Application.Json)
             setBody(
                 AddUserToWorkspaceRequest(
-                    email = email2,
+                    username = username2,
                     workspaceId = workspaceOfUser1.id,
                     role = "user"
                 )
@@ -703,7 +710,7 @@ class AuthIntegrationTest {
         val response1 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "User 1",
                     email = email1,
@@ -716,15 +723,16 @@ class AuthIntegrationTest {
         assertTrue { response1.status.isSuccess() }
 
         val email2 = "rmws2_${Random.nextInt(100000)}@gmail.com"
+        val username2 = "user2_${Random.nextInt(100000)}"
 
         val response2 = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(
-                RegisterRequest(
+                db.verifiedRegisterRequest(
                     workspaceName = "workspace name",
                     name = "User 2",
                     email = email2,
-                    username = "user2_${Random.nextInt(100000)}",
+                    username = username2,
                     password = "lasjbdalsdq08w9y&",
                 )
             )
@@ -742,7 +750,7 @@ class AuthIntegrationTest {
             contentType(ContentType.Application.Json)
             setBody(
                 AddUserToWorkspaceRequest(
-                    email = email2,
+                    username = username2,
                     workspaceId = workspaceOfUser1.id,
                     role = "user"
                 )
@@ -773,6 +781,119 @@ class AuthIntegrationTest {
         val workspaceOfUser3 = getWorkspaceResponse3.body<List<WorkspaceApi>>()
         assertEquals(1, workspaceOfUser3.size)
     }
+
+    @Test
+    fun `email resend should return the same response for unknown and active emails`() =
+        testApplication {
+            application {
+                module(db, debugMode = true)
+            }
+
+            val client = defaultClient()
+            val activeEmail = "resend_active_${Random.nextInt()}@gmail.com"
+            val unknownEmail = "resend_unknown_${Random.nextInt()}@gmail.com"
+
+            try {
+                db.insertUser(
+                    name = "Active User",
+                    username = "resend_active_${Random.nextInt()}",
+                    email = activeEmail,
+                    password = "password",
+                    salt = "salt",
+                    status = UserStatus.ACTIVE,
+                )
+
+                val unknownResponse = client.resendConfirmation(unknownEmail)
+                val activeResponse = client.resendConfirmation(activeEmail)
+
+                assertEquals(HttpStatusCode.OK, unknownResponse.status)
+                assertEquals(unknownResponse.status, activeResponse.status)
+                assertEquals(unknownResponse.bodyAsText(), activeResponse.bodyAsText())
+
+                val body = unknownResponse.body<EmailConfirmResponse>()
+                assertTrue(body.success)
+                val message = assertNotNull(body.message)
+                assertFalse(message.contains("not found", ignoreCase = true))
+                assertFalse(message.contains("already", ignoreCase = true))
+            } finally {
+                db.deleteUserByEmail(activeEmail)
+            }
+        }
+
+    @Test
+    fun `email resend should return the same response for deletion pending and unknown emails`() =
+        testApplication {
+            application {
+                module(db, debugMode = true)
+            }
+
+            val client = defaultClient()
+            val deletionEmail = "resend_deletion_${Random.nextInt()}@gmail.com"
+            val unknownEmail = "resend_unknown_${Random.nextInt()}@gmail.com"
+
+            try {
+                db.insertUser(
+                    name = "Deleting User",
+                    username = "resend_deletion_${Random.nextInt()}",
+                    email = deletionEmail,
+                    password = "password",
+                    salt = "salt",
+                    status = UserStatus.DELETION_PENDING,
+                )
+
+                val unknownResponse = client.resendConfirmation(unknownEmail)
+                val deletionResponse = client.resendConfirmation(deletionEmail)
+
+                assertEquals(unknownResponse.status, deletionResponse.status)
+                assertEquals(unknownResponse.bodyAsText(), deletionResponse.bodyAsText())
+            } finally {
+                db.deleteUserByEmail(deletionEmail)
+            }
+        }
+
+    @Test
+    fun `email resend should still issue a new code for pending accounts with the generic response`() =
+        testApplication {
+            application {
+                module(db, debugMode = true)
+            }
+
+            val client = defaultClient()
+            val pendingEmail = "resend_pending_${Random.nextInt()}@gmail.com"
+            val unknownEmail = "resend_unknown_${Random.nextInt()}@gmail.com"
+
+            try {
+                db.insertUser(
+                    name = "Pending User",
+                    username = "resend_pending_${Random.nextInt()}",
+                    email = pendingEmail,
+                    password = "password",
+                    salt = "salt",
+                    status = UserStatus.EMAIL_CONFIRMATION_PENDING,
+                    confirmationCode = "000000",
+                    confirmationCodeExpiry = 0L,
+                )
+
+                val unknownResponse = client.resendConfirmation(unknownEmail)
+                val pendingResponse = client.resendConfirmation(pendingEmail)
+
+                assertEquals(HttpStatusCode.OK, pendingResponse.status)
+                assertEquals(unknownResponse.status, pendingResponse.status)
+                assertEquals(unknownResponse.bodyAsText(), pendingResponse.bodyAsText())
+
+                val code = assertNotNull(db.getConfirmationCode(pendingEmail))
+                assertNotEquals("000000", code.code)
+                assertTrue((code.expiry ?: 0L) > 0L)
+            } finally {
+                db.deleteUserByEmail(pendingEmail)
+            }
+        }
+
+    private suspend fun HttpClient.resendConfirmation(email: String) =
+        post("/api/auth/email/resend") {
+            contentType(ContentType.Application.Json)
+            setBody(EmailResendRequest(email))
+        }
 }
 
 /**

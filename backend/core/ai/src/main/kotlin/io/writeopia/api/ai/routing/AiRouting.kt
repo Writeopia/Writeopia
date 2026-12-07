@@ -17,10 +17,22 @@ import io.writeopia.api.ai.config.AiConfig
 import io.writeopia.api.ai.model.AiRequestResult
 import io.writeopia.api.ai.repository.getAiUsageSummary
 import io.writeopia.api.ai.service.AiService
+import io.writeopia.api.equation.EquationService
 import io.writeopia.api.genai.model.AiGenerateRequest
 import io.writeopia.api.genai.model.AiGenerateResponse
 import io.writeopia.api.genai.model.TokenUsage
+import io.writeopia.api.ai.folders.FolderCandidateRanker
+import io.writeopia.api.embeddings.Embeddings
+import io.writeopia.api.embeddings.EmbeddingsSetup
 import io.writeopia.api.genai.service.GenAiService
+import io.writeopia.databse.HikariCp
+import io.writeopia.api.typesafe.service.CommandIntentService
+import io.writeopia.api.typesafe.service.FolderSuggestionsService
+import io.writeopia.api.typesafe.service.TagSuggestionsService
+import io.writeopia.api.typesafe.service.WritingSuggestionsService
+import io.writeopia.buckets.GcpBucketEquationImageStorage
+import io.writeopia.buckets.GcpBucketHeaderImageStorage
+import io.writeopia.buckets.GcpBucketImageStorageService
 import io.writeopia.connection.logger
 import io.writeopia.connection.startOfMonth
 import io.writeopia.connection.toEpochMillisUtc
@@ -49,7 +61,12 @@ private fun isPremiumOrDebug(
         .executeAsOneOrNull() == AiConfig.ACCOUNT_TYPE_PREMIUM
 }
 
-fun Routing.aiRoute(debugMode: Boolean = false, writeopiaDb: WriteopiaDbBackend? = null) {
+fun Routing.aiRoute(
+    debugMode: Boolean = false,
+    writeopiaDb: WriteopiaDbBackend? = null,
+    /** The embeddings to rank folders with; by default Gemini + pgvector when configured, else none. */
+    embeddings: Embeddings? = null
+) {
     // In production mode, database is required for premium/quota enforcement
     if (!debugMode && writeopiaDb == null) {
         throw IllegalStateException(
@@ -59,6 +76,38 @@ fun Routing.aiRoute(debugMode: Boolean = false, writeopiaDb: WriteopiaDbBackend?
     }
 
     val genAiService = GenAiService()
+    val folderEmbeddings = embeddings
+        ?: writeopiaDb?.let { EmbeddingsSetup.create(genAiService, HikariCp.driver()) }
+
+    // The writing agent (Jev, through TypeSafe) answers next to the other cloud AI routes.
+    writingSuggestionsRoute(WritingSuggestionsService(), debugMode, writeopiaDb)
+    folderSuggestionsRoute(
+        FolderSuggestionsService(),
+        debugMode,
+        writeopiaDb,
+        ranker = FolderCandidateRanker(folderEmbeddings)
+    )
+
+    // Free commands: Jev decides whether the answer replaces the text or adds to it; Gemini writes it.
+    commandIntentRoute(CommandIntentService(), debugMode, writeopiaDb)
+    aiCommandRoute(genAiService, debugMode, writeopiaDb)
+
+    // Document tags: Jev picks the catalogue tags a document should carry; Gemini makes up new ones.
+    tagSuggestionsRoute(TagSuggestionsService(), debugMode, writeopiaDb)
+    tagCreationRoute(genAiService, debugMode, writeopiaDb)
+
+    // The pictures the writing agent offers, drawn by Gemini and kept with the user's media.
+    aiImageRoute(genAiService, GcpBucketImageStorageService, debugMode, writeopiaDb)
+
+    // The header pictures of the documents, drawn by Gemini and served by the CDN.
+    headerImageRoute(genAiService, GcpBucketHeaderImageStorage, debugMode, writeopiaDb)
+
+    // Equations: Gemini reads the one in a drawing, JLaTeXMath draws it, the CDN serves it.
+    equationRoute(
+        EquationService(genAiService, GcpBucketEquationImageStorage, debugMode),
+        debugMode,
+        writeopiaDb
+    )
 
     authenticate("auth-jwt", optional = debugMode) {
         get("/api/ai/status") {
@@ -256,6 +305,30 @@ private suspend fun RoutingContext.handleAiRequest(
         return
     }
 
+    respondAiRequest(
+        request = request,
+        endpointName = endpointName,
+        userId = userId,
+        writeopiaDb = writeopiaDb,
+        debugMode = debugMode,
+        streamGenerator = streamGenerator,
+        syncGenerator = syncGenerator
+    )
+}
+
+/**
+ * Runs an already parsed generation [request] through [AiService] and answers with the result:
+ * the text, the SSE stream, or the error.
+ */
+internal suspend fun RoutingContext.respondAiRequest(
+    request: AiGenerateRequest,
+    endpointName: String,
+    userId: String?,
+    writeopiaDb: WriteopiaDbBackend?,
+    debugMode: Boolean,
+    streamGenerator: (String, String?, (TokenUsage) -> Unit) -> Flow<AiGenerateResponse>,
+    syncGenerator: suspend (String, String?) -> Pair<AiGenerateResponse, TokenUsage>
+) {
     val result = AiService.processAiRequest(
         request = request,
         userId = userId,

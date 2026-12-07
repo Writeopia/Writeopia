@@ -2,6 +2,7 @@
 
 package io.writeopia.sdk.persistence.sqldelight.dao
 
+import io.writeopia.sdk.utils.iterables.Rank
 import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import io.writeopia.sdk.models.comment.Comment
@@ -11,6 +12,8 @@ import io.writeopia.sdk.models.link.DocumentLink
 import io.writeopia.sdk.models.span.SpanInfo
 import io.writeopia.sdk.models.story.Decoration
 import io.writeopia.sdk.models.story.StoryStep
+import io.writeopia.sdk.models.document.PendingFavorite
+import io.writeopia.sdk.models.story.StoryStepTombstone
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.story.TagInfo
 import io.writeopia.sdk.search.DocumentSearch
@@ -19,8 +22,11 @@ import io.writeopia.sdk.models.sorting.OrderBy
 import io.writeopia.sdk.persistence.sqldelight.toLong
 import io.writeopia.sdk.sql.CommentEntityQueries
 import io.writeopia.sdk.sql.DocumentEntityQueries
+import io.writeopia.sdk.sql.DocumentTagLinkEntityQueries
 import io.writeopia.sdk.sql.StoryStepEntity
 import io.writeopia.sdk.sql.StoryStepEntityQueries
+import io.writeopia.sdk.sql.PendingFavoriteEntityQueries
+import io.writeopia.sdk.sql.StoryStepTombstoneEntityQueries
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -29,13 +35,16 @@ class DocumentSqlDao(
     private val documentQueries: DocumentEntityQueries?,
     private val storyStepQueries: StoryStepEntityQueries?,
     private val commentQueries: CommentEntityQueries?,
+    private val documentTagLinkQueries: DocumentTagLinkEntityQueries? = null,
+    private val storyStepTombstoneQueries: StoryStepTombstoneEntityQueries? = null,
+    private val pendingFavoriteQueries: PendingFavoriteEntityQueries? = null,
 ) : DocumentSearch {
 
     @Deprecated("Pass CommentEntityQueries to preserve comment loading.")
     constructor(
         documentQueries: DocumentEntityQueries?,
         storyStepQueries: StoryStepEntityQueries?,
-    ) : this(documentQueries, storyStepQueries, null)
+    ) : this(documentQueries, storyStepQueries, null, null)
 
     override suspend fun search(
         query: String,
@@ -86,8 +95,10 @@ class DocumentSqlDao(
             }
 
             storyStepQueries?.deleteByDocumentId(document.id)
-            document.content.values.forEachIndexed { i, storyStep ->
-                insertStoryStep(storyStep, i.toDouble(), document.id)
+            val tombstoned = tombstonedIdsAmong(document.content.values.flatMap { step -> step.allIds() })
+            // Each step at its position: the key is the position, never the index in the map
+            document.content.forEach { (position, storyStep) ->
+                insertStoryStep(storyStep, position, document.id, tombstoned)
             }
 
             commentQueries?.deleteByDocumentId(document.id)
@@ -102,6 +113,11 @@ class DocumentSqlDao(
                         comment.deleted.toLong(),
                     )
                 }
+            }
+
+            documentTagLinkQueries?.deleteByDocumentId(document.id)
+            document.tagIds.forEach { tagId ->
+                documentTagLinkQueries?.insert(document.id, tagId)
             }
 
             insertDocument(document)
@@ -125,7 +141,21 @@ class DocumentSqlDao(
         )
     }
 
-    suspend fun insertStoryStep(storyStep: StoryStep, position: Double, documentId: String) {
+    /**
+     * Saves a step and its nested steps. A step that was deleted here (it has a tombstone the
+     * backend doesn't know of yet) is never written back, whatever is saving it.
+     *
+     * @param tombstoned The ids with a tombstone, when the caller already looked them up.
+     */
+    suspend fun insertStoryStep(
+        storyStep: StoryStep,
+        position: String,
+        documentId: String,
+        tombstoned: Set<String>? = null,
+    ) {
+        val tombstoned = tombstoned ?: tombstonedIdsAmong(storyStep.allIds())
+        if (storyStep.id in tombstoned) return
+
         storyStep.run {
             storyStepQueries?.insert(
                 id = id,
@@ -144,21 +174,33 @@ class DocumentSqlDao(
                 tags = tags.joinToString(separator = ",") { it.tag.label },
                 spans = spans.joinToString(separator = ",") { it.toText() },
                 link_to_document = documentLink?.id,
-                last_updated_at = lastUpdatedAt
+                last_updated_at = lastUpdatedAt,
+                depth = StoryStep.clampDepth(depth).toLong()
             )
 
             // Recursively save nested steps with parent_id set to this step's id
             steps.forEachIndexed { index, childStep ->
                 val childWithParent = childStep.copy(parentId = id)
-                insertStoryStep(childWithParent, index.toDouble(), documentId)
+                insertStoryStep(childWithParent, Rank.at(index), documentId, tombstoned)
             }
         }
     }
 
-    suspend fun insertStorySteps(steps: List<Pair<Double, StoryStep>>, documentId: String) {
+    suspend fun insertStorySteps(steps: List<Pair<String, StoryStep>>, documentId: String) {
+        val tombstoned = tombstonedIdsAmong(steps.flatMap { (_, step) -> step.allIds() })
         steps.forEach { (position, storyStep) ->
-            insertStoryStep(storyStep, position, documentId)
+            insertStoryStep(storyStep, position, documentId, tombstoned)
         }
+    }
+
+    private fun StoryStep.allIds(): List<String> = listOf(id) + steps.flatMap { child -> child.allIds() }
+
+    private suspend fun tombstonedIdsAmong(ids: Collection<String>): Set<String> {
+        val queries = storyStepTombstoneQueries ?: return emptySet()
+        // In batches: SQLite binds one variable per id, and older builds allow 999.
+        return ids.distinct().chunked(SQLITE_IDS_PER_QUERY)
+            .flatMap { batch -> queries.selectStepIdsIn(batch).awaitAsList() }
+            .toSet()
     }
 
     /**
@@ -177,7 +219,7 @@ class DocumentSqlDao(
                 StoryStep(
                     id = entity.id,
                     localId = entity.local_id,
-                    type = StoryTypes.fromNumber(entity.type.toInt()).type,
+                    type = StoryTypes.storyTypeOf(entity.type.toInt()),
                     parentId = entity.parent_id,
                     url = entity.url,
                     path = entity.path,
@@ -203,13 +245,84 @@ class DocumentSqlDao(
                         DocumentLink(docId, title)
                     },
                     dbPosition = entity.position,
-                    lastUpdatedAt = entity.last_updated_at
+                    lastUpdatedAt = entity.last_updated_at,
+                    depth = StoryStep.clampDepth(entity.depth.toInt())
                 )
             } ?: emptyList()
     }
 
+    /**
+     * Deletes a step the user removed. A tombstone is kept until the backend is told, so the
+     * step is never recreated by a sync that still carries it.
+     */
+    suspend fun deleteStoryStep(storyStepId: String, documentId: String, deletedAt: Long) {
+        val queries = storyStepQueries ?: return
+
+        queries.transaction {
+            val workspaceId = documentQueries?.selectById(documentId)?.awaitAsOneOrNull()?.workspace_id
+            if (workspaceId != null) {
+                storyStepTombstoneQueries?.insert(storyStepId, documentId, workspaceId, deletedAt)
+            }
+            queries.deleteById(storyStepId)
+        }
+    }
+
+    @Deprecated("Use deleteStoryStep, which keeps a tombstone for the sync.")
     suspend fun deleteStoryStepById(storyStepId: String) {
         storyStepQueries?.deleteById(storyStepId)
+    }
+
+    suspend fun loadStoryStepTombstones(workspaceId: String): List<StoryStepTombstone> =
+        storyStepTombstoneQueries?.selectByWorkspaceId(workspaceId)
+            ?.awaitAsList()
+            ?.map { entity ->
+                StoryStepTombstone(
+                    stepId = entity.step_id,
+                    documentId = entity.document_id,
+                    workspaceId = entity.workspace_id,
+                    deletedAt = entity.deleted_at
+                )
+            }
+            ?: emptyList()
+
+    suspend fun deleteStoryStepTombstones(stepIds: Collection<String>) {
+        stepIds.distinct().chunked(SQLITE_IDS_PER_QUERY).forEach { batch ->
+            storyStepTombstoneQueries?.deleteByStepIds(batch)
+        }
+    }
+
+    suspend fun loadPendingFavorites(workspaceId: String): List<PendingFavorite> =
+        pendingFavoriteQueries?.selectByWorkspaceId(workspaceId)
+            ?.awaitAsList()
+            ?.map { entity ->
+                PendingFavorite(
+                    documentId = entity.document_id,
+                    workspaceId = entity.workspace_id,
+                    favorite = entity.favorite == 1L,
+                    changedAt = entity.changed_at
+                )
+            }
+            ?: emptyList()
+
+    suspend fun savePendingFavorites(changes: Collection<PendingFavorite>) {
+        val queries = pendingFavoriteQueries ?: return
+        if (changes.isEmpty()) return
+        queries.transaction {
+            changes.forEach { change ->
+                queries.insert(change.documentId, change.workspaceId, if (change.favorite) 1L else 0L, change.changedAt)
+            }
+        }
+    }
+
+    suspend fun deletePendingFavorite(change: PendingFavorite) {
+        pendingFavoriteQueries?.deleteUpTo(change.documentId, change.changedAt)
+    }
+
+    /** Removes steps deleted on the backend. No tombstone: the backend has one already. */
+    suspend fun deleteStoryStepsByIds(stepIds: Collection<String>, workspaceId: String) {
+        stepIds.distinct().chunked(SQLITE_IDS_PER_QUERY).forEach { batch ->
+            storyStepQueries?.deleteByIdsForWorkspace(batch, workspaceId)
+        }
     }
 
     suspend fun loadDocumentById(id: String): Document? =
@@ -259,7 +372,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -287,7 +400,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -298,6 +412,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -339,7 +454,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -367,7 +482,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -378,6 +494,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -422,7 +539,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -450,7 +567,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -461,6 +579,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -505,7 +624,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -533,7 +652,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -544,6 +664,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -586,7 +707,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -614,7 +735,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -625,6 +747,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -665,6 +788,7 @@ class DocumentSqlDao(
         // Keep workspace ownership checks inside the transaction that removes child rows.
         queries.transaction {
             commentQueries?.deleteByDocumentIdsForWorkspace(ids, workspaceId)
+            documentTagLinkQueries?.deleteByDocumentIdsForWorkspace(ids, workspaceId)
             storyStepQueries?.deleteByDocumentIdsForWorkspace(ids, workspaceId)
             queries.hardDeleteByIds(ids, workspaceId)
         }
@@ -713,7 +837,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -741,7 +865,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -752,6 +877,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -791,7 +917,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -819,7 +945,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -830,6 +957,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -872,7 +1000,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -900,7 +1028,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -911,6 +1040,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -950,7 +1080,7 @@ class DocumentSqlDao(
                         val storyStep = StoryStep(
                             id = innerContent.id_!!,
                             localId = innerContent.local_id!!,
-                            type = StoryTypes.fromNumber(innerContent.type!!.toInt()).type,
+                            type = StoryTypes.storyTypeOf(innerContent.type!!.toInt()),
                             parentId = innerContent.parent_id,
                             url = innerContent.url,
                             path = innerContent.path,
@@ -978,7 +1108,8 @@ class DocumentSqlDao(
 
                                 DocumentLink(documentId, title)
                             },
-                            lastUpdatedAt = innerContent.last_updated_at_
+                            lastUpdatedAt = innerContent.last_updated_at_,
+                            depth = StoryStep.clampDepth(innerContent.depth?.toInt())
                         )
 
                         innerContent.position!! to storyStep.copy(dbPosition = innerContent.position)
@@ -989,6 +1120,7 @@ class DocumentSqlDao(
                         title = document.title,
                         content = innerContent,
                         commentConversations = loadCommentConversations(documentId),
+                        tagIds = loadTagIds(documentId),
                         createdAt = Instant.fromEpochMilliseconds(document.created_at),
                         lastUpdatedAt = Instant.fromEpochMilliseconds(document.last_updated_at),
                         lastSyncedAt = document.last_synced_at?.let(Instant::fromEpochMilliseconds),
@@ -1059,6 +1191,13 @@ class DocumentSqlDao(
             }
             ?: emptyMap()
 
+    private suspend fun loadTagIds(documentId: String): Set<String> =
+        documentTagLinkQueries
+            ?.selectByDocumentId(documentId)
+            ?.awaitAsList()
+            ?.toSet()
+            ?: emptySet()
+
     suspend fun queryUnsyncedImagesSteps(): List<StoryStep> {
         return storyStepQueries?.selectUnSyncedSteps()
             ?.awaitAsList()
@@ -1073,7 +1212,7 @@ class DocumentSqlDao(
                 val storyStep = StoryStep(
                     id = innerContent.id,
                     localId = innerContent.local_id,
-                    type = StoryTypes.fromNumber(innerContent.type.toInt()).type,
+                    type = StoryTypes.storyTypeOf(innerContent.type.toInt()),
                     parentId = innerContent.parent_id,
                     url = innerContent.url,
                     path = innerContent.path,
@@ -1099,11 +1238,17 @@ class DocumentSqlDao(
 
                         DocumentLink(documentId, title)
                     },
-                    lastUpdatedAt = innerContent.last_updated_at
+                    lastUpdatedAt = innerContent.last_updated_at,
+                    depth = StoryStep.clampDepth(innerContent.depth.toInt())
                 )
 
                 storyStep
             }
             ?: emptyList()
+    }
+
+    private companion object {
+        /** Ids per `IN (...)` query: SQLite binds one variable per id, and builds before 3.32 allow 999. */
+        const val SQLITE_IDS_PER_QUERY = 500
     }
 }

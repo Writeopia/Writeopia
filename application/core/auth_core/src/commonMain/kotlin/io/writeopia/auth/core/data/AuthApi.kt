@@ -6,6 +6,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -21,6 +22,8 @@ import io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse
 import io.writeopia.sdk.serialization.data.auth.EmailResendRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordResponse
+import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
+import io.writeopia.sdk.serialization.data.auth.GoogleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
 import io.writeopia.sdk.serialization.data.auth.ManageUserRequest
 import io.writeopia.sdk.serialization.data.auth.PasswordResetWithCodeRequest
@@ -29,10 +32,21 @@ import io.writeopia.sdk.serialization.data.auth.RegisterRequest
 import io.writeopia.sdk.serialization.data.auth.RefreshTokenRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterResponse
 import io.writeopia.sdk.serialization.data.auth.TokenRefreshResponse
+import io.writeopia.sdk.serialization.data.auth.UsernameAvailabilityResponse
 import io.writeopia.sdk.serialization.data.WriteopiaUserApi
 import io.writeopia.sdk.serialization.data.auth.ResetPasswordRequest
+import io.writeopia.sdk.serialization.response.LegalDocumentResponse
+import io.writeopia.sdk.serialization.response.SubscriptionResponse
+import io.writeopia.app.endpoints.EndPoints
 
-class AuthApi(private val client: HttpClient, private val baseUrl: String) {
+class AuthApi(
+    private val clientProvider: () -> HttpClient,
+    private val baseUrl: String
+) {
+    constructor(client: HttpClient, baseUrl: String) : this({ client }, baseUrl)
+
+    private val client: HttpClient get() = clientProvider()
+
     suspend fun login(identifier: String, password: String): ResultData<AuthResponse> = try {
         val httpResponse = client.post("$baseUrl/api/auth/login") {
             contentType(ContentType.Application.Json)
@@ -71,12 +85,154 @@ class AuthApi(private val client: HttpClient, private val baseUrl: String) {
         ResultData.Error(e)
     }
 
+    /**
+     * First step of sign-up: emails a verification code to [email]. The response is the same
+     * whether or not the email is already registered.
+     */
+    suspend fun sendRegisterCode(email: String): ResultData<Boolean> = try {
+        val response = client.post("$baseUrl/api/auth/register/email/send") {
+            contentType(ContentType.Application.Json)
+            setBody(EmailResendRequest(email))
+        }
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(true)
+        } else {
+            val errorResponse = response.body<EmailConfirmResponse>()
+            ResultData.Error(Exception(errorResponse.message ?: "Failed to send verification code"))
+        }
+    } catch (e: Exception) {
+        println("sendRegisterCode error: ${e.message}")
+        e.printStackTrace()
+        ResultData.Error(e)
+    }
+
+    /**
+     * Second step of sign-up: checks the code sent by [sendRegisterCode]. The code is not
+     * consumed, it must be sent again with [register].
+     */
+    suspend fun verifyRegisterCode(email: String, code: String): ResultData<Boolean> = try {
+        val response = client.post("$baseUrl/api/auth/register/email/verify") {
+            contentType(ContentType.Application.Json)
+            setBody(EmailConfirmRequest(email, code))
+        }
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(true)
+        } else {
+            val errorResponse = response.body<EmailConfirmResponse>()
+            ResultData.Error(Exception(errorResponse.message ?: "Invalid code"))
+        }
+    } catch (e: Exception) {
+        println("verifyRegisterCode error: ${e.message}")
+        e.printStackTrace()
+        ResultData.Error(e)
+    }
+
+    /**
+     * Whether a new account can use [username]. Complete(false) means it is taken.
+     */
+    suspend fun isUsernameAvailable(username: String): ResultData<Boolean> = try {
+        val response = client.get("$baseUrl/api/auth/username/available") {
+            parameter("username", username)
+        }
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(response.body<UsernameAvailabilityResponse>().available)
+        } else {
+            ResultData.Error(Exception(response.bodyAsText().ifBlank { "Invalid username" }))
+        }
+    } catch (e: Exception) {
+        println("isUsernameAvailable error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * Whether the signed-in user is premium. Asked right after signing in or signing up: a user
+     * who is not premium sees the paywall.
+     */
+    suspend fun subscription(): ResultData<SubscriptionResponse> = try {
+        val response = client.get("$baseUrl/${EndPoints.subscription()}")
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(response.body<SubscriptionResponse>())
+        } else {
+            ResultData.Error(Exception("Subscription unavailable: ${response.status}"))
+        }
+    } catch (e: Exception) {
+        println("subscription error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * The Terms of Service (`terms`) or Privacy Policy (`privacy`). Public and cached by the CDN.
+     */
+    suspend fun legalDocument(type: String): ResultData<LegalDocumentResponse> = try {
+        val response = client.get("$baseUrl/api/${EndPoints.legalDocument(type)}")
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(response.body<LegalDocumentResponse>())
+        } else {
+            ResultData.Error(Exception("Legal document $type unavailable: ${response.status}"))
+        }
+    } catch (e: Exception) {
+        println("legalDocument error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * Signs in with a Google credential (an ID token or an OAuth authorization code). The backend
+     * verifies it with Google and answers with Writeopia's own tokens. A Google account with no
+     * Writeopia account answers [GoogleSignUpRequiredException]; sent again with a username and
+     * the legal version, it creates the account ([UsernameTakenException] when that name is taken).
+     */
+    suspend fun loginWithGoogle(request: GoogleLoginRequest): ResultData<AuthResponse> =
+        postGoogleLogin("$baseUrl/api/auth/login/google", request)
+
+    /**
+     * Web variant of [loginWithGoogle]: the backend stores the tokens in HttpOnly cookies and
+     * returns them as null in the body.
+     */
+    suspend fun loginWithGoogleWeb(request: GoogleLoginRequest): ResultData<AuthResponse> =
+        postGoogleLogin("$baseUrl/api/auth/login/google/web", request)
+
+    private suspend fun postGoogleLogin(url: String, request: GoogleLoginRequest): ResultData<AuthResponse> = try {
+        val httpResponse = client.post(url) {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+
+        when {
+            httpResponse.status == HttpStatusCode.Forbidden ->
+                ResultData.Error(AccountDeletionPendingException())
+
+            httpResponse.status == HttpStatusCode.UnprocessableEntity ->
+                ResultData.Error(GoogleSignUpRequiredException(httpResponse.body<GoogleSignUpRequiredResponse>()))
+
+            httpResponse.status == HttpStatusCode.Conflict && request.username != null ->
+                ResultData.Error(UsernameTakenException())
+
+            httpResponse.status.isSuccess() ->
+                ResultData.Complete(httpResponse.body<AuthResponse>())
+
+            else -> {
+                val message = httpResponse.bodyAsText()
+                ResultData.Error(Exception(message.ifBlank { "Google login failed" }))
+            }
+        }
+    } catch (e: Exception) {
+        println("loginWithGoogle error: ${e.message}")
+        ResultData.Error(e)
+    }
+
     suspend fun register(
         name: String,
         email: String,
         workspaceName: String,
         password: String,
-        username: String
+        username: String,
+        verificationCode: String,
+        acceptedLegalVersion: String,
     ): ResultData<RegisterResponse> = try {
         val response = client.post("$baseUrl/api/auth/register") {
             contentType(ContentType.Application.Json)
@@ -87,6 +243,8 @@ class AuthApi(private val client: HttpClient, private val baseUrl: String) {
                     username = username,
                     workspaceName = workspaceName,
                     password = password,
+                    verificationCode = verificationCode,
+                    acceptedLegalVersion = acceptedLegalVersion,
                 )
             )
         }
@@ -268,6 +426,23 @@ class AuthApi(private val client: HttpClient, private val baseUrl: String) {
         }
     } catch (e: Exception) {
         println("refreshToken error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * Web-specific refresh: the refresh token travels in its HttpOnly cookie and the backend
+     * answers by rotating both session cookies, so nothing is sent or returned in the body.
+     */
+    suspend fun refreshWeb(): ResultData<Unit> = try {
+        val response = client.post("$baseUrl/api/auth/refresh/web")
+
+        if (response.status.isSuccess()) {
+            ResultData.Complete(Unit)
+        } else {
+            ResultData.Error()
+        }
+    } catch (e: Exception) {
+        println("refreshWeb error: ${e.message}")
         ResultData.Error(e)
     }
 

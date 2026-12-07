@@ -4,10 +4,36 @@ import UIKit
 import Writeopia
 import WrModels
 
-/// Editable text of a step. A `UITextView` is used instead of a SwiftUI `TextField` because
-/// the editor needs to show spans, split the step on Return and merge it on backspace at the
-/// start, none of which `TextField` exposes.
-struct StepTextView: UIViewRepresentable {
+/// Editable text of a step, with the popup of commands under its cursor.
+struct StepTextView: View {
+    let step: StoryStep
+    let manager: WriteopiaStateManager
+    @State private var width: CGFloat = 0
+
+    /// Where the popup of commands goes: under the cursor, while a "/" command is typed in this
+    /// step and some command matches it.
+    private var slashCommandRect: CGRect? {
+        guard manager.showsSlashCommands(stepId: step.id) else { return nil }
+        return manager.caretRect ?? CGRect(x: 0, y: 0, width: 0, height: TextStyles.baseFont(for: step, family: manager.fontFamily).lineHeight)
+    }
+
+    var body: some View {
+        StepTextViewRepresentable(step: step, manager: manager)
+            .background {
+                GeometryReader { geometry in
+                    Color.clear
+                        .onAppear { width = geometry.size.width }
+                        .onChange(of: geometry.size.width) { _, newWidth in width = newWidth }
+                }
+            }
+            .slashCommandPopup(at: slashCommandRect, width: width, manager: manager)
+    }
+}
+
+/// A `UITextView` is used instead of a SwiftUI `TextField` because the editor needs to show
+/// spans, split the step on Return and merge it on backspace at the start, none of which
+/// `TextField` exposes.
+struct StepTextViewRepresentable: UIViewRepresentable {
     let step: StoryStep
     let manager: WriteopiaStateManager
 
@@ -41,9 +67,23 @@ struct StepTextView: UIViewRepresentable {
     func updateUIView(_ textView: StepUITextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        textView.isEditable = manager.isEditable
+        textView.isEditable = manager.isEditable && !manager.isInputLocked
+        // AI mode: no caret in the text, so the keys do nothing here.
+        if manager.isInputLocked, textView.isFirstResponder {
+            DispatchQueue.main.async { textView.resignFirstResponder() }
+        }
+        // A code block keeps its tab characters, like the Compose app; Shift+Tab still outdents.
+        textView.keepsTabs = step.type == .codeBlock
         textView.onEraseAtStart = { [weak manager, stepId = step.id] in
             manager?.onErase(stepId: stepId)
+        }
+        textView.onTab = { [weak manager, stepId = step.id] backwards in
+            guard let manager else { return }
+            if !backwards, manager.hasAiSuggestions {
+                manager.acceptAiSuggestions()
+            } else {
+                manager.changeDepth(by: backwards ? -1 : 1, stepId: stepId)
+            }
         }
 
         render(step, in: textView, coordinator: coordinator)
@@ -105,7 +145,7 @@ struct StepTextView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
-        var parent: StepTextView
+        var parent: StepTextViewRepresentable
         var renderedStep: StoryStep?
         var appliedRequest: UUID?
         var renderedFont: EditorFont = .system
@@ -113,11 +153,17 @@ struct StepTextView: UIViewRepresentable {
         /// reported back as user selections during a SwiftUI update.
         var isRendering = false
 
-        init(parent: StepTextView) {
+        init(parent: StepTextViewRepresentable) {
             self.parent = parent
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            // A tab typed when the key command didn't catch it: indent instead of a tab character,
+            // except in a code block.
+            if text == "\t", (textView as? StepUITextView)?.keepsTabs != true {
+                (textView as? StepUITextView)?.onTab?(false)
+                return false
+            }
             guard text.contains("\n") else { return true }
 
             // Return (or pasting several lines) splits the step. The model decides the new layout.
@@ -130,6 +176,11 @@ struct StepTextView: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             let text = textView.text ?? ""
             parent.manager.handleTextInput(text, cursor: textView.selectedRange.location, stepId: parent.step.id)
+
+            // The popup of commands opens under the slash just typed.
+            if parent.manager.slashCommand?.stepId == parent.step.id {
+                parent.manager.onCaretChange(stepId: parent.step.id, rect: caretRect(of: textView))
+            }
 
             // Some input paths (e.g. a hardware keyboard) put the "\n" in the text view without
             // asking `shouldChangeTextIn`. The model already split the step; bring this view back
@@ -147,8 +198,17 @@ struct StepTextView: UIViewRepresentable {
             parent.manager.onSelectionChange(
                 stepId: parent.step.id,
                 start: range.location,
-                end: range.location + range.length
+                end: range.location + range.length,
+                caret: caretRect(of: textView)
             )
+        }
+
+        /// The rectangle of the insertion point, in the coordinates of the text view.
+        private func caretRect(of textView: UITextView) -> CGRect? {
+            guard let end = textView.selectedTextRange?.end else { return nil }
+            let rect = textView.caretRect(for: end)
+            guard !rect.isNull, !rect.isInfinite, rect.height.isFinite, rect.origin.x.isFinite else { return nil }
+            return rect
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
@@ -161,9 +221,42 @@ struct StepTextView: UIViewRepresentable {
     }
 }
 
-/// Reports backspace when the cursor is at the very start, which `UITextViewDelegate` doesn't.
+/// Reports backspace when the cursor is at the very start, which `UITextViewDelegate` doesn't,
+/// and Tab / Shift+Tab of a hardware keyboard (`onTab(backwards)`), which indent the line instead
+/// of typing a tab or moving the focus.
 final class StepUITextView: UITextView {
     var onEraseAtStart: (() -> Void)?
+    var onTab: ((Bool) -> Void)?
+    /// Tab types a tab character instead of indenting (code blocks).
+    var keepsTabs = false
+
+    private static let tabCommands: [UIKeyCommand] = {
+        let tab = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(indentLine))
+        let backtab = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(outdentLine))
+        for command in [tab, backtab] {
+            command.wantsPriorityOverSystemBehavior = true
+        }
+        return [tab, backtab]
+    }()
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard isFirstResponder, isEditable else { return super.keyCommands }
+        let commands = keepsTabs ? Self.tabCommands.filter { $0.modifierFlags.contains(.shift) } : Self.tabCommands
+        return commands + (super.keyCommands ?? [])
+    }
+
+    @objc private func indentLine() {
+        onTab?(false)
+    }
+
+    @objc private func outdentLine() {
+        onTab?(true)
+    }
+
+    /// The document is the source of truth and keeps the history: without an undo manager the
+    /// text view doesn't undo on its own, and Cmd+Z of a hardware keyboard reaches the editor's
+    /// shortcut, like Cmd+Z on the Mac.
+    override var undoManager: UndoManager? { nil }
 
     override func deleteBackward() {
         if selectedRange.location == 0, selectedRange.length == 0 {

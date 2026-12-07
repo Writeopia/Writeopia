@@ -8,6 +8,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -21,7 +22,6 @@ import io.writeopia.editor.di.TextEditorInjector
 import io.writeopia.editor.features.editor.copy.CopyManager
 import io.writeopia.editor.features.editor.ui.screen.TextEditorScreen
 import io.writeopia.editor.features.editor.viewmodel.NoteEditorViewModel
-import io.writeopia.editor.features.presentation.ui.PresentationScreen
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.theme.WriteopiaTheme
 
@@ -32,7 +32,6 @@ fun NavGraphBuilder.editorNavigation(
     sharedTransitionScope: SharedTransitionScope,
     editorInjector: TextEditorInjector,
     navigateToNote: (String) -> Unit,
-    navigateToPresentation: (String) -> Unit,
     nestedScrollConnection: NestedScrollConnection? = null,
     isToolbarVisible: Boolean = true,
     isWideLayout: Boolean = false,
@@ -42,8 +41,16 @@ fun NavGraphBuilder.editorNavigation(
 ) {
     sharedTransitionScope.run {
         composable(
-            route = "${Destinations.EDITOR.id}/{noteId}/{noteTitle}",
-            arguments = listOf(navArgument("noteId") { type = NavType.StringType }),
+            route = "${Destinations.EDITOR.id}/{noteId}/{noteTitle}?searchQuery={searchQuery}",
+            arguments = listOf(
+                navArgument("noteId") { type = NavType.StringType },
+                // Words to find in the document once it opens: the global search found it by them.
+                navArgument("searchQuery") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            ),
             enterTransition = {
                 slideInHorizontally(
                     initialOffsetX = { intSize -> intSize }
@@ -69,14 +76,21 @@ fun NavGraphBuilder.editorNavigation(
 
                 noteDetailsViewModel.setTheme(isDarkTheme)
 
+                val searchQuery = backStackEntry.savedStateHandle.get<String?>("searchQuery")
+                LaunchedEffect(searchQuery) {
+                    if (searchQuery != null) {
+                        // Consumed, so coming back to the document doesn't search it again.
+                        backStackEntry.savedStateHandle["searchQuery"] = null
+                        noteDetailsViewModel.showSearch()
+                        noteDetailsViewModel.searchInDocument(searchQuery.decodeFromNavigation())
+                    }
+                }
+
                 TextEditorScreen(
                     noteId.takeIf { it != "null" },
                     noteTitle.takeIf { it != "null" },
                     isDarkTheme,
                     noteDetailsViewModel,
-                    playPresentation = {
-                        navigateToPresentation(noteId)
-                    },
                     navigateBack = navigateBack,
                     onDocumentLinkClick = navigateToNote,
                     onNewDrawingClick = { navigateToNewDrawing(noteId) },
@@ -112,9 +126,6 @@ fun NavGraphBuilder.editorNavigation(
                 isDarkTheme = isDarkTheme,
                 noteEditorViewModel = notesDetailsViewModel,
                 navigateBack = navigateBack,
-                playPresentation = {
-                    navigateToPresentation(documentId)
-                },
                 onDocumentLinkClick = navigateToNote,
                 onNewDrawingClick = { navigateToNewDrawing(documentId) },
                 onNewImageClick = onImagePick,
@@ -124,19 +135,11 @@ fun NavGraphBuilder.editorNavigation(
                 nestedScrollConnection = nestedScrollConnection,
                 isToolbarVisible = isToolbarVisible,
                 isWideLayout = isWideLayout,
-                modifier = sharedModifier(this),
+                modifier = Modifier.background(
+                    WriteopiaTheme.colorScheme.cardBg,
+                    MaterialTheme.shapes.large
+                ),
             )
-        }
-
-        composable(route = "${Destinations.PRESENTATION.id}/{documentId}") { backStackEntry ->
-            val documentId = backStackEntry.savedStateHandle.get<String?>("documentId")
-            val viewModel = editorInjector.providePresentationViewModel()
-
-            if (documentId != null) {
-                viewModel.loadDocument(documentId)
-            }
-
-            PresentationScreen(viewModel)
         }
     }
 }
@@ -145,11 +148,11 @@ fun NavGraphBuilder.editorNavigation(
 @Composable
 private fun SharedTransitionScope.sharedModifier(
     animatedVisibilityScope: AnimatedVisibilityScope,
-    documentId: String? = null
+    documentId: String
 ) =
     Modifier
         .sharedBounds(
-            rememberSharedContentState(key = "noteInit${documentId ?: ""}"),
+            rememberSharedContentState(key = "noteInit$documentId"),
             animatedVisibilityScope = animatedVisibilityScope,
             resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds
         )

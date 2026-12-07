@@ -1,6 +1,7 @@
 package io.writeopia.features.search.repository
 
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.common.utils.DISCONNECTED_USER_ID
 import io.writeopia.features.search.api.SearchApi
 import io.writeopia.models.interfaces.search.FolderSearch
 import io.writeopia.sdk.models.document.Document
@@ -19,6 +20,7 @@ class SearchRepository(
     private val documentSearch: DocumentSearch,
     private val searchApi: SearchApi,
     private val authRepository: AuthRepository,
+    private val documentContentSearch: DocumentContentSearch = DocumentContentSearch { _, _ -> emptyList() },
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchNotesAndFoldersLocally(query: String): Flow<List<SearchItem>> {
@@ -46,8 +48,18 @@ class SearchRepository(
                 }
             }
 
-        return combine(foldersFlow, documentsFlow) { folders, documents ->
-            (folders + documents).toSearchItems()
+        // The documents with the words inside them, after the ones found by title.
+        val contentFlow: Flow<List<SearchItem.DocumentInfo>> =
+            workspaceFlow.flatMapLatest { workspace ->
+                flow { emit(documentContentSearch.search(query, workspace.id)) }
+            }
+
+        return combine(
+            foldersFlow,
+            documentsFlow,
+            contentFlow
+        ) { folders, documents, byContent ->
+            mergeSearchItems((folders + documents).toSearchItems(), byContent)
         }
     }
 
@@ -59,7 +71,21 @@ class SearchRepository(
 
         return authRepository.listenForWorkspace().flatMapLatest { workspace ->
             flow {
-                emit(searchApi.searchApi(query, workspace.id).toSearchItems())
+                // The offline space lives on this device only: the backend has nothing of it.
+                if (workspace.id == DISCONNECTED_USER_ID) {
+                    emit(emptyList())
+                    return@flow
+                }
+                val results = searchApi.searchApi(query, workspace.id)
+                // A document found by its words comes with the matching step as its only content.
+                val documents = results.documents.map { document ->
+                    SearchItem.DocumentInfo(
+                        id = document.id,
+                        label = document.title,
+                        snippet = document.content.values.firstOrNull()?.text?.takeIf { it.isNotBlank() }
+                    )
+                }.take(RESULTS_LIMIT)
+                emit(documents)
             }
         }
     }
@@ -70,6 +96,10 @@ class SearchRepository(
 
         return (folders + documents).toSearchItems()
     }
+
+    companion object {
+        const val RESULTS_LIMIT = 12
+    }
 }
 
 private fun List<MenuItem>.toSearchItems(): List<SearchItem> =
@@ -79,12 +109,36 @@ private fun List<MenuItem>.toSearchItems(): List<SearchItem> =
 
             else -> SearchItem.DocumentInfo(menuItem.id, menuItem.title)
         }
-    }.take(12)
+    }.take(SearchRepository.RESULTS_LIMIT)
+
+/**
+ * [first] then [second] without repeating an id. When the same document is in both, the copy
+ * with a snippet wins wherever it came from: a document found by its title here and by its words
+ * on the backend shows the words it was found by.
+ */
+fun mergeSearchItems(first: List<SearchItem>, second: List<SearchItem>): List<SearchItem> {
+    val snippets = (first + second)
+        .filterIsInstance<SearchItem.DocumentInfo>()
+        .filter { item -> item.snippet != null }
+        .associateBy { item -> item.id }
+
+    return (first + second)
+        .distinctBy { item -> item.id }
+        .map { item -> if (item is SearchItem.DocumentInfo) snippets[item.id] ?: item else item }
+}
 
 sealed interface SearchItem {
     val id: String
 
     data class FolderInfo(override val id: String, val label: String) : SearchItem
 
-    data class DocumentInfo(override val id: String, val label: String) : SearchItem
+    /**
+     * A document. [snippet] is the text of the step the query was found in, when the document
+     * was found by its words rather than by its title.
+     */
+    data class DocumentInfo(
+        override val id: String,
+        val label: String,
+        val snippet: String? = null
+    ) : SearchItem
 }
