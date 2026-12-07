@@ -1712,7 +1712,7 @@ object WrStrings {
     @Composable
     fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
 
-    // v4 onboarding (Android), the same copy as the native Apple apps.
+    // Onboarding, the same copy as the native Apple apps.
 
     @Composable
     fun onboardingChooseSpaceSubtitle() = stringResource(Res.string.onboarding_choose_space_subtitle)

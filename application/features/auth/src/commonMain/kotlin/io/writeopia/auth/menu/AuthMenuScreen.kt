@@ -1,5 +1,7 @@
-package io.writeopia.auth.onboarding
+package io.writeopia.auth.menu
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -8,11 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
 import io.writeopia.auth.google.GoogleCredential
 import io.writeopia.auth.google.GoogleSignInResult
 import io.writeopia.auth.google.rememberGoogleSignInLauncher
-import io.writeopia.auth.menu.GoogleLogo
+import io.writeopia.auth.onboarding.AuthStep
+import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.components.WrButton
 import io.writeopia.designsystem.components.WrButtonKind
 import io.writeopia.designsystem.components.WrErrorText
@@ -35,7 +36,6 @@ import io.writeopia.designsystem.components.WrTextField
 import io.writeopia.designsystem.components.WrTextLink
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
-import io.writeopia.designsystem.WrTheme
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch

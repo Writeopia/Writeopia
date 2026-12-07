@@ -1,5 +1,11 @@
 package io.writeopia.auth.onboarding
 
+import io.writeopia.auth.spacechoice.OPEN_SPACE_CARD_TAG
+import io.writeopia.auth.spacechoice.PRIVATE_SPACE_CARD_TAG
+import io.writeopia.auth.spacechoice.SpaceChoiceScreen
+import io.writeopia.auth.workspace.WorkspaceSyncScreen
+import io.writeopia.auth.email.CodeStepScreen
+import io.writeopia.auth.menu.WelcomeBackScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
