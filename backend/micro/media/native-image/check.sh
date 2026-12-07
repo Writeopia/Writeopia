@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Runs the media service against local emulators (fake-gcs-server for Cloud Storage, the
+# Pub/Sub emulator, a fake OAuth token endpoint) and calls every route, checking the answers.
+#
+#   ./check.sh record          Runs build/libs/media-all.jar on GraalVM's JVM with the tracing
+#                              agent, and writes what it records (reflection, JNI, resources)
+#                              to src/main/resources/META-INF/native-image/io.writeopia/media/.
+#                              Run it after changing media's dependencies, then rebuild the jar.
+#   ./check.sh test <image>    Runs a built image (e.g. the native one) through the same checks.
+#
+# Needs Docker and, for record, ./gradlew :backend:micro:media:buildFatJar first. Everything
+# runs on a private Docker network, with throwaway keys: nothing reaches Google Cloud.
+set -euo pipefail
+
+MODE=${1:-}
+MEDIA_DIR=$(cd "$(dirname "$0")/.." && pwd)
+GRAALVM=ghcr.io/graalvm/native-image-community:21
+NET=media-native-check
+WORK=$(mktemp -d)
+CONTAINERS=(media-check-gcs media-check-pubsub media-check-token media-check-app)
+
+cleanup() {
+  docker rm -f "${CONTAINERS[@]}" >/dev/null 2>&1 || true
+  docker network rm "$NET" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+case "$MODE" in
+  record) [ -f "$MEDIA_DIR/build/libs/media-all.jar" ] || { echo "Build the jar first: ./gradlew :backend:micro:media:buildFatJar"; exit 1; } ;;
+  test) [ -n "${2:-}" ] || { echo "usage: $0 test <image>"; exit 1; } ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
+esac
+
+# --- Throwaway keys: one signs the test access token, the other is a fake service account
+# whose key signs the image URLs (on Cloud Run the service's identity signs them).
+cd "$WORK"
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+openssl genrsa -out jwt.key 2048 2>/dev/null
+openssl rsa -in jwt.key -pubout -out jwt.pub 2>/dev/null
+now=$(date +%s)
+header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+payload=$(printf '{"iss":"writeopia","aud":"writeopia-app","userId":"check-user","type":"access","iat":%d,"exp":%d}' "$now" $((now + 3600)) | b64url)
+signature=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign jwt.key | b64url)
+echo "$header.$payload.$signature" > token.txt
+
+openssl genrsa 2048 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out sa.pem
+python3 -I - <<'EOF'
+import json
+json.dump({
+    "type": "service_account", "project_id": "native-check", "private_key_id": "k1",
+    "private_key": open("sa.pem").read(), "client_id": "1",
+    "client_email": "media@native-check.iam.gserviceaccount.com",
+    "token_uri": "http://media-check-token:8000/token",
+}, open("sa.json", "w"))
+EOF
+
+cat > token_server.py <<'EOF'
+# Answers any POST with an OAuth token, like oauth2.googleapis.com/token would.
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length", 0)))
+        body = b'{"access_token":"fake","expires_in":3600,"token_type":"Bearer"}'
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+EOF
+
+mkdir -p gcs/media-check/uploads/deleted-user
+echo old > gcs/media-check/uploads/deleted-user/a.png
+echo old > gcs/media-check/uploads/deleted-user/b.png
+printf 'not really a png' > test.png
+chmod -R a+rX "$WORK"
+
+cat > app.env <<'EOF'
+PORT=8080
+IMAGES_BUCKET_NAME=media-check
+GCP_PROJECT=native-check
+GOOGLE_CLOUD_PROJECT=native-check
+STORAGE_EMULATOR_HOST=http://media-check-gcs:4443
+PUBSUB_EMULATOR_HOST=media-check-pubsub:8085
+GOOGLE_APPLICATION_CREDENTIALS=/h/sa.json
+EOF
+
+# --- Emulators
+docker network create "$NET" >/dev/null
+docker run -d --name media-check-gcs --network "$NET" -v "$WORK/gcs:/data" \
+  fsouza/fake-gcs-server -scheme http -port 4443 -public-host media-check-gcs:4443 >/dev/null
+docker run -d --name media-check-pubsub --network "$NET" \
+  gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators \
+  gcloud beta emulators pubsub start --host-port=0.0.0.0:8085 --project=native-check >/dev/null
+docker run -d --name media-check-token --network "$NET" -v "$WORK:/h:ro" \
+  python:3.12-alpine python -I /h/token_server.py >/dev/null
+
+curl_net() { docker run --rm --network "$NET" -v "$WORK:/h:ro" curlimages/curl -s "$@"; }
+for _ in $(seq 1 60); do curl_net -o /dev/null http://media-check-pubsub:8085 && break; sleep 1; done
+curl_net -o /dev/null -X PUT http://media-check-pubsub:8085/v1/projects/native-check/topics/account-deletion-media-completed
+curl_net -o /dev/null -X PUT -H 'content-type: application/json' \
+  -d '{"topic":"projects/native-check/topics/account-deletion-media-completed"}' \
+  http://media-check-pubsub:8085/v1/projects/native-check/subscriptions/check
+
+# --- The service
+run_args=(-d --name media-check-app --network "$NET" --env-file "$WORK/app.env"
+  -e "JWT_PUBLIC_KEY=$(cat "$WORK/jwt.pub")" -v "$WORK:/h")
+if [ "$MODE" = record ]; then
+  mkdir -p agent-out && chmod a+rwx agent-out
+  docker run "${run_args[@]}" -v "$MEDIA_DIR/build/libs:/app:ro" --entrypoint java "$GRAALVM" \
+    -agentlib:native-image-agent=config-output-dir=/h/agent-out -jar /app/media-all.jar >/dev/null
+else
+  docker run "${run_args[@]}" "$2" >/dev/null
+fi
+for _ in $(seq 1 120); do curl_net -o /dev/null http://media-check-app:8080/health && break; sleep 0.5; done
+
+# --- Every route, with the answer each must give
+cat > calls.sh <<'EOF'
+A=media-check-app:8080; T=$(cat /h/token.txt); fails=0
+check() {
+  name=$1; want=$2; shift 2
+  got=$(curl -s -o /tmp/body -w '%{http_code}' "$@")
+  if [ "$got" = "$want" ]; then echo "ok    $name ($got)"; else echo "FAIL  $name: got $got, want $want: $(head -c 300 /tmp/body)"; fails=1; fi
+}
+check "health" 200 http://$A/health
+check "api health" 200 http://$A/api/media/health
+check "root" 200 http://$A/
+check "CORS preflight" 200 -X OPTIONS -H 'Origin: https://app.writeopia.io' -H 'Access-Control-Request-Method: POST' http://$A/api/media/upload
+check "upload without a token" 401 -F file=@/h/test.png http://$A/api/media/upload
+check "upload with a malformed token" 401 -H 'Authorization: Bearer abc.def.ghi' -F file=@/h/test.png http://$A/api/media/upload
+check "upload, Authorization header" 201 -H "Authorization: Bearer $T" -F 'file=@/h/test.png;type=image/png' http://$A/api/media/upload
+grep -q 'GoogleAccessId=' /tmp/body && echo "ok    the upload answers a signed URL" || { echo "FAIL  no signed URL: $(cat /tmp/body)"; fails=1; }
+check "upload, X-Forwarded-Authorization (API Gateway)" 201 -H "X-Forwarded-Authorization: Bearer $T" -F 'file=@/h/test.png;type=image/png' http://$A/api/media/upload
+check "upload, access cookie (web app)" 201 -b "writeopia_access=$T" -F 'file=@/h/test.png;type=image/png' http://$A/api/media/upload
+data=$(printf '{"userId":"deleted-user"}' | base64 | tr -d '\n')
+check "account-deletion push" 200 -H 'content-type: application/json' \
+  -d "{\"message\":{\"data\":\"$data\",\"messageId\":\"1\"},\"subscription\":\"projects/native-check/subscriptions/x\"}" \
+  http://$A/api/media/internal/events/account-deletion-requested
+left=$(curl -s 'http://media-check-gcs:4443/storage/v1/b/media-check/o?prefix=uploads/deleted-user/' | grep -o '"name"' | wc -l | tr -d ' ')
+[ "$left" = 0 ] && echo "ok    the deleted user's media is gone" || { echo "FAIL  $left objects left for the deleted user"; fails=1; }
+stored=$(curl -s 'http://media-check-gcs:4443/storage/v1/b/media-check/o?prefix=uploads/check-user/' | grep -o '"name"' | wc -l | tr -d ' ')
+[ "$stored" = 3 ] && echo "ok    the 3 uploads are stored" || { echo "FAIL  $stored uploads stored, want 3"; fails=1; }
+curl -s -X POST -H 'content-type: application/json' -d '{"maxMessages":10}' \
+  http://media-check-pubsub:8085/v1/projects/native-check/subscriptions/check:pull | grep -q "$data" \
+  && echo "ok    media-completed published to Pub/Sub" || { echo "FAIL  nothing published to Pub/Sub"; fails=1; }
+exit $fails
+EOF
+status=0
+docker run --rm --network "$NET" -v "$WORK:/h:ro" --entrypoint sh curlimages/curl /h/calls.sh || status=$?
+
+# --- The agent writes its files when the JVM exits
+if [ "$MODE" = record ]; then
+  docker stop -t 30 media-check-app >/dev/null
+  if [ "$status" = 0 ]; then
+    out="$MEDIA_DIR/src/main/resources/META-INF/native-image/io.writeopia/media"
+    mkdir -p "$out"
+    for f in reflect jni resource proxy serialization; do
+      python3 -I -c 'import json,sys; json.dump(json.load(open(sys.argv[1])), open(sys.argv[2], "w"), indent=2, sort_keys=True)' \
+        "agent-out/$f-config.json" "$out/$f-config.json"
+    done
+    echo "Recorded to $out: rebuild the jar, then the native image."
+  fi
+fi
+
+if [ "$status" != 0 ]; then
+  echo "--- service logs:"; docker logs media-check-app 2>&1 | tail -40
+fi
+exit "$status"
