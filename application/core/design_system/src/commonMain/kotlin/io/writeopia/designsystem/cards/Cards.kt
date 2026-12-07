@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.components
+package io.writeopia.designsystem.cards
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.components
+package io.writeopia.designsystem.layout
 
 import android.app.Activity
 import android.content.Context

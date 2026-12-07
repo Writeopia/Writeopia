@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.components
+package io.writeopia.designsystem.buttons
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import io.writeopia.designsystem.WrTheme
+import io.writeopia.designsystem.feedback.WrSpinner
 
 enum class WrButtonKind { PRIMARY, SECONDARY, GHOST, DANGER }
 

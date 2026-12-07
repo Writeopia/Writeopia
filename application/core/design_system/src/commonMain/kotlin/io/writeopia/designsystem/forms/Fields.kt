@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.components
+package io.writeopia.designsystem.forms
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -26,9 +26,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -177,18 +176,4 @@ fun WrTextField(
             }
         }
     )
-}
-
-/** A tile with an icon, like the space cards' (40 dp, 12 dp corners). */
-@Composable
-fun WrIconTile(icon: ImageVector, accent: Boolean, modifier: Modifier = Modifier) {
-    val colors = WrTheme.colors
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .background(if (accent) colors.accentSubtle else colors.bgHover, RoundedCornerShape(WrTheme.radius.lg)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = if (accent) colors.accent else colors.iconPrimary, modifier = Modifier.size(20.dp))
-    }
 }
