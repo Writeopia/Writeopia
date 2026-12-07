@@ -98,7 +98,7 @@ fun WrBrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
             drawPath(
                 brandVerticalLink(),
                 Brush.linearGradient(
-                    colors = listOf(BRAND_VIOLET, BRAND_INK),
+                    colors = listOf(BRAND_VIOLET, ink),
                     start = Offset(17.364f, 58.604f),
                     end = Offset(17.364f, 28.22f)
                 )
@@ -118,7 +118,6 @@ fun WrBrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
 private const val BRAND_BOX = 86.8f
 private val BRAND_VIOLET = Color(0xFF662D91)
 private val BRAND_MAGENTA = Color(0xFFFF55F3)
-private val BRAND_INK = Color(0xFF383838)
 
 private fun brandVerticalLink() = Path().apply {
     moveTo(6.50781f, 30.904f)

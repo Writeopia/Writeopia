@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.writeopia.designsystem.WrTheme
@@ -35,12 +34,16 @@ fun WrCard(
     )
 }
 
-/** `elevation/raised` or `elevation/dialog`: two soft shadows, as one Compose shadow. */
+/**
+ * `elevation/raised` or `elevation/dialog`: two soft shadows, as one Compose shadow, in the
+ * shadow colors of the current [WrTheme] (light or dark).
+ */
+@Composable
 fun Modifier.wrElevation(shape: androidx.compose.ui.graphics.Shape, raised: Boolean): Modifier =
     shadow(
         elevation = if (raised) 1.dp else 12.dp,
         shape = shape,
         clip = false,
-        ambientColor = Color(0x0F140A1F),
-        spotColor = Color(0x1A140A1F),
+        ambientColor = WrTheme.colors.shadowAmbient,
+        spotColor = WrTheme.colors.shadowKey,
     )
