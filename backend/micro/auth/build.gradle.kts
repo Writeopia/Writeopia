@@ -45,10 +45,10 @@ dependencies {
 
     // Coroutines & DB
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.sqldelight.jvm)
 
     // Testing
     testImplementation(libs.ktor.server.tests)
     testImplementation(libs.ktor.client.content.negotiation)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.database.embedded.postgres)
 }
