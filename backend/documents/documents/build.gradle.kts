@@ -24,7 +24,7 @@ tasks.named("shadowJar") {
 
 dependencies {
     // The tables and the tutorials, split out so auth can use them without this module.
-    api(project(":backend:documents:documents_data"))
+    api(project(":backend:core:documents_data"))
     implementation(project(":writeopia"))
     implementation(project(":writeopia_models"))
     implementation(project(":plugins:writeopia_serialization"))
