@@ -27,6 +27,7 @@ import io.writeopia.sdk.models.files.ExternalFile
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.story.Tag
 import io.writeopia.sdk.models.user.MentionUser
+import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.ui.drawer.StoryStepDrawer
 import io.writeopia.ui.drawer.content.VideoDrawer
 import io.writeopia.ui.drawer.TextToolbox
@@ -53,7 +54,7 @@ object DefaultDrawersDesktop : DrawersFactory {
         onDocumentLinkClick: (String) -> Unit,
         linkLeadingIcon: ImageVector?,
         customDrawers: Map<Int, StoryStepDrawer>,
-        mentionUsersState: StateFlow<List<MentionUser>>,
+        mentionUsersState: StateFlow<ResultData<List<MentionUser>>>,
         onMentionSearch: (String) -> Unit,
         onMentionDismiss: () -> Unit
     ): Map<Int, StoryStepDrawer> {
