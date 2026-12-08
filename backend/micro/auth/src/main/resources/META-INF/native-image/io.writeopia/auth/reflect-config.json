@@ -1,0 +1,3794 @@
+[
+  {
+    "name": "[B"
+  },
+  {
+    "name": "[Lcom.fasterxml.jackson.databind.deser.Deserializers;"
+  },
+  {
+    "name": "[Lcom.fasterxml.jackson.databind.ser.Serializers;"
+  },
+  {
+    "name": "[Lcom.zaxxer.hikari.util.ConcurrentBag$IConcurrentBagEntry;"
+  },
+  {
+    "name": "[Lio.ktor.network.selector.SelectInterest;"
+  },
+  {
+    "name": "[Ljava.lang.String;"
+  },
+  {
+    "name": "[Ljava.sql.Statement;"
+  },
+  {
+    "name": "[Lsun.security.pkcs.SignerInfo;"
+  },
+  {
+    "name": "android.app.Application"
+  },
+  {
+    "name": "android.os.Build$VERSION"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "ch.qos.logback.classic.BasicConfigurator"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "ch.qos.logback.classic.util.DefaultJoranConfigurator"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.fasterxml.jackson.databind.ext.Java7SupportImpl"
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.client.googleapis.services.AbstractGoogleClientRequest"
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.client.googleapis.services.json.AbstractGoogleJsonClientRequest"
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.client.http.GenericUrl"
+  },
+  {
+    "allDeclaredFields": true,
+    "methods": [
+      {
+        "name": "setAccept",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setAcceptEncoding",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setAge",
+        "parameterTypes": [
+          "java.lang.Long"
+        ]
+      },
+      {
+        "name": "setAuthenticate",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setAuthorization",
+        "parameterTypes": [
+          "java.util.List"
+        ]
+      },
+      {
+        "name": "setCacheControl",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setContentEncoding",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setContentLength",
+        "parameterTypes": [
+          "java.lang.Long"
+        ]
+      },
+      {
+        "name": "setContentMD5",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setContentRange",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setContentType",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setCookie",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setDate",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setETag",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setExpires",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setIfMatch",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setIfModifiedSince",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setIfNoneMatch",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setIfRange",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setIfUnmodifiedSince",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setLastModified",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setLocation",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setMimeVersion",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setRange",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setRetryAfter",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setUserAgent",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ],
+    "name": "com.google.api.client.http.HttpHeaders",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.client.json.GenericJson"
+  },
+  {
+    "allDeclaredFields": true,
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.google.api.client.util.GenericData"
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.services.sqladmin.SQLAdmin$Connect$GenerateEphemeralCert",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.services.sqladmin.SQLAdmin$Connect$Get",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.services.sqladmin.SQLAdminRequest",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "com.google.api.services.sqladmin.model.GenerateEphemeralCertRequest",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "name": "com.google.auth.appengine.AppEngineCredentials"
+  },
+  {
+    "methods": [
+      {
+        "name": "getQuotaProjectId",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.google.auth.oauth2.GoogleCredentials"
+  },
+  {
+    "methods": [
+      {
+        "name": "getClientEmail",
+        "parameterTypes": []
+      },
+      {
+        "name": "getClientId",
+        "parameterTypes": []
+      },
+      {
+        "name": "getPrivateKey",
+        "parameterTypes": []
+      },
+      {
+        "name": "getPrivateKeyId",
+        "parameterTypes": []
+      },
+      {
+        "name": "getScopes",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.google.auth.oauth2.ServiceAccountCredentials"
+  },
+  {
+    "methods": [
+      {
+        "name": "newBuilder",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.google.auth.oauth2.ServiceAccountJwtAccessCredentials"
+  },
+  {
+    "methods": [
+      {
+        "name": "build",
+        "parameterTypes": []
+      },
+      {
+        "name": "setClientEmail",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setClientId",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setPrivateKey",
+        "parameterTypes": [
+          "java.security.PrivateKey"
+        ]
+      },
+      {
+        "name": "setPrivateKeyId",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setQuotaProjectId",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ],
+    "name": "com.google.auth.oauth2.ServiceAccountJwtAccessCredentials$Builder"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.util.Properties"
+        ]
+      }
+    ],
+    "name": "com.google.cloud.sql.postgres.SocketFactory"
+  },
+  {
+    "fields": [
+      {
+        "name": "listenersField"
+      },
+      {
+        "name": "valueField"
+      },
+      {
+        "name": "waitersField"
+      }
+    ],
+    "name": "com.google.common.util.concurrent.AbstractFutureState"
+  },
+  {
+    "fields": [
+      {
+        "name": "next"
+      },
+      {
+        "name": "thread"
+      }
+    ],
+    "name": "com.google.common.util.concurrent.AbstractFutureState$Waiter"
+  },
+  {
+    "fields": [
+      {
+        "name": "remainingField"
+      },
+      {
+        "name": "seenExceptionsField"
+      }
+    ],
+    "name": "com.google.common.util.concurrent.AggregateFutureState"
+  },
+  {
+    "methods": [
+      {
+        "name": "getEmptyRegistry",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.google.protobuf.ExtensionRegistry"
+  },
+  {
+    "fields": [
+      {
+        "name": "MAJOR"
+      },
+      {
+        "name": "MINOR"
+      },
+      {
+        "name": "PATCH"
+      }
+    ],
+    "name": "com.google.protobuf.RuntimeVersion"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.AESCipher$General"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.ARCFOURCipher"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.ChaCha20Cipher$ChaCha20Poly1305"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.DESCipher"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.DESedeCipher"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.DHParameters"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.GaloisCounterMode$AESGCM"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.HmacCore$HmacSHA256"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.HmacCore$HmacSHA384"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.HmacCore$HmacSHA512"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.PBKDF2Core$HmacSHA1"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.PBKDF2Core$HmacSHA224"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.PBKDF2Core$HmacSHA256"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.PBKDF2Core$HmacSHA384"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.PBKDF2Core$HmacSHA512"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "com.sun.crypto.provider.TlsMasterSecretGenerator"
+  },
+  {
+    "name": "com.sun.jndi.dns.DnsContextFactory"
+  },
+  {
+    "name": "com.sun.security.cert.internal.x509.X509V1CertImpl"
+  },
+  {
+    "allDeclaredFields": true,
+    "methods": [
+      {
+        "name": "getAllowPoolSuspension",
+        "parameterTypes": []
+      },
+      {
+        "name": "getAutoCommit",
+        "parameterTypes": []
+      },
+      {
+        "name": "getCatalog",
+        "parameterTypes": []
+      },
+      {
+        "name": "getConnectionInitSql",
+        "parameterTypes": []
+      },
+      {
+        "name": "getConnectionTestQuery",
+        "parameterTypes": []
+      },
+      {
+        "name": "getConnectionTimeout",
+        "parameterTypes": []
+      },
+      {
+        "name": "getCredentials",
+        "parameterTypes": []
+      },
+      {
+        "name": "getCredentialsProvider",
+        "parameterTypes": []
+      },
+      {
+        "name": "getCredentialsProviderClassName",
+        "parameterTypes": []
+      },
+      {
+        "name": "getDataSource",
+        "parameterTypes": []
+      },
+      {
+        "name": "getDataSourceClassName",
+        "parameterTypes": []
+      },
+      {
+        "name": "getDataSourceJNDI",
+        "parameterTypes": []
+      },
+      {
+        "name": "getDataSourceProperties",
+        "parameterTypes": []
+      },
+      {
+        "name": "getDriverClassName",
+        "parameterTypes": []
+      },
+      {
+        "name": "getExceptionOverride",
+        "parameterTypes": []
+      },
+      {
+        "name": "getExceptionOverrideClassName",
+        "parameterTypes": []
+      },
+      {
+        "name": "getHealthCheckProperties",
+        "parameterTypes": []
+      },
+      {
+        "name": "getHealthCheckRegistry",
+        "parameterTypes": []
+      },
+      {
+        "name": "getIdleTimeout",
+        "parameterTypes": []
+      },
+      {
+        "name": "getInitializationFailTimeout",
+        "parameterTypes": []
+      },
+      {
+        "name": "getIsolateInternalQueries",
+        "parameterTypes": []
+      },
+      {
+        "name": "getJdbcUrl",
+        "parameterTypes": []
+      },
+      {
+        "name": "getKeepaliveTime",
+        "parameterTypes": []
+      },
+      {
+        "name": "getLeakDetectionThreshold",
+        "parameterTypes": []
+      },
+      {
+        "name": "getMaxLifetime",
+        "parameterTypes": []
+      },
+      {
+        "name": "getMaximumPoolSize",
+        "parameterTypes": []
+      },
+      {
+        "name": "getMetricRegistry",
+        "parameterTypes": []
+      },
+      {
+        "name": "getMetricsTrackerFactory",
+        "parameterTypes": []
+      },
+      {
+        "name": "getMinimumIdle",
+        "parameterTypes": []
+      },
+      {
+        "name": "getPassword",
+        "parameterTypes": []
+      },
+      {
+        "name": "getPoolName",
+        "parameterTypes": []
+      },
+      {
+        "name": "getReadOnly",
+        "parameterTypes": []
+      },
+      {
+        "name": "getRegisterMbeans",
+        "parameterTypes": []
+      },
+      {
+        "name": "getScheduledExecutor",
+        "parameterTypes": []
+      },
+      {
+        "name": "getSchema",
+        "parameterTypes": []
+      },
+      {
+        "name": "getThreadFactory",
+        "parameterTypes": []
+      },
+      {
+        "name": "getTransactionIsolation",
+        "parameterTypes": []
+      },
+      {
+        "name": "getUsername",
+        "parameterTypes": []
+      },
+      {
+        "name": "getValidationTimeout",
+        "parameterTypes": []
+      },
+      {
+        "name": "isAllowPoolSuspension",
+        "parameterTypes": []
+      },
+      {
+        "name": "isAutoCommit",
+        "parameterTypes": []
+      },
+      {
+        "name": "isIsolateInternalQueries",
+        "parameterTypes": []
+      },
+      {
+        "name": "isReadOnly",
+        "parameterTypes": []
+      },
+      {
+        "name": "isRegisterMbeans",
+        "parameterTypes": []
+      },
+      {
+        "name": "setAllowPoolSuspension",
+        "parameterTypes": [
+          "boolean"
+        ]
+      },
+      {
+        "name": "setAutoCommit",
+        "parameterTypes": [
+          "boolean"
+        ]
+      },
+      {
+        "name": "setCatalog",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setClass",
+        "parameterTypes": [
+          "java.lang.Class"
+        ]
+      },
+      {
+        "name": "setConnectionInitSql",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setConnectionTestQuery",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setConnectionTimeout",
+        "parameterTypes": [
+          "long"
+        ]
+      },
+      {
+        "name": "setCredentials",
+        "parameterTypes": [
+          "com.zaxxer.hikari.util.Credentials"
+        ]
+      },
+      {
+        "name": "setCredentialsProvider",
+        "parameterTypes": [
+          "com.zaxxer.hikari.HikariCredentialsProvider"
+        ]
+      },
+      {
+        "name": "setCredentialsProviderClassName",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setDataSource",
+        "parameterTypes": [
+          "javax.sql.DataSource"
+        ]
+      },
+      {
+        "name": "setDataSourceClassName",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setDataSourceJNDI",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setDataSourceProperties",
+        "parameterTypes": [
+          "java.util.Properties"
+        ]
+      },
+      {
+        "name": "setDriverClassName",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setExceptionOverride",
+        "parameterTypes": [
+          "com.zaxxer.hikari.SQLExceptionOverride"
+        ]
+      },
+      {
+        "name": "setExceptionOverrideClassName",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setHealthCheckProperties",
+        "parameterTypes": [
+          "java.util.Properties"
+        ]
+      },
+      {
+        "name": "setHealthCheckRegistry",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "setIdleTimeout",
+        "parameterTypes": [
+          "long"
+        ]
+      },
+      {
+        "name": "setInitializationFailTimeout",
+        "parameterTypes": [
+          "long"
+        ]
+      },
+      {
+        "name": "setIsolateInternalQueries",
+        "parameterTypes": [
+          "boolean"
+        ]
+      },
+      {
+        "name": "setJdbcUrl",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setKeepaliveTime",
+        "parameterTypes": [
+          "long"
+        ]
+      },
+      {
+        "name": "setLeakDetectionThreshold",
+        "parameterTypes": [
+          "long"
+        ]
+      },
+      {
+        "name": "setMaxLifetime",
+        "parameterTypes": [
+          "long"
+        ]
+      },
+      {
+        "name": "setMaximumPoolSize",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "setMetricRegistry",
+        "parameterTypes": [
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "setMetricsTrackerFactory",
+        "parameterTypes": [
+          "com.zaxxer.hikari.metrics.MetricsTrackerFactory"
+        ]
+      },
+      {
+        "name": "setMinimumIdle",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "name": "setPassword",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setPoolName",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setReadOnly",
+        "parameterTypes": [
+          "boolean"
+        ]
+      },
+      {
+        "name": "setRegisterMbeans",
+        "parameterTypes": [
+          "boolean"
+        ]
+      },
+      {
+        "name": "setScheduledExecutor",
+        "parameterTypes": [
+          "java.util.concurrent.ScheduledExecutorService"
+        ]
+      },
+      {
+        "name": "setSchema",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setThreadFactory",
+        "parameterTypes": [
+          "java.util.concurrent.ThreadFactory"
+        ]
+      },
+      {
+        "name": "setTransactionIsolation",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setUsername",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      },
+      {
+        "name": "setValidationTimeout",
+        "parameterTypes": [
+          "long"
+        ]
+      }
+    ],
+    "name": "com.zaxxer.hikari.HikariConfig",
+    "queryAllPublicMethods": true
+  },
+  {
+    "fields": [
+      {
+        "name": "catalog"
+      }
+    ],
+    "name": "com.zaxxer.hikari.pool.PoolBase"
+  },
+  {
+    "fields": [
+      {
+        "name": "state"
+      }
+    ],
+    "name": "com.zaxxer.hikari.pool.PoolEntry"
+  },
+  {
+    "name": "io.grpc.census.InternalCensusStatsAccessor"
+  },
+  {
+    "name": "io.grpc.census.InternalCensusTracingAccessor"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.grpc.internal.JndiResourceResolverFactory"
+  },
+  {
+    "fields": [
+      {
+        "name": "runState"
+      }
+    ],
+    "name": "io.grpc.internal.SerializingExecutor"
+  },
+  {
+    "methods": [
+      {
+        "name": "exceptionCaught",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Throwable"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.grpc.netty.AbstractNettyHandler"
+  },
+  {
+    "methods": [
+      {
+        "name": "channelActive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelInactive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "close",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "write",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.grpc.netty.NettyClientHandler"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.grpc.netty.ProtocolNegotiators$ClientTlsHandler"
+  },
+  {
+    "methods": [
+      {
+        "name": "userEventTriggered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.grpc.netty.ProtocolNegotiators$GrpcNegotiationHandler"
+  },
+  {
+    "methods": [
+      {
+        "name": "userEventTriggered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.grpc.netty.ProtocolNegotiators$ProtocolNegotiationHandler"
+  },
+  {
+    "methods": [
+      {
+        "name": "channelActive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.grpc.netty.ProtocolNegotiators$WaitUntilActiveHandler"
+  },
+  {
+    "methods": [
+      {
+        "name": "channelInactive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelRead",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "close",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "connect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "exceptionCaught",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Throwable"
+        ]
+      },
+      {
+        "name": "flush",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "write",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.grpc.netty.WriteBufferingAndExceptionHandler"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.buffer.AbstractByteBufAllocator",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "fields": [
+      {
+        "name": "refCnt"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.buffer.AbstractReferenceCountedByteBuf"
+  },
+  {
+    "fields": [
+      {
+        "name": "handlerState"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.AbstractChannelHandlerContext"
+  },
+  {
+    "methods": [
+      {
+        "name": "bind",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "close",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "connect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "deregister",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "disconnect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "flush",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "read",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "write",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.ChannelDuplexHandler"
+  },
+  {
+    "methods": [
+      {
+        "name": "channelActive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelInactive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelRead",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "channelReadComplete",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelRegistered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelUnregistered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelWritabilityChanged",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "exceptionCaught",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Throwable"
+        ]
+      },
+      {
+        "name": "userEventTriggered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.ChannelInboundHandlerAdapter"
+  },
+  {
+    "fields": [
+      {
+        "name": "totalPendingSize"
+      },
+      {
+        "name": "unwritable"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.ChannelOutboundBuffer"
+  },
+  {
+    "fields": [
+      {
+        "name": "autoRead"
+      },
+      {
+        "name": "writeBufferWaterMark"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.DefaultChannelConfig"
+  },
+  {
+    "fields": [
+      {
+        "name": "estimatorHandle"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.DefaultChannelPipeline"
+  },
+  {
+    "methods": [
+      {
+        "name": "bind",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "channelActive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelInactive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelRead",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "channelReadComplete",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelRegistered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelUnregistered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelWritabilityChanged",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "close",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "connect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "deregister",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "disconnect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "exceptionCaught",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Throwable"
+        ]
+      },
+      {
+        "name": "flush",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "read",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "userEventTriggered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "write",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.DefaultChannelPipeline$HeadContext"
+  },
+  {
+    "methods": [
+      {
+        "name": "channelActive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelInactive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelRead",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "channelReadComplete",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelRegistered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelUnregistered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelWritabilityChanged",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "exceptionCaught",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Throwable"
+        ]
+      },
+      {
+        "name": "userEventTriggered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.DefaultChannelPipeline$TailContext"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.channel.DefaultFileRegion"
+  },
+  {
+    "methods": [
+      {
+        "name": "isAvailable",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.epoll.Epoll"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.channel.epoll.EpollDomainSocketChannel"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "int",
+          "java.util.concurrent.ThreadFactory"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.epoll.EpollEventLoopGroup"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.epoll.EpollServerSocketChannel"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "tcpInfo",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.epoll.EpollTcpInfo"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.epoll.EpollSocketChannel"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "retrans",
+        "parameterTypes": []
+      },
+      {
+        "name": "rtt",
+        "parameterTypes": []
+      },
+      {
+        "name": "totalRetrans",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.epoll.EpollTcpInfo"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.channel.epoll.NativeDatagramPacketArray$NativeDatagramPacket"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.channel.unix.DatagramSocketAddress"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.channel.unix.DomainDatagramSocketAddress"
+  },
+  {
+    "fields": [
+      {
+        "name": "state"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.channel.unix.FileDescriptor"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.channel.unix.PeerCredentials"
+  },
+  {
+    "methods": [
+      {
+        "name": "channelRead",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "userEventTriggered",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.handler.codec.ByteToMessageDecoder"
+  },
+  {
+    "methods": [
+      {
+        "name": "bind",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "channelReadComplete",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelWritabilityChanged",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "connect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "deregister",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "disconnect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "flush",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "read",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.handler.codec.http2.Http2ConnectionHandler"
+  },
+  {
+    "methods": [
+      {
+        "name": "bind",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "channelActive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelInactive",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "channelReadComplete",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "close",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "connect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.net.SocketAddress",
+          "java.net.SocketAddress",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "deregister",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "disconnect",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      },
+      {
+        "name": "exceptionCaught",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Throwable"
+        ]
+      },
+      {
+        "name": "flush",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "read",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext"
+        ]
+      },
+      {
+        "name": "write",
+        "parameterTypes": [
+          "io.grpc.netty.shaded.io.netty.channel.ChannelHandlerContext",
+          "java.lang.Object",
+          "io.grpc.netty.shaded.io.netty.channel.ChannelPromise"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.handler.ssl.SslHandler"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.internal.tcnative.CertificateCallback"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.internal.tcnative.CertificateCallbackTask"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.internal.tcnative.SSLContext"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.internal.tcnative.SSLPrivateKeyMethodDecryptTask"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.internal.tcnative.SSLPrivateKeyMethodSignTask"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.internal.tcnative.SSLPrivateKeyMethodTask"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.internal.tcnative.SSLTask"
+  },
+  {
+    "fields": [
+      {
+        "name": "refCnt"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.AbstractReferenceCounted"
+  },
+  {
+    "fields": [
+      {
+        "name": "attributes"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.DefaultAttributeMap"
+  },
+  {
+    "fields": [
+      {
+        "name": "state"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.Recycler$DefaultHandle"
+  },
+  {
+    "name": "io.grpc.netty.shaded.io.netty.util.ReferenceCountUtil",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "fields": [
+      {
+        "name": "result"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.concurrent.DefaultPromise"
+  },
+  {
+    "fields": [
+      {
+        "name": "state"
+      },
+      {
+        "name": "threadProperties"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.concurrent.SingleThreadEventExecutor"
+  },
+  {
+    "methods": [
+      {
+        "name": "loadLibrary",
+        "parameterTypes": [
+          "java.lang.String",
+          "boolean"
+        ]
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.internal.NativeLibraryUtil"
+  },
+  {
+    "fields": [
+      {
+        "name": "producerLimit"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.internal.shaded.org.jctools.queues.BaseMpscLinkedArrayQueueColdProducerFields"
+  },
+  {
+    "fields": [
+      {
+        "name": "consumerIndex"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.internal.shaded.org.jctools.queues.BaseMpscLinkedArrayQueueConsumerFields"
+  },
+  {
+    "fields": [
+      {
+        "name": "producerIndex"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.internal.shaded.org.jctools.queues.BaseMpscLinkedArrayQueueProducerFields"
+  },
+  {
+    "fields": [
+      {
+        "name": "consumerIndex"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.internal.shaded.org.jctools.queues.unpadded.MpscUnpaddedArrayQueueConsumerIndexField"
+  },
+  {
+    "fields": [
+      {
+        "name": "producerIndex"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.internal.shaded.org.jctools.queues.unpadded.MpscUnpaddedArrayQueueProducerIndexField"
+  },
+  {
+    "fields": [
+      {
+        "name": "producerLimit"
+      }
+    ],
+    "name": "io.grpc.netty.shaded.io.netty.util.internal.shaded.org.jctools.queues.unpadded.MpscUnpaddedArrayQueueProducerLimitField"
+  },
+  {
+    "name": "io.grpc.override.ContextStorageOverride"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.grpc.util.SecretRoundRobinLoadBalancerProvider$Provider"
+  },
+  {
+    "fields": [
+      {
+        "name": "closed"
+      }
+    ],
+    "name": "io.ktor.client.HttpClient"
+  },
+  {
+    "name": "io.ktor.client.HttpClientConfig"
+  },
+  {
+    "fields": [
+      {
+        "name": "received"
+      }
+    ],
+    "name": "io.ktor.client.call.HttpClientCall"
+  },
+  {
+    "name": "io.ktor.client.content.ProgressListener"
+  },
+  {
+    "fields": [
+      {
+        "name": "clientRefCount$internal"
+      },
+      {
+        "name": "closed"
+      }
+    ],
+    "name": "io.ktor.client.engine.HttpClientEngineBase"
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngineCapability"
+  },
+  {
+    "name": "io.ktor.client.engine.HttpClientEngineConfig"
+  },
+  {
+    "fields": [
+      {
+        "name": "connections"
+      }
+    ],
+    "name": "io.ktor.client.engine.cio.Endpoint"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRetryDelayContext"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRetryModifyRequestContext"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpRetryShouldRetryContext"
+  },
+  {
+    "name": "io.ktor.client.plugins.HttpSend"
+  },
+  {
+    "name": "io.ktor.client.plugins.api.ClientPluginImpl"
+  },
+  {
+    "name": "io.ktor.client.plugins.api.ClientPluginInstance"
+  },
+  {
+    "name": "io.ktor.client.request.HttpRequest"
+  },
+  {
+    "name": "io.ktor.client.request.HttpRequestBuilder"
+  },
+  {
+    "name": "io.ktor.client.request.ResponseAdapter"
+  },
+  {
+    "name": "io.ktor.client.statement.HttpResponse"
+  },
+  {
+    "name": "io.ktor.http.ContentType"
+  },
+  {
+    "name": "io.ktor.http.HttpStatusCode"
+  },
+  {
+    "name": "io.ktor.http.content.TextContent"
+  },
+  {
+    "fields": [
+      {
+        "name": "acceptHandlerReference"
+      },
+      {
+        "name": "connectHandlerReference"
+      },
+      {
+        "name": "readHandlerReference"
+      },
+      {
+        "name": "writeHandlerReference"
+      }
+    ],
+    "name": "io.ktor.network.selector.InterestSuspensionsMap"
+  },
+  {
+    "fields": [
+      {
+        "name": "curRef"
+      }
+    ],
+    "name": "io.ktor.network.selector.LockFreeMPSCQueue"
+  },
+  {
+    "fields": [
+      {
+        "name": "nextRef"
+      },
+      {
+        "name": "stateRef"
+      }
+    ],
+    "name": "io.ktor.network.selector.LockFreeMPSCQueueCore"
+  },
+  {
+    "fields": [
+      {
+        "name": "_interestedOps"
+      }
+    ],
+    "name": "io.ktor.network.selector.SelectableBase"
+  },
+  {
+    "fields": [
+      {
+        "name": "actualCloseFlag"
+      },
+      {
+        "name": "closeFlag"
+      },
+      {
+        "name": "readerJob"
+      },
+      {
+        "name": "writerJob"
+      }
+    ],
+    "name": "io.ktor.network.sockets.SocketBase"
+  },
+  {
+    "name": "io.ktor.server.application.PluginInstance"
+  },
+  {
+    "name": "io.ktor.server.auth.Authentication"
+  },
+  {
+    "name": "io.ktor.server.engine.BaseApplicationResponse"
+  },
+  {
+    "name": "io.ktor.server.plugins.MutableOriginConnectionPoint"
+  },
+  {
+    "name": "io.ktor.server.request.DoubleReceivePreventionToken"
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingCall"
+  },
+  {
+    "name": "io.ktor.server.routing.RoutingRoot"
+  },
+  {
+    "name": "io.ktor.util.Attributes"
+  },
+  {
+    "fields": [
+      {
+        "name": "current"
+      }
+    ],
+    "name": "io.ktor.util.collections.CopyOnWriteHashMap"
+  },
+  {
+    "fields": [
+      {
+        "name": "_next"
+      },
+      {
+        "name": "_prev"
+      },
+      {
+        "name": "removedRef"
+      }
+    ],
+    "name": "io.ktor.util.internal.LockFreeLinkedListNode"
+  },
+  {
+    "name": "io.ktor.util.reflect.TypeInfo"
+  },
+  {
+    "fields": [
+      {
+        "name": "_closedCause"
+      },
+      {
+        "name": "closeHandler"
+      },
+      {
+        "name": "suspensionSlot"
+      }
+    ],
+    "name": "io.ktor.utils.io.ByteChannel"
+  },
+  {
+    "name": "io.ktor.utils.io.ByteReadChannel"
+  },
+  {
+    "fields": [
+      {
+        "name": "top"
+      }
+    ],
+    "name": "io.ktor.utils.io.pool.DefaultPool"
+  },
+  {
+    "name": "io.opencensus.impl.trace.TraceComponentImpl"
+  },
+  {
+    "name": "io.opencensus.impllite.trace.TraceComponentImplLite"
+  },
+  {
+    "name": "io.opentelemetry.opencensusshim.OpenTelemetryContextManager"
+  },
+  {
+    "name": "io.opentelemetry.opencensusshim.OpenTelemetryTraceComponentImpl"
+  },
+  {
+    "name": "io.perfmark.impl.SecretPerfMarkImpl$PerfMarkImpl"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.api.core.auth.routing.JwksResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.api.core.auth.routing.JwksResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.api.core.auth.routing.SessionStatusResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.api.core.auth.routing.SessionStatusResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.app.dto.PaginatedUserSearchResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.app.dto.PaginatedUserSearchResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.app.dto.PaginatedWorkspaceUsersResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.app.dto.PaginatedWorkspaceUsersResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.app.dto.WorkspaceUserApi"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.app.dto.WorkspaceUserApi$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.backend.models.ServerResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.backend.models.ServerResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.WorkspaceApi"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.WorkspaceApi$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.WriteopiaUserApi"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.WriteopiaUserApi$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.AuthResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.AuthResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.DeleteAccountResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.DeleteAccountResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.EmailConfirmRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.EmailConfirmRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.EmailResendRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.EmailResendRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.ForgotPasswordRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.ForgotPasswordRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.ForgotPasswordResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.ForgotPasswordResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.LoginRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.LoginRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.PasswordResetWithCodeRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.PasswordResetWithCodeRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.PasswordVerifyCodeRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.PasswordVerifyCodeRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.RefreshTokenRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.RefreshTokenRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.RegisterRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.RegisterRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.RegisterResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.RegisterResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.TokenRefreshResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.TokenRefreshResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.UsernameAvailabilityResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.UsernameAvailabilityResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.response.DesktopAppVersionResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.response.DesktopAppVersionResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.response.LegalDocumentResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.response.LegalDocumentResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.response.SubscriptionResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.response.SubscriptionResponse$Companion"
+  },
+  {
+    "name": "java.io.FileDescriptor"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ],
+    "name": "java.io.FileNotFoundException"
+  },
+  {
+    "name": "java.io.IOException"
+  },
+  {
+    "name": "java.io.Serializable"
+  },
+  {
+    "name": "java.lang.BaseVirtualThread"
+  },
+  {
+    "methods": [
+      {
+        "name": "getPermittedSubclasses",
+        "parameterTypes": []
+      },
+      {
+        "name": "getRecordComponents",
+        "parameterTypes": []
+      },
+      {
+        "name": "isRecord",
+        "parameterTypes": []
+      },
+      {
+        "name": "isSealed",
+        "parameterTypes": []
+      }
+    ],
+    "name": "java.lang.Class"
+  },
+  {
+    "name": "java.lang.ClassValue"
+  },
+  {
+    "name": "java.lang.Exception"
+  },
+  {
+    "name": "java.lang.IllegalArgumentException"
+  },
+  {
+    "name": "java.lang.NullPointerException"
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "java.lang.Object"
+  },
+  {
+    "name": "java.lang.OutOfMemoryError"
+  },
+  {
+    "methods": [
+      {
+        "name": "current",
+        "parameterTypes": []
+      },
+      {
+        "name": "pid",
+        "parameterTypes": []
+      }
+    ],
+    "name": "java.lang.ProcessHandle"
+  },
+  {
+    "name": "java.lang.RuntimeException"
+  },
+  {
+    "methods": [
+      {
+        "name": "checkPermission",
+        "parameterTypes": [
+          "java.security.Permission"
+        ]
+      }
+    ],
+    "name": "java.lang.SecurityManager"
+  },
+  {
+    "methods": [
+      {
+        "name": "encodedLength",
+        "parameterTypes": [
+          "java.nio.charset.Charset"
+        ]
+      }
+    ],
+    "name": "java.lang.String"
+  },
+  {
+    "methods": [
+      {
+        "name": "getSecurityManager",
+        "parameterTypes": []
+      }
+    ],
+    "name": "java.lang.System"
+  },
+  {
+    "fields": [
+      {
+        "name": "threadLocalRandomProbe"
+      }
+    ],
+    "methods": [
+      {
+        "name": "isVirtual",
+        "parameterTypes": []
+      }
+    ],
+    "name": "java.lang.Thread"
+  },
+  {
+    "name": "java.lang.invoke.VarHandle"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ],
+    "name": "java.net.HttpRetryException"
+  },
+  {
+    "name": "java.net.InetSocketAddress"
+  },
+  {
+    "name": "java.net.PortUnreachableException"
+  },
+  {
+    "name": "java.net.StandardSocketOptions"
+  },
+  {
+    "fields": [
+      {
+        "name": "MAX_MEMORY"
+      },
+      {
+        "name": "UNALIGNED"
+      }
+    ],
+    "name": "java.nio.Bits"
+  },
+  {
+    "fields": [
+      {
+        "name": "address"
+      }
+    ],
+    "name": "java.nio.Buffer"
+  },
+  {
+    "methods": [
+      {
+        "name": "alignedSlice",
+        "parameterTypes": [
+          "int"
+        ]
+      }
+    ],
+    "name": "java.nio.ByteBuffer"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "long",
+          "long"
+        ]
+      }
+    ],
+    "name": "java.nio.DirectByteBuffer"
+  },
+  {
+    "name": "java.nio.channels.ClosedChannelException"
+  },
+  {
+    "name": "java.nio.channels.FileChannel"
+  },
+  {
+    "methods": [
+      {
+        "name": "doPrivileged",
+        "parameterTypes": [
+          "java.security.PrivilegedExceptionAction"
+        ]
+      }
+    ],
+    "name": "java.security.AccessController"
+  },
+  {
+    "name": "java.security.AlgorithmParametersSpi"
+  },
+  {
+    "name": "java.security.KeyStoreSpi"
+  },
+  {
+    "name": "java.security.SecureRandomParameters"
+  },
+  {
+    "name": "java.security.interfaces.ECPrivateKey"
+  },
+  {
+    "name": "java.security.interfaces.ECPublicKey"
+  },
+  {
+    "name": "java.security.interfaces.RSAPrivateKey"
+  },
+  {
+    "name": "java.security.interfaces.RSAPublicKey"
+  },
+  {
+    "name": "java.sql.Date"
+  },
+  {
+    "fields": [
+      {
+        "name": "next"
+      }
+    ],
+    "name": "java.sql.SQLException"
+  },
+  {
+    "name": "java.time.Instant"
+  },
+  {
+    "allDeclaredFields": true,
+    "name": "java.util.AbstractMap"
+  },
+  {
+    "name": "java.util.Date"
+  },
+  {
+    "fields": [
+      {
+        "name": "value"
+      }
+    ],
+    "name": "java.util.concurrent.atomic.AtomicBoolean"
+  },
+  {
+    "fields": [
+      {
+        "name": "value"
+      }
+    ],
+    "name": "java.util.concurrent.atomic.AtomicReference"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "add",
+        "parameterTypes": [
+          "long"
+        ]
+      },
+      {
+        "name": "sum",
+        "parameterTypes": []
+      }
+    ],
+    "name": "java.util.concurrent.atomic.LongAdder",
+    "queryAllPublicConstructors": true
+  },
+  {
+    "fields": [
+      {
+        "name": "base"
+      },
+      {
+        "name": "cellsBusy"
+      }
+    ],
+    "name": "java.util.concurrent.atomic.Striped64"
+  },
+  {
+    "name": "javax.naming.directory.InitialDirContext"
+  },
+  {
+    "fields": [
+      {
+        "name": "contextSpi"
+      }
+    ],
+    "name": "javax.net.ssl.SSLContext"
+  },
+  {
+    "methods": [
+      {
+        "name": "checkServerTrusted",
+        "parameterTypes": [
+          "java.security.cert.X509Certificate[]",
+          "java.lang.String",
+          "javax.net.ssl.SSLEngine"
+        ]
+      }
+    ],
+    "name": "javax.net.ssl.X509ExtendedTrustManager"
+  },
+  {
+    "fields": [
+      {
+        "name": "thisX500Name"
+      }
+    ],
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "sun.security.x509.X500Name"
+        ]
+      }
+    ],
+    "name": "javax.security.auth.x500.X500Principal"
+  },
+  {
+    "methods": [
+      {
+        "name": "getUnsafe",
+        "parameterTypes": []
+      }
+    ],
+    "name": "jdk.internal.misc.Unsafe"
+  },
+  {
+    "name": "kotlin.Any"
+  },
+  {
+    "name": "kotlin.Boolean"
+  },
+  {
+    "name": "kotlin.Cloneable"
+  },
+  {
+    "name": "kotlin.Function0"
+  },
+  {
+    "name": "kotlin.Function2"
+  },
+  {
+    "name": "kotlin.Function3"
+  },
+  {
+    "name": "kotlin.Int"
+  },
+  {
+    "name": "kotlin.Long"
+  },
+  {
+    "methods": [
+      {
+        "name": "bv",
+        "parameterTypes": []
+      },
+      {
+        "name": "d1",
+        "parameterTypes": []
+      },
+      {
+        "name": "d2",
+        "parameterTypes": []
+      },
+      {
+        "name": "k",
+        "parameterTypes": []
+      },
+      {
+        "name": "mv",
+        "parameterTypes": []
+      },
+      {
+        "name": "pn",
+        "parameterTypes": []
+      },
+      {
+        "name": "xi",
+        "parameterTypes": []
+      },
+      {
+        "name": "xs",
+        "parameterTypes": []
+      }
+    ],
+    "name": "kotlin.Metadata",
+    "queryAllDeclaredMethods": true
+  },
+  {
+    "fields": [
+      {
+        "name": "_value"
+      }
+    ],
+    "name": "kotlin.SafePublicationLazyImpl"
+  },
+  {
+    "name": "kotlin.String"
+  },
+  {
+    "name": "kotlin.Throwable"
+  },
+  {
+    "name": "kotlin.Unit"
+  },
+  {
+    "name": "kotlin.collections.List"
+  },
+  {
+    "name": "kotlin.collections.Map"
+  },
+  {
+    "name": "kotlin.jvm.internal.DefaultConstructorMarker"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "kotlin.reflect.jvm.internal.ReflectionFactoryImpl"
+  },
+  {
+    "fields": [
+      {
+        "name": "_decisionAndIndex$volatile"
+      },
+      {
+        "name": "_parentHandle$volatile"
+      },
+      {
+        "name": "_state$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.CancellableContinuationImpl"
+  },
+  {
+    "fields": [
+      {
+        "name": "_resumed$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.CancelledContinuation"
+  },
+  {
+    "fields": [
+      {
+        "name": "_handled$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.CompletedExceptionally"
+  },
+  {
+    "fields": [
+      {
+        "name": "_decision$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.DispatchedCoroutine"
+  },
+  {
+    "fields": [
+      {
+        "name": "_delayed$volatile"
+      },
+      {
+        "name": "_isCompleted$volatile"
+      },
+      {
+        "name": "_queue$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.EventLoopImplBase"
+  },
+  {
+    "fields": [
+      {
+        "name": "_invoked$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.InvokeOnCancelling"
+  },
+  {
+    "fields": [
+      {
+        "name": "_parentHandle$volatile"
+      },
+      {
+        "name": "_state$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.JobSupport"
+  },
+  {
+    "fields": [
+      {
+        "name": "_exceptionsHolder$volatile"
+      },
+      {
+        "name": "_isCompleting$volatile"
+      },
+      {
+        "name": "_rootCause$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.JobSupport$Finishing"
+  },
+  {
+    "fields": [
+      {
+        "name": "_closeCause$volatile"
+      },
+      {
+        "name": "bufferEnd$volatile"
+      },
+      {
+        "name": "bufferEndSegment$volatile"
+      },
+      {
+        "name": "closeHandler$volatile"
+      },
+      {
+        "name": "completedExpandBuffersAndPauseFlag$volatile"
+      },
+      {
+        "name": "receiveSegment$volatile"
+      },
+      {
+        "name": "receivers$volatile"
+      },
+      {
+        "name": "sendSegment$volatile"
+      },
+      {
+        "name": "sendersAndCloseStatus$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.channels.BufferedChannel"
+  },
+  {
+    "fields": [
+      {
+        "name": "_next$volatile"
+      },
+      {
+        "name": "_prev$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.ConcurrentLinkedListNode"
+  },
+  {
+    "fields": [
+      {
+        "name": "_reusableCancellableContinuation$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.DispatchedContinuation"
+  },
+  {
+    "fields": [
+      {
+        "name": "runningWorkers$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.LimitedDispatcher"
+  },
+  {
+    "fields": [
+      {
+        "name": "_next$volatile"
+      },
+      {
+        "name": "_prev$volatile"
+      },
+      {
+        "name": "_removedRef$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.LockFreeLinkedListNode"
+  },
+  {
+    "fields": [
+      {
+        "name": "_cur$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.LockFreeTaskQueue"
+  },
+  {
+    "fields": [
+      {
+        "name": "_next$volatile"
+      },
+      {
+        "name": "_state$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.LockFreeTaskQueueCore"
+  },
+  {
+    "fields": [
+      {
+        "name": "cleanedAndPointers$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.Segment"
+  },
+  {
+    "fields": [
+      {
+        "name": "_size$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.internal.ThreadSafeHeap"
+  },
+  {
+    "fields": [
+      {
+        "name": "_isTerminated$volatile"
+      },
+      {
+        "name": "controlState$volatile"
+      },
+      {
+        "name": "parkedWorkersStack$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.scheduling.CoroutineScheduler"
+  },
+  {
+    "fields": [
+      {
+        "name": "workerCtl$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.scheduling.CoroutineScheduler$Worker"
+  },
+  {
+    "fields": [
+      {
+        "name": "blockingTasksInBuffer$volatile"
+      },
+      {
+        "name": "consumerIndex$volatile"
+      },
+      {
+        "name": "lastScheduledTask$volatile"
+      },
+      {
+        "name": "producerIndex$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.scheduling.WorkQueue"
+  },
+  {
+    "fields": [
+      {
+        "name": "_availablePermits$volatile"
+      },
+      {
+        "name": "deqIdx$volatile"
+      },
+      {
+        "name": "enqIdx$volatile"
+      },
+      {
+        "name": "head$volatile"
+      },
+      {
+        "name": "tail$volatile"
+      }
+    ],
+    "name": "kotlinx.coroutines.sync.SemaphoreAndMutexImpl"
+  },
+  {
+    "name": "libcore.io.Memory"
+  },
+  {
+    "name": "org.postgresql.Driver"
+  },
+  {
+    "fields": [
+      {
+        "name": "pgStream"
+      }
+    ],
+    "name": "org.postgresql.core.QueryExecutorCloseAction"
+  },
+  {
+    "fields": [
+      {
+        "name": "cancelTimerTask"
+      },
+      {
+        "name": "isClosed"
+      },
+      {
+        "name": "statementState"
+      }
+    ],
+    "name": "org.postgresql.jdbc.PgStatement"
+  },
+  {
+    "name": "org.robolectric.Robolectric"
+  },
+  {
+    "fields": [
+      {
+        "name": "theUnsafe"
+      }
+    ],
+    "methods": [
+      {
+        "name": "copyMemory",
+        "parameterTypes": [
+          "java.lang.Object",
+          "long",
+          "java.lang.Object",
+          "long",
+          "long"
+        ]
+      },
+      {
+        "name": "getAndAddLong",
+        "parameterTypes": [
+          "java.lang.Object",
+          "long",
+          "long"
+        ]
+      },
+      {
+        "name": "getAndSetObject",
+        "parameterTypes": [
+          "java.lang.Object",
+          "long",
+          "java.lang.Object"
+        ]
+      },
+      {
+        "name": "invokeCleaner",
+        "parameterTypes": [
+          "java.nio.ByteBuffer"
+        ]
+      },
+      {
+        "name": "storeFence",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.misc.Unsafe"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.pkcs12.PKCS12KeyStore"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.pkcs12.PKCS12KeyStore$DualFormatPKCS12"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.DSA$SHA224withDSA"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.DSA$SHA256withDSA"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.JavaKeyStore$DualFormatJKS"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.JavaKeyStore$JKS"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      },
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.security.SecureRandomParameters"
+        ]
+      }
+    ],
+    "name": "sun.security.provider.NativePRNG"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.SHA"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.SHA2$SHA224"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.SHA2$SHA256"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.SHA5$SHA384"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.SHA5$SHA512"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.X509Factory"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.provider.certpath.PKIXCertPathValidator"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.rsa.PSSParameters"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.rsa.RSAKeyFactory$Legacy"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.rsa.RSAKeyPairGenerator$Legacy"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.rsa.RSAPSSSignature"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.rsa.RSASignature$SHA224withRSA"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.rsa.RSASignature$SHA256withRSA"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.ssl.KeyManagerFactoryImpl$SunX509"
+  },
+  {
+    "fields": [
+      {
+        "name": "trustManager"
+      }
+    ],
+    "name": "sun.security.ssl.SSLContextImpl"
+  },
+  {
+    "fields": [
+      {
+        "name": "trustManager"
+      }
+    ],
+    "name": "sun.security.ssl.SSLContextImpl$AbstractTLSContext"
+  },
+  {
+    "fields": [
+      {
+        "name": "trustManager"
+      }
+    ],
+    "name": "sun.security.ssl.SSLContextImpl$CustomizedTLSContext"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.ssl.SSLContextImpl$DefaultSSLContext"
+  },
+  {
+    "fields": [
+      {
+        "name": "trustManager"
+      }
+    ],
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.ssl.SSLContextImpl$TLSContext"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "sun.security.ssl.TrustManagerFactoryImpl$PKIXFactory"
+  },
+  {
+    "name": "sun.security.util.ObjectIdentifier"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.AuthorityInfoAccessExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.AuthorityKeyIdentifierExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.BasicConstraintsExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.CRLDistributionPointsExtension"
+  },
+  {
+    "name": "sun.security.x509.CertificateExtensions"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.CertificatePoliciesExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.ExtendedKeyUsageExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.IssuerAlternativeNameExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.KeyUsageExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.NetscapeCertTypeExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.PrivateKeyUsageExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.SubjectAlternativeNameExtension"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.Boolean",
+          "java.lang.Object"
+        ]
+      }
+    ],
+    "name": "sun.security.x509.SubjectKeyIdentifierExtension"
+  }
+]

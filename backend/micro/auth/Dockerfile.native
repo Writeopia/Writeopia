@@ -1,0 +1,45 @@
+# The auth service as a GraalVM native executable: starts in a fraction of the JVM's time
+# and memory, so Cloud Run can scale it to zero without slow cold starts.
+#
+# Built from the fat jar (./gradlew :backend:micro:auth:buildFatJar), like Dockerfile, so the
+# image build needs no Gradle. native-image reads the reachability metadata the jar carries in
+# META-INF/native-image/ (the libraries' own, and this service's in src/main/resources,
+# recorded with the tracing agent by native-image/check.sh record). Code the recording didn't
+# run may lack metadata and fail at runtime only in this image: after changing auth's
+# dependencies, record again, and check a build with native-image/check.sh test <image>.
+
+FROM ghcr.io/graalvm/native-image-community:21 AS build
+
+WORKDIR /build
+COPY ./build/libs/auth-all.jar auth-all.jar
+
+# StaticExecutableWithDynamicLibC: everything linked in but glibc, so the distroless base
+#   image below is enough.
+# -march=compatibility: runs on any x86-64 / arm64 CPU, whatever Cloud Run schedules it on.
+# --install-exit-handlers: SIGTERM from Cloud Run shuts the server down cleanly, as on the JVM.
+# --initialize-at-build-time=kotlin: the Kotlin standard library's static state (enums like
+#   kotlin.DeprecationLevel) is pure, and the build fails without it. Ktor's GraalVM guide
+#   does the same.
+RUN native-image \
+    -jar auth-all.jar \
+    -o auth \
+    --no-fallback \
+    -H:+UnlockExperimentalVMOptions \
+    -H:+StaticExecutableWithDynamicLibC \
+    --initialize-at-build-time=kotlin \
+    -march=compatibility \
+    --install-exit-handlers \
+    --enable-url-protocols=http,https \
+    -H:+ReportExceptionStackTraces \
+    -J-Xmx6g
+
+FROM gcr.io/distroless/base-debian12:nonroot
+
+COPY --from=build /build/auth /app/auth
+
+USER nonroot
+
+# Cloud Run will inject PORT env var (defaults to 8080)
+EXPOSE 8080
+
+ENTRYPOINT ["/app/auth"]

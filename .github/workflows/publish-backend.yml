@@ -48,6 +48,13 @@ jobs:
             dockerfile: Dockerfile.native
             image: writeopia-media-native
             ghcr: false
+          # Auth the same way: Cloud Run keeps running writeopia-auth until switched.
+          - service: auth-native
+            gradle_module: ':backend:micro:auth:buildFatJar'
+            context: './backend/micro/auth'
+            dockerfile: Dockerfile.native
+            image: writeopia-auth-native
+            ghcr: false
           - service: billing
             gradle_module: ':backend:micro:billing:buildFatJar'
             context: './backend/micro/billing'
