@@ -40,6 +40,14 @@ jobs:
             context: './backend/micro/media'
             image: writeopia-media
             ghcr: false
+          # The same service as a GraalVM native executable (Dockerfile.native): its own image,
+          # so Cloud Run keeps running writeopia-media until this one is switched to on purpose.
+          - service: media-native
+            gradle_module: ':backend:micro:media:buildFatJar'
+            context: './backend/micro/media'
+            dockerfile: Dockerfile.native
+            image: writeopia-media-native
+            ghcr: false
           - service: billing
             gradle_module: ':backend:micro:billing:buildFatJar'
             context: './backend/micro/billing'
@@ -114,6 +122,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/${{ matrix.dockerfile || 'Dockerfile' }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
