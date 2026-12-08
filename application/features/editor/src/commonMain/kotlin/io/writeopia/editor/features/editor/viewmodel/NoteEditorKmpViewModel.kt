@@ -249,7 +249,6 @@ class NoteEditorKmpViewModel(
             return
         }
 
-
         _mentionSuggestions.value = ResultData.Loading()
 
         mentionSearchJob = viewModelScope.launch(Dispatchers.Default) {

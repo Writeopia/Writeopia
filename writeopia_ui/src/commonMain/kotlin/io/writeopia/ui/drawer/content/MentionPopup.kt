@@ -52,7 +52,6 @@ internal sealed interface MentionDetectionResult {
     data object Dismissed : MentionDetectionResult
 }
 
-
 internal fun isInsideActiveMentionToken(
     text: String,
     tokenStart: Int,
