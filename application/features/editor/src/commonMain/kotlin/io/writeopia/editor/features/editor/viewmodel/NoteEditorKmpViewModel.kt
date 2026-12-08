@@ -249,6 +249,9 @@ class NoteEditorKmpViewModel(
             return
         }
 
+
+        _mentionSuggestions.value = ResultData.Loading()
+
         mentionSearchJob = viewModelScope.launch(Dispatchers.Default) {
             val workspaceId = (authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()).id
             if (workspaceId.isBlank() ||
@@ -260,7 +263,6 @@ class NoteEditorKmpViewModel(
             }
 
             delay(200)
-            _mentionSuggestions.value = ResultData.Loading()
             val result = workspaceApi.autocompleteUsers(workspaceId, query)
             when (result) {
                 is ResultData.Complete -> {

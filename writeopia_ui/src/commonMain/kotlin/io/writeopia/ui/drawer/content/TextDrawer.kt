@@ -379,7 +379,7 @@ class TextDrawer(
                         }
 
                         // Detect user mention ('@')
-                        mentionHandler.onTextChange(value.text, value.selection.start, sizeDifference)
+                        mentionHandler.onTextChange(value.text, value.selection.start, value.selection.end, sizeDifference,)
 
                         val edit = {
                             val updatedInputText = value.copy(
@@ -455,11 +455,14 @@ class TextDrawer(
             }
 
             MentionPopup(
-                expanded = mentionHandler.isPopupShown && (mentionHandler.isLoading || mentionHandler.users.isNotEmpty()),
+                expanded = mentionHandler.isPopupShown &&
+                    (mentionHandler.isLoading || mentionHandler.hasError || mentionHandler.users.isNotEmpty()),
                 isLoading = mentionHandler.isLoading,
+                hasError = mentionHandler.hasError,
                 users = mentionHandler.users,
                 selectedIndex = mentionHandler.selectedIndex,
                 onUserSelected = mentionHandler.onSelectUser,
+                onRetry = mentionHandler.onRetry,
                 onDismiss = mentionHandler.onDismiss,
             )
         }

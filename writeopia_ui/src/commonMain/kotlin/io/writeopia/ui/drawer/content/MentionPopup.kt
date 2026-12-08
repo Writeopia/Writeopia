@@ -12,6 +12,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,17 +52,44 @@ internal sealed interface MentionDetectionResult {
     data object Dismissed : MentionDetectionResult
 }
 
+
+internal fun isInsideActiveMentionToken(
+    text: String,
+    tokenStart: Int,
+    cursorPos: Int,
+): Boolean {
+    if (tokenStart < 0 || tokenStart >= text.length) return false
+    if (text[tokenStart] != '@') return false
+    if (cursorPos <= tokenStart || cursorPos > text.length) return false
+
+    return text.substring(tokenStart + 1, cursorPos).none { it == ' ' || it == '\n' }
+}
+
 internal fun detectMentionState(
     text: String,
     cursorPos: Int,
     sizeDifference: Int,
     isPopupCurrentlyShown: Boolean,
     currentStartPosition: Int,
+    selectionEnd: Int = cursorPos,
 ): MentionDetectionResult {
     val hasNoRelevantTextChange = sizeDifference == 0
 
     if (hasNoRelevantTextChange) {
-        return MentionDetectionResult.Unchanged
+        // Caret and selection moves also reach here (the text did not change). While the popup is
+        // open, keep it only while the selection is collapsed and stays inside the token it
+        // belongs to; otherwise a later Enter would replace text outside the mention.
+        if (!isPopupCurrentlyShown) {
+            return MentionDetectionResult.Unchanged
+        }
+
+        val staysInToken = selectionEnd == cursorPos &&
+            isInsideActiveMentionToken(text, currentStartPosition, cursorPos)
+        return if (staysInToken) {
+            MentionDetectionResult.Unchanged
+        } else {
+            MentionDetectionResult.Dismissed
+        }
     }
 
     val safeCursorPos = cursorPos.coerceIn(0, text.length)
@@ -109,11 +137,13 @@ internal fun detectMentionState(
 internal class MentionHandler(
     val isPopupShown: Boolean,
     val isLoading: Boolean,
+    val hasError: Boolean,
     val users: List<MentionUser>,
     val selectedIndex: Int,
     val onKeyEvent: (KeyEvent) -> Boolean,
-    val onTextChange: (text: String, cursorPos: Int, sizeDifference: Int) -> Unit,
+    val onTextChange: (text: String, cursorPos: Int, selectionEnd: Int, sizeDifference: Int) -> Unit,
     val onSelectUser: (MentionUser) -> Unit,
+    val onRetry: () -> Unit,
     val onDismiss: () -> Unit,
 )
 
@@ -132,6 +162,7 @@ internal fun rememberMentionHandler(
     val mentionResultState by mentionUsersState.collectAsState()
     val isMentionLoading =
         mentionResultState is ResultData.Loading || mentionResultState is ResultData.InProgress
+    val hasMentionError = mentionResultState is ResultData.Error
     val mentionUsers = (mentionResultState as? ResultData.Complete)?.data ?: emptyList()
 
     var showMentionPopup by remember { mutableStateOf(false) }
@@ -149,8 +180,19 @@ internal fun rememberMentionHandler(
 
     fun select(user: MentionUser) {
         val currentText = inputText.text
-        val safeStart = mentionStartPosition.coerceIn(0, currentText.length)
-        val cursorPos = inputText.selection.start.coerceIn(safeStart, currentText.length)
+        val selection = inputText.selection
+
+        // The caret may have moved since the popup opened: only replace the active token, and
+        // never a range selection. Otherwise the insertion would delete unrelated text.
+        if (!selection.collapsed ||
+            !isInsideActiveMentionToken(currentText, mentionStartPosition, selection.start)
+        ) {
+            dismiss()
+            return
+        }
+
+        val safeStart = mentionStartPosition
+        val cursorPos = selection.start
         val beforeMention = currentText.take(safeStart)
         val afterCursor = currentText.substring(cursorPos)
         val mentionText = "@${user.username}"
@@ -188,7 +230,7 @@ internal fun rememberMentionHandler(
     }
 
     val handleKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
-        if (showMentionPopup && (isMentionLoading || mentionUsers.isNotEmpty())) {
+        if (showMentionPopup && (isMentionLoading || hasMentionError || mentionUsers.isNotEmpty())) {
             when {
                 keyEvent.key == Key.DirectionDown && mentionUsers.isNotEmpty() -> {
                     if (keyEvent.type == KeyEventType.KeyDown) {
@@ -230,7 +272,7 @@ internal fun rememberMentionHandler(
         }
     }
 
-    val handleTextChange: (String, Int, Int) -> Unit = { text, cursorPos, sizeDifference ->
+    val handleTextChange: (String, Int, Int, Int) -> Unit = { text, cursorPos, selectionEnd, sizeDifference ->
         if (mentionsEnabled) {
             val mentionResult = detectMentionState(
                 text = text,
@@ -238,6 +280,7 @@ internal fun rememberMentionHandler(
                 sizeDifference = sizeDifference,
                 isPopupCurrentlyShown = showMentionPopup,
                 currentStartPosition = mentionStartPosition,
+                selectionEnd = selectionEnd,
             )
             when (mentionResult) {
                 is MentionDetectionResult.Active -> {
@@ -265,11 +308,13 @@ internal fun rememberMentionHandler(
     return MentionHandler(
         isPopupShown = showMentionPopup,
         isLoading = isMentionLoading,
+        hasError = hasMentionError,
         users = mentionUsers,
         selectedIndex = targetIndex,
         onKeyEvent = handleKeyEvent,
         onTextChange = handleTextChange,
         onSelectUser = ::select,
+        onRetry = { onMentionSearch(mentionFilter) },
         onDismiss = ::dismiss,
     )
 }
@@ -283,9 +328,11 @@ fun MentionPopup(
     onUserSelected: (MentionUser) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hasError: Boolean = false,
+    onRetry: () -> Unit = {},
 ) {
     DropdownMenu(
-        expanded = expanded && (isLoading || users.isNotEmpty()),
+        expanded = expanded && (isLoading || hasError || users.isNotEmpty()),
         onDismissRequest = onDismiss,
         modifier = modifier.requiredWidthIn(
             min = MIN_MENTION_DROPDOWN_WIDTH,
@@ -293,34 +340,59 @@ fun MentionPopup(
         ),
         properties = PopupProperties(focusable = false),
     ) {
-        if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .requiredWidthIn(min = MIN_MENTION_DROPDOWN_WIDTH, max = Dp.Unspecified)
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                )
-            }
-        } else {
-            users.forEachIndexed { index, user ->
-                DropdownMenuItem(
+        when {
+            isLoading -> {
+                Box(
                     modifier = Modifier
                         .requiredWidthIn(min = MIN_MENTION_DROPDOWN_WIDTH, max = Dp.Unspecified)
-                        .background(
-                            if (index == selectedIndex) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            } else {
-                                Color.Transparent
-                            },
-                        ),
-                    text = { MentionUserItem(user) },
-                    onClick = { onUserSelected(user) },
-                )
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+
+            hasError -> {
+                Column(
+                    modifier = Modifier
+                        .requiredWidthIn(min = MIN_MENTION_DROPDOWN_WIDTH, max = Dp.Unspecified)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "Couldn't load mentions",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(
+                        onClick = onRetry,
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text(text = "Retry")
+                    }
+                }
+            }
+
+            else -> {
+                users.forEachIndexed { index, user ->
+                    DropdownMenuItem(
+                        modifier = Modifier
+                            .requiredWidthIn(min = MIN_MENTION_DROPDOWN_WIDTH, max = Dp.Unspecified)
+                            .background(
+                                if (index == selectedIndex) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                } else {
+                                    Color.Transparent
+                                },
+                            ),
+                        text = { MentionUserItem(user) },
+                        onClick = { onUserSelected(user) },
+                    )
+                }
             }
         }
     }
