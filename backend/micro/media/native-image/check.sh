@@ -15,22 +15,40 @@ set -euo pipefail
 MODE=${1:-}
 MEDIA_DIR=$(cd "$(dirname "$0")/.." && pwd)
 GRAALVM=ghcr.io/graalvm/native-image-community:21
-NET=media-native-check
-WORK=$(mktemp -d)
-CONTAINERS=(media-check-gcs media-check-pubsub media-check-token media-check-app)
-
-cleanup() {
-  docker rm -f "${CONTAINERS[@]}" >/dev/null 2>&1 || true
-  docker network rm "$NET" >/dev/null 2>&1 || true
-  rm -rf "$WORK"
-}
-trap cleanup EXIT
 
 case "$MODE" in
   record) [ -f "$MEDIA_DIR/build/libs/media-all.jar" ] || { echo "Build the jar first: ./gradlew :backend:micro:media:buildFatJar"; exit 1; } ;;
   test) [ -n "${2:-}" ] || { echo "usage: $0 test <image>"; exit 1; } ;;
   *) sed -n '2,13p' "$0"; exit 1 ;;
 esac
+
+# Names unique to this run, so runs side by side don't touch each other's containers. Inside
+# the run's own network the containers keep fixed aliases (media-check-gcs, ...), which the
+# configuration below uses. Cleanup removes only what this run created.
+RUN_ID="$$-$RANDOM"
+NET="media-native-check-$RUN_ID"
+APP="media-check-app-$RUN_ID"
+WORK=$(mktemp -d)
+CREATED_CONTAINERS=()
+NET_CREATED=false
+
+cleanup() {
+  if [ ${#CREATED_CONTAINERS[@]} -gt 0 ]; then
+    docker rm -f "${CREATED_CONTAINERS[@]}" >/dev/null 2>&1 || true
+  fi
+  if [ "$NET_CREATED" = true ]; then docker network rm "$NET" >/dev/null 2>&1 || true; fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+# docker run -d for a container of this run: $1 is its alias in the network, the rest the
+# usual docker run arguments.
+start_container() {
+  local alias=$1; shift
+  local name="$alias-$RUN_ID"
+  docker run -d --name "$name" --network "$NET" --network-alias "$alias" "$@" >/dev/null
+  CREATED_CONTAINERS+=("$name")
+}
 
 # --- Throwaway keys: one signs the test access token, the other is a fake service account
 # whose key signs the image URLs (on Cloud Run the service's identity signs them).
@@ -88,15 +106,16 @@ EOF
 
 # --- Emulators
 docker network create "$NET" >/dev/null
-docker run -d --name media-check-gcs --network "$NET" -v "$WORK/gcs:/data" \
-  fsouza/fake-gcs-server -scheme http -port 4443 -public-host media-check-gcs:4443 >/dev/null
-docker run -d --name media-check-pubsub --network "$NET" \
+NET_CREATED=true
+start_container media-check-gcs -v "$WORK/gcs:/data" \
+  fsouza/fake-gcs-server -scheme http -port 4443 -public-host media-check-gcs:4443
+start_container media-check-pubsub \
   gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators \
-  gcloud beta emulators pubsub start --host-port=0.0.0.0:8085 --project=native-check >/dev/null
-docker run -d --name media-check-token --network "$NET" -v "$WORK:/h:ro" \
-  python:3.12-alpine python -I /h/token_server.py >/dev/null
+  gcloud beta emulators pubsub start --host-port=0.0.0.0:8085 --project=native-check
+start_container media-check-token -v "$WORK:/h:ro" \
+  python:3.12-alpine python -I /h/token_server.py
 
-curl_net() { docker run --rm --network "$NET" -v "$WORK:/h:ro" curlimages/curl -s "$@"; }
+curl_net() { docker run --rm --network "$NET" -v "$WORK:/h:ro" curlimages/curl -s --connect-timeout 2 --max-time 10 "$@"; }
 for _ in $(seq 1 60); do curl_net -o /dev/null http://media-check-pubsub:8085 && break; sleep 1; done
 curl_net -o /dev/null -X PUT http://media-check-pubsub:8085/v1/projects/native-check/topics/account-deletion-media-completed
 curl_net -o /dev/null -X PUT -H 'content-type: application/json' \
@@ -104,23 +123,35 @@ curl_net -o /dev/null -X PUT -H 'content-type: application/json' \
   http://media-check-pubsub:8085/v1/projects/native-check/subscriptions/check
 
 # --- The service
-run_args=(-d --name media-check-app --network "$NET" --env-file "$WORK/app.env"
-  -e "JWT_PUBLIC_KEY=$(cat "$WORK/jwt.pub")" -v "$WORK:/h")
+app_args=(--env-file "$WORK/app.env" -e "JWT_PUBLIC_KEY=$(cat "$WORK/jwt.pub")" -v "$WORK:/h")
 if [ "$MODE" = record ]; then
   mkdir -p agent-out && chmod a+rwx agent-out
-  docker run "${run_args[@]}" -v "$MEDIA_DIR/build/libs:/app:ro" --entrypoint java "$GRAALVM" \
-    -agentlib:native-image-agent=config-output-dir=/h/agent-out -jar /app/media-all.jar >/dev/null
+  start_container media-check-app "${app_args[@]}" -v "$MEDIA_DIR/build/libs:/app:ro" \
+    --entrypoint java "$GRAALVM" \
+    -agentlib:native-image-agent=config-output-dir=/h/agent-out -jar /app/media-all.jar
 else
-  docker run "${run_args[@]}" "$2" >/dev/null
+  start_container media-check-app "${app_args[@]}" "$2"
 fi
-for _ in $(seq 1 120); do curl_net -o /dev/null http://media-check-app:8080/health && break; sleep 0.5; done
+# Up to about a minute for the service to answer /health; nothing can pass if it never does.
+ready=false
+for _ in $(seq 1 30); do
+  if curl_net --max-time 2 -o /dev/null http://media-check-app:8080/health; then ready=true; break; fi
+  sleep 1
+done
+if [ "$ready" != true ]; then
+  echo "FAIL  the service never answered /health"
+  echo "--- service logs:"; docker logs "$APP" 2>&1 | tail -40
+  exit 1
+fi
 
 # --- Every route, with the answer each must give
 cat > calls.sh <<'EOF'
 A=media-check-app:8080; T=$(cat /h/token.txt); fails=0
+# Every request has timeouts: a service that stops answering fails the check, not hangs it.
+req() { curl -s --connect-timeout 5 --max-time 30 "$@"; }
 check() {
   name=$1; want=$2; shift 2
-  got=$(curl -s -o /tmp/body -w '%{http_code}' "$@")
+  got=$(req -o /tmp/body -w '%{http_code}' "$@")
   if [ "$got" = "$want" ]; then echo "ok    $name ($got)"; else echo "FAIL  $name: got $got, want $want: $(head -c 300 /tmp/body)"; fails=1; fi
 }
 check "health" 200 http://$A/health
@@ -137,11 +168,21 @@ data=$(printf '{"userId":"deleted-user"}' | base64 | tr -d '\n')
 check "account-deletion push" 200 -H 'content-type: application/json' \
   -d "{\"message\":{\"data\":\"$data\",\"messageId\":\"1\"},\"subscription\":\"projects/native-check/subscriptions/x\"}" \
   http://$A/api/media/internal/events/account-deletion-requested
-left=$(curl -s 'http://media-check-gcs:4443/storage/v1/b/media-check/o?prefix=uploads/deleted-user/' | grep -o '"name"' | wc -l | tr -d ' ')
-[ "$left" = 0 ] && echo "ok    the deleted user's media is gone" || { echo "FAIL  $left objects left for the deleted user"; fails=1; }
-stored=$(curl -s 'http://media-check-gcs:4443/storage/v1/b/media-check/o?prefix=uploads/check-user/' | grep -o '"name"' | wc -l | tr -d ' ')
-[ "$stored" = 3 ] && echo "ok    the 3 uploads are stored" || { echo "FAIL  $stored uploads stored, want 3"; fails=1; }
-curl -s -X POST -H 'content-type: application/json' -d '{"maxMessages":10}' \
+# Prints how many objects are under the prefix $1, or "error: ..." when the listing fails or
+# isn't an object listing (an error body has no "name" either, so it would read as empty).
+count_objects() {
+  code=$(req -o /tmp/list -w '%{http_code}' "http://media-check-gcs:4443/storage/v1/b/media-check/o?prefix=$1")
+  if [ "$code" != 200 ] || ! grep -q '"kind": *"storage#objects"' /tmp/list; then
+    echo "error: listing answered $code: $(head -c 200 /tmp/list)"
+    return
+  fi
+  grep -o '"name"' /tmp/list | wc -l | tr -d ' '
+}
+left=$(count_objects uploads/deleted-user/)
+[ "$left" = 0 ] && echo "ok    the deleted user's media is gone" || { echo "FAIL  deleted user's media: $left objects left"; fails=1; }
+stored=$(count_objects uploads/check-user/)
+[ "$stored" = 3 ] && echo "ok    the 3 uploads are stored" || { echo "FAIL  uploads stored: $stored, want 3"; fails=1; }
+req -X POST -H 'content-type: application/json' -d '{"maxMessages":10}' \
   http://media-check-pubsub:8085/v1/projects/native-check/subscriptions/check:pull | grep -q "$data" \
   && echo "ok    media-completed published to Pub/Sub" || { echo "FAIL  nothing published to Pub/Sub"; fails=1; }
 exit $fails
@@ -151,7 +192,7 @@ docker run --rm --network "$NET" -v "$WORK:/h:ro" --entrypoint sh curlimages/cur
 
 # --- The agent writes its files when the JVM exits
 if [ "$MODE" = record ]; then
-  docker stop -t 30 media-check-app >/dev/null
+  docker stop -t 30 "$APP" >/dev/null
   if [ "$status" = 0 ]; then
     out="$MEDIA_DIR/src/main/resources/META-INF/native-image/io.writeopia/media"
     mkdir -p "$out"
@@ -164,6 +205,6 @@ if [ "$MODE" = record ]; then
 fi
 
 if [ "$status" != 0 ]; then
-  echo "--- service logs:"; docker logs media-check-app 2>&1 | tail -40
+  echo "--- service logs:"; docker logs "$APP" 2>&1 | tail -40
 fi
 exit "$status"
