@@ -50,6 +50,24 @@ start_container() {
   CREATED_CONTAINERS+=("$name")
 }
 
+# Writes the agent's file $1 to $2 sorted, so recordings diff cleanly. The agent only sees the
+# native libraries of the machine it runs on (arm64 on a Mac), while CI builds for x86-64:
+# each one recorded is kept for both architectures.
+cat > "$WORK/normalize.py" <<'EOF'
+import json, sys
+config = json.load(open(sys.argv[1]))
+includes = config.get("resources", {}).get("includes") if isinstance(config, dict) else None
+if includes is not None:
+    patterns = {i["pattern"] for i in includes}
+    for p in list(patterns):
+        for a, b in (("aarch_64", "x86_64"), ("x86_64", "aarch_64")):
+            if "META-INF/native/" in p and a in p:
+                patterns.add(p.replace(a, b))
+    known = {i["pattern"]: i for i in includes}
+    config["resources"]["includes"] = [known.get(p, {"pattern": p}) for p in sorted(patterns)]
+json.dump(config, open(sys.argv[2], "w"), indent=2, sort_keys=True)
+EOF
+
 # --- Throwaway keys: one signs the test access token, the other is a fake service account
 # whose key signs the image URLs (on Cloud Run the service's identity signs them).
 cd "$WORK"
@@ -197,7 +215,7 @@ if [ "$MODE" = record ]; then
     out="$MEDIA_DIR/src/main/resources/META-INF/native-image/io.writeopia/media"
     mkdir -p "$out"
     for f in reflect jni resource proxy serialization; do
-      python3 -I -c 'import json,sys; json.dump(json.load(open(sys.argv[1])), open(sys.argv[2], "w"), indent=2, sort_keys=True)' \
+      python3 -I "$WORK/normalize.py" \
         "agent-out/$f-config.json" "$out/$f-config.json"
     done
     echo "Recorded to $out: rebuild the jar, then the native image."
