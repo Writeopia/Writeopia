@@ -120,6 +120,7 @@ fun SettingsDialog(
     userSearchResults: StateFlow<ResultData<List<SearchUserApi>>>,
     onUserSearchQueryChange: (String) -> Unit,
     onUserSuggestionSelect: (SearchUserApi) -> Unit,
+    onUserSearchDismiss: () -> Unit,
     onVersionEasterEgg: () -> Unit = {},
 ) {
     Dialog(
