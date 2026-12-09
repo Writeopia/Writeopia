@@ -263,6 +263,92 @@ jobs:
       - name: Test build website
         working-directory: ./documentation/writeopia_docs
         run: npm run build
+  backend_native_changes:
+    name: Backend native images - detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      # The services whose jar may have changed, e.g. ["auth"]: the matrix below.
+      services: ${{ steps.services.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          # Each service's modules, followed through their project(...) dependencies: keep them
+          # in step with the build.gradle.kts files. Plus what every build reads, and the
+          # Postgres schema auth's check starts from.
+          filters: |
+            common: &common
+              - 'backend/core/auth/**'
+              - 'backend/core/connection/**'
+              - 'backend/core/database/**'
+              - 'backend/core/email/**'
+              - 'backend/core/models/**'
+              - 'backend/core/pubsub/**'
+              - 'backend/core/server/**'
+              - 'application/core/models/**'
+              - 'common/endpoints/**'
+              - 'plugins/writeopia_serialization/**'
+              - 'writeopia/**'
+              - 'writeopia_models/**'
+              - 'gradle/**'
+              - 'settings.gradle.kts'
+              - 'build.gradle.kts'
+              - '.github/workflows/build-and-test.yml'
+            auth:
+              - *common
+              - 'backend/micro/auth/**'
+              - 'backend/core/documents_data/**'
+              - 'backend/core/workspaces/**'
+              - 'tutorials/**'
+              - 'docker/postgres/init.sql'
+            media:
+              - *common
+              - 'backend/micro/media/**'
+              - 'backend/core/buckets/**'
+      # changes also lists "common", which is no service.
+      - id: services
+        env:
+          CHANGES: ${{ steps.filter.outputs.changes }}
+        run: echo "list=$(jq -c 'map(select(. == "auth" or . == "media"))' <<<"$CHANGES")" >> "$GITHUB_OUTPUT"
+  # Builds each GraalVM native image (Dockerfile.native) and runs it through native-image/check.sh
+  # test: a class, resource or JNI registration missing from the recorded metadata fails only
+  # in the native image, at runtime, so the JVM tests can't catch it. Auth's check also calls
+  # Google (its public sign-in keys, the Cloud Run and Cloud SQL Admin APIs, with a fake token).
+  backend_native_images:
+    name: Native image - ${{ matrix.service }}
+    needs: backend_native_changes
+    # Only the services whose jar may have changed; skipped (which counts as passing) when none.
+    if: needs.backend_native_changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Builds and checks the images, publishes nothing.
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.backend_native_changes.outputs.services) }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Build the fat jar
+        run: ./gradlew :backend:micro:${{ matrix.service }}:buildFatJar
+      - name: Build the native image
+        run: |
+          docker build -f backend/micro/${{ matrix.service }}/Dockerfile.native \
+            -t writeopia-${{ matrix.service }}-native:ci backend/micro/${{ matrix.service }}
+      - name: Check the native image
+        run: backend/micro/${{ matrix.service }}/native-image/check.sh test writeopia-${{ matrix.service }}-native:ci
   ios_native_changes:
     name: iOS native - detect changes
     runs-on: ubuntu-latest

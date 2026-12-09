@@ -4,8 +4,18 @@ import com.google.cloud.storage.Storage
 import com.google.cloud.storage.StorageOptions
 
 object GcpStorageProvider {
+    /**
+     * STORAGE_EMULATOR_HOST (e.g. http://localhost:4443, fake-gcs-server) points the client at
+     * a local emulator: the Java client doesn't read it on its own. Never set on Cloud Run.
+     * The credentials stay the default ones, so signed URLs are still signed.
+     */
     val storage: Storage by lazy {
-        StorageOptions.getDefaultInstance().service
+        val emulatorHost = System.getenv("STORAGE_EMULATOR_HOST")
+        if (emulatorHost.isNullOrBlank()) {
+            StorageOptions.getDefaultInstance().service
+        } else {
+            StorageOptions.newBuilder().setHost(emulatorHost).build().service
+        }
     }
 }
 
