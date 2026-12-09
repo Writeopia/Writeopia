@@ -324,6 +324,9 @@ jobs:
     if: needs.backend_native_changes.outputs.services != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Builds and checks the images, publishes nothing.
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
