@@ -18,6 +18,12 @@ object EndPoints {
     /** POST from Stripe: the subscription events, signed with the webhook secret. */
     fun billingWebhook() = "api/billing/webhook"
 
+    /**
+     * POST a Google Play subscription the signed-in user bought in the Android app: the backend
+     * checks it with Google, acknowledges it and answers the subscription.
+     */
+    fun billingGooglePlayPurchase() = "api/billing/google-play/purchase"
+
     fun localAiModels() = "api/tags"
 
     fun introNotes() = "document/intro"

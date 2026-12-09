@@ -432,6 +432,12 @@
   <string name="paywall_checking">サブスクリプションを確認しています…</string>
   <string name="paywall_error">サブスクリプションを確認できませんでした。接続を確認して、もう一度お試しください。</string>
   <string name="paywall_still_not_premium">有効なサブスクリプションがまだ見つかりません。</string>
+  <string name="paywall_subscribe">登録する</string>
+  <string name="paywall_store_terms">Google Play で毎月請求されます。Google Play で解約するまで自動的に更新されます。</string>
+  <string name="paywall_purchase_pending">お支払いは保留中です。Google Play で確認され次第、プレミアムが始まります。</string>
+  <string name="paywall_purchase_failed">購入を完了できませんでした。もう一度お試しください。</string>
+  <string name="paywall_purchase_not_confirmed">Google Play にサブスクリプションはありますが、まだ確認できていません。しばらくしてからもう一度確認してください。</string>
+  <string name="paywall_purchase_other_account">この端末の Google Play サブスクリプションは別の Writeopia アカウントのものです。</string>
   <string name="paywall_free_title">まずは試してみますか？</string>
   <string name="paywall_free_web">デスクトップ版またはモバイル版の Writeopia アプリをダウンロードして、無料のオフラインスペースをお試しください。アカウント不要で、ドキュメントはお使いのデバイスに保存されます。</string>
   <string name="paywall_download_apps">アプリをダウンロード</string>

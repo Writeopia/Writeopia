@@ -432,6 +432,12 @@
   <string name="paywall_checking">Je abonnement wordt gecontroleerd…</string>
   <string name="paywall_error">Je abonnement kon niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.</string>
   <string name="paywall_still_not_premium">We hebben nog geen actief abonnement gevonden.</string>
+  <string name="paywall_subscribe">Abonneren</string>
+  <string name="paywall_store_terms">Maandelijks gefactureerd via Google Play. Wordt automatisch verlengd totdat je het opzegt in Google Play.</string>
+  <string name="paywall_purchase_pending">Je betaling is in behandeling. Premium start zodra Google Play het bevestigt.</string>
+  <string name="paywall_purchase_failed">De aankoop kon niet worden voltooid. Probeer het opnieuw.</string>
+  <string name="paywall_purchase_not_confirmed">Google Play heeft je abonnement, maar we konden het nog niet bevestigen. Controleer het zo opnieuw.</string>
+  <string name="paywall_purchase_other_account">Het Google Play-abonnement op dit apparaat hoort bij een ander Writeopia-account.</string>
   <string name="paywall_free_title">Eerst uitproberen?</string>
   <string name="paywall_free_web">Download de Writeopia-app voor desktop of mobiel om de gratis offline ruimte te proberen: geen account nodig, je documenten blijven op je apparaat.</string>
   <string name="paywall_download_apps">Apps downloaden</string>

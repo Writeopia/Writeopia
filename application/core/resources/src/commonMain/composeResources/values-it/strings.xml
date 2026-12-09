@@ -432,6 +432,12 @@
   <string name="paywall_checking">Verifica dell'abbonamento…</string>
   <string name="paywall_error">Impossibile verificare l'abbonamento. Controlla la connessione e riprova.</string>
   <string name="paywall_still_not_premium">Non abbiamo ancora trovato un abbonamento attivo.</string>
+  <string name="paywall_subscribe">Abbonati</string>
+  <string name="paywall_store_terms">Addebito mensile tramite Google Play. Si rinnova automaticamente finché non lo annulli in Google Play.</string>
+  <string name="paywall_purchase_pending">Il pagamento è in sospeso. Premium inizia appena Google Play lo conferma.</string>
+  <string name="paywall_purchase_failed">Non è stato possibile completare l\'acquisto. Riprova.</string>
+  <string name="paywall_purchase_not_confirmed">Google Play ha il tuo abbonamento, ma non siamo ancora riusciti a confermarlo. Verifica di nuovo tra poco.</string>
+  <string name="paywall_purchase_other_account">L\'abbonamento Google Play di questo dispositivo appartiene a un altro account Writeopia.</string>
   <string name="paywall_free_title">Vuoi provarlo prima?</string>
   <string name="paywall_free_web">Scarica l'app Writeopia per desktop o mobile per provare gratis lo spazio offline: senza account, i tuoi documenti restano sul tuo dispositivo.</string>
   <string name="paywall_download_apps">Scarica le app</string>
