@@ -12,6 +12,8 @@ import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
+import io.writeopia.api.core.billing.googleplay.GooglePlayBilling
+import io.writeopia.api.core.billing.googleplay.PlayDeveloperNotification
 import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.api.core.locale.LanguageTag
@@ -21,15 +23,18 @@ import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.decodePubsubPushData
 import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
+import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
 import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingUrlResponse
+import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import io.writeopia.sdk.models.user.Tier
 import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("BillingRouting")
@@ -39,10 +44,14 @@ private val json = Json { ignoreUnknownKeys = true }
  * What the billing routes need; null when the service has no Stripe configuration.
  * [subscriptionCancelled] tells the account-deletion saga that the user can no longer be charged
  * (publishes `account-deletion-billing-completed`); the saga deletes the user only after it.
+ * [googlePlay]: the subscriptions bought in the Android app; null where it isn't set up (tests).
  */
 class Billing(
     val service: BillingService,
     val webhook: StripeWebhook,
+    val googlePlay: GooglePlayBilling? = null,
+    /** The application id of the Android app: notifications about other apps are ignored. */
+    val googlePlayPackageName: String? = null,
     val subscriptionCancelled: suspend (userId: String) -> Unit,
 )
 
@@ -58,6 +67,11 @@ class Billing(
  *   pushed by Pub/Sub. Deletes the Stripe customer, then reports the leg done; the saga waits for
  *   it before deleting the user. Not in API Gateway; only the Pub/Sub invoker identity may call it (Cloud
  *   Run IAM), like the same endpoint of the media service.
+ * - `POST /api/billing/google-play/purchase`: a Google Play purchase the signed-in user made in
+ *   the Android app (`{"productId","purchaseToken"}`): checked with Google, acknowledged, and the
+ *   subscription answered (`SubscriptionResponse`); 409 when it was bought for another account.
+ * - `POST /api/billing/internal/events/google-play`: Google Play's real-time developer
+ *   notifications, pushed by Pub/Sub like the account deletion (not in API Gateway).
  *
  * Without [billing] (not configured, in debug mode only) every route answers 503.
  *
@@ -139,6 +153,48 @@ fun Routing.billingRoute(
         handleAccountDeletionRequested(billing, io)
     }
 
+    post("/${EndPoints.billingGooglePlayPurchase()}") {
+        val googlePlay = billing?.googlePlay ?: return@post notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
+
+        val request = try {
+            json.decodeFromString<GooglePlayPurchaseRequest>(call.receiveText())
+        } catch (e: IllegalArgumentException) {
+            // SerializationException is one too.
+            call.respond(HttpStatusCode.BadRequest, "Invalid body")
+            return@post
+        }
+
+        val result = try {
+            withContext(io) { googlePlay.confirm(userId, request.productId, request.purchaseToken) }
+        } catch (e: Exception) {
+            // The app reports the purchase again later; Google refunds it only after three days.
+            logger.error("Could not confirm the Google Play purchase of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "Google Play could not be reached")
+            return@post
+        }
+
+        when (result) {
+            is GooglePlayBilling.ConfirmResult.Confirmed -> call.respond(
+                HttpStatusCode.OK,
+                SubscriptionResponse(premium = result.tier == Tier.PREMIUM, tier = result.tier.tierName()),
+            )
+
+            GooglePlayBilling.ConfirmResult.OwnedElsewhere ->
+                call.respond(HttpStatusCode.Conflict, "The purchase belongs to another account")
+
+            GooglePlayBilling.ConfirmResult.InvalidPurchase ->
+                call.respond(HttpStatusCode.BadRequest, "Not a purchase of the subscription")
+
+            GooglePlayBilling.ConfirmResult.UnknownUser ->
+                call.respond(HttpStatusCode.NotFound, "User not found")
+        }
+    }
+
+    post("/api/billing/internal/events/google-play") {
+        handleGooglePlayNotification(billing, io)
+    }
+
     post("/${EndPoints.billingPortal()}") {
         val service = billing?.service ?: return@post notConfigured()
         val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
@@ -190,14 +246,51 @@ private suspend fun RoutingContext.handleAccountDeletionRequested(billing: Billi
     }
 
     try {
-        withContext(io) { billing.service.handleAccountDeletion(payload.userId) }
-        // Only after Stripe confirmed: a failure here is retried, and deleting again is harmless.
+        withContext(io) {
+            billing.service.handleAccountDeletion(payload.userId)
+            billing.googlePlay?.handleAccountDeletion(payload.userId)
+        }
+        // Only after Stripe and Google Play confirmed: a failure here is retried, and cancelling
+        // again is harmless.
         billing.subscriptionCancelled(payload.userId)
         call.respond(HttpStatusCode.OK)
     } catch (e: Exception) {
         logger.error("[AccountDeletion] billing could not cancel for user ${payload.userId}", e)
         call.respond(HttpStatusCode.InternalServerError, "Could not cancel the subscription")
     }
+}
+
+/** Pub/Sub delivers again a notification answered with anything but a 2xx. */
+private suspend fun RoutingContext.handleGooglePlayNotification(billing: Billing?, io: CoroutineDispatcher) {
+    val googlePlay = billing?.googlePlay ?: return notConfigured()
+
+    val notification = try {
+        PlayDeveloperNotification.parse(decodePubsubPushData(call.receiveText()))
+    } catch (e: IllegalArgumentException) {
+        logger.error("Unreadable Google Play notification", e)
+        call.respond(HttpStatusCode.BadRequest, "Unreadable notification")
+        return
+    }
+
+    val token = notification.subscriptionPurchaseToken
+    when {
+        notification.testNotification != null -> logger.info("Google Play test notification received")
+
+        billing.googlePlayPackageName != null && notification.packageName != billing.googlePlayPackageName ->
+            logger.warn("Google Play notification for another app: {}", notification.packageName)
+
+        token == null -> logger.info("Google Play notification without a subscription: ignored")
+
+        else -> try {
+            withContext(io) { googlePlay.handleNotification(token) }
+        } catch (e: Exception) {
+            logger.error("Google Play notification failed", e)
+            call.respond(HttpStatusCode.InternalServerError, "Could not handle the notification")
+            return
+        }
+    }
+
+    call.respond(HttpStatusCode.OK)
 }
 
 private suspend fun RoutingContext.signedInUser(debugMode: Boolean, verifier: JWTVerifier): String? {

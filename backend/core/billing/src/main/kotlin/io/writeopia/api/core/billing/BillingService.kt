@@ -24,6 +24,7 @@ class BillingService(
     private val pricesTtlMs: Long = PRICES_TTL_MS,
 ) {
     private val logger = LoggerFactory.getLogger(BillingService::class.java)
+    private val tiers = AccountTier(db, clock)
 
     /** The price as last read from Stripe, and when. */
     @Volatile
@@ -238,7 +239,8 @@ class BillingService(
 
     /**
      * The user is premium while any of their subscriptions is: a user who subscribed twice keeps it
-     * when one of the two ends. The row shows the newest premium subscription, or else the newest.
+     * when one of the two ends, and one who also pays on Google Play keeps it ([AccountTier]). The
+     * row shows the newest premium subscription, or else the newest.
      */
     private fun apply(customer: Billing_customer, subscriptions: List<StripeSubscription>) {
         val userId = customer.user_id
@@ -253,33 +255,17 @@ class BillingService(
         }
 
         val shown = premium.maxByOrNull { it.created } ?: subscriptions.maxByOrNull { it.created }
-        val grants = premium.isNotEmpty()
-        val now = clock()
 
         db.billingCustomerQueries.updateSubscription(
             shown?.id,
             shown?.status,
             shown?.currentPeriodEnd,
-            now,
+            clock(),
             userId,
         )
+        logger.info("User {}: Stripe subscription {} is {}", userId, shown?.id, shown?.status)
 
-        val tier = Tier.fromName(db.userEntityQueries.selectAccountTypeById(userId).executeAsOneOrNull())
-
-        when {
-            grants && tier != Tier.PREMIUM -> {
-                db.userEntityQueries.updateAccountType(Tier.PREMIUM.tierName(), userId)
-                db.billingCustomerQueries.updatePremiumGranted(true, now, userId)
-                logger.info("User {} is PREMIUM: subscription {} is {}", userId, shown?.id, shown?.status)
-            }
-
-            // Only a premium that billing gave is taken back: one given by hand stays.
-            !grants && customer.premium_granted -> {
-                db.userEntityQueries.updateAccountType(Tier.FREE.tierName(), userId)
-                db.billingCustomerQueries.updatePremiumGranted(false, now, userId)
-                logger.info("User {} is FREE: no subscription is paying ({})", userId, shown?.status)
-            }
-        }
+        tiers.sync(userId)
     }
 
     /**

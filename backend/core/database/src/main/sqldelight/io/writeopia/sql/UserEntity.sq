@@ -140,3 +140,12 @@ UPDATE user_entity
 SET status = 'DELETION_PENDING'
 WHERE id = ? AND status != 'DELETION_PENDING';
 
+
+-- The user row, locked until the end of the transaction: billing takes it before it decides the
+-- account type from all the subscriptions (Stripe and Google Play), so two of them never decide
+-- at once.
+lockAccountTypeById:
+SELECT account_type
+FROM user_entity
+WHERE id = ?
+FOR UPDATE;

@@ -97,6 +97,19 @@ CREATE TABLE billing_customer (
   checkout_session_id TEXT
 );
 
+-- The Google Play subscriptions bought in the Android app (billing service).
+CREATE TABLE google_play_subscription (
+  purchase_token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  expiry_time BIGINT,
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE INDEX idx_google_play_subscription_user_id ON google_play_subscription(user_id);
+
 -- Stripe webhook events already handled.
 CREATE TABLE billing_event (
   event_id TEXT PRIMARY KEY,

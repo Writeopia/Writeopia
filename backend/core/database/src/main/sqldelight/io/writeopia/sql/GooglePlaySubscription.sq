@@ -1,0 +1,59 @@
+-- The Google Play subscriptions bought in the Android app, one row per purchase token, written by
+-- the billing service from the app (POST /api/billing/google-play/purchase) and from Google's
+-- real-time developer notifications. Each row is the state Google answered last
+-- (purchases.subscriptionsv2); user_entity.account_type stays the one source of truth for premium.
+--
+-- The account-deletion saga deletes the user only after billing cancelled these subscriptions
+-- (and removed the rows).
+CREATE TABLE google_play_subscription (
+  purchase_token TEXT PRIMARY KEY,
+  -- The Writeopia user the purchase was bought for (its obfuscated account id).
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL,
+  -- SUBSCRIPTION_STATE_ACTIVE, _IN_GRACE_PERIOD, _CANCELED, _EXPIRED, ... as Google gives it;
+  -- REPLACED once a later purchase took its place (linkedPurchaseToken).
+  state TEXT NOT NULL,
+  -- Epoch milliseconds: the end of the period paid for.
+  expiry_time BIGINT,
+  -- Whether the billing service made the user PREMIUM through this purchase. Only then may it
+  -- make them FREE again: a user made premium by hand keeps it.
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE INDEX idx_google_play_subscription_user_id ON google_play_subscription(user_id);
+
+selectByToken:
+SELECT *
+FROM google_play_subscription
+WHERE purchase_token = ?
+LIMIT 1;
+
+selectByUserId:
+SELECT *
+FROM google_play_subscription
+WHERE user_id = ?;
+
+upsert:
+INSERT INTO google_play_subscription(purchase_token, user_id, product_id, state, expiry_time, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(purchase_token) DO UPDATE SET
+  product_id = EXCLUDED.product_id,
+  state = EXCLUDED.state,
+  expiry_time = EXCLUDED.expiry_time,
+  updated_at = EXCLUDED.updated_at;
+
+updateState:
+UPDATE google_play_subscription
+SET state = ?, updated_at = ?
+WHERE purchase_token = ?;
+
+updatePremiumGranted:
+UPDATE google_play_subscription
+SET premium_granted = ?, updated_at = ?
+WHERE user_id = ?;
+
+deleteByToken:
+DELETE
+FROM google_play_subscription
+WHERE purchase_token = ?;
