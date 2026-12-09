@@ -269,23 +269,50 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
+      # The services whose jar may have changed, e.g. ["auth"]: the matrix below.
+      services: ${{ steps.services.outputs.list }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
         uses: dorny/paths-filter@v3
         with:
-          # What goes into the auth and media jars: their code, the shared backend modules, the
-          # serialization DTOs and models they use, and the dependency versions.
+          # Each service's modules, followed through their project(...) dependencies: keep them
+          # in step with the build.gradle.kts files. Plus what every build reads, and the
+          # Postgres schema auth's check starts from.
           filters: |
-            backend:
-              - 'backend/**'
+            common: &common
+              - 'backend/core/auth/**'
+              - 'backend/core/connection/**'
+              - 'backend/core/database/**'
+              - 'backend/core/email/**'
+              - 'backend/core/models/**'
+              - 'backend/core/pubsub/**'
+              - 'backend/core/server/**'
+              - 'application/core/models/**'
+              - 'common/endpoints/**'
               - 'plugins/writeopia_serialization/**'
+              - 'writeopia/**'
               - 'writeopia_models/**'
               - 'gradle/**'
               - 'settings.gradle.kts'
               - 'build.gradle.kts'
               - '.github/workflows/build-and-test.yml'
+            auth:
+              - *common
+              - 'backend/micro/auth/**'
+              - 'backend/core/documents_data/**'
+              - 'backend/core/workspaces/**'
+              - 'tutorials/**'
+              - 'docker/postgres/init.sql'
+            media:
+              - *common
+              - 'backend/micro/media/**'
+              - 'backend/core/buckets/**'
+      # changes also lists "common", which is no service.
+      - id: services
+        env:
+          CHANGES: ${{ steps.filter.outputs.changes }}
+        run: echo "list=$(jq -c 'map(select(. == "auth" or . == "media"))' <<<"$CHANGES")" >> "$GITHUB_OUTPUT"
   # Builds each GraalVM native image (Dockerfile.native) and runs it through native-image/check.sh
   # test: a class, resource or JNI registration missing from the recorded metadata fails only
   # in the native image, at runtime, so the JVM tests can't catch it. Auth's check also calls
@@ -293,14 +320,14 @@ jobs:
   backend_native_images:
     name: Native image - ${{ matrix.service }}
     needs: backend_native_changes
-    # Skipped (which counts as passing) when the pull request doesn't touch the backend.
-    if: needs.backend_native_changes.outputs.backend == 'true'
+    # Only the services whose jar may have changed; skipped (which counts as passing) when none.
+    if: needs.backend_native_changes.outputs.services != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        service: [ auth, media ]
+        service: ${{ fromJSON(needs.backend_native_changes.outputs.services) }}
     steps:
       - name: Check out code
         uses: actions/checkout@v7
