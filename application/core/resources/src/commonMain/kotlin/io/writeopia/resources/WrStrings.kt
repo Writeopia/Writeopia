@@ -293,6 +293,8 @@ import writeopia.application.core.resources.generated.resources.page
 import writeopia.application.core.resources.generated.resources.page_card
 import writeopia.application.core.resources.generated.resources.page_link
 import writeopia.application.core.resources.generated.resources.password
+import writeopia.application.core.resources.generated.resources.show_password
+import writeopia.application.core.resources.generated.resources.hide_password
 import writeopia.application.core.resources.generated.resources.reset_password
 import writeopia.application.core.resources.generated.resources.recent
 import writeopia.application.core.resources.generated.resources.repeat_password
@@ -1769,4 +1771,10 @@ object WrStrings {
 
     @Composable
     fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
+
+    @Composable
+    fun showPassword() = stringResource(Res.string.show_password)
+
+    @Composable
+    fun hidePassword() = stringResource(Res.string.hide_password)
 }

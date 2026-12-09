@@ -458,4 +458,6 @@
   <string name="claude_code_writing">Claude Code is writing…</string>
   <string name="claude_code_working">Claude Code is working…</string>
   <string name="claude_code_stop">Stop</string>
+  <string name="show_password">Show password</string>
+  <string name="hide_password">Hide password</string>
 </resources>

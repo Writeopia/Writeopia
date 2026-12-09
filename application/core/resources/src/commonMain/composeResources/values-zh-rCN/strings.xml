@@ -458,4 +458,6 @@
   <string name="claude_code_writing">Claude Code 正在写作…</string>
   <string name="claude_code_working">Claude Code 正在工作…</string>
   <string name="claude_code_stop">停止</string>
+  <string name="show_password">显示密码</string>
+  <string name="hide_password">隐藏密码</string>
 </resources>
