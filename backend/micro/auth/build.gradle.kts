@@ -32,7 +32,7 @@ dependencies {
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:connection"))
     implementation(project(":backend:core:server"))
-    implementation(project(":backend:documents:documents"))
+    implementation(project(":backend:core:documents_data"))
     implementation(project(":plugins:writeopia_serialization"))
     implementation(project(":common:endpoints"))
 
@@ -45,10 +45,10 @@ dependencies {
 
     // Coroutines & DB
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.sqldelight.jvm)
 
     // Testing
     testImplementation(libs.ktor.server.tests)
     testImplementation(libs.ktor.client.content.negotiation)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.database.embedded.postgres)
 }
