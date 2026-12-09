@@ -9,7 +9,13 @@
         "pattern": "\\QMETA-INF/native/libconscrypt_openjdk_jni-linux-aarch_64.so\\E"
       },
       {
+        "pattern": "\\QMETA-INF/native/libconscrypt_openjdk_jni-linux-x86_64.so\\E"
+      },
+      {
         "pattern": "\\QMETA-INF/native/libio_grpc_netty_shaded_netty_transport_native_epoll_aarch_64.so\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/native/libio_grpc_netty_shaded_netty_transport_native_epoll_x86_64.so\\E"
       },
       {
         "pattern": "\\QMETA-INF/services/ch.qos.logback.classic.spi.Configurator\\E"

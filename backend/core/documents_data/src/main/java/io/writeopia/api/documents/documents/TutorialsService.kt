@@ -2,6 +2,7 @@
 
 package io.writeopia.api.documents.documents
 
+import io.writeopia.api.documents.documents.repository.saveDocument
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.serialization.data.DocumentApi
@@ -57,11 +58,8 @@ object TutorialsService {
                     lastSyncedAt = now
                 )
 
-                DocumentsService.upsertDocument(
-                    document = documentWithWorkspace,
-                    workspaceId = workspaceId,
-                    writeopiaDb = writeopiaDb,
-                )
+                // What DocumentsService.upsertDocument does without an embedding service.
+                writeopiaDb.saveDocument(documentWithWorkspace)
             }
 
         // Mark tutorials as created
