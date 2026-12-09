@@ -206,7 +206,7 @@ fi
 
 cat > calls.sh <<'EOF'
 A=http://auth-check-app:8080; fails=0
-EMAIL=check@native-check.test; USERNAME=nativecheck; PASSWORD='Check-password-1'; PASSWORD2='Check-password-2'
+EMAIL=check@native-check.test; USERNAME=nativecheck; PASSWORD='Check-password-1'; PASSWORD2='Check-password-2'; PASSWORD3='Check-password-3'
 # Every request has timeouts: a service that stops answering fails the check, not hangs it.
 req() { curl -s --connect-timeout 5 --max-time 30 "$@"; }
 check() {
@@ -256,9 +256,10 @@ post /api/auth/register "register" 201 -d "{\"name\":\"Native Check\",\"email\":
 post /api/auth/login "login, wrong password" 401 -d "{\"identifier\":\"$EMAIL\",\"password\":\"nope\"}"
 post /api/auth/login "login" 200 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
 TOKEN=$(json accessToken); REFRESH=$(json refreshToken); USER_ID=$(json id)
+USED_REFRESH=$REFRESH
 post /api/auth/refresh "refresh" 200 -d "{\"refreshToken\":\"$REFRESH\"}"
 TOKEN=$(json accessToken); REFRESH=$(json refreshToken)
-post /api/auth/refresh "refresh with a used token" 401 -d "{\"refreshToken\":\"bad.token.value\"}"
+post /api/auth/refresh "refresh with a used token" 401 -d "{\"refreshToken\":\"$USED_REFRESH\"}"
 AUTH="X-Forwarded-Authorization: Bearer $TOKEN"
 check "current user" 200 -H "$AUTH" $A/api/auth/user/current
 expect "the current user is the new one" "\"$EMAIL\""
@@ -283,32 +284,37 @@ check "workspace users, paginated" 200 -H "$AUTH" "$A/api/workspace/$WORKSPACE/u
 check "workspace users, search" 200 -H "$AUTH" "$A/api/workspace/$WORKSPACE/users/search?query=nat"
 check "export" 500 -X POST -H "$AUTH" "$A/api/workspace/$WORKSPACE/export"
 
-# Google sign-in: a token signed by no Google key. Google's keys are fetched to find that out.
+# Google sign-in: a token signed by no Google key. Google's keys are fetched to find that out;
+# the logs (below) tell that apart from a download or TLS failure, which also answers 401.
 GTOKEN="$(printf '{"alg":"RS256","kid":"native-check","typ":"JWT"}' | base64 | tr -d '=\n' | tr '+/' '-_').$(printf '{"sub":"1","aud":"check-client.apps.googleusercontent.com"}' | base64 | tr -d '=\n' | tr '+/' '-_').c2ln"
 post /api/auth/login/google "Google sign-in, foreign token" 401 -d "{\"idToken\":\"$GTOKEN\"}"
+
+# Password change while signed in
+check "change password" 200 -X PUT -H "$AUTH" -H 'content-type: application/json' -d "{\"newPassword\":\"$PASSWORD2\"}" $A/api/auth/password/reset
+post /api/auth/login "login, changed password" 200 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD2\"}"
 
 # Password reset by emailed code
 post /api/auth/password/forgot "forgot password" 200 -d "{\"email\":\"$EMAIL\"}"
 CODE=$(mail_code "$EMAIL" "password")
 [ -n "$CODE" ] && echo "ok    the reset code arrived at Mailgun" || { echo "FAIL  no reset code at Mailgun: $(cat "$(last_mail)" 2>/dev/null)"; fails=1; }
 post /api/auth/password/verify-code "reset code" 200 -d "{\"email\":\"$EMAIL\",\"code\":\"$CODE\"}"
-post /api/auth/password/reset-with-code "reset password" 200 -d "{\"email\":\"$EMAIL\",\"code\":\"$CODE\",\"newPassword\":\"$PASSWORD2\"}"
-post /api/auth/login "login, old password" 401 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
-post /api/auth/login "login, new password" 200 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD2\"}"
+post /api/auth/password/reset-with-code "reset password" 200 -d "{\"email\":\"$EMAIL\",\"code\":\"$CODE\",\"newPassword\":\"$PASSWORD3\"}"
+post /api/auth/login "login, old password" 401 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD2\"}"
+post /api/auth/login "login, new password" 200 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD3\"}"
 REFRESH=$(json refreshToken)
 post /api/auth/logout "logout" 200 -d "{\"refreshToken\":\"$REFRESH\"}"
 check "logout everywhere" 200 -X POST -H "$AUTH" $A/api/auth/logout-all
 
 # Account deletion: requested, every leg confirmed, then the goodbye email
 check "delete account" 202 -X DELETE -H "$AUTH" $A/api/auth/account
-post /api/auth/login "login while deleting" 403 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD2\"}"
+post /api/auth/login "login while deleting" 403 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD3\"}"
 push workspaces-deleted "$USER_ID"
 push media-deleted "$USER_ID"
 push billing-cancelled "$USER_ID"
 push account-deletion-finalized "$USER_ID"
 m=$(last_mail)
 grep -q "^subject: .*deleted" "$m" && echo "ok    the goodbye email went to Mailgun" || { echo "FAIL  no goodbye email: $(cat "$m")"; fails=1; }
-post /api/auth/login "login after deletion" 401 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD2\"}"
+post /api/auth/login "login after deletion" 401 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD3\"}"
 check "reconciliation" 200 -X POST $A/api/auth/internal/reconciliation/account-deletion
 exit $fails
 EOF
@@ -321,6 +327,13 @@ if grep -q 'UNAUTHENTICATED' <<<"$logs"; then
   echo "ok    export: the Cloud Run Admin API answered (refused the fake token)"
 else
   echo "FAIL  export: the Cloud Run Admin API never answered"; status=1
+fi
+# jwks-rsa says "No key found in <url> with kid" only after downloading and parsing Google's keys
+if grep -q 'Google login rejected:.*No key found in .* with kid native-check' <<<"$logs"; then
+  echo "ok    Google sign-in: Google's keys were fetched and read (none signed the token)"
+else
+  echo "FAIL  Google sign-in: Google's keys were not fetched and read"
+  grep 'Google login rejected' <<<"$logs" | head -3; status=1
 fi
 if [ -n "$(native_errors <<<"$logs")" ]; then
   echo "FAIL  missing in the image:"; native_errors <<<"$logs" | sort -u | head -10; status=1

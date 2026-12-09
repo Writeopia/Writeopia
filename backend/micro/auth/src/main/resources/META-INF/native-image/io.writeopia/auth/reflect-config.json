@@ -2439,6 +2439,23 @@
         "name": "Companion"
       }
     ],
+    "name": "io.writeopia.sdk.serialization.data.auth.GoogleSignUpRequiredResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.GoogleSignUpRequiredResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
     "name": "io.writeopia.sdk.serialization.data.auth.LoginRequest"
   },
   {
@@ -2534,6 +2551,23 @@
       }
     ],
     "name": "io.writeopia.sdk.serialization.data.auth.RegisterResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.ResetPasswordRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.ResetPasswordRequest$Companion"
   },
   {
     "fields": [

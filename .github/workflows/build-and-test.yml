@@ -263,6 +263,62 @@ jobs:
       - name: Test build website
         working-directory: ./documentation/writeopia_docs
         run: npm run build
+  backend_native_changes:
+    name: Backend native images - detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          # What goes into the auth and media jars: their code, the shared backend modules, the
+          # serialization DTOs and models they use, and the dependency versions.
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'plugins/writeopia_serialization/**'
+              - 'writeopia_models/**'
+              - 'gradle/**'
+              - 'settings.gradle.kts'
+              - 'build.gradle.kts'
+              - '.github/workflows/build-and-test.yml'
+  # Builds each GraalVM native image (Dockerfile.native) and runs it through native-image/check.sh
+  # test: a class, resource or JNI registration missing from the recorded metadata fails only
+  # in the native image, at runtime, so the JVM tests can't catch it. Auth's check also calls
+  # Google (its public sign-in keys, the Cloud Run and Cloud SQL Admin APIs, with a fake token).
+  backend_native_images:
+    name: Native image - ${{ matrix.service }}
+    needs: backend_native_changes
+    # Skipped (which counts as passing) when the pull request doesn't touch the backend.
+    if: needs.backend_native_changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ auth, media ]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Build the fat jar
+        run: ./gradlew :backend:micro:${{ matrix.service }}:buildFatJar
+      - name: Build the native image
+        run: |
+          docker build -f backend/micro/${{ matrix.service }}/Dockerfile.native \
+            -t writeopia-${{ matrix.service }}-native:ci backend/micro/${{ matrix.service }}
+      - name: Check the native image
+        run: backend/micro/${{ matrix.service }}/native-image/check.sh test writeopia-${{ matrix.service }}-native:ci
   ios_native_changes:
     name: iOS native - detect changes
     runs-on: ubuntu-latest
