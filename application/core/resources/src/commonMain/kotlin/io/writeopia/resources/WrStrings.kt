@@ -1,6 +1,7 @@
 package io.writeopia.resources
 
 import androidx.compose.runtime.Composable
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import writeopia.application.core.resources.generated.resources.claude_code_writing
 import writeopia.application.core.resources.generated.resources.claude_code_working
@@ -13,6 +14,50 @@ import writeopia.application.core.resources.generated.resources.claude_code_comm
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
+import writeopia.application.core.resources.generated.resources.onboarding_requirement_met
+import writeopia.application.core.resources.generated.resources.onboarding_requirement_not_met
+import writeopia.application.core.resources.generated.resources.onboarding_choose_space_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_private_space
+import writeopia.application.core.resources.generated.resources.onboarding_open_space
+import writeopia.application.core.resources.generated.resources.onboarding_private_space_description
+import writeopia.application.core.resources.generated.resources.onboarding_open_space_description
+import writeopia.application.core.resources.generated.resources.onboarding_status_offline
+import writeopia.application.core.resources.generated.resources.onboarding_status_connected
+import writeopia.application.core.resources.generated.resources.onboarding_enter_private_space
+import writeopia.application.core.resources.generated.resources.onboarding_enter_open_space
+import writeopia.application.core.resources.generated.resources.onboarding_no_account_needed
+import writeopia.application.core.resources.generated.resources.onboarding_sign_in_or_create
+import writeopia.application.core.resources.generated.resources.onboarding_welcome_back
+import writeopia.application.core.resources.generated.resources.onboarding_welcome_back_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_register_email_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_send_code
+import writeopia.application.core.resources.generated.resources.onboarding_register_code_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_code
+import writeopia.application.core.resources.generated.resources.onboarding_verify_code
+import writeopia.application.core.resources.generated.resources.onboarding_resend_code_in
+import writeopia.application.core.resources.generated.resources.onboarding_register_details_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_team_workspace_name
+import writeopia.application.core.resources.generated.resources.onboarding_confirm_email_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_confirmation_code
+import writeopia.application.core.resources.generated.resources.onboarding_forgot_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_check_inbox
+import writeopia.application.core.resources.generated.resources.onboarding_forgot_code_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_reset_password_action
+import writeopia.application.core.resources.generated.resources.onboarding_paywall_title
+import writeopia.application.core.resources.generated.resources.onboarding_sign_out
+import writeopia.application.core.resources.generated.resources.onboarding_sign_out_question
+import writeopia.application.core.resources.generated.resources.onboarding_try_again
+import writeopia.application.core.resources.generated.resources.onboarding_choose_workspace
+import writeopia.application.core.resources.generated.resources.onboarding_choose_workspace_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_loading_workspaces
+import writeopia.application.core.resources.generated.resources.onboarding_new_workspace
+import writeopia.application.core.resources.generated.resources.onboarding_new_workspace_message
+import writeopia.application.core.resources.generated.resources.onboarding_no_team_title
+import writeopia.application.core.resources.generated.resources.onboarding_workspace_documents
+import writeopia.application.core.resources.generated.resources.onboarding_bringing_documents
+import writeopia.application.core.resources.generated.resources.onboarding_sync_subtitle
+import writeopia.application.core.resources.generated.resources.onboarding_sync_failed_title
+import writeopia.application.core.resources.generated.resources.onboarding_sync_failed_subtitle
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
 import writeopia.application.core.resources.generated.resources.settings_tags
@@ -43,9 +88,7 @@ import writeopia.application.core.resources.generated.resources.equation_latex_h
 import writeopia.application.core.resources.generated.resources.equation_rendering
 import writeopia.application.core.resources.generated.resources.equation_render_failed
 import writeopia.application.core.resources.generated.resources.workspace_sync_title
-import writeopia.application.core.resources.generated.resources.workspace_sync_message
 import writeopia.application.core.resources.generated.resources.workspace_sync_in_background
-import writeopia.application.core.resources.generated.resources.workspace_sync_failed
 import writeopia.application.core.resources.generated.resources.workspace_sync_continue
 import writeopia.application.core.resources.generated.resources.writing_suggestions
 import writeopia.application.core.resources.generated.resources.writing_suggestion_apply
@@ -175,7 +218,6 @@ import writeopia.application.core.resources.generated.resources.box
 import writeopia.application.core.resources.generated.resources.card
 import writeopia.application.core.resources.generated.resources.cancel
 import writeopia.application.core.resources.generated.resources.change_workspace
-import writeopia.application.core.resources.generated.resources.choose_workspace
 import writeopia.application.core.resources.generated.resources.choose_your_model
 import writeopia.application.core.resources.generated.resources.close
 import writeopia.application.core.resources.generated.resources.color_theme
@@ -191,7 +233,6 @@ import writeopia.application.core.resources.generated.resources.terms_agree_and
 import writeopia.application.core.resources.generated.resources.privacy_policy
 import writeopia.application.core.resources.generated.resources.legal_load_error
 import writeopia.application.core.resources.generated.resources.legal_effective
-import writeopia.application.core.resources.generated.resources.paywall_title
 import writeopia.application.core.resources.generated.resources.paywall_message
 import writeopia.application.core.resources.generated.resources.paywall_price
 import writeopia.application.core.resources.generated.resources.paywall_check_again
@@ -245,7 +286,6 @@ import writeopia.application.core.resources.generated.resources.home
 import writeopia.application.core.resources.generated.resources.image
 import writeopia.application.core.resources.generated.resources.import_file
 import writeopia.application.core.resources.generated.resources.insert
-import writeopia.application.core.resources.generated.resources.jorney_starts
 import writeopia.application.core.resources.generated.resources.json
 import writeopia.application.core.resources.generated.resources.last_created
 import writeopia.application.core.resources.generated.resources.last_updated
@@ -303,12 +343,10 @@ import writeopia.application.core.resources.generated.resources.search
 import writeopia.application.core.resources.generated.resources.search_no_results
 import writeopia.application.core.resources.generated.resources.settings
 import writeopia.application.core.resources.generated.resources.sign_in
-import writeopia.application.core.resources.generated.resources.sign_in_account
 import writeopia.application.core.resources.generated.resources.sort_by_creation
 import writeopia.application.core.resources.generated.resources.sort_by_name
 import writeopia.application.core.resources.generated.resources.sort_by_update
 import writeopia.application.core.resources.generated.resources.sorting
-import writeopia.application.core.resources.generated.resources.start_now
 import writeopia.application.core.resources.generated.resources.subtitle
 import writeopia.application.core.resources.generated.resources.suggestions
 import writeopia.application.core.resources.generated.resources.summarize
@@ -327,13 +365,8 @@ import writeopia.application.core.resources.generated.resources.workspaceName
 import writeopia.application.core.resources.generated.resources.you_are_offline
 import writeopia.application.core.resources.generated.resources.choose_your_space
 import writeopia.application.core.resources.generated.resources.where_writing_today
-import writeopia.application.core.resources.generated.resources.private_space_label
 import writeopia.application.core.resources.generated.resources.private_space_title
-import writeopia.application.core.resources.generated.resources.private_space_description
-import writeopia.application.core.resources.generated.resources.open_space_label
 import writeopia.application.core.resources.generated.resources.open_space_title
-import writeopia.application.core.resources.generated.resources.open_space_description
-import writeopia.application.core.resources.generated.resources.enter_arrow
 import writeopia.application.core.resources.generated.resources.switch_space
 import writeopia.application.core.resources.generated.resources.user_email
 import writeopia.application.core.resources.generated.resources.your_teams
@@ -342,27 +375,13 @@ import writeopia.application.core.resources.generated.resources.login_failed
 import writeopia.application.core.resources.generated.resources.new_drawing
 import writeopia.application.core.resources.generated.resources.registration_failed
 import writeopia.application.core.resources.generated.resources.username_taken
-import writeopia.application.core.resources.generated.resources.register_enter_email
-import writeopia.application.core.resources.generated.resources.send_verification_code
 import writeopia.application.core.resources.generated.resources.verify_your_email
-import writeopia.application.core.resources.generated.resources.we_sent_verification_code_to
 import writeopia.application.core.resources.generated.resources.verification_code_failed
 import writeopia.application.core.resources.generated.resources.confirm_your_email
-import writeopia.application.core.resources.generated.resources.we_sent_code_to
-import writeopia.application.core.resources.generated.resources.enter_code
 import writeopia.application.core.resources.generated.resources.resend_code
 import writeopia.application.core.resources.generated.resources.invalid_code
-import writeopia.application.core.resources.generated.resources.email_confirmed
-import writeopia.application.core.resources.generated.resources.code_sent
 import writeopia.application.core.resources.generated.resources.forgot_password
-import writeopia.application.core.resources.generated.resources.forgot_password_title
-import writeopia.application.core.resources.generated.resources.enter_your_email
-import writeopia.application.core.resources.generated.resources.send_reset_code
-import writeopia.application.core.resources.generated.resources.enter_reset_code
-import writeopia.application.core.resources.generated.resources.we_sent_reset_code_to
-import writeopia.application.core.resources.generated.resources.set_new_password
 import writeopia.application.core.resources.generated.resources.password_reset_success
-import writeopia.application.core.resources.generated.resources.verify
 import writeopia.application.core.resources.generated.resources.create_workspace
 import writeopia.application.core.resources.generated.resources.create
 import writeopia.application.core.resources.generated.resources.create_workspace_failed
@@ -779,9 +798,6 @@ object WrStrings {
     fun youAreOffline() = stringResource(Res.string.you_are_offline)
 
     @Composable
-    fun journeyStarts() = stringResource(Res.string.jorney_starts)
-
-    @Composable
     fun createYourAccount() = stringResource(Res.string.create_your_account)
 
     @Composable
@@ -804,9 +820,6 @@ object WrStrings {
 
     @Composable
     fun legalEffective(date: String) = stringResource(Res.string.legal_effective, date)
-
-    @Composable
-    fun paywallTitle() = stringResource(Res.string.paywall_title)
 
     @Composable
     fun paywallMessage() = stringResource(Res.string.paywall_message)
@@ -858,12 +871,6 @@ object WrStrings {
 
     @Composable
     fun paywallBenefitBackupDesc() = stringResource(Res.string.paywall_benefit_backup_desc)
-
-    @Composable
-    fun startNow() = stringResource(Res.string.start_now)
-
-    @Composable
-    fun signInToAccount() = stringResource(Res.string.sign_in_account)
 
     @Composable
     fun or() = stringResource(Res.string.or_word)
@@ -953,25 +960,10 @@ object WrStrings {
     fun localFolderDescription() = stringResource(Res.string.local_folder_description)
 
     @Composable
-    fun privateSpaceLabel() = stringResource(Res.string.private_space_label)
-
-    @Composable
     fun privateSpaceTitle() = stringResource(Res.string.private_space_title)
 
     @Composable
-    fun privateSpaceDescription() = stringResource(Res.string.private_space_description)
-
-    @Composable
-    fun openSpaceLabel() = stringResource(Res.string.open_space_label)
-
-    @Composable
     fun openSpaceTitle() = stringResource(Res.string.open_space_title)
-
-    @Composable
-    fun openSpaceDescription() = stringResource(Res.string.open_space_description)
-
-    @Composable
-    fun enterArrow() = stringResource(Res.string.enter_arrow)
 
     @Composable
     fun switchSpace() = stringResource(Res.string.switch_space)
@@ -1010,9 +1002,6 @@ object WrStrings {
     fun userEmail() = stringResource(Res.string.user_email)
 
     @Composable
-    fun chooseWorkspace() = stringResource(Res.string.choose_workspace)
-
-    @Composable
     fun yourTeams() = stringResource(Res.string.your_teams)
 
     @Composable
@@ -1040,17 +1029,7 @@ object WrStrings {
     fun registrationFailed() = stringResource(Res.string.registration_failed)
 
     @Composable
-    fun registerEnterEmail() = stringResource(Res.string.register_enter_email)
-
-    @Composable
-    fun sendVerificationCode() = stringResource(Res.string.send_verification_code)
-
-    @Composable
     fun verifyYourEmail() = stringResource(Res.string.verify_your_email)
-
-    @Composable
-    fun weSentVerificationCodeTo(email: String) =
-        stringResource(Res.string.we_sent_verification_code_to, email)
 
     @Composable
     fun verificationCodeFailed() = stringResource(Res.string.verification_code_failed)
@@ -1062,49 +1041,16 @@ object WrStrings {
     fun confirmYourEmail() = stringResource(Res.string.confirm_your_email)
 
     @Composable
-    fun weSentCodeTo(email: String) = stringResource(Res.string.we_sent_code_to, email)
-
-    @Composable
-    fun enterCode() = stringResource(Res.string.enter_code)
-
-    @Composable
     fun resendCode() = stringResource(Res.string.resend_code)
 
     @Composable
     fun invalidCode() = stringResource(Res.string.invalid_code)
 
     @Composable
-    fun emailConfirmed() = stringResource(Res.string.email_confirmed)
-
-    @Composable
-    fun codeSent() = stringResource(Res.string.code_sent)
-
-    @Composable
     fun forgotPassword() = stringResource(Res.string.forgot_password)
 
     @Composable
-    fun forgotPasswordTitle() = stringResource(Res.string.forgot_password_title)
-
-    @Composable
-    fun enterYourEmail() = stringResource(Res.string.enter_your_email)
-
-    @Composable
-    fun sendResetCode() = stringResource(Res.string.send_reset_code)
-
-    @Composable
-    fun enterResetCode() = stringResource(Res.string.enter_reset_code)
-
-    @Composable
-    fun weSentResetCodeTo(email: String) = stringResource(Res.string.we_sent_reset_code_to, email)
-
-    @Composable
-    fun setNewPassword() = stringResource(Res.string.set_new_password)
-
-    @Composable
     fun passwordResetSuccess() = stringResource(Res.string.password_reset_success)
-
-    @Composable
-    fun verify() = stringResource(Res.string.verify)
 
     @Composable
     fun createWorkspace() = stringResource(Res.string.create_workspace)
@@ -1641,13 +1587,7 @@ object WrStrings {
     fun workspaceSyncTitle() = stringResource(Res.string.workspace_sync_title)
 
     @Composable
-    fun workspaceSyncMessage() = stringResource(Res.string.workspace_sync_message)
-
-    @Composable
     fun workspaceSyncInBackground() = stringResource(Res.string.workspace_sync_in_background)
-
-    @Composable
-    fun workspaceSyncFailed() = stringResource(Res.string.workspace_sync_failed)
 
     @Composable
     fun workspaceSyncContinue() = stringResource(Res.string.workspace_sync_continue)
@@ -1771,6 +1711,141 @@ object WrStrings {
 
     @Composable
     fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
+
+    // Onboarding, the same copy as the native Apple apps.
+
+    @Composable
+    fun onboardingChooseSpaceSubtitle() = stringResource(Res.string.onboarding_choose_space_subtitle)
+
+    @Composable
+    fun onboardingPrivateSpace() = stringResource(Res.string.onboarding_private_space)
+
+    @Composable
+    fun onboardingOpenSpace() = stringResource(Res.string.onboarding_open_space)
+
+    @Composable
+    fun onboardingPrivateSpaceDescription() = stringResource(Res.string.onboarding_private_space_description)
+
+    @Composable
+    fun onboardingOpenSpaceDescription() = stringResource(Res.string.onboarding_open_space_description)
+
+    @Composable
+    fun onboardingStatusOffline() = stringResource(Res.string.onboarding_status_offline)
+
+    @Composable
+    fun onboardingStatusConnected() = stringResource(Res.string.onboarding_status_connected)
+
+    @Composable
+    fun onboardingEnterPrivateSpace() = stringResource(Res.string.onboarding_enter_private_space)
+
+    @Composable
+    fun onboardingEnterOpenSpace() = stringResource(Res.string.onboarding_enter_open_space)
+
+    @Composable
+    fun onboardingNoAccountNeeded() = stringResource(Res.string.onboarding_no_account_needed)
+
+    @Composable
+    fun onboardingSignInOrCreate() = stringResource(Res.string.onboarding_sign_in_or_create)
+
+    @Composable
+    fun onboardingWelcomeBack() = stringResource(Res.string.onboarding_welcome_back)
+
+    @Composable
+    fun onboardingWelcomeBackSubtitle() = stringResource(Res.string.onboarding_welcome_back_subtitle)
+
+    @Composable
+    fun onboardingRegisterEmailSubtitle() = stringResource(Res.string.onboarding_register_email_subtitle)
+
+    @Composable
+    fun onboardingSendCode() = stringResource(Res.string.onboarding_send_code)
+
+    @Composable
+    fun onboardingRegisterCodeSubtitle(arg1: String) = stringResource(Res.string.onboarding_register_code_subtitle, arg1)
+
+    @Composable
+    fun onboardingCode() = stringResource(Res.string.onboarding_code)
+
+    @Composable
+    fun onboardingVerifyCode() = stringResource(Res.string.onboarding_verify_code)
+
+    @Composable
+    fun onboardingResendCodeIn(arg1: Int) = stringResource(Res.string.onboarding_resend_code_in, arg1)
+
+    @Composable
+    fun onboardingRegisterDetailsSubtitle(arg1: String) = stringResource(Res.string.onboarding_register_details_subtitle, arg1)
+
+    @Composable
+    fun onboardingTeamWorkspaceName() = stringResource(Res.string.onboarding_team_workspace_name)
+
+    @Composable
+    fun onboardingConfirmEmailSubtitle(arg1: String) = stringResource(Res.string.onboarding_confirm_email_subtitle, arg1)
+
+    @Composable
+    fun onboardingConfirmationCode() = stringResource(Res.string.onboarding_confirmation_code)
+
+    @Composable
+    fun onboardingForgotSubtitle() = stringResource(Res.string.onboarding_forgot_subtitle)
+
+    @Composable
+    fun onboardingCheckInbox() = stringResource(Res.string.onboarding_check_inbox)
+
+    @Composable
+    fun onboardingForgotCodeSubtitle(arg1: String) = stringResource(Res.string.onboarding_forgot_code_subtitle, arg1)
+
+    @Composable
+    fun onboardingResetPasswordAction() = stringResource(Res.string.onboarding_reset_password_action)
+
+    @Composable
+    fun onboardingPaywallTitle() = stringResource(Res.string.onboarding_paywall_title)
+
+    @Composable
+    fun onboardingSignOut() = stringResource(Res.string.onboarding_sign_out)
+
+    @Composable
+    fun onboardingSignOutQuestion() = stringResource(Res.string.onboarding_sign_out_question)
+
+    @Composable
+    fun onboardingTryAgain() = stringResource(Res.string.onboarding_try_again)
+
+    @Composable
+    fun onboardingChooseWorkspace() = stringResource(Res.string.onboarding_choose_workspace)
+
+    @Composable
+    fun onboardingChooseWorkspaceSubtitle() = stringResource(Res.string.onboarding_choose_workspace_subtitle)
+
+    @Composable
+    fun onboardingLoadingWorkspaces() = stringResource(Res.string.onboarding_loading_workspaces)
+
+    @Composable
+    fun onboardingNewWorkspace() = stringResource(Res.string.onboarding_new_workspace)
+
+    @Composable
+    fun onboardingNewWorkspaceMessage() = stringResource(Res.string.onboarding_new_workspace_message)
+
+    @Composable
+    fun onboardingNoTeamTitle() = stringResource(Res.string.onboarding_no_team_title)
+
+    @Composable
+    fun onboardingWorkspaceDocuments(arg1: String, arg2: Int) =
+        pluralStringResource(Res.plurals.onboarding_workspace_documents, arg2, arg1, arg2)
+
+    @Composable
+    fun onboardingRequirementMet() = stringResource(Res.string.onboarding_requirement_met)
+
+    @Composable
+    fun onboardingRequirementNotMet() = stringResource(Res.string.onboarding_requirement_not_met)
+
+    @Composable
+    fun onboardingBringingDocuments() = stringResource(Res.string.onboarding_bringing_documents)
+
+    @Composable
+    fun onboardingSyncSubtitle() = stringResource(Res.string.onboarding_sync_subtitle)
+
+    @Composable
+    fun onboardingSyncFailedTitle() = stringResource(Res.string.onboarding_sync_failed_title)
+
+    @Composable
+    fun onboardingSyncFailedSubtitle() = stringResource(Res.string.onboarding_sync_failed_subtitle)
 
     @Composable
     fun showPassword() = stringResource(Res.string.show_password)

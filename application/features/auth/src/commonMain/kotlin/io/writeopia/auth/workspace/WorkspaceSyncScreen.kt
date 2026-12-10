@@ -1,89 +1,80 @@
 package io.writeopia.auth.workspace
 
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import io.writeopia.commonui.buttons.CommonButton
+import io.writeopia.auth.onboarding.CenteredStep
+import io.writeopia.designsystem.WrTheme
+import io.writeopia.designsystem.icons.WrBrandMark
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.feedback.WrProgressBar
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 
-/**
- * Shown after the login while the whole workspace is brought to this device. The person can
- * wait, or go to the documents and let the sync finish in the background. [DONE] is not drawn:
- * the caller leaves the screen as soon as the sync ends.
- */
+/** The first sync of the chosen workspace, before the documents. */
 @Composable
-fun BoxScope.WorkspaceSyncScreen(
+fun WorkspaceSyncScreen(
+    darkTheme: Boolean,
     state: WorkspaceSyncState,
     onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = Modifier
-            .align(Alignment.Center)
-            .padding(horizontal = 24.dp)
-            .widthIn(max = 400.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        when (state) {
-            WorkspaceSyncState.SYNCING -> {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.onBackground)
+    WrTheme(darkTheme = darkTheme) {
+        CenteredStep(modifier) {
+            when (state) {
+                WorkspaceSyncState.SYNCING, WorkspaceSyncState.DONE -> {
+                    WrBrandMark()
+                    WrTitleBlock(
+                        title = WrStrings.workspaceSyncTitle(),
+                        subtitle = WrStrings.onboardingSyncSubtitle(),
+                        centered = true
+                    )
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+                        WrProgressBar(value = null, indeterminate = true)
+                        Text(WrStrings.onboardingBringingDocuments(), style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+                    }
+                    WrButton(
+                        text = WrStrings.workspaceSyncInBackground(),
+                        onClick = onContinue,
+                        kind = WrButtonKind.PRIMARY,
+                        fillsWidth = true,
+                        modifier = Modifier.testTag("onboarding.sync.continue")
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                BasicText(
-                    text = WrStrings.workspaceSyncTitle(),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center
-                    ),
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                BasicText(
-                    text = WrStrings.workspaceSyncMessage(),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center
-                    ),
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                CommonButton(
-                    text = WrStrings.workspaceSyncInBackground(),
-                    clickListener = onContinue
-                )
+                WorkspaceSyncState.FAILED -> {
+                    Box(
+                        modifier = Modifier.size(48.dp).background(WrTheme.colors.warningSubtle, RoundedCornerShape(WrTheme.radius.lg)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("!", style = WrTheme.type.headingMedium, color = WrTheme.colors.warning, textAlign = TextAlign.Center)
+                    }
+                    WrTitleBlock(
+                        title = WrStrings.onboardingSyncFailedTitle(),
+                        subtitle = WrStrings.onboardingSyncFailedSubtitle(),
+                        centered = true
+                    )
+                    WrButton(
+                        text = WrStrings.workspaceSyncContinue(),
+                        onClick = onContinue,
+                        kind = WrButtonKind.PRIMARY,
+                        fillsWidth = true,
+                        modifier = Modifier.testTag("onboarding.sync.continue")
+                    )
+                }
             }
-
-            WorkspaceSyncState.FAILED -> {
-                BasicText(
-                    text = WrStrings.workspaceSyncFailed(),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center
-                    ),
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                CommonButton(
-                    text = WrStrings.workspaceSyncContinue(),
-                    clickListener = onContinue
-                )
-            }
-
-            WorkspaceSyncState.DONE -> {}
         }
     }
 }

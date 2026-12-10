@@ -1,5 +1,6 @@
 package io.writeopia.auth.paywall
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -7,52 +8,48 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import io.writeopia.auth.onboarding.CenteredStep
+import io.writeopia.auth.onboarding.OnboardingFrame
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.designsystem.WrTheme
+import io.writeopia.designsystem.icons.WrBrandMark
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.layout.WrDivider
+import io.writeopia.designsystem.feedback.WrStatusBanner
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
-import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.StateFlow
 
-/** The download page of the desktop and mobile apps. */
-const val APPS_DOWNLOAD_URL = "https://writeopia.io/download"
-
 /**
- * Asks a user who signed in but is not premium to subscribe. Signing out leads back to the space
- * choice, where the free offline space is; on the web, which has none, the native apps are
- * recommended instead.
+ * Asks a signed in user who isn't premium to subscribe, after the native apps' paywall: what the
+ * subscription brings, the price, "check again" and "Sign out" (back to the space choice).
  */
 @Composable
 fun PaywallScreen(
+    darkTheme: Boolean,
     stateFlow: StateFlow<PaywallState>,
-    isWeb: Boolean,
     onPremium: () -> Unit,
     onCheckAgain: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    isWeb: Boolean = false,
 ) {
     val state by stateFlow.collectAsState()
 
@@ -60,204 +57,130 @@ fun PaywallScreen(
         if (state.premium) onPremium()
     }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    WrTheme(darkTheme = darkTheme) {
         if (state.premium || (state.checking && !state.answered && !state.failed)) {
             // Nothing to offer until the first answer: a premium user only sees this.
-            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-        } else {
-            PaywallContent(state, isWeb, onCheckAgain, onSignOut)
-        }
-    }
-}
-
-@Composable
-private fun PaywallContent(
-    state: PaywallState,
-    isWeb: Boolean,
-    onCheckAgain: () -> Unit,
-    onSignOut: () -> Unit,
-) {
-    val shape = MaterialTheme.shapes.large
-
-    Column(
-        modifier = Modifier
-            .widthIn(max = 460.dp)
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 80.dp, bottom = 40.dp, start = 24.dp, end = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            WrStrings.paywallTitle(),
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            WrStrings.paywallMessage(),
-            color = WriteopiaTheme.colorScheme.textLighter,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Benefits()
-
-        state.monthlyPrice?.let { price ->
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                WrStrings.paywallPrice(price),
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            CenteredStep(modifier) {
+                WrBrandMark()
+                WrStatusBanner(WrStrings.paywallChecking())
+            }
+            return@WrTheme
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        CheckStatus(state)
-
-        TextButton(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primary, shape = shape)
-                .fillMaxWidth(),
-            onClick = onCheckAgain,
-            enabled = !state.checking
-        ) {
-            if (state.checking) {
-                CircularProgressIndicator(
-                    modifier = Modifier.padding(end = 8.dp).size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
+        OnboardingFrame(
+            modifier = modifier,
+            width = 480.dp,
+            content = {
+                WrBrandMark()
+                Spacer(Modifier.height(WrTheme.space.s200 + WrTheme.space.s50))
+                WrTitleBlock(
+                    eyebrow = WrStrings.onboardingOpenSpace(),
+                    title = WrStrings.onboardingPaywallTitle(),
+                    subtitle = WrStrings.paywallMessage(),
+                    eyebrowColor = WrTheme.colors.accent,
+                )
+                state.monthlyPrice?.let { price ->
+                    Text(
+                        WrStrings.paywallPrice(price),
+                        style = WrTheme.type.headingMedium,
+                        color = WrTheme.colors.accent,
+                        modifier = Modifier.padding(top = WrTheme.space.s150).testTag("onboarding.paywall.price")
+                    )
+                }
+                WrDivider(Modifier.padding(vertical = WrTheme.space.s300))
+                Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
+                    Benefit(WrIcons.sync, WrStrings.paywallBenefitSync(), WrStrings.paywallBenefitSyncDesc())
+                    Benefit(WrIcons.ai, WrStrings.paywallBenefitAi(), WrStrings.paywallBenefitAiDesc())
+                    Benefit(WrIcons.group, WrStrings.paywallBenefitTeam(), WrStrings.paywallBenefitTeamDesc())
+                    Benefit(WrIcons.cloudSync, WrStrings.paywallBenefitBackup(), WrStrings.paywallBenefitBackupDesc())
+                }
+                Messages(state)
+                if (isWeb) NativeAppsAlternative()
+            },
+            footer = {
+                WrButton(
+                    text = if (state.failed) WrStrings.onboardingTryAgain() else WrStrings.paywallCheckAgain(),
+                    onClick = onCheckAgain,
+                    kind = WrButtonKind.PRIMARY,
+                    fillsWidth = true,
+                    isLoading = state.checking,
+                    modifier = Modifier.testTag("onboarding.paywall.checkAgain")
+                )
+                WrButton(
+                    text = WrStrings.onboardingSignOut(),
+                    onClick = onSignOut,
+                    kind = WrButtonKind.GHOST,
+                    fillsWidth = true,
+                    modifier = Modifier.testTag("onboarding.paywall.signOut")
                 )
             }
-            Text(
-                text = if (state.failed) WrStrings.retry() else WrStrings.paywallCheckAgain(),
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-        }
-
-        if (isWeb) {
-            Spacer(modifier = Modifier.height(32.dp))
-            NativeAppsAlternative()
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        TextButton(onClick = onSignOut) {
-            Text(WrStrings.logout(), color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
-/** What the subscription brings: the reasons to subscribe. */
-@Composable
-private fun Benefits() {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Benefit(WrIcons.sync, WrStrings.paywallBenefitSync(), WrStrings.paywallBenefitSyncDesc())
-        Benefit(WrIcons.ai, WrStrings.paywallBenefitAi(), WrStrings.paywallBenefitAiDesc())
-        Benefit(WrIcons.group, WrStrings.paywallBenefitTeam(), WrStrings.paywallBenefitTeamDesc())
-        Benefit(WrIcons.cloudSync, WrStrings.paywallBenefitBackup(), WrStrings.paywallBenefitBackupDesc())
-    }
-}
-
-@Composable
-private fun Benefit(icon: ImageVector, title: String, description: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 2.dp).size(22.dp)
         )
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column {
-            Text(
-                title,
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                description,
-                color = WriteopiaTheme.colorScheme.textLighter,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
     }
 }
 
 @Composable
-private fun CheckStatus(state: PaywallState) {
-    val message = when {
-        state.signOutFailed -> WrStrings.unknownError()
-        state.checking -> WrStrings.paywallChecking()
-        state.failed -> WrStrings.paywallError()
-        state.stillNotPremium -> WrStrings.paywallStillNotPremium()
-        else -> null
-    } ?: return
-
-    Text(
-        message,
-        color = if (state.signOutFailed || (state.failed && !state.checking)) {
-            MaterialTheme.colorScheme.error
-        } else {
-            WriteopiaTheme.colorScheme.textLighter
-        },
-        style = MaterialTheme.typography.bodySmall,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(bottom = 12.dp)
-    )
+private fun Benefit(icon: ImageVector, title: String, detail: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s150)) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(WrTheme.colors.accentSubtle, RoundedCornerShape(WrTheme.radius.md)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = WrTheme.colors.accent, modifier = Modifier.size(16.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
+            Text(title, style = WrTheme.type.labelLarge, color = WrTheme.colors.textPrimary)
+            Text(detail, style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+        }
+    }
 }
 
+/** The web has no free offline space: it points to the native apps, which have one. */
 @Composable
 private fun NativeAppsAlternative() {
-    val shape = MaterialTheme.shapes.large
     val uriHandler = LocalUriHandler.current
-
     Column(
         modifier = Modifier
+            .padding(top = WrTheme.space.s300)
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .border(1.dp, WrTheme.colors.borderDefault, RoundedCornerShape(WrTheme.radius.lg))
+            .padding(WrTheme.space.s200),
+        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
     ) {
-        Text(
-            WrStrings.paywallFreeTitle(),
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
+        Text(WrStrings.paywallFreeTitle(), style = WrTheme.type.labelLarge, color = WrTheme.colors.textPrimary)
+        Text(WrStrings.paywallFreeWeb(), style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+        WrButton(
+            text = WrStrings.paywallDownloadApps(),
+            onClick = { uriHandler.openUri(APPS_DOWNLOAD_URL) },
+            kind = WrButtonKind.SECONDARY,
+            fillsWidth = true,
         )
-
-        Text(
-            WrStrings.paywallFreeWeb(),
-            color = WriteopiaTheme.colorScheme.textLighter,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center
-        )
-
-        TextButton(
-            modifier = Modifier
-                .border(1.dp, MaterialTheme.colorScheme.primary, shape)
-                .fillMaxWidth(),
-            onClick = { uriHandler.openUri(APPS_DOWNLOAD_URL) }
-        ) {
-            Text(
-                WrStrings.paywallDownloadApps(),
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
     }
+}
+
+const val APPS_DOWNLOAD_URL = "https://writeopia.io/download"
+
+/** The error of the last check, or that the account still isn't premium. */
+@Composable
+private fun Messages(state: PaywallState) {
+    val (text, color, background) = when {
+        state.signOutFailed -> Triple(WrStrings.unknownError(), WrTheme.colors.danger, WrTheme.colors.dangerSubtle)
+        state.failed && !state.checking -> Triple(WrStrings.paywallError(), WrTheme.colors.danger, WrTheme.colors.dangerSubtle)
+        state.stillNotPremium && !state.checking ->
+            Triple(WrStrings.paywallStillNotPremium(), WrTheme.colors.textSecondary, WrTheme.colors.infoSubtle)
+        else -> return
+    }
+
+    Text(
+        text = text,
+        style = WrTheme.type.bodySmall,
+        color = color,
+        modifier = Modifier
+            .padding(top = WrTheme.space.s300)
+            .fillMaxWidth()
+            .background(background, RoundedCornerShape(WrTheme.radius.lg))
+            .padding(WrTheme.space.s200)
+            .testTag("onboarding.paywall.message")
+    )
 }
