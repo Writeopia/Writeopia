@@ -72,6 +72,9 @@ class Billing(
  *   subscription answered (`SubscriptionResponse`); 409 when it was bought for another account.
  * - `POST /api/billing/internal/events/google-play`: Google Play's real-time developer
  *   notifications, pushed by Pub/Sub like the account deletion (not in API Gateway).
+ * - `POST /api/billing/internal/reconciliation/google-play`: Cloud Scheduler, every hour. Reads
+ *   again the Play subscriptions whose paid period ended while they still grant premium (their
+ *   notification was lost or is late). Not in API Gateway; Cloud Run IAM, like the above.
  *
  * Without [billing] (not configured, in debug mode only) every route answers 503.
  *
@@ -193,6 +196,17 @@ fun Routing.billingRoute(
 
     post("/api/billing/internal/events/google-play") {
         handleGooglePlayNotification(billing, io)
+    }
+
+    post("/api/billing/internal/reconciliation/google-play") {
+        val googlePlay = billing?.googlePlay ?: return@post notConfigured()
+
+        val (read, failed) = withContext(io) { googlePlay.reconcileOverdue() }
+        // Failures are read again at the next run; 500 makes them show in Cloud Scheduler.
+        call.respond(
+            if (failed == 0) HttpStatusCode.OK else HttpStatusCode.InternalServerError,
+            "$read read, $failed failed",
+        )
     }
 
     post("/${EndPoints.billingPortal()}") {

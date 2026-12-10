@@ -105,7 +105,8 @@ CREATE TABLE google_play_subscription (
   state TEXT NOT NULL,
   expiry_time BIGINT,
   premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  observed_at BIGINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX idx_google_play_subscription_user_id ON google_play_subscription(user_id);

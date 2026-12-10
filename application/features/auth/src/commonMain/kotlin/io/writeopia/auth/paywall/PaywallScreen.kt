@@ -270,6 +270,7 @@ private fun CheckStatus(state: PaywallState) {
             PurchaseMessage.PENDING -> WrStrings.paywallPurchasePending()
             PurchaseMessage.FAILED -> WrStrings.paywallPurchaseFailed()
             PurchaseMessage.NOT_CONFIRMED -> WrStrings.paywallPurchaseNotConfirmed()
+            PurchaseMessage.NOT_ACTIVE -> WrStrings.paywallPurchaseNotActive()
             PurchaseMessage.OTHER_ACCOUNT -> WrStrings.paywallPurchaseOtherAccount()
         }
         state.failed -> WrStrings.paywallError()

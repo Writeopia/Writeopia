@@ -436,7 +436,8 @@
   <string name="paywall_store_terms">Maandelijks gefactureerd via Google Play. Wordt automatisch verlengd totdat je het opzegt in Google Play.</string>
   <string name="paywall_purchase_pending">Je betaling is in behandeling. Premium start zodra Google Play het bevestigt.</string>
   <string name="paywall_purchase_failed">De aankoop kon niet worden voltooid. Probeer het opnieuw.</string>
-  <string name="paywall_purchase_not_confirmed">Google Play heeft je abonnement, maar we konden het nog niet bevestigen. Controleer het zo opnieuw.</string>
+  <string name="paywall_purchase_not_confirmed">We konden je aankoop in Google Play niet bevestigen. Je kunt het later opnieuw controleren.</string>
+  <string name="paywall_purchase_not_active">Volgens Google Play is dit abonnement niet meer actief. Abonneer opnieuw om verder te gaan.</string>
   <string name="paywall_purchase_other_account">Het Google Play-abonnement op dit apparaat hoort bij een ander Writeopia-account.</string>
   <string name="paywall_free_title">Eerst uitproberen?</string>
   <string name="paywall_free_web">Download de Writeopia-app voor desktop of mobiel om de gratis offline ruimte te proberen: geen account nodig, je documenten blijven op je apparaat.</string>

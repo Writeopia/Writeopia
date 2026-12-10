@@ -436,7 +436,8 @@
   <string name="paywall_store_terms">Google Play で毎月請求されます。Google Play で解約するまで自動的に更新されます。</string>
   <string name="paywall_purchase_pending">お支払いは保留中です。Google Play で確認され次第、プレミアムが始まります。</string>
   <string name="paywall_purchase_failed">購入を完了できませんでした。もう一度お試しください。</string>
-  <string name="paywall_purchase_not_confirmed">Google Play にサブスクリプションはありますが、まだ確認できていません。しばらくしてからもう一度確認してください。</string>
+  <string name="paywall_purchase_not_confirmed">Google Play での購入を確認できませんでした。後でもう一度確認できます。</string>
+  <string name="paywall_purchase_not_active">Google Play によると、このサブスクリプションは有効ではなくなりました。続けるには再度登録してください。</string>
   <string name="paywall_purchase_other_account">この端末の Google Play サブスクリプションは別の Writeopia アカウントのものです。</string>
   <string name="paywall_free_title">まずは試してみますか？</string>
   <string name="paywall_free_web">デスクトップ版またはモバイル版の Writeopia アプリをダウンロードして、無料のオフラインスペースをお試しください。アカウント不要で、ドキュメントはお使いのデバイスに保存されます。</string>

@@ -38,36 +38,27 @@ class PlayStoreBilling(activity: Activity) : StoreBilling {
 
     override val updates: Flow<StorePurchase> = connection.updates
 
-    override suspend fun product(): StoreProduct? {
-        val details = connection.productDetails() ?: return null
-        val offers = details.subscriptionOfferDetails
-            ?.filter { it.basePlanId == GooglePlayProducts.MONTHLY_BASE_PLAN }
-            .orEmpty()
+    override suspend fun product(): StoreProduct? = connection.productDetails()?.toStoreProduct()
 
-        // Play lists only the offers this user is eligible to: one with an id (a free trial, an
-        // introductory price) is better for them than the bare base plan.
-        val offer = offers.firstOrNull { it.offerId != null } ?: offers.firstOrNull() ?: return null
-        val recurring = offer.pricingPhases.pricingPhaseList.lastOrNull() ?: return null
-
-        return StoreProduct(
-            productId = details.productId,
-            offerToken = offer.offerToken,
-            formattedPrice = recurring.formattedPrice,
-        )
-    }
-
+    /**
+     * Reads the product again before showing the sheet: the offers a user may buy change (a free
+     * trial already used, a price changed), and the offer token must come from the same details
+     * as the product given to Play. [product] only says that the paywall offered it.
+     */
     override suspend fun purchase(product: StoreProduct, accountId: String): StorePurchaseResult {
         val activity = activityRef.get()
             ?: return StorePurchaseResult.Failed("The screen is gone")
-        val details = connection.productDetails()
+        val details = connection.productDetails(refresh = true)
             ?: return StorePurchaseResult.Failed("Google Play doesn't sell the subscription here")
+        val offer = details.toStoreProduct()
+            ?: return StorePurchaseResult.Failed("Google Play has no monthly plan to sell")
 
         val params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(
                 listOf(
                     BillingFlowParams.ProductDetailsParams.newBuilder()
                         .setProductDetails(details)
-                        .setOfferToken(product.offerToken)
+                        .setOfferToken(offer.offerToken)
                         .build()
                 )
             )
@@ -101,6 +92,24 @@ class PlayStoreBilling(activity: Activity) : StoreBilling {
     }
 
     override suspend fun purchases(): List<StorePurchase> = connection.purchases()
+}
+
+/** The monthly plan of the product, with the offer this user should get; null without one. */
+private fun ProductDetails.toStoreProduct(): StoreProduct? {
+    val offers = subscriptionOfferDetails
+        ?.filter { it.basePlanId == GooglePlayProducts.MONTHLY_BASE_PLAN }
+        .orEmpty()
+
+    // Play lists only the offers this user is eligible to: one with an id (a free trial, an
+    // introductory price) is better for them than the bare base plan.
+    val offer = offers.firstOrNull { it.offerId != null } ?: offers.firstOrNull() ?: return null
+    val recurring = offer.pricingPhases.pricingPhaseList.lastOrNull() ?: return null
+
+    return StoreProduct(
+        productId = productId,
+        offerToken = offer.offerToken,
+        formattedPrice = recurring.formattedPrice,
+    )
 }
 
 /**
@@ -161,9 +170,9 @@ internal class PlayBillingConnection private constructor(context: Context) {
         }
     }
 
-    /** The subscription as Play sells it to this user; kept once read. */
-    suspend fun productDetails(): ProductDetails? = detailsMutex.withLock {
-        details?.let { return@withLock it }
+    /** The subscription as Play sells it to this user; kept once read, read again with [refresh]. */
+    suspend fun productDetails(refresh: Boolean = false): ProductDetails? = detailsMutex.withLock {
+        if (!refresh) details?.let { return@withLock it }
         if (!connect()) return@withLock null
 
         val params = QueryProductDetailsParams.newBuilder()

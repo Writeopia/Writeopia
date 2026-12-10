@@ -18,7 +18,10 @@ CREATE TABLE google_play_subscription (
   -- Whether the billing service made the user PREMIUM through this purchase. Only then may it
   -- make them FREE again: a user made premium by hand keeps it.
   premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  -- Epoch milliseconds: when the read from Google that wrote this state started. A read that
+  -- started earlier never overwrites it (two reads of one token may finish in any order).
+  observed_at BIGINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX idx_google_play_subscription_user_id ON google_play_subscription(user_id);
@@ -34,14 +37,28 @@ SELECT *
 FROM google_play_subscription
 WHERE user_id = ?;
 
+-- Callers check observed_at first, with the account locked (SQLDelight's PostgreSQL dialect
+-- doesn't parse ON CONFLICT DO UPDATE ... WHERE).
 upsert:
-INSERT INTO google_play_subscription(purchase_token, user_id, product_id, state, expiry_time, updated_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO google_play_subscription(purchase_token, user_id, product_id, state, expiry_time, updated_at, observed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(purchase_token) DO UPDATE SET
   product_id = EXCLUDED.product_id,
   state = EXCLUDED.state,
   expiry_time = EXCLUDED.expiry_time,
-  updated_at = EXCLUDED.updated_at;
+  updated_at = EXCLUDED.updated_at,
+  observed_at = EXCLUDED.observed_at;
+
+-- Subscriptions whose paid period ended while their state still grants premium: Google's
+-- notification about it was lost or is late. The reconciliation reads them again.
+selectOverdue:
+SELECT purchase_token
+FROM google_play_subscription
+WHERE state IN ('SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED')
+  AND expiry_time IS NOT NULL
+  AND expiry_time < ?
+ORDER BY expiry_time
+LIMIT ?;
 
 updateState:
 UPDATE google_play_subscription

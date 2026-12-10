@@ -21,12 +21,13 @@ class AccountTier(
 
     /**
      * Brings the user's account type in step with their subscriptions. Call it inside a
-     * transaction, after writing the state of the subscription that changed: it locks the user
-     * row, so whichever of two changes locks it last reads both and decides.
+     * transaction, after writing the state of the subscription that changed, with the locks taken
+     * in the order of [lockAccount]: it updates the rows of both sources, so a transaction that
+     * took them in another order could wait on this one while it waits on that one.
      */
     fun sync(userId: String) {
-        val accountType = db.userEntityQueries.lockAccountTypeById(userId).executeAsOneOrNull() ?: return
-        val tier = Tier.fromName(accountType)
+        val user = db.userEntityQueries.lockBillingById(userId).executeAsOneOrNull() ?: return
+        val tier = Tier.fromName(user.account_type)
         val now = clock()
 
         val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
@@ -57,6 +58,17 @@ class AccountTier(
                 logger.info("User {} is FREE: no subscription is paying", userId)
             }
         }
+    }
+
+    /**
+     * Locks what [sync] writes, in the one order every billing transaction uses: the Stripe
+     * customer row (if any), then the user row. Stripe events lock the customer first too, then
+     * reach the user row through [sync]. Answers the user's status, null when there is no user.
+     * Never call it around a request to Stripe or Google.
+     */
+    fun lockAccount(userId: String): String? {
+        db.billingCustomerQueries.lockByUserId(userId).executeAsOneOrNull()
+        return db.userEntityQueries.lockBillingById(userId).executeAsOneOrNull()?.status
     }
 
     private fun markGranted(userId: String, stripe: Boolean, play: Boolean, now: Long) {

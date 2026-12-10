@@ -2,6 +2,8 @@ package io.writeopia.api.core.billing.googleplay
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.net.http.HttpTimeoutException
+import java.time.Duration
 import java.time.Instant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -19,6 +21,9 @@ class GooglePlayApiGatewayTest {
     private var status = 200
     private var body = ""
 
+    /** Sends the headers and part of the body, then stalls. */
+    private var stallBody = false
+
     private lateinit var gateway: GooglePlayApiGateway
 
     @BeforeTest
@@ -28,14 +33,24 @@ class GooglePlayApiGatewayTest {
             requests += "${exchange.requestMethod} ${exchange.requestURI.rawPath}"
             authorizations += exchange.requestHeaders.getFirst("Authorization")
             val bytes = body.toByteArray()
+            if (stallBody) {
+                exchange.sendResponseHeaders(status, bytes.size.toLong())
+                exchange.responseBody.write(bytes, 0, bytes.size / 2)
+                exchange.responseBody.flush()
+                runCatching { Thread.sleep(10_000) }
+                exchange.close()
+                return@createContext
+            }
             exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
             if (bytes.isNotEmpty()) exchange.responseBody.use { it.write(bytes) }
             exchange.close()
         }
+        server.executor = java.util.concurrent.Executors.newCachedThreadPool()
         server.start()
 
         gateway = GooglePlayApiGateway(
             GooglePlayConfig(apiBaseUrl = "http://127.0.0.1:${server.address.port}"),
+            deadline = Duration.ofMillis(800),
             accessToken = { "access-token" },
         )
     }
@@ -96,6 +111,30 @@ class GooglePlayApiGatewayTest {
 
         status = 500
         assertFailsWith<IllegalStateException> { gateway.subscription("t") }
+    }
+
+    @Test
+    fun `a 400 is an unknown token only for the reasons that say so`() {
+        status = 400
+        body = """{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalidValue","domain":"global"}]}}"""
+        assertFailsWith<PlayPurchaseNotFoundException> { gateway.subscription("t") }
+
+        body = """{"error":{"code":400,"message":"Bad request","errors":[{"reason":"badRequest"}]}}"""
+        assertFailsWith<IllegalStateException> { gateway.subscription("t") }
+
+        body = "not json"
+        assertFailsWith<IllegalStateException> { gateway.subscription("t") }
+    }
+
+    @Test
+    fun `a body that stalls after the headers is cancelled at the deadline`() {
+        body = """{"subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","lineItems":[]}"""
+        stallBody = true
+
+        val started = System.currentTimeMillis()
+        assertFailsWith<HttpTimeoutException> { gateway.subscription("t") }
+
+        assert(System.currentTimeMillis() - started < 5_000) { "the call waited for the stalled body" }
     }
 
     @Test

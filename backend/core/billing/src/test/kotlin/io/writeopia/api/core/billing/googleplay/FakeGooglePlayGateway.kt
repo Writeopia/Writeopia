@@ -9,12 +9,26 @@ class FakeGooglePlayGateway : GooglePlayGateway {
     var failAcknowledge = false
     var failCancel = false
 
+    /** Cancelling answers that Google doesn't know the purchase (not an outage). */
+    var cancelNotFound = false
+
+    /**
+     * Runs once a read has its answer, before it is returned: lets a test have another read of the
+     * same token finish first. Cleared before it runs.
+     */
+    var afterRead: (() -> Unit)? = null
+
     /** Runs when a purchase is acknowledged: lets a test have Google acknowledge it meanwhile. */
     var onAcknowledge: (String) -> Unit = {}
 
     override fun subscription(purchaseToken: String): PlaySubscription {
         if (failSubscription) throw IllegalStateException("Google Play is down")
-        return subscriptions[purchaseToken] ?: throw PlayPurchaseNotFoundException("404")
+        val answer = subscriptions[purchaseToken] ?: throw PlayPurchaseNotFoundException("404")
+        afterRead?.let { hook ->
+            afterRead = null
+            hook()
+        }
+        return answer
     }
 
     override fun acknowledge(productId: String, purchaseToken: String) {
@@ -26,6 +40,7 @@ class FakeGooglePlayGateway : GooglePlayGateway {
 
     override fun cancel(productId: String, purchaseToken: String) {
         if (failCancel) throw IllegalStateException("Google Play is down")
+        if (cancelNotFound) throw PlayPurchaseNotFoundException("404")
         cancelled += purchaseToken
         subscriptions[purchaseToken]?.let {
             subscriptions[purchaseToken] = it.copy(state = PlaySubscriptionState.CANCELED)

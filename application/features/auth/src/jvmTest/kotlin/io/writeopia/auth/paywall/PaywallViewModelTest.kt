@@ -392,4 +392,74 @@ class PaywallViewModelTest {
 
         assertTrue(viewModel.state.value.premium)
     }
+
+    @Test
+    fun `checking again asks the store for the product it couldn't sell before`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        val store = FakeStoreBilling(product = null)
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.canSubscribe)
+
+        viewModel.checkAgain()
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.canSubscribe)
+
+        store.product = FakeStoreBilling().product
+        viewModel.checkAgain()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.canSubscribe)
+        assertEquals("R$ 19,90", viewModel.state.value.monthlyPrice)
+
+        // Once there is one, it isn't asked again.
+        val calls = store.productCalls
+        viewModel.checkAgain()
+        advanceUntilIdle()
+        assertEquals(calls, store.productCalls)
+    }
+
+    @Test
+    fun `a store attached again asks for the product while there is none`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        val viewModel = storeViewModel(FakeStoreBilling(product = null))
+        advanceUntilIdle()
+
+        viewModel.attachStore(FakeStoreBilling())
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.canSubscribe)
+    }
+
+    @Test
+    fun `a subscription Google says is over is told apart from one not confirmed`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns subscription(premium = false)
+        val viewModel = storeViewModel(FakeStoreBilling())
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+
+        assertEquals(PurchaseMessage.NOT_ACTIVE, viewModel.state.value.purchaseMessage)
+    }
+
+    @Test
+    fun `signing out while a purchase is confirmed shows nothing about it`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } coAnswers {
+            delay(1_000)
+            subscription(premium = true)
+        }
+        val viewModel = storeViewModel(FakeStoreBilling())
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        runCurrent()
+        viewModel.signOut {}
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.state.value.purchaseMessage)
+        assertFalse(viewModel.state.value.premium)
+    }
 }

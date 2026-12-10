@@ -7,8 +7,12 @@ import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * The Google Play Developer API over HTTP, called as the service account of the billing service:
@@ -19,6 +23,8 @@ import java.time.Instant
 class GooglePlayApiGateway(
     private val config: GooglePlayConfig,
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(),
+    /** The most a call may take, its whole body read; then the exchange is cancelled. */
+    private val deadline: Duration = Duration.ofSeconds(20),
     private val accessToken: () -> String = MetadataAccessToken(client)::get,
 ) : GooglePlayGateway {
 
@@ -32,8 +38,7 @@ class GooglePlayApiGateway(
             HttpRequest.newBuilder(URI("$applicationUrl/purchases/subscriptionsv2/tokens/${encode(purchaseToken)}")).GET()
         )
 
-        // 400: a token Google can't read; 404/410: unknown, or expired too long ago to be read.
-        if (response.statusCode() in setOf(400, 404, 410)) {
+        if (isUnknownPurchase(response)) {
             throw PlayPurchaseNotFoundException("Google Play answered ${response.statusCode()}")
         }
         check(response.statusCode() in 200..299) {
@@ -79,12 +84,31 @@ class GooglePlayApiGateway(
     }
 
     private fun send(request: HttpRequest.Builder): HttpResponse<String> =
-        client.send(
-            request.header("Authorization", "Bearer ${accessToken()}")
-                .timeout(Duration.ofSeconds(20))
-                .build(),
-            HttpResponse.BodyHandlers.ofString(),
+        client.sendWithin(
+            request.header("Authorization", "Bearer ${accessToken()}").timeout(deadline).build(),
+            deadline,
         )
+
+    /**
+     * 404 and 410: Google doesn't know the token, or it expired too long ago to be read. A 400 only
+     * for the reasons that say the same of the token: any other 400 is an error, retried.
+     */
+    private fun isUnknownPurchase(response: HttpResponse<String>): Boolean = when (response.statusCode()) {
+        404, 410 -> true
+        400 -> runCatching { json.decodeFromString(ErrorResponse.serializer(), response.body()) }
+            .getOrNull()?.error?.errors.orEmpty()
+            .any { it.reason in UNKNOWN_PURCHASE_REASONS }
+        else -> false
+    }
+
+    @Serializable
+    private data class ErrorResponse(val error: ErrorBody? = null)
+
+    @Serializable
+    private data class ErrorBody(val errors: List<ErrorItem> = emptyList())
+
+    @Serializable
+    private data class ErrorItem(val reason: String? = null)
 
     private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
@@ -102,6 +126,30 @@ class GooglePlayApiGateway(
 
     @Serializable
     private data class LineItem(val productId: String? = null, val expiryTime: String? = null)
+
+    private companion object {
+        val UNKNOWN_PURCHASE_REASONS = setOf("subscriptionExpired", "productNotOwnedByUser", "invalidValue")
+    }
+}
+
+/**
+ * Sends [request] and reads its whole body within [deadline], cancelling the exchange when it
+ * runs out. `HttpRequest.timeout` alone stops waiting at the headers, not for a body that stalls.
+ */
+internal fun HttpClient.sendWithin(request: HttpRequest, deadline: Duration): HttpResponse<String> {
+    val exchange = sendAsync(request, HttpResponse.BodyHandlers.ofString())
+    return try {
+        exchange.get(deadline.toMillis(), TimeUnit.MILLISECONDS)
+    } catch (e: TimeoutException) {
+        exchange.cancel(true)
+        throw HttpTimeoutException("No complete answer from ${request.uri().host} within $deadline")
+    } catch (e: InterruptedException) {
+        exchange.cancel(true)
+        Thread.currentThread().interrupt()
+        throw e
+    } catch (e: ExecutionException) {
+        throw e.cause ?: e
+    }
 }
 
 /**
@@ -124,7 +172,7 @@ class MetadataAccessToken(
             .timeout(Duration.ofSeconds(5))
             .GET()
             .build()
-        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        val response = client.sendWithin(request, Duration.ofSeconds(5))
         check(response.statusCode() == 200) { "No access token from the metadata server: ${response.statusCode()}" }
 
         val token = json.decodeFromString(TokenResponse.serializer(), response.body())

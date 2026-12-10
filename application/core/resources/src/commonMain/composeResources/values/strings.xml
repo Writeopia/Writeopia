@@ -437,7 +437,8 @@
   <string name="paywall_store_terms">Billed monthly through Google Play. Renews automatically until you cancel it in Google Play.</string>
   <string name="paywall_purchase_pending">Your payment is pending. Premium starts as soon as Google Play confirms it.</string>
   <string name="paywall_purchase_failed">The purchase couldn\'t be completed. Please try again.</string>
-  <string name="paywall_purchase_not_confirmed">Google Play has your subscription, but we couldn\'t confirm it yet. Check again in a moment.</string>
+  <string name="paywall_purchase_not_confirmed">We couldn\'t confirm your Google Play purchase. You can check again later.</string>
+  <string name="paywall_purchase_not_active">Google Play says this subscription is no longer active. Subscribe again to continue.</string>
   <string name="paywall_purchase_other_account">The Google Play subscription on this device belongs to another Writeopia account.</string>
   <string name="paywall_free_title">Want to try it first?</string>
   <string name="paywall_free_web">Download the Writeopia app for desktop or mobile to try the free offline space: no account needed, your documents stay on your device.</string>

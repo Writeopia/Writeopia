@@ -44,9 +44,9 @@ class GooglePlayBilling(
      */
     fun confirm(userId: String, productId: String, purchaseToken: String): ConfirmResult {
         if (productId !in productIds || purchaseToken.isBlank()) return ConfirmResult.InvalidPurchase
-        val user = db.userEntityQueries.selectUserById(userId).executeAsOneOrNull()
-            ?: return ConfirmResult.UnknownUser
+        if (db.userEntityQueries.selectUserById(userId).executeAsOneOrNull() == null) return ConfirmResult.UnknownUser
 
+        val observedAt = clock()
         val subscription = try {
             play.subscription(purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
@@ -60,13 +60,8 @@ class GooglePlayBilling(
             return ConfirmResult.OwnedElsewhere
         }
 
-        if (user.status == DELETION_PENDING) {
-            // Bought on a paywall left open during the account deletion: it must not renew.
-            stopRenewing(productId, purchaseToken, subscription)
-            return ConfirmResult.UnknownUser
-        }
-
-        record(userId, productId, purchaseToken, subscription)
+        // Not recorded: the account is being deleted (bought on a paywall left open meanwhile).
+        if (!record(userId, productId, purchaseToken, subscription, observedAt)) return ConfirmResult.UnknownUser
 
         val tier = Tier.fromName(db.userEntityQueries.selectAccountTypeById(userId).executeAsOneOrNull())
         return ConfirmResult.Confirmed(tier)
@@ -81,12 +76,14 @@ class GooglePlayBilling(
     fun handleNotification(purchaseToken: String) {
         val stored = db.googlePlaySubscriptionQueries.selectByToken(purchaseToken).executeAsOneOrNull()
 
+        val observedAt = clock()
         val subscription = try {
             play.subscription(purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
             logger.warn("Play notification for a token Google doesn't know: {}", e.message)
             if (stored != null) {
                 db.transaction {
+                    tiers.lockAccount(stored.user_id)
                     db.googlePlaySubscriptionQueries.updateState(PlaySubscriptionState.EXPIRED, clock(), purchaseToken)
                     tiers.sync(stored.user_id)
                 }
@@ -107,12 +104,30 @@ class GooglePlayBilling(
             return
         }
 
-        if (user.status == DELETION_PENDING) {
-            stopRenewing(productId, purchaseToken, subscription)
-            return
+        record(user.id, productId, purchaseToken, subscription, observedAt)
+    }
+
+    /**
+     * Reads again the subscriptions whose paid period is over while their stored state still grants
+     * premium: Google's notification about them was lost or is late. Run every hour by Cloud
+     * Scheduler, so an expired subscription never grants premium for long. Answers how many were
+     * read and how many failed; a failure is retried at the next run.
+     */
+    fun reconcileOverdue(limit: Long = RECONCILE_BATCH): Pair<Int, Int> {
+        val tokens = db.googlePlaySubscriptionQueries.selectOverdue(clock(), limit).executeAsList()
+        var failed = 0
+
+        tokens.forEach { token ->
+            try {
+                handleNotification(token)
+            } catch (e: Exception) {
+                failed++
+                logger.error("Could not read an overdue Play subscription again", e)
+            }
         }
 
-        record(user.id, productId, purchaseToken, subscription)
+        if (tokens.isNotEmpty()) logger.info("Play reconciliation: {} read, {} failed", tokens.size, failed)
+        return tokens.size to failed
     }
 
     /**
@@ -134,32 +149,75 @@ class GooglePlayBilling(
         logger.info("[AccountDeletion] Google Play subscriptions of user {} cancelled", userId)
     }
 
-    /** Acknowledges the purchase if it needs it, then stores its state and decides the account type. */
-    private fun record(userId: String, productId: String, purchaseToken: String, subscription: PlaySubscription) {
-        val paid = subscription.state == PlaySubscriptionState.ACTIVE ||
-            subscription.state == PlaySubscriptionState.IN_GRACE_PERIOD
-
+    /**
+     * Acknowledges the purchase if it needs it, then stores its state (read from Google at
+     * [observedAt]) and decides the account type, with the account locked: the account deletion
+     * and this take turns. Answers false, and stops the renewals, when the account is being
+     * deleted or gone: nothing is recorded then.
+     */
+    private fun record(
+        userId: String,
+        productId: String,
+        purchaseToken: String,
+        subscription: PlaySubscription,
+        observedAt: Long,
+    ): Boolean {
+        // A cancelled subscription with time left was paid for, and is refunded too if never
+        // acknowledged; a pending payment isn't acknowledged until it's paid.
+        val paid = PlaySubscriptionState.grantsPremium(subscription.state, subscription.expiryTimeMs, clock())
         if (paid && !subscription.acknowledged) acknowledge(productId, purchaseToken)
 
-        db.transaction {
-            db.googlePlaySubscriptionQueries.upsert(
-                purchase_token = purchaseToken,
-                user_id = userId,
-                product_id = productId,
-                state = subscription.state,
-                expiry_time = subscription.expiryTimeMs,
-                updated_at = clock(),
-            )
+        val recorded = db.transactionWithResult {
+            val status = tiers.lockAccount(userId)
+            if (status == null || status == DELETION_PENDING) return@transactionWithResult false
 
-            // A resubscription or a plan change: the purchase it replaced no longer counts.
-            subscription.linkedPurchaseToken?.let { linked ->
-                val replaced = db.googlePlaySubscriptionQueries.selectByToken(linked).executeAsOneOrNull()
-                if (replaced?.user_id == userId) {
-                    db.googlePlaySubscriptionQueries.updateState(PlaySubscriptionState.REPLACED, clock(), linked)
-                }
+            val stored = db.googlePlaySubscriptionQueries.selectByToken(purchaseToken).executeAsOneOrNull()
+            when {
+                // A later purchase took its place: a late read of this one changes nothing.
+                stored?.state == PlaySubscriptionState.REPLACED ->
+                    logger.info("User {}: read of a replaced Play subscription ignored", userId)
+
+                // Another read of the same token started after this one and was stored already.
+                stored != null && stored.observed_at > observedAt ->
+                    logger.info("User {}: older read of a Play subscription ignored", userId)
+
+                else -> store(userId, productId, purchaseToken, subscription, observedAt)
             }
 
             tiers.sync(userId)
+            true
+        }
+
+        if (!recorded) {
+            logger.warn("Play purchase for user {}, whose account is being deleted: not renewing", userId)
+            stopRenewing(productId, purchaseToken, subscription)
+        }
+        return recorded
+    }
+
+    private fun store(
+        userId: String,
+        productId: String,
+        purchaseToken: String,
+        subscription: PlaySubscription,
+        observedAt: Long,
+    ) {
+        db.googlePlaySubscriptionQueries.upsert(
+            purchase_token = purchaseToken,
+            user_id = userId,
+            product_id = productId,
+            state = subscription.state,
+            expiry_time = subscription.expiryTimeMs,
+            updated_at = clock(),
+            observed_at = observedAt,
+        )
+
+        // A resubscription or a plan change: the purchase it replaced no longer counts.
+        subscription.linkedPurchaseToken?.let { linked ->
+            val replaced = db.googlePlaySubscriptionQueries.selectByToken(linked).executeAsOneOrNull()
+            if (replaced?.user_id == userId) {
+                db.googlePlaySubscriptionQueries.updateState(PlaySubscriptionState.REPLACED, clock(), linked)
+            }
         }
 
         logger.info("User {}: Play subscription is {}", userId, subscription.state)
@@ -189,5 +247,8 @@ class GooglePlayBilling(
     private companion object {
         /** user_entity.status while the account-deletion saga runs. */
         const val DELETION_PENDING = "DELETION_PENDING"
+
+        /** At most this many overdue subscriptions per reconciliation run. */
+        const val RECONCILE_BATCH = 200L
     }
 }

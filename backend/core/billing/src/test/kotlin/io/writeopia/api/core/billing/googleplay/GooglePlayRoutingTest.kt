@@ -212,6 +212,22 @@ class GooglePlayRoutingTest {
         assertTrue(db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList().isEmpty())
     }
 
+    @Test
+    fun `the reconciliation answers 200, or 500 when a read failed`() = testApplication {
+        module()
+
+        assertEquals(HttpStatusCode.OK, client.post("/api/billing/internal/reconciliation/google-play").status)
+
+        val userId = db.insertTestUser()
+        val token = token()
+        play.put(token, accountId = userId, expiryTimeMs = System.currentTimeMillis() + 300)
+        purchase("premium", token) { signedIn(userId) }
+        Thread.sleep(400)
+        play.failSubscription = true
+
+        assertEquals(HttpStatusCode.InternalServerError, client.post("/api/billing/internal/reconciliation/google-play").status)
+    }
+
     private suspend fun ApplicationTestBuilder.purchase(
         productId: String,
         token: String,

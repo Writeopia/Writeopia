@@ -13,9 +13,11 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -89,5 +91,13 @@ class BillingApiTest {
 
         assertIs<GooglePlayPurchaseOwnedElsewhere>((conflict as ResultData.Error).exception)
         assertTrue((down as ResultData.Error).exception !is GooglePlayPurchaseOwnedElsewhere)
+    }
+
+    @Test
+    fun `a cancelled confirmation is cancelled, not an error`() = runTest {
+        val engine = MockEngine { throw CancellationException("signed out") }
+        val api = BillingApi(HttpClient(engine) { install(ContentNegotiation) { json() } }, "https://api.example.com")
+
+        assertFailsWith<CancellationException> { api.confirmGooglePlayPurchase("premium", "t") }
     }
 }

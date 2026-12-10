@@ -15,6 +15,7 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
+import kotlinx.coroutines.CancellationException
 
 /**
  * The billing service of the backend (`backend/micro/billing`): the subscription is paid with
@@ -69,6 +70,9 @@ class BillingApi(
             response.status == HttpStatusCode.Conflict -> ResultData.Error(GooglePlayPurchaseOwnedElsewhere())
             else -> ResultData.Error(Exception("Purchase not confirmed: ${response.status}"))
         }
+    } catch (e: CancellationException) {
+        // The caller is gone (signed out): no result to report, the purchase is sent again later.
+        throw e
     } catch (e: Exception) {
         println("google play purchase error: ${e.message}")
         ResultData.Error(e)

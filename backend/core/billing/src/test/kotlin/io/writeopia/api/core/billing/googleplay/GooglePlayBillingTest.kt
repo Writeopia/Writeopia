@@ -328,4 +328,136 @@ class GooglePlayBillingTest {
         assertEquals(listOf(token), play.cancelled)
         assertNull(stateOf(token))
     }
+
+    @Test
+    fun `a purchase Google no longer knows doesn't hold the account deletion`() {
+        val userId = db.insertTestUser()
+        val token = token()
+        play.put(token, accountId = userId)
+        service.confirm(userId, "premium", token)
+        play.cancelNotFound = true
+
+        service.handleAccountDeletion(userId)
+
+        assertTrue(play.cancelled.isEmpty())
+        assertTrue(db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList().isEmpty())
+    }
+
+    @Test
+    fun `a notification during the account deletion records nothing and stops the renewals`() {
+        val userId = db.insertTestUser()
+        db.userEntityQueries.setStatusPendingDeletion(userId)
+        val token = token()
+        play.put(token, accountId = userId)
+
+        service.handleNotification(token)
+
+        assertEquals(listOf(token), play.cancelled)
+        assertNull(stateOf(token))
+    }
+
+    @Test
+    fun `a cancelled purchase with time left is acknowledged, a pending one isn't`() {
+        val userId = db.insertTestUser()
+        val cancelled = token()
+        val pending = token()
+        play.put(cancelled, accountId = userId, state = PlaySubscriptionState.CANCELED)
+        play.put(pending, accountId = userId, state = PlaySubscriptionState.PENDING)
+
+        service.confirm(userId, "premium", cancelled)
+        service.confirm(userId, "premium", pending)
+
+        assertEquals(listOf(cancelled), play.acknowledged)
+        assertEquals("PREMIUM", db.accountTypeOf(userId))
+    }
+
+    @Test
+    fun `a read that started earlier never overwrites a later one`() {
+        var now = 1_000L
+        val service = GooglePlayBilling(db, play, clock = { now })
+        val userId = db.insertTestUser()
+        val token = token()
+        play.put(token, accountId = userId)
+        service.confirm(userId, "premium", token)
+
+        // The app's read gets ACTIVE; before it is applied, the subscription expires and the
+        // notification's read (started later) is applied first.
+        now = 2_000L
+        play.afterRead = {
+            now = 3_000L
+            play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
+            service.handleNotification(token)
+        }
+        service.confirm(userId, "premium", token)
+
+        assertEquals(PlaySubscriptionState.EXPIRED, stateOf(token))
+        assertEquals("FREE", db.accountTypeOf(userId))
+    }
+
+    @Test
+    fun `a later read applied after an earlier one wins`() {
+        var now = 1_000L
+        val service = GooglePlayBilling(db, play, clock = { now })
+        val userId = db.insertTestUser()
+        val token = token()
+        play.put(token, accountId = userId)
+        service.confirm(userId, "premium", token)
+
+        now = 2_000L
+        play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
+        service.handleNotification(token)
+
+        assertEquals(PlaySubscriptionState.EXPIRED, stateOf(token))
+        assertEquals("FREE", db.accountTypeOf(userId))
+    }
+
+    @Test
+    fun `a late read of a replaced purchase leaves it replaced`() {
+        val userId = db.insertTestUser()
+        val old = token()
+        val new = token()
+        play.put(old, accountId = userId)
+        service.confirm(userId, "premium", old)
+        play.put(new, accountId = userId, linkedPurchaseToken = old)
+        service.confirm(userId, "premium", new)
+
+        play.put(old, accountId = userId, state = PlaySubscriptionState.CANCELED, acknowledged = true)
+        service.handleNotification(old)
+
+        assertEquals(PlaySubscriptionState.REPLACED, stateOf(old))
+    }
+
+    @Test
+    fun `the reconciliation reads again the subscriptions whose period is over`() {
+        val userId = db.insertTestUser()
+        val token = token()
+        play.put(token, accountId = userId, state = PlaySubscriptionState.CANCELED, expiryTimeMs = System.currentTimeMillis() + 1_000)
+        service.confirm(userId, "premium", token)
+        assertEquals("PREMIUM", db.accountTypeOf(userId))
+
+        // The period ended and the expiry notification never came.
+        val later = GooglePlayBilling(db, play, clock = { System.currentTimeMillis() + DAY })
+        play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
+        val (read, failed) = later.reconcileOverdue(limit = 10_000)
+
+        assertTrue(read >= 1)
+        assertEquals(0, failed)
+        assertEquals("FREE", db.accountTypeOf(userId))
+        assertEquals(PlaySubscriptionState.EXPIRED, stateOf(token))
+    }
+
+    @Test
+    fun `the reconciliation counts what Google couldn't answer`() {
+        val userId = db.insertTestUser()
+        val token = token()
+        play.put(token, accountId = userId, expiryTimeMs = System.currentTimeMillis() + 1_000)
+        service.confirm(userId, "premium", token)
+        play.failSubscription = true
+
+        val (_, failed) = GooglePlayBilling(db, play, clock = { System.currentTimeMillis() + DAY })
+            .reconcileOverdue(limit = 10_000)
+
+        assertTrue(failed >= 1)
+        assertEquals("PREMIUM", db.accountTypeOf(userId))
+    }
 }

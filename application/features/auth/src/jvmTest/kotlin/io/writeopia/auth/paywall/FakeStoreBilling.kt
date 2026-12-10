@@ -19,7 +19,12 @@ class FakeStoreBilling(
 
     override val updates = MutableSharedFlow<StorePurchase>(extraBufferCapacity = 8)
 
-    override suspend fun product(): StoreProduct? = product
+    var productCalls = 0
+
+    override suspend fun product(): StoreProduct? {
+        productCalls++
+        return product
+    }
 
     override suspend fun purchase(product: StoreProduct, accountId: String): StorePurchaseResult {
         purchasedFor += accountId

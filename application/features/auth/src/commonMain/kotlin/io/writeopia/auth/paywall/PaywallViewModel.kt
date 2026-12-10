@@ -61,8 +61,11 @@ enum class PurchaseMessage {
     /** The store couldn't complete the purchase. */
     FAILED,
 
-    /** The store has the subscription, but the backend couldn't confirm it yet. */
+    /** The backend couldn't confirm the purchase (unreachable, or the purchase was refused). */
     NOT_CONFIRMED,
+
+    /** Google answered that the subscription is no longer active (expired, refunded). */
+    NOT_ACTIVE,
 
     /** The store account's subscription was bought for another Writeopia account. */
     OTHER_ACCOUNT,
@@ -91,6 +94,7 @@ class PaywallViewModel(
     private var store: StoreBilling? = null
     private var product: StoreProduct? = null
     private var purchaseJob: Job? = null
+    private var productJob: Job? = null
     private val storeJobs = mutableListOf<Job>()
 
     init {
@@ -112,20 +116,20 @@ class PaywallViewModel(
      * Sells the subscription through [store] (Google Play on Android) instead of pointing to
      * Stripe: its price replaces Stripe's, and the purchases the store has for this account that
      * the backend may lack (the app closed before confirming one) are sent. Called again with the
-     * store of a new activity, it only takes its place.
+     * store of a new activity, it takes its place, and asks for the product again while there is
+     * none.
      */
     fun attachStore(store: StoreBilling) {
         val first = this.store == null
         this.store = store
-        if (!first) return
+        if (!first) {
+            loadProduct()
+            return
+        }
 
         _state.update { it.copy(sellsInStore = true, monthlyPrice = null) }
 
-        storeJobs += viewModelScope.launch {
-            val product = store.product()
-            this@PaywallViewModel.product = product
-            _state.update { it.copy(monthlyPrice = product?.formattedPrice, canSubscribe = product != null) }
-        }
+        loadProduct()
 
         // A pending payment that went through while the paywall is shown.
         storeJobs += viewModelScope.launch {
@@ -135,6 +139,21 @@ class PaywallViewModel(
         }
 
         storeJobs += viewModelScope.launch { sendStorePurchases(requestedByUser = false) }
+    }
+
+    /**
+     * Asks the store for the subscription and its price while the paywall has none (Play wasn't
+     * reachable, the product wasn't set up yet). Without it, Subscribe stays hidden.
+     */
+    private fun loadProduct() {
+        val store = store ?: return
+        if (product != null || productJob?.isActive == true) return
+
+        productJob = viewModelScope.launch {
+            val product = store.product()
+            this@PaywallViewModel.product = product
+            _state.update { it.copy(monthlyPrice = product?.formattedPrice, canSubscribe = product != null) }
+        }.also { storeJobs += it }
     }
 
     /** Opens the store's purchase sheet, then has the backend confirm the purchase. */
@@ -188,7 +207,7 @@ class PaywallViewModel(
                     becamePremium()
                 } else {
                     // Google answered a subscription that is over (expired, refunded).
-                    showPurchaseMessage(PurchaseMessage.NOT_CONFIRMED)
+                    showPurchaseMessage(PurchaseMessage.NOT_ACTIVE)
                 }
             }
 
@@ -217,8 +236,9 @@ class PaywallViewModel(
         _state.update { it.copy(purchaseMessage = message) }
     }
 
-    /** "I've subscribed, check again". */
+    /** "I've subscribed, check again". Also asks the store for the product again if it has none. */
     fun checkAgain() {
+        loadProduct()
         check(requestedByUser = true)
     }
 
