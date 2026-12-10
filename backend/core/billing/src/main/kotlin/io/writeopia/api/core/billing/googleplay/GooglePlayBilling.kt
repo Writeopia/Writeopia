@@ -56,7 +56,7 @@ class GooglePlayBilling(
 
         val observedAt = clock()
         val subscription = try {
-            client.playSubscription(config, purchaseToken)
+            GooglePlayApi.subscription(client, config, purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
             logger.warn("User {} reported a Play purchase Google doesn't know: {}", userId, e.message)
             return ConfirmResult.InvalidPurchase
@@ -86,7 +86,7 @@ class GooglePlayBilling(
 
         val observedAt = clock()
         val subscription = try {
-            client.playSubscription(config, purchaseToken)
+            GooglePlayApi.subscription(client, config, purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
             logger.warn("Play notification for a token Google doesn't know: {}", e.message)
             if (stored != null) {
@@ -148,7 +148,7 @@ class GooglePlayBilling(
     suspend fun handleAccountDeletion(userId: String) {
         db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList().forEach { row ->
             val subscription = try {
-                client.playSubscription(config, row.purchase_token)
+                GooglePlayApi.subscription(client, config, row.purchase_token)
             } catch (e: PlayPurchaseNotFoundException) {
                 null
             }
@@ -239,18 +239,18 @@ class GooglePlayBilling(
      */
     private suspend fun acknowledge(productId: String, purchaseToken: String) {
         try {
-            client.acknowledgePlaySubscription(config, productId, purchaseToken)
+            GooglePlayApi.acknowledge(client, config, productId, purchaseToken)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!client.playSubscription(config, purchaseToken).acknowledged) throw e
+            if (!GooglePlayApi.subscription(client, config, purchaseToken).acknowledged) throw e
         }
     }
 
     private suspend fun stopRenewing(productId: String, purchaseToken: String, subscription: PlaySubscription) {
         if (subscription.state !in PlaySubscriptionState.RENEWING) return
         try {
-            client.cancelPlaySubscription(config, productId, purchaseToken)
+            GooglePlayApi.cancel(client, config, productId, purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
             logger.info("Play subscription already gone: {}", e.message)
         }

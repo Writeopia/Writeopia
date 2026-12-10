@@ -56,7 +56,7 @@ class GooglePlayApiTest {
         respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
     }
 
-    private suspend fun HttpClient.subscription(token: String) = playSubscription(config, token, deadline)
+    private suspend fun HttpClient.subscription(token: String) = GooglePlayApi.subscription(this, config, token, deadline)
 
     @Test
     fun `a subscription is read from subscriptionsv2`() = runBlocking<Unit> {
@@ -147,8 +147,8 @@ class GooglePlayApiTest {
     fun `acknowledge and cancel post to the subscription of the product`() = runBlocking<Unit> {
         val client = answering(HttpStatusCode.OK, "{}")
 
-        client.acknowledgePlaySubscription(config, "premium", "t1", deadline)
-        client.cancelPlaySubscription(config, "premium", "t2", deadline)
+        GooglePlayApi.acknowledge(client, config, "premium", "t1", deadline)
+        GooglePlayApi.cancel(client, config, "premium", "t2", deadline)
 
         assertEquals(
             listOf(
