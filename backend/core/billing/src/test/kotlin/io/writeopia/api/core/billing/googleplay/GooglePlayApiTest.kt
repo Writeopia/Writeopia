@@ -12,6 +12,8 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeFully
 import io.writeopia.api.core.billing.googleplay.model.GooglePlayConfig
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscription
 import io.writeopia.connection.UnloggedRequest
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
@@ -22,32 +24,39 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
-/** The gateway against a mock engine that answers like the Google Play Developer API. */
-class GooglePlayApiGatewayTest {
+/** The Play calls against a mock engine that answers like the Developer API and the metadata server. */
+class GooglePlayApiTest {
 
     private val requests = mutableListOf<String>()
     private val authorizations = mutableListOf<String?>()
     private val unlogged = mutableListOf<Boolean>()
 
-    private fun gateway(
+    private val config = GooglePlayConfig(apiBaseUrl = "https://play.example.com")
+    private val deadline = 800.milliseconds
+
+    private fun client(
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
-    ) = GooglePlayApiGateway(
-        GooglePlayConfig(apiBaseUrl = "https://play.example.com"),
-        client = HttpClient(
-            MockEngine { request ->
-                requests += "${request.method.value} ${request.url.encodedPath}"
-                authorizations += request.headers[HttpHeaders.Authorization]
-                unlogged += request.attributes.contains(UnloggedRequest)
-                handler(request)
+    ) = HttpClient(
+        MockEngine { request ->
+            if (request.url.host == "metadata.google.internal") {
+                return@MockEngine respond(
+                    """{"access_token":"access-token","expires_in":3600}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
             }
-        ),
-        deadline = 800.milliseconds,
-        accessToken = { "access-token" },
+            requests += "${request.method.value} ${request.url.encodedPath}"
+            authorizations += request.headers[HttpHeaders.Authorization]
+            unlogged += request.attributes.contains(UnloggedRequest)
+            handler(request)
+        }
     )
 
-    private fun answering(status: HttpStatusCode, body: String) = gateway {
+    private fun answering(status: HttpStatusCode, body: String) = client {
         respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
     }
+
+    private suspend fun HttpClient.subscription(token: String) = playSubscription(config, token, deadline)
 
     @Test
     fun `a subscription is read from subscriptionsv2`() = runBlocking<Unit> {
@@ -117,7 +126,7 @@ class GooglePlayApiGatewayTest {
     @Test
     fun `a body that stalls after the headers is cut at the deadline, as an error`() = runBlocking<Unit> {
         val body = """{"subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","lineItems":[]}""".toByteArray()
-        val stalling = gateway {
+        val stalling = client {
             val channel = ByteChannel(autoFlush = true)
             channel.writeFully(body, 0, body.size / 2)
             respond(
@@ -136,10 +145,10 @@ class GooglePlayApiGatewayTest {
 
     @Test
     fun `acknowledge and cancel post to the subscription of the product`() = runBlocking<Unit> {
-        val gateway = answering(HttpStatusCode.OK, "{}")
+        val client = answering(HttpStatusCode.OK, "{}")
 
-        gateway.acknowledge("premium", "t1")
-        gateway.cancel("premium", "t2")
+        client.acknowledgePlaySubscription(config, "premium", "t1", deadline)
+        client.cancelPlaySubscription(config, "premium", "t2", deadline)
 
         assertEquals(
             listOf(

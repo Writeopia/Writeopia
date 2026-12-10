@@ -1,28 +1,4 @@
-package io.writeopia.api.core.billing.googleplay
-
-/**
- * The few Google Play Developer API calls billing makes (`androidpublisher` v3).
- * [GooglePlayApiGateway] makes them over the network; the tests use a fake.
- *
- * The calls suspend; the service runs them on the IO dispatcher with its blocking database work.
- */
-interface GooglePlayGateway {
-
-    /**
-     * The subscription of [purchaseToken], as Google has it now (`purchases.subscriptionsv2.get`).
-     * Throws [PlayPurchaseNotFoundException] when Google doesn't know the token.
-     */
-    suspend fun subscription(purchaseToken: String): PlaySubscription
-
-    /**
-     * Acknowledges the purchase: Google refunds a subscription purchase not acknowledged within
-     * three days.
-     */
-    suspend fun acknowledge(productId: String, purchaseToken: String)
-
-    /** Stops the renewals: the user keeps what was paid for until it ends, and is never charged again. */
-    suspend fun cancel(productId: String, purchaseToken: String)
-}
+package io.writeopia.api.core.billing.googleplay.model
 
 /**
  * A Play subscription purchase (`SubscriptionPurchaseV2`), with only what billing reads.
@@ -42,9 +18,6 @@ data class PlaySubscription(
     val acknowledged: Boolean,
     val linkedPurchaseToken: String? = null,
 )
-
-/** Google answered that it doesn't know the purchase token (never issued, or long expired). */
-class PlayPurchaseNotFoundException(message: String) : Exception(message)
 
 object PlaySubscriptionState {
     const val PENDING = "SUBSCRIPTION_STATE_PENDING"

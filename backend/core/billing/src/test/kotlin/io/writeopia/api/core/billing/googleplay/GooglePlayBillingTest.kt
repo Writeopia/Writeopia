@@ -1,10 +1,11 @@
 package io.writeopia.api.core.billing.googleplay
 
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
 import io.writeopia.api.core.billing.BillingService
 import io.writeopia.api.core.billing.FakeStripeGateway
 import io.writeopia.api.core.billing.accountTypeOf
 import io.writeopia.api.core.billing.configureTestPersistence
-import io.writeopia.api.core.billing.googleplay.FakeGooglePlayGateway.Companion.DAY
+import io.writeopia.api.core.billing.googleplay.FakeGooglePlay.Companion.DAY
 import io.writeopia.api.core.billing.insertTestUser
 import io.writeopia.api.core.billing.stripe.StripeEvent
 import io.writeopia.sdk.models.user.Tier
@@ -21,14 +22,14 @@ import kotlin.test.assertTrue
 class GooglePlayBillingTest {
 
     private lateinit var db: WriteopiaDbBackend
-    private lateinit var play: FakeGooglePlayGateway
+    private lateinit var play: FakeGooglePlay
     private lateinit var service: GooglePlayBilling
 
     @BeforeTest
     fun setUp() {
         db = configureTestPersistence()
-        play = FakeGooglePlayGateway()
-        service = GooglePlayBilling(db, play)
+        play = FakeGooglePlay()
+        service = GooglePlayBilling(db, client = play.client)
     }
 
     private fun stripeCustomer(userId: String): String =
@@ -375,7 +376,7 @@ class GooglePlayBillingTest {
     @Test
     fun `a read that started earlier never overwrites a later one`() = runBlocking<Unit> {
         var now = 1_000L
-        val service = GooglePlayBilling(db, play, clock = { now })
+        val service = GooglePlayBilling(db, client = play.client, clock = { now })
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -398,7 +399,7 @@ class GooglePlayBillingTest {
     @Test
     fun `a later read applied after an earlier one wins`() = runBlocking<Unit> {
         var now = 1_000L
-        val service = GooglePlayBilling(db, play, clock = { now })
+        val service = GooglePlayBilling(db, client = play.client, clock = { now })
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -437,7 +438,7 @@ class GooglePlayBillingTest {
         assertEquals("PREMIUM", db.accountTypeOf(userId))
 
         // The period ended and the expiry notification never came.
-        val later = GooglePlayBilling(db, play, clock = { System.currentTimeMillis() + DAY })
+        val later = GooglePlayBilling(db, client = play.client, clock = { System.currentTimeMillis() + DAY })
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
         val (read, failed) = later.reconcileOverdue(limit = 10_000)
 
@@ -455,7 +456,7 @@ class GooglePlayBillingTest {
         service.confirm(userId, "premium", token)
         play.failSubscription = true
 
-        val (_, failed) = GooglePlayBilling(db, play, clock = { System.currentTimeMillis() + DAY })
+        val (_, failed) = GooglePlayBilling(db, client = play.client, clock = { System.currentTimeMillis() + DAY })
             .reconcileOverdue(limit = 10_000)
 
         assertTrue(failed >= 1)

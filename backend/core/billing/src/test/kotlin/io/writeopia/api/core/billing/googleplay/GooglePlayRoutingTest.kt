@@ -1,5 +1,6 @@
 package io.writeopia.api.core.billing.googleplay
 
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.client.request.HttpRequestBuilder
@@ -40,7 +41,7 @@ class GooglePlayRoutingTest {
     private val tokenKey = "play-routing-test-key"
     private val verifier = JWT.require(Algorithm.HMAC256(tokenKey)).build()
     private lateinit var db: WriteopiaDbBackend
-    private lateinit var play: FakeGooglePlayGateway
+    private lateinit var play: FakeGooglePlay
     private lateinit var stripe: FakeStripeGateway
     private lateinit var billing: Billing
     private val cancelledReported = mutableListOf<String>()
@@ -48,12 +49,12 @@ class GooglePlayRoutingTest {
     @BeforeTest
     fun setUp() {
         db = configureTestPersistence()
-        play = FakeGooglePlayGateway()
+        play = FakeGooglePlay()
         stripe = FakeStripeGateway()
         billing = Billing(
             service = BillingService(db, stripe),
             webhook = StripeWebhook("whsec_play"),
-            googlePlay = GooglePlayBilling(db, play),
+            googlePlay = GooglePlayBilling(db, client = play.client),
             googlePlayPackageName = "io.writeopia",
         ) { cancelledReported += it }
     }

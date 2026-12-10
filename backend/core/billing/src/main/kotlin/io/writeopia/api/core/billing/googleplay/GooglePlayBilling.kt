@@ -1,7 +1,11 @@
 package io.writeopia.api.core.billing.googleplay
 
 import io.writeopia.api.core.billing.AccountTier
+import io.ktor.client.HttpClient
 import io.writeopia.api.core.billing.googleplay.model.GooglePlayConfig
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscription
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
+import io.writeopia.connection.wrWebClient
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.CancellationException
@@ -20,12 +24,13 @@ import org.slf4j.LoggerFactory
  */
 class GooglePlayBilling(
     private val db: WriteopiaDbBackend,
-    private val play: GooglePlayGateway,
-    private val productIds: Set<String> = setOf(GooglePlayConfig.DEFAULT_PRODUCT_ID),
+    private val config: GooglePlayConfig = GooglePlayConfig(),
+    private val client: HttpClient = wrWebClient,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val logger = LoggerFactory.getLogger(GooglePlayBilling::class.java)
     private val tiers = AccountTier(db, clock)
+    private val productIds = config.productIds
 
     sealed interface ConfirmResult {
         /** The purchase is recorded; the user's account type after it. */
@@ -51,7 +56,7 @@ class GooglePlayBilling(
 
         val observedAt = clock()
         val subscription = try {
-            play.subscription(purchaseToken)
+            client.playSubscription(config, purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
             logger.warn("User {} reported a Play purchase Google doesn't know: {}", userId, e.message)
             return ConfirmResult.InvalidPurchase
@@ -81,7 +86,7 @@ class GooglePlayBilling(
 
         val observedAt = clock()
         val subscription = try {
-            play.subscription(purchaseToken)
+            client.playSubscription(config, purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
             logger.warn("Play notification for a token Google doesn't know: {}", e.message)
             if (stored != null) {
@@ -143,7 +148,7 @@ class GooglePlayBilling(
     suspend fun handleAccountDeletion(userId: String) {
         db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList().forEach { row ->
             val subscription = try {
-                play.subscription(row.purchase_token)
+                client.playSubscription(config, row.purchase_token)
             } catch (e: PlayPurchaseNotFoundException) {
                 null
             }
@@ -234,18 +239,18 @@ class GooglePlayBilling(
      */
     private suspend fun acknowledge(productId: String, purchaseToken: String) {
         try {
-            play.acknowledge(productId, purchaseToken)
+            client.acknowledgePlaySubscription(config, productId, purchaseToken)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!play.subscription(purchaseToken).acknowledged) throw e
+            if (!client.playSubscription(config, purchaseToken).acknowledged) throw e
         }
     }
 
     private suspend fun stopRenewing(productId: String, purchaseToken: String, subscription: PlaySubscription) {
         if (subscription.state !in PlaySubscriptionState.RENEWING) return
         try {
-            play.cancel(productId, purchaseToken)
+            client.cancelPlaySubscription(config, productId, purchaseToken)
         } catch (e: PlayPurchaseNotFoundException) {
             logger.info("Play subscription already gone: {}", e.message)
         }

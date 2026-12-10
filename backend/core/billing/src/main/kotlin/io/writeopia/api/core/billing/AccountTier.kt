@@ -1,6 +1,6 @@
 package io.writeopia.api.core.billing
 
-import io.writeopia.api.core.billing.googleplay.PlaySubscriptionState
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sql.WriteopiaDbBackend
 import org.slf4j.LoggerFactory
