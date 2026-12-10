@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeFully
+import io.writeopia.connection.UnloggedRequest
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import kotlin.test.Test
@@ -25,6 +26,7 @@ class GooglePlayApiGatewayTest {
 
     private val requests = mutableListOf<String>()
     private val authorizations = mutableListOf<String?>()
+    private val unlogged = mutableListOf<Boolean>()
 
     private fun gateway(
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
@@ -34,6 +36,7 @@ class GooglePlayApiGatewayTest {
             MockEngine { request ->
                 requests += "${request.method.value} ${request.url.encodedPath}"
                 authorizations += request.headers[HttpHeaders.Authorization]
+                unlogged += request.attributes.contains(UnloggedRequest)
                 handler(request)
             }
         ),
@@ -75,6 +78,8 @@ class GooglePlayApiGatewayTest {
             requests,
         )
         assertEquals(listOf<String?>("Bearer access-token"), authorizations)
+        // The url carries the purchase token: kept out of the logs of the shared client.
+        assertEquals(listOf(true), unlogged)
     }
 
     @Test
@@ -142,6 +147,7 @@ class GooglePlayApiGatewayTest {
             ),
             requests,
         )
+        assertEquals(listOf(true, true), unlogged)
     }
 
     @Test

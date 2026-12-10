@@ -1,7 +1,6 @@
 package io.writeopia.api.core.billing.googleplay
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
@@ -13,6 +12,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
+import io.writeopia.connection.UnloggedRequest
+import io.writeopia.connection.wrWebClient
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -27,10 +28,13 @@ import kotlin.time.Duration.Companion.seconds
  * its access token comes from the metadata server of Cloud Run ([accessToken]), with the
  * `androidpublisher` scope. That account must be invited in the Play Console (Users and
  * permissions) with "View financial data" and "Manage orders and subscriptions".
+ *
+ * Calls go through the client the services share ([wrWebClient]), kept out of its logs: their
+ * urls carry the purchase token, which Google asks to keep private.
  */
 class GooglePlayApiGateway(
     private val config: GooglePlayConfig,
-    private val client: HttpClient = HttpClient(CIO),
+    private val client: HttpClient = wrWebClient,
     /** The most a call may take, its whole body read; then the exchange is cancelled. */
     private val deadline: Duration = 20.seconds,
     private val accessToken: suspend () -> String = MetadataAccessToken(client)::get,
@@ -89,6 +93,7 @@ class GooglePlayApiGateway(
     }
 
     private suspend fun HttpRequestBuilder.authorized() {
+        attributes.put(UnloggedRequest, Unit)
         bearerAuth(accessToken())
     }
 

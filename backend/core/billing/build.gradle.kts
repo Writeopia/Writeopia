@@ -22,6 +22,7 @@ dependencies {
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:pubsub"))
     implementation(project(":backend:core:locale"))
+    implementation(project(":backend:core:connection"))
 
     implementation(libs.stripe.java)
     implementation(libs.ktor.server.auth.jwt)
@@ -31,10 +32,10 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.cio)
 
     testImplementation(libs.ktor.server.tests)
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.ktor.client.logging)
     testImplementation(libs.ktor.server.auth.jwt)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
