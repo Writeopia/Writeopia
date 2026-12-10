@@ -3,6 +3,7 @@ package io.writeopia.api.core.billing.googleplay
 import io.writeopia.api.core.billing.AccountTier
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sql.WriteopiaDbBackend
+import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 
 /**
@@ -13,7 +14,8 @@ import org.slf4j.LoggerFactory
  * The app sets the Writeopia user id as the purchase's obfuscated account id: a purchase only ever
  * counts for that user, whoever reports it.
  *
- * The calls block (database and Google): run them off the request thread.
+ * The database work blocks: run the calls on the IO dispatcher. No lock is held during a call to
+ * Google.
  */
 class GooglePlayBilling(
     private val db: WriteopiaDbBackend,
@@ -42,7 +44,7 @@ class GooglePlayBilling(
      * A purchase [userId] made in the app: checked with Google, acknowledged and recorded.
      * Throws when Google or the database fail; the app reports it again later.
      */
-    fun confirm(userId: String, productId: String, purchaseToken: String): ConfirmResult {
+    suspend fun confirm(userId: String, productId: String, purchaseToken: String): ConfirmResult {
         if (productId !in productIds || purchaseToken.isBlank()) return ConfirmResult.InvalidPurchase
         if (db.userEntityQueries.selectUserById(userId).executeAsOneOrNull() == null) return ConfirmResult.UnknownUser
 
@@ -73,7 +75,7 @@ class GooglePlayBilling(
      * reported (closed before it could) is linked to the user it was bought for. Throws when Google
      * or the database fail, so that Pub/Sub delivers the notification again.
      */
-    fun handleNotification(purchaseToken: String) {
+    suspend fun handleNotification(purchaseToken: String) {
         val stored = db.googlePlaySubscriptionQueries.selectByToken(purchaseToken).executeAsOneOrNull()
 
         val observedAt = clock()
@@ -113,13 +115,15 @@ class GooglePlayBilling(
      * Scheduler, so an expired subscription never grants premium for long. Answers how many were
      * read and how many failed; a failure is retried at the next run.
      */
-    fun reconcileOverdue(limit: Long = RECONCILE_BATCH): Pair<Int, Int> {
+    suspend fun reconcileOverdue(limit: Long = RECONCILE_BATCH): Pair<Int, Int> {
         val tokens = db.googlePlaySubscriptionQueries.selectOverdue(clock(), limit).executeAsList()
         var failed = 0
 
         tokens.forEach { token ->
             try {
                 handleNotification(token)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 failed++
                 logger.error("Could not read an overdue Play subscription again", e)
@@ -135,7 +139,7 @@ class GooglePlayBilling(
      * never charged again, and their rows go. Safe to run twice. Throws when Google fails, so that
      * Pub/Sub delivers the event again and the saga keeps the user meanwhile.
      */
-    fun handleAccountDeletion(userId: String) {
+    suspend fun handleAccountDeletion(userId: String) {
         db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList().forEach { row ->
             val subscription = try {
                 play.subscription(row.purchase_token)
@@ -155,7 +159,7 @@ class GooglePlayBilling(
      * and this take turns. Answers false, and stops the renewals, when the account is being
      * deleted or gone: nothing is recorded then.
      */
-    private fun record(
+    private suspend fun record(
         userId: String,
         productId: String,
         purchaseToken: String,
@@ -227,15 +231,17 @@ class GooglePlayBilling(
      * The app and a notification may acknowledge the same purchase at once: when Google refuses,
      * the purchase is read again, and an acknowledged one is fine.
      */
-    private fun acknowledge(productId: String, purchaseToken: String) {
+    private suspend fun acknowledge(productId: String, purchaseToken: String) {
         try {
             play.acknowledge(productId, purchaseToken)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (!play.subscription(purchaseToken).acknowledged) throw e
         }
     }
 
-    private fun stopRenewing(productId: String, purchaseToken: String, subscription: PlaySubscription) {
+    private suspend fun stopRenewing(productId: String, purchaseToken: String, subscription: PlaySubscription) {
         if (subscription.state !in PlaySubscriptionState.RENEWING) return
         try {
             play.cancel(productId, purchaseToken)

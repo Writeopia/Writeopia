@@ -1,18 +1,26 @@
 package io.writeopia.api.core.billing.googleplay
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.net.URI
-import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.net.http.HttpTimeoutException
-import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The Google Play Developer API over HTTP, called as the service account of the billing service:
@@ -22,30 +30,28 @@ import java.util.concurrent.TimeoutException
  */
 class GooglePlayApiGateway(
     private val config: GooglePlayConfig,
-    private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(),
+    private val client: HttpClient = HttpClient(CIO),
     /** The most a call may take, its whole body read; then the exchange is cancelled. */
-    private val deadline: Duration = Duration.ofSeconds(20),
-    private val accessToken: () -> String = MetadataAccessToken(client)::get,
+    private val deadline: Duration = 20.seconds,
+    private val accessToken: suspend () -> String = MetadataAccessToken(client)::get,
 ) : GooglePlayGateway {
 
     private val json = Json { ignoreUnknownKeys = true }
 
     private val applicationUrl: String
-        get() = "${config.apiBaseUrl}/androidpublisher/v3/applications/${encode(config.packageName)}"
+        get() = "${config.apiBaseUrl}/androidpublisher/v3/applications/${config.packageName.encodeURLPathPart()}"
 
-    override fun subscription(purchaseToken: String): PlaySubscription {
-        val response = send(
-            HttpRequest.newBuilder(URI("$applicationUrl/purchases/subscriptionsv2/tokens/${encode(purchaseToken)}")).GET()
-        )
-
-        if (isUnknownPurchase(response)) {
-            throw PlayPurchaseNotFoundException("Google Play answered ${response.statusCode()}")
-        }
-        check(response.statusCode() in 200..299) {
-            "Google Play answered ${response.statusCode()}: ${response.body().take(300)}"
+    override suspend fun subscription(purchaseToken: String): PlaySubscription {
+        val (status, body) = call {
+            client.get("$applicationUrl/purchases/subscriptionsv2/tokens/${purchaseToken.encodeURLPathPart()}") {
+                authorized()
+            }
         }
 
-        val purchase = json.decodeFromString(SubscriptionPurchaseV2.serializer(), response.body())
+        if (isUnknownPurchase(status, body)) throw PlayPurchaseNotFoundException("Google Play answered $status")
+        check(status in 200..299) { "Google Play answered $status: ${body.take(300)}" }
+
+        val purchase = json.decodeFromString(SubscriptionPurchaseV2.serializer(), body)
         return PlaySubscription(
             state = purchase.subscriptionState ?: "SUBSCRIPTION_STATE_UNSPECIFIED",
             productIds = purchase.lineItems.mapNotNull { it.productId },
@@ -58,44 +64,52 @@ class GooglePlayApiGateway(
         )
     }
 
-    override fun acknowledge(productId: String, purchaseToken: String) {
+    override suspend fun acknowledge(productId: String, purchaseToken: String) {
         post("${subscriptionUrl(productId, purchaseToken)}:acknowledge")
     }
 
-    override fun cancel(productId: String, purchaseToken: String) {
+    override suspend fun cancel(productId: String, purchaseToken: String) {
         post("${subscriptionUrl(productId, purchaseToken)}:cancel")
     }
 
     private fun subscriptionUrl(productId: String, purchaseToken: String) =
-        "$applicationUrl/purchases/subscriptions/${encode(productId)}/tokens/${encode(purchaseToken)}"
+        "$applicationUrl/purchases/subscriptions/${productId.encodeURLPathPart()}/tokens/${purchaseToken.encodeURLPathPart()}"
 
-    private fun post(url: String) {
-        val response = send(
-            HttpRequest.newBuilder(URI(url))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{}"))
-        )
-        if (response.statusCode() in setOf(404, 410)) {
-            throw PlayPurchaseNotFoundException("Google Play answered ${response.statusCode()}")
+    private suspend fun post(url: String) {
+        val (status, body) = call {
+            client.post(url) {
+                authorized()
+                contentType(ContentType.Application.Json)
+                setBody("{}")
+            }
         }
-        check(response.statusCode() in 200..299) {
-            "Google Play answered ${response.statusCode()}: ${response.body().take(300)}"
-        }
+
+        if (status == 404 || status == 410) throw PlayPurchaseNotFoundException("Google Play answered $status")
+        check(status in 200..299) { "Google Play answered $status: ${body.take(300)}" }
     }
 
-    private fun send(request: HttpRequest.Builder): HttpResponse<String> =
-        client.sendWithin(
-            request.header("Authorization", "Bearer ${accessToken()}").timeout(deadline).build(),
-            deadline,
-        )
+    private suspend fun HttpRequestBuilder.authorized() {
+        bearerAuth(accessToken())
+    }
+
+    /**
+     * Runs the request and reads its whole body within [deadline]: running out cancels the
+     * exchange, a body that stalls after the headers included. The timeout is answered as an
+     * error, never as a cancellation of the caller.
+     */
+    private suspend fun call(request: suspend () -> HttpResponse): Pair<Int, String> =
+        withTimeoutOrNull(deadline) {
+            val response = request()
+            response.status.value to response.bodyAsText()
+        } ?: throw IllegalStateException("No complete answer from Google Play within $deadline")
 
     /**
      * 404 and 410: Google doesn't know the token, or it expired too long ago to be read. A 400 only
      * for the reasons that say the same of the token: any other 400 is an error, retried.
      */
-    private fun isUnknownPurchase(response: HttpResponse<String>): Boolean = when (response.statusCode()) {
+    private fun isUnknownPurchase(status: Int, body: String): Boolean = when (status) {
         404, 410 -> true
-        400 -> runCatching { json.decodeFromString(ErrorResponse.serializer(), response.body()) }
+        400 -> runCatching { json.decodeFromString(ErrorResponse.serializer(), body) }
             .getOrNull()?.error?.errors.orEmpty()
             .any { it.reason in UNKNOWN_PURCHASE_REASONS }
         else -> false
@@ -109,8 +123,6 @@ class GooglePlayApiGateway(
 
     @Serializable
     private data class ErrorItem(val reason: String? = null)
-
-    private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
     @Serializable
     private data class SubscriptionPurchaseV2(
@@ -133,26 +145,6 @@ class GooglePlayApiGateway(
 }
 
 /**
- * Sends [request] and reads its whole body within [deadline], cancelling the exchange when it
- * runs out. `HttpRequest.timeout` alone stops waiting at the headers, not for a body that stalls.
- */
-internal fun HttpClient.sendWithin(request: HttpRequest, deadline: Duration): HttpResponse<String> {
-    val exchange = sendAsync(request, HttpResponse.BodyHandlers.ofString())
-    return try {
-        exchange.get(deadline.toMillis(), TimeUnit.MILLISECONDS)
-    } catch (e: TimeoutException) {
-        exchange.cancel(true)
-        throw HttpTimeoutException("No complete answer from ${request.uri().host} within $deadline")
-    } catch (e: InterruptedException) {
-        exchange.cancel(true)
-        Thread.currentThread().interrupt()
-        throw e
-    } catch (e: ExecutionException) {
-        throw e.cause ?: e
-    }
-}
-
-/**
  * An access token of the service account the service runs as, with the `androidpublisher` scope,
  * from the metadata server; kept until a minute before it expires.
  */
@@ -161,23 +153,24 @@ class MetadataAccessToken(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val lock = Mutex()
     private var cached: Pair<String, Long>? = null
 
-    @Synchronized
-    fun get(): String {
-        cached?.let { (token, expiresAt) -> if (now() < expiresAt) return token }
+    suspend fun get(): String = lock.withLock {
+        cached?.let { (token, expiresAt) -> if (now() < expiresAt) return@withLock token }
 
-        val request = HttpRequest.newBuilder(URI("$METADATA_TOKEN?scopes=$SCOPE"))
-            .header("Metadata-Flavor", "Google")
-            .timeout(Duration.ofSeconds(5))
-            .GET()
-            .build()
-        val response = client.sendWithin(request, Duration.ofSeconds(5))
-        check(response.statusCode() == 200) { "No access token from the metadata server: ${response.statusCode()}" }
+        val (status, body) = withTimeoutOrNull(5.seconds) {
+            val response = client.get(METADATA_TOKEN) {
+                url.parameters.append("scopes", SCOPE)
+                header("Metadata-Flavor", "Google")
+            }
+            response.status.value to response.bodyAsText()
+        } ?: throw IllegalStateException("No access token from the metadata server within 5s")
+        check(status == 200) { "No access token from the metadata server: $status" }
 
-        val token = json.decodeFromString(TokenResponse.serializer(), response.body())
+        val token = json.decodeFromString(TokenResponse.serializer(), body)
         cached = token.access_token to now() + (token.expires_in - 60).coerceAtLeast(0) * 1000
-        return token.access_token
+        token.access_token
     }
 
     @Suppress("PropertyName")

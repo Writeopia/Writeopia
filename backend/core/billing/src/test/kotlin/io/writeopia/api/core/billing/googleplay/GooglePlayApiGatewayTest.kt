@@ -1,68 +1,53 @@
 package io.writeopia.api.core.billing.googleplay
 
-import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
-import java.net.http.HttpTimeoutException
-import java.time.Duration
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.runBlocking
 import java.time.Instant
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
-/** The gateway against a local server that answers like the Google Play Developer API. */
+/** The gateway against a mock engine that answers like the Google Play Developer API. */
 class GooglePlayApiGatewayTest {
 
-    private lateinit var server: HttpServer
     private val requests = mutableListOf<String>()
     private val authorizations = mutableListOf<String?>()
-    private var status = 200
-    private var body = ""
 
-    /** Sends the headers and part of the body, then stalls. */
-    private var stallBody = false
-
-    private lateinit var gateway: GooglePlayApiGateway
-
-    @BeforeTest
-    fun setUp() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
-            requests += "${exchange.requestMethod} ${exchange.requestURI.rawPath}"
-            authorizations += exchange.requestHeaders.getFirst("Authorization")
-            val bytes = body.toByteArray()
-            if (stallBody) {
-                exchange.sendResponseHeaders(status, bytes.size.toLong())
-                exchange.responseBody.write(bytes, 0, bytes.size / 2)
-                exchange.responseBody.flush()
-                runCatching { Thread.sleep(10_000) }
-                exchange.close()
-                return@createContext
+    private fun gateway(
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ) = GooglePlayApiGateway(
+        GooglePlayConfig(apiBaseUrl = "https://play.example.com"),
+        client = HttpClient(
+            MockEngine { request ->
+                requests += "${request.method.value} ${request.url.encodedPath}"
+                authorizations += request.headers[HttpHeaders.Authorization]
+                handler(request)
             }
-            exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
-            if (bytes.isNotEmpty()) exchange.responseBody.use { it.write(bytes) }
-            exchange.close()
-        }
-        server.executor = java.util.concurrent.Executors.newCachedThreadPool()
-        server.start()
+        ),
+        deadline = 800.milliseconds,
+        accessToken = { "access-token" },
+    )
 
-        gateway = GooglePlayApiGateway(
-            GooglePlayConfig(apiBaseUrl = "http://127.0.0.1:${server.address.port}"),
-            deadline = Duration.ofMillis(800),
-            accessToken = { "access-token" },
-        )
-    }
-
-    @AfterTest
-    fun tearDown() {
-        server.stop(0)
+    private fun answering(status: HttpStatusCode, body: String) = gateway {
+        respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
     }
 
     @Test
-    fun `a subscription is read from subscriptionsv2`() {
-        body = """
+    fun `a subscription is read from subscriptionsv2`() = runBlocking<Unit> {
+        val body = """
             {"kind":"androidpublisher#subscriptionPurchaseV2","startTime":"2026-12-01T10:00:00Z",
              "regionCode":"BR","subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","latestOrderId":"GPA.1",
              "linkedPurchaseToken":"old-token","acknowledgementState":"ACKNOWLEDGEMENT_STATE_PENDING",
@@ -72,7 +57,7 @@ class GooglePlayApiGatewayTest {
              "testPurchase":{}}
         """.trimIndent()
 
-        val subscription = gateway.subscription("a/b token")
+        val subscription = answering(HttpStatusCode.OK, body).subscription("a/b token")
 
         assertEquals(
             PlaySubscription(
@@ -93,10 +78,10 @@ class GooglePlayApiGatewayTest {
     }
 
     @Test
-    fun `a purchase without account id or line items reads as such`() {
-        body = """{"subscriptionState":"SUBSCRIPTION_STATE_EXPIRED","acknowledgementState":"ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"}"""
+    fun `a purchase without account id or line items reads as such`() = runBlocking<Unit> {
+        val body = """{"subscriptionState":"SUBSCRIPTION_STATE_EXPIRED","acknowledgementState":"ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"}"""
 
-        val subscription = gateway.subscription("t")
+        val subscription = answering(HttpStatusCode.OK, body).subscription("t")
 
         assertNull(subscription.accountId)
         assertNull(subscription.expiryTimeMs)
@@ -104,42 +89,48 @@ class GooglePlayApiGatewayTest {
     }
 
     @Test
-    fun `an unknown token is told apart from Google failing`() {
-        status = 410
-        body = """{"error":{"code":410}}"""
-        assertFailsWith<PlayPurchaseNotFoundException> { gateway.subscription("t") }
-
-        status = 500
-        assertFailsWith<IllegalStateException> { gateway.subscription("t") }
+    fun `an unknown token is told apart from Google failing`() = runBlocking<Unit> {
+        assertFailsWith<PlayPurchaseNotFoundException> {
+            answering(HttpStatusCode.Gone, """{"error":{"code":410}}""").subscription("t")
+        }
+        assertFailsWith<IllegalStateException> {
+            answering(HttpStatusCode.InternalServerError, "{}").subscription("t")
+        }
     }
 
     @Test
-    fun `a 400 is an unknown token only for the reasons that say so`() {
-        status = 400
-        body = """{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalidValue","domain":"global"}]}}"""
-        assertFailsWith<PlayPurchaseNotFoundException> { gateway.subscription("t") }
+    fun `a 400 is an unknown token only for the reasons that say so`() = runBlocking<Unit> {
+        val invalid = """{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalidValue","domain":"global"}]}}"""
+        assertFailsWith<PlayPurchaseNotFoundException> { answering(HttpStatusCode.BadRequest, invalid).subscription("t") }
 
-        body = """{"error":{"code":400,"message":"Bad request","errors":[{"reason":"badRequest"}]}}"""
-        assertFailsWith<IllegalStateException> { gateway.subscription("t") }
-
-        body = "not json"
-        assertFailsWith<IllegalStateException> { gateway.subscription("t") }
+        val other = """{"error":{"code":400,"message":"Bad request","errors":[{"reason":"badRequest"}]}}"""
+        assertFailsWith<IllegalStateException> { answering(HttpStatusCode.BadRequest, other).subscription("t") }
+        assertFailsWith<IllegalStateException> { answering(HttpStatusCode.BadRequest, "not json").subscription("t") }
     }
 
     @Test
-    fun `a body that stalls after the headers is cancelled at the deadline`() {
-        body = """{"subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","lineItems":[]}"""
-        stallBody = true
+    fun `a body that stalls after the headers is cut at the deadline, as an error`() = runBlocking<Unit> {
+        val body = """{"subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","lineItems":[]}""".toByteArray()
+        val stalling = gateway {
+            val channel = ByteChannel(autoFlush = true)
+            channel.writeFully(body, 0, body.size / 2)
+            respond(
+                channel,
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.ContentLength to listOf("${body.size}")),
+            )
+        }
 
         val started = System.currentTimeMillis()
-        assertFailsWith<HttpTimeoutException> { gateway.subscription("t") }
+        // An IllegalStateException, not a CancellationException: the caller isn't cancelled.
+        assertFailsWith<IllegalStateException> { stalling.subscription("t") }
 
-        assert(System.currentTimeMillis() - started < 5_000) { "the call waited for the stalled body" }
+        assertTrue(System.currentTimeMillis() - started < 5_000, "the call waited for the stalled body")
     }
 
     @Test
-    fun `acknowledge and cancel post to the subscription of the product`() {
-        body = ""
+    fun `acknowledge and cancel post to the subscription of the product`() = runBlocking<Unit> {
+        val gateway = answering(HttpStatusCode.OK, "{}")
 
         gateway.acknowledge("premium", "t1")
         gateway.cancel("premium", "t2")

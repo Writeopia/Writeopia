@@ -30,8 +30,11 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.serialization.json)
     implementation(libs.ktor.server.cio)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.cio)
 
     testImplementation(libs.ktor.server.tests)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.ktor.server.auth.jwt)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -9,6 +9,7 @@ import io.writeopia.api.core.billing.insertTestUser
 import io.writeopia.api.core.billing.stripe.StripeEvent
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sql.WriteopiaDbBackend
+import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -38,7 +39,7 @@ class GooglePlayBillingTest {
     private fun stateOf(token: String) = db.googlePlaySubscriptionQueries.selectByToken(token).executeAsOneOrNull()?.state
 
     @Test
-    fun `a paid purchase is acknowledged and makes the user premium`() {
+    fun `a paid purchase is acknowledged and makes the user premium`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -52,7 +53,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `reporting the same purchase again changes nothing and acknowledges once`() {
+    fun `reporting the same purchase again changes nothing and acknowledges once`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -65,7 +66,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a purchase made for another account counts for nobody else`() {
+    fun `a purchase made for another account counts for nobody else`() = runBlocking<Unit> {
         val buyer = db.insertTestUser()
         val other = db.insertTestUser()
         val token = token()
@@ -78,7 +79,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a purchase without the account id counts for nobody`() {
+    fun `a purchase without the account id counts for nobody`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = null)
@@ -87,7 +88,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `an unknown token or another product is refused`() {
+    fun `an unknown token or another product is refused`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId, productId = "something_else")
@@ -99,7 +100,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `an unknown user is refused`() {
+    fun `an unknown user is refused`() = runBlocking<Unit> {
         val token = token()
         play.put(token, accountId = "nobody")
 
@@ -107,7 +108,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a pending payment is recorded but grants nothing and is not acknowledged`() {
+    fun `a pending payment is recorded but grants nothing and is not acknowledged`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId, state = PlaySubscriptionState.PENDING)
@@ -124,7 +125,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `when Google can't acknowledge, nothing is granted and the error goes up`() {
+    fun `when Google can't acknowledge, nothing is granted and the error goes up`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -136,7 +137,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `an acknowledgement refused because a notification acknowledged first is fine`() {
+    fun `an acknowledgement refused because a notification acknowledged first is fine`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -147,7 +148,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a notification links a purchase the app never reported`() {
+    fun `a notification links a purchase the app never reported`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -159,7 +160,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a notification for an account that is no user changes nothing`() {
+    fun `a notification for an account that is no user changes nothing`() = runBlocking<Unit> {
         val token = token()
         play.put(token, accountId = "nobody")
 
@@ -170,7 +171,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a cancelled subscription keeps premium until it expires`() {
+    fun `a cancelled subscription keeps premium until it expires`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -186,7 +187,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a payment on hold takes premium away until it is paid`() {
+    fun `a payment on hold takes premium away until it is paid`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -202,7 +203,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a token Google forgot ends the subscription`() {
+    fun `a token Google forgot ends the subscription`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -216,7 +217,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a resubscription replaces the purchase it links to`() {
+    fun `a resubscription replaces the purchase it links to`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val old = token()
         val new = token()
@@ -231,7 +232,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a premium given by hand stays when the Play subscription ends`() {
+    fun `a premium given by hand stays when the Play subscription ends`() = runBlocking<Unit> {
         val userId = db.insertTestUser(accountType = "PREMIUM")
         val token = token()
         play.put(token, accountId = userId)
@@ -244,7 +245,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `the end of the Stripe subscription keeps a user who pays on Play premium, and the other way`() {
+    fun `the end of the Stripe subscription keeps a user who pays on Play premium, and the other way`() = runBlocking<Unit> {
         val stripe = FakeStripeGateway()
         val stripeBilling = BillingService(db, stripe)
         val userId = db.insertTestUser()
@@ -266,7 +267,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `the end of the Play subscription keeps a user who pays with Stripe premium`() {
+    fun `the end of the Play subscription keeps a user who pays with Stripe premium`() = runBlocking<Unit> {
         val stripe = FakeStripeGateway()
         val stripeBilling = BillingService(db, stripe)
         val userId = db.insertTestUser()
@@ -288,7 +289,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `deleting the account stops the renewals and removes the rows`() {
+    fun `deleting the account stops the renewals and removes the rows`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val renewing = token()
         val cancelled = token()
@@ -306,7 +307,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a failed cancellation keeps the rows, for the retry`() {
+    fun `a failed cancellation keeps the rows, for the retry`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -318,7 +319,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a purchase made during the account deletion is cancelled, not recorded`() {
+    fun `a purchase made during the account deletion is cancelled, not recorded`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         db.userEntityQueries.setStatusPendingDeletion(userId)
         val token = token()
@@ -330,7 +331,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a purchase Google no longer knows doesn't hold the account deletion`() {
+    fun `a purchase Google no longer knows doesn't hold the account deletion`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
@@ -344,7 +345,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a notification during the account deletion records nothing and stops the renewals`() {
+    fun `a notification during the account deletion records nothing and stops the renewals`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         db.userEntityQueries.setStatusPendingDeletion(userId)
         val token = token()
@@ -357,7 +358,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a cancelled purchase with time left is acknowledged, a pending one isn't`() {
+    fun `a cancelled purchase with time left is acknowledged, a pending one isn't`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val cancelled = token()
         val pending = token()
@@ -372,7 +373,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a read that started earlier never overwrites a later one`() {
+    fun `a read that started earlier never overwrites a later one`() = runBlocking<Unit> {
         var now = 1_000L
         val service = GooglePlayBilling(db, play, clock = { now })
         val userId = db.insertTestUser()
@@ -395,7 +396,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a later read applied after an earlier one wins`() {
+    fun `a later read applied after an earlier one wins`() = runBlocking<Unit> {
         var now = 1_000L
         val service = GooglePlayBilling(db, play, clock = { now })
         val userId = db.insertTestUser()
@@ -412,7 +413,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `a late read of a replaced purchase leaves it replaced`() {
+    fun `a late read of a replaced purchase leaves it replaced`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val old = token()
         val new = token()
@@ -428,7 +429,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `the reconciliation reads again the subscriptions whose period is over`() {
+    fun `the reconciliation reads again the subscriptions whose period is over`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId, state = PlaySubscriptionState.CANCELED, expiryTimeMs = System.currentTimeMillis() + 1_000)
@@ -447,7 +448,7 @@ class GooglePlayBillingTest {
     }
 
     @Test
-    fun `the reconciliation counts what Google couldn't answer`() {
+    fun `the reconciliation counts what Google couldn't answer`() = runBlocking<Unit> {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId, expiryTimeMs = System.currentTimeMillis() + 1_000)
