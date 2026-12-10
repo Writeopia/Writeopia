@@ -23,13 +23,13 @@ class GooglePlayBillingServiceTest {
 
     private lateinit var db: WriteopiaDbBackend
     private lateinit var play: FakeGooglePlay
-    private lateinit var service: GooglePlayBillingService
+    private lateinit var context: GooglePlayContext
 
     @BeforeTest
     fun setUp() {
         db = configureTestPersistence()
         play = FakeGooglePlay()
-        service = GooglePlayBillingService(db, client = play.client)
+        context = GooglePlayContext(db, client = play.client)
     }
 
     private fun stripeCustomer(userId: String): String =
@@ -45,7 +45,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = userId)
 
-        val result = service.confirm(userId, "premium", token)
+        val result = GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         assertEquals(GooglePlayBillingService.ConfirmResult.Confirmed(Tier.PREMIUM), result)
         assertEquals(listOf(token), play.acknowledged)
@@ -59,8 +59,8 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = userId)
 
-        service.confirm(userId, "premium", token)
-        val again = service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
+        val again = GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         assertEquals(GooglePlayBillingService.ConfirmResult.Confirmed(Tier.PREMIUM), again)
         assertEquals(listOf(token), play.acknowledged)
@@ -73,7 +73,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = buyer)
 
-        assertEquals(GooglePlayBillingService.ConfirmResult.OwnedElsewhere, service.confirm(other, "premium", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.OwnedElsewhere, GooglePlayBillingService.confirm(context, other, "premium", token))
         assertEquals("FREE", db.accountTypeOf(other))
         assertNull(stateOf(token))
         assertTrue(play.acknowledged.isEmpty())
@@ -85,7 +85,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = null)
 
-        assertEquals(GooglePlayBillingService.ConfirmResult.OwnedElsewhere, service.confirm(userId, "premium", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.OwnedElsewhere, GooglePlayBillingService.confirm(context, userId, "premium", token))
     }
 
     @Test
@@ -94,9 +94,9 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = userId, productId = "something_else")
 
-        assertEquals(GooglePlayBillingService.ConfirmResult.InvalidPurchase, service.confirm(userId, "premium", "nope"))
-        assertEquals(GooglePlayBillingService.ConfirmResult.InvalidPurchase, service.confirm(userId, "premium", token))
-        assertEquals(GooglePlayBillingService.ConfirmResult.InvalidPurchase, service.confirm(userId, "something_else", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.InvalidPurchase, GooglePlayBillingService.confirm(context, userId, "premium", "nope"))
+        assertEquals(GooglePlayBillingService.ConfirmResult.InvalidPurchase, GooglePlayBillingService.confirm(context, userId, "premium", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.InvalidPurchase, GooglePlayBillingService.confirm(context, userId, "something_else", token))
         assertEquals("FREE", db.accountTypeOf(userId))
     }
 
@@ -105,7 +105,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = "nobody")
 
-        assertEquals(GooglePlayBillingService.ConfirmResult.UnknownUser, service.confirm("nobody", "premium", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.UnknownUser, GooglePlayBillingService.confirm(context, "nobody", "premium", token))
     }
 
     @Test
@@ -114,12 +114,12 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = userId, state = PlaySubscriptionState.PENDING)
 
-        assertEquals(GooglePlayBillingService.ConfirmResult.Confirmed(Tier.FREE), service.confirm(userId, "premium", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.Confirmed(Tier.FREE), GooglePlayBillingService.confirm(context, userId, "premium", token))
         assertTrue(play.acknowledged.isEmpty())
 
         // The payment goes through: Google notifies.
         play.put(token, accountId = userId)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
 
         assertEquals("PREMIUM", db.accountTypeOf(userId))
         assertEquals(listOf(token), play.acknowledged)
@@ -132,7 +132,7 @@ class GooglePlayBillingServiceTest {
         play.put(token, accountId = userId)
         play.failAcknowledge = true
 
-        assertFailsWith<IllegalStateException> { service.confirm(userId, "premium", token) }
+        assertFailsWith<IllegalStateException> { GooglePlayBillingService.confirm(context, userId, "premium", token) }
         assertEquals("FREE", db.accountTypeOf(userId))
         assertNull(stateOf(token))
     }
@@ -145,7 +145,7 @@ class GooglePlayBillingServiceTest {
         play.failAcknowledge = true
         play.onAcknowledge = { play.put(it, accountId = userId, acknowledged = true) }
 
-        assertEquals(GooglePlayBillingService.ConfirmResult.Confirmed(Tier.PREMIUM), service.confirm(userId, "premium", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.Confirmed(Tier.PREMIUM), GooglePlayBillingService.confirm(context, userId, "premium", token))
     }
 
     @Test
@@ -154,7 +154,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = userId)
 
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
 
         assertEquals("PREMIUM", db.accountTypeOf(userId))
         assertEquals(listOf(token), play.acknowledged)
@@ -165,7 +165,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = "nobody")
 
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
 
         assertNull(stateOf(token))
         assertTrue(play.acknowledged.isEmpty())
@@ -176,14 +176,14 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         play.put(token, accountId = userId, state = PlaySubscriptionState.CANCELED, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
         assertEquals("PREMIUM", db.accountTypeOf(userId))
 
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, expiryTimeMs = System.currentTimeMillis() - DAY, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
         assertEquals("FREE", db.accountTypeOf(userId))
     }
 
@@ -192,14 +192,14 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         play.put(token, accountId = userId, state = PlaySubscriptionState.ON_HOLD, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
         assertEquals("FREE", db.accountTypeOf(userId))
 
         play.put(token, accountId = userId, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
         assertEquals("PREMIUM", db.accountTypeOf(userId))
     }
 
@@ -208,10 +208,10 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         play.subscriptions.remove(token)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
 
         assertEquals("FREE", db.accountTypeOf(userId))
         assertEquals(PlaySubscriptionState.EXPIRED, stateOf(token))
@@ -223,10 +223,10 @@ class GooglePlayBillingServiceTest {
         val old = token()
         val new = token()
         play.put(old, accountId = userId)
-        service.confirm(userId, "premium", old)
+        GooglePlayBillingService.confirm(context, userId, "premium", old)
 
         play.put(new, accountId = userId, linkedPurchaseToken = old)
-        service.confirm(userId, "premium", new)
+        GooglePlayBillingService.confirm(context, userId, "premium", new)
 
         assertEquals(PlaySubscriptionState.REPLACED, stateOf(old))
         assertEquals("PREMIUM", db.accountTypeOf(userId))
@@ -237,10 +237,10 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser(accountType = "PREMIUM")
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
 
         assertEquals("PREMIUM", db.accountTypeOf(userId))
     }
@@ -256,14 +256,14 @@ class GooglePlayBillingServiceTest {
         stripeBilling.handle(StripeEvent(id = "evt_1-$userId", type = "customer.subscription.created", subscriptionId = "sub_1", customerId = customerId, clientReferenceId = null))
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         stripe.putSubscription("sub_1", customerId, "canceled")
         stripeBilling.handle(StripeEvent(id = "evt_2-$userId", type = "customer.subscription.deleted", subscriptionId = "sub_1", customerId = customerId, clientReferenceId = null))
         assertEquals("PREMIUM", db.accountTypeOf(userId))
 
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
         assertEquals("FREE", db.accountTypeOf(userId))
     }
 
@@ -274,14 +274,14 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         val customerId = stripeCustomer(userId)
         stripe.putSubscription("sub_1", customerId, "active")
         stripeBilling.handle(StripeEvent(id = "evt_1-$userId", type = "customer.subscription.created", subscriptionId = "sub_1", customerId = customerId, clientReferenceId = null))
 
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
         assertEquals("PREMIUM", db.accountTypeOf(userId))
 
         stripe.putSubscription("sub_1", customerId, "canceled")
@@ -296,12 +296,12 @@ class GooglePlayBillingServiceTest {
         val cancelled = token()
         val forgotten = token()
         listOf(renewing, cancelled, forgotten).forEach { play.put(it, accountId = userId) }
-        listOf(renewing, cancelled, forgotten).forEach { service.confirm(userId, "premium", it) }
+        listOf(renewing, cancelled, forgotten).forEach { GooglePlayBillingService.confirm(context, userId, "premium", it) }
         play.put(cancelled, accountId = userId, state = PlaySubscriptionState.CANCELED, acknowledged = true)
         play.subscriptions.remove(forgotten)
 
-        service.handleAccountDeletion(userId)
-        service.handleAccountDeletion(userId)
+        GooglePlayBillingService.handleAccountDeletion(context, userId)
+        GooglePlayBillingService.handleAccountDeletion(context, userId)
 
         assertEquals(listOf(renewing), play.cancelled)
         assertTrue(db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList().isEmpty())
@@ -312,10 +312,10 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
         play.failCancel = true
 
-        assertFailsWith<IllegalStateException> { service.handleAccountDeletion(userId) }
+        assertFailsWith<IllegalStateException> { GooglePlayBillingService.handleAccountDeletion(context, userId) }
         assertEquals(PlaySubscriptionState.ACTIVE, stateOf(token))
     }
 
@@ -326,7 +326,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = userId)
 
-        assertEquals(GooglePlayBillingService.ConfirmResult.UnknownUser, service.confirm(userId, "premium", token))
+        assertEquals(GooglePlayBillingService.ConfirmResult.UnknownUser, GooglePlayBillingService.confirm(context, userId, "premium", token))
         assertEquals(listOf(token), play.cancelled)
         assertNull(stateOf(token))
     }
@@ -336,10 +336,10 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
         play.cancelNotFound = true
 
-        service.handleAccountDeletion(userId)
+        GooglePlayBillingService.handleAccountDeletion(context, userId)
 
         assertTrue(play.cancelled.isEmpty())
         assertTrue(db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList().isEmpty())
@@ -352,7 +352,7 @@ class GooglePlayBillingServiceTest {
         val token = token()
         play.put(token, accountId = userId)
 
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
 
         assertEquals(listOf(token), play.cancelled)
         assertNull(stateOf(token))
@@ -366,8 +366,8 @@ class GooglePlayBillingServiceTest {
         play.put(cancelled, accountId = userId, state = PlaySubscriptionState.CANCELED)
         play.put(pending, accountId = userId, state = PlaySubscriptionState.PENDING)
 
-        service.confirm(userId, "premium", cancelled)
-        service.confirm(userId, "premium", pending)
+        GooglePlayBillingService.confirm(context, userId, "premium", cancelled)
+        GooglePlayBillingService.confirm(context, userId, "premium", pending)
 
         assertEquals(listOf(cancelled), play.acknowledged)
         assertEquals("PREMIUM", db.accountTypeOf(userId))
@@ -376,11 +376,12 @@ class GooglePlayBillingServiceTest {
     @Test
     fun `a read that started earlier never overwrites a later one`() = runBlocking<Unit> {
         var now = 1_000L
-        val service = GooglePlayBillingService(db, client = play.client, clock = { now })
+        // This test's clock.
+        val context = GooglePlayContext(db, client = play.client, clock = { now })
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         // The app's read gets ACTIVE; before it is applied, the subscription expires and the
         // notification's read (started later) is applied first.
@@ -388,9 +389,9 @@ class GooglePlayBillingServiceTest {
         play.afterRead = {
             now = 3_000L
             play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
-            service.handleNotification(token)
+            GooglePlayBillingService.handleNotification(context, token)
         }
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         assertEquals(PlaySubscriptionState.EXPIRED, stateOf(token))
         assertEquals("FREE", db.accountTypeOf(userId))
@@ -399,15 +400,16 @@ class GooglePlayBillingServiceTest {
     @Test
     fun `a later read applied after an earlier one wins`() = runBlocking<Unit> {
         var now = 1_000L
-        val service = GooglePlayBillingService(db, client = play.client, clock = { now })
+        // This test's clock.
+        val context = GooglePlayContext(db, client = play.client, clock = { now })
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
 
         now = 2_000L
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
-        service.handleNotification(token)
+        GooglePlayBillingService.handleNotification(context, token)
 
         assertEquals(PlaySubscriptionState.EXPIRED, stateOf(token))
         assertEquals("FREE", db.accountTypeOf(userId))
@@ -419,12 +421,12 @@ class GooglePlayBillingServiceTest {
         val old = token()
         val new = token()
         play.put(old, accountId = userId)
-        service.confirm(userId, "premium", old)
+        GooglePlayBillingService.confirm(context, userId, "premium", old)
         play.put(new, accountId = userId, linkedPurchaseToken = old)
-        service.confirm(userId, "premium", new)
+        GooglePlayBillingService.confirm(context, userId, "premium", new)
 
         play.put(old, accountId = userId, state = PlaySubscriptionState.CANCELED, acknowledged = true)
-        service.handleNotification(old)
+        GooglePlayBillingService.handleNotification(context, old)
 
         assertEquals(PlaySubscriptionState.REPLACED, stateOf(old))
     }
@@ -434,13 +436,13 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId, state = PlaySubscriptionState.CANCELED, expiryTimeMs = System.currentTimeMillis() + 1_000)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
         assertEquals("PREMIUM", db.accountTypeOf(userId))
 
         // The period ended and the expiry notification never came.
-        val later = GooglePlayBillingService(db, client = play.client, clock = { System.currentTimeMillis() + DAY })
+        val later = GooglePlayContext(db, client = play.client, clock = { System.currentTimeMillis() + DAY })
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
-        val (read, failed) = later.reconcileOverdue(limit = 10_000)
+        val (read, failed) = GooglePlayBillingService.reconcileOverdue(later, limit = 10_000)
 
         assertTrue(read >= 1)
         assertEquals(0, failed)
@@ -453,11 +455,11 @@ class GooglePlayBillingServiceTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId, expiryTimeMs = System.currentTimeMillis() + 1_000)
-        service.confirm(userId, "premium", token)
+        GooglePlayBillingService.confirm(context, userId, "premium", token)
         play.failSubscription = true
 
-        val (_, failed) = GooglePlayBillingService(db, client = play.client, clock = { System.currentTimeMillis() + DAY })
-            .reconcileOverdue(limit = 10_000)
+        val later = GooglePlayContext(db, client = play.client, clock = { System.currentTimeMillis() + DAY })
+        val (_, failed) = GooglePlayBillingService.reconcileOverdue(later, limit = 10_000)
 
         assertTrue(failed >= 1)
         assertEquals("PREMIUM", db.accountTypeOf(userId))

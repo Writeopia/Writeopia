@@ -54,8 +54,7 @@ class GooglePlayRoutingTest {
         billing = Billing(
             service = BillingService(db, stripe),
             webhook = StripeWebhook("whsec_play"),
-            googlePlay = GooglePlayBillingService(db, client = play.client),
-            googlePlayPackageName = "io.writeopia",
+            googlePlay = GooglePlayContext(db, client = play.client),
         ) { cancelledReported += it }
     }
 

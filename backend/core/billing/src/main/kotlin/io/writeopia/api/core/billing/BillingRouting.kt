@@ -13,6 +13,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.billing.googleplay.GooglePlayBillingService
+import io.writeopia.api.core.billing.googleplay.GooglePlayContext
 import io.writeopia.api.core.billing.googleplay.dto.PlayDeveloperNotification
 import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
@@ -49,9 +50,7 @@ private val json = Json { ignoreUnknownKeys = true }
 class Billing(
     val service: BillingService,
     val webhook: StripeWebhook,
-    val googlePlay: GooglePlayBillingService? = null,
-    /** The application id of the Android app: notifications about other apps are ignored. */
-    val googlePlayPackageName: String? = null,
+    val googlePlay: GooglePlayContext? = null,
     val subscriptionCancelled: suspend (userId: String) -> Unit,
 )
 
@@ -169,7 +168,7 @@ fun Routing.billingRoute(
         }
 
         val result = try {
-            withContext(io) { googlePlay.confirm(userId, request.productId, request.purchaseToken) }
+            withContext(io) { GooglePlayBillingService.confirm(googlePlay, userId, request.productId, request.purchaseToken) }
         } catch (e: Exception) {
             // The app reports the purchase again later; Google refunds it only after three days.
             logger.error("Could not confirm the Google Play purchase of user {}", userId, e)
@@ -201,7 +200,7 @@ fun Routing.billingRoute(
     post("/api/billing/internal/reconciliation/google-play") {
         val googlePlay = billing?.googlePlay ?: return@post notConfigured()
 
-        val (read, failed) = withContext(io) { googlePlay.reconcileOverdue() }
+        val (read, failed) = withContext(io) { GooglePlayBillingService.reconcileOverdue(googlePlay) }
         // Failures are read again at the next run; 500 makes them show in Cloud Scheduler.
         call.respond(
             if (failed == 0) HttpStatusCode.OK else HttpStatusCode.InternalServerError,
@@ -262,7 +261,7 @@ private suspend fun RoutingContext.handleAccountDeletionRequested(billing: Billi
     try {
         withContext(io) {
             billing.service.handleAccountDeletion(payload.userId)
-            billing.googlePlay?.handleAccountDeletion(payload.userId)
+            billing.googlePlay?.let { GooglePlayBillingService.handleAccountDeletion(it, payload.userId) }
         }
         // Only after Stripe and Google Play confirmed: a failure here is retried, and cancelling
         // again is harmless.
@@ -290,13 +289,14 @@ private suspend fun RoutingContext.handleGooglePlayNotification(billing: Billing
     when {
         notification.testNotification != null -> logger.info("Google Play test notification received")
 
-        billing.googlePlayPackageName != null && notification.packageName != billing.googlePlayPackageName ->
+        // The application id of the Android app: notifications about other apps are ignored.
+        notification.packageName != googlePlay.config.packageName ->
             logger.warn("Google Play notification for another app: {}", notification.packageName)
 
         token == null -> logger.info("Google Play notification without a subscription: ignored")
 
         else -> try {
-            withContext(io) { googlePlay.handleNotification(token) }
+            withContext(io) { GooglePlayBillingService.handleNotification(googlePlay, token) }
         } catch (e: Exception) {
             logger.error("Google Play notification failed", e)
             call.respond(HttpStatusCode.InternalServerError, "Could not handle the notification")
