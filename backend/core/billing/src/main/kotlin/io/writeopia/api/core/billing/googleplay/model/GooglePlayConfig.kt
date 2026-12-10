@@ -1,4 +1,4 @@
-package io.writeopia.api.core.billing.googleplay
+package io.writeopia.api.core.billing.googleplay.model
 
 /**
  * Where billing finds the app on Google Play. Nothing here is secret: the calls are made as the

@@ -9,7 +9,7 @@ import io.writeopia.api.core.billing.BillingConfig
 import io.writeopia.api.core.billing.BillingService
 import io.writeopia.api.core.billing.googleplay.GooglePlayApiGateway
 import io.writeopia.api.core.billing.googleplay.GooglePlayBilling
-import io.writeopia.api.core.billing.googleplay.GooglePlayConfig
+import io.writeopia.api.core.billing.googleplay.model.GooglePlayConfig
 import io.writeopia.api.core.billing.stripe.StripeApiGateway
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.api.core.server.configureSerialization

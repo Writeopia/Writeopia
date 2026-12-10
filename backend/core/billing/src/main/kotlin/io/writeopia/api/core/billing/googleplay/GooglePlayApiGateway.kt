@@ -12,12 +12,14 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
+import io.writeopia.api.core.billing.googleplay.dto.GoogleApiErrorResponse
+import io.writeopia.api.core.billing.googleplay.dto.SubscriptionPurchaseV2
+import io.writeopia.api.core.billing.googleplay.model.GooglePlayConfig
 import io.writeopia.connection.UnloggedRequest
 import io.writeopia.connection.wrWebClient
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
 import kotlin.time.Duration
@@ -114,77 +116,13 @@ class GooglePlayApiGateway(
      */
     private fun isUnknownPurchase(status: Int, body: String): Boolean = when (status) {
         404, 410 -> true
-        400 -> runCatching { json.decodeFromString(ErrorResponse.serializer(), body) }
+        400 -> runCatching { json.decodeFromString(GoogleApiErrorResponse.serializer(), body) }
             .getOrNull()?.error?.errors.orEmpty()
             .any { it.reason in UNKNOWN_PURCHASE_REASONS }
         else -> false
     }
 
-    @Serializable
-    private data class ErrorResponse(val error: ErrorBody? = null)
-
-    @Serializable
-    private data class ErrorBody(val errors: List<ErrorItem> = emptyList())
-
-    @Serializable
-    private data class ErrorItem(val reason: String? = null)
-
-    @Serializable
-    private data class SubscriptionPurchaseV2(
-        val subscriptionState: String? = null,
-        val acknowledgementState: String? = null,
-        val linkedPurchaseToken: String? = null,
-        val externalAccountIdentifiers: ExternalAccountIdentifiers? = null,
-        val lineItems: List<LineItem> = emptyList(),
-    )
-
-    @Serializable
-    private data class ExternalAccountIdentifiers(val obfuscatedExternalAccountId: String? = null)
-
-    @Serializable
-    private data class LineItem(val productId: String? = null, val expiryTime: String? = null)
-
     private companion object {
         val UNKNOWN_PURCHASE_REASONS = setOf("subscriptionExpired", "productNotOwnedByUser", "invalidValue")
-    }
-}
-
-/**
- * An access token of the service account the service runs as, with the `androidpublisher` scope,
- * from the metadata server; kept until a minute before it expires.
- */
-class MetadataAccessToken(
-    private val client: HttpClient,
-    private val now: () -> Long = System::currentTimeMillis,
-) {
-    private val json = Json { ignoreUnknownKeys = true }
-    private val lock = Mutex()
-    private var cached: Pair<String, Long>? = null
-
-    suspend fun get(): String = lock.withLock {
-        cached?.let { (token, expiresAt) -> if (now() < expiresAt) return@withLock token }
-
-        val (status, body) = withTimeoutOrNull(5.seconds) {
-            val response = client.get(METADATA_TOKEN) {
-                url.parameters.append("scopes", SCOPE)
-                header("Metadata-Flavor", "Google")
-            }
-            response.status.value to response.bodyAsText()
-        } ?: throw IllegalStateException("No access token from the metadata server within 5s")
-        check(status == 200) { "No access token from the metadata server: $status" }
-
-        val token = json.decodeFromString(TokenResponse.serializer(), body)
-        cached = token.access_token to now() + (token.expires_in - 60).coerceAtLeast(0) * 1000
-        token.access_token
-    }
-
-    @Suppress("PropertyName")
-    @Serializable
-    private data class TokenResponse(val access_token: String, val expires_in: Long)
-
-    private companion object {
-        const val METADATA_TOKEN =
-            "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
-        const val SCOPE = "https://www.googleapis.com/auth/androidpublisher"
     }
 }

@@ -13,7 +13,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.billing.googleplay.GooglePlayBilling
-import io.writeopia.api.core.billing.googleplay.PlayDeveloperNotification
+import io.writeopia.api.core.billing.googleplay.dto.PlayDeveloperNotification
 import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.api.core.locale.LanguageTag

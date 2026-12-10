@@ -1,4 +1,4 @@
-package io.writeopia.api.core.billing.googleplay
+package io.writeopia.api.core.billing.googleplay.dto
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
