@@ -12,7 +12,7 @@ import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
-import io.writeopia.api.core.billing.googleplay.GooglePlayBilling
+import io.writeopia.api.core.billing.googleplay.GooglePlayBillingService
 import io.writeopia.api.core.billing.googleplay.dto.PlayDeveloperNotification
 import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
@@ -49,7 +49,7 @@ private val json = Json { ignoreUnknownKeys = true }
 class Billing(
     val service: BillingService,
     val webhook: StripeWebhook,
-    val googlePlay: GooglePlayBilling? = null,
+    val googlePlay: GooglePlayBillingService? = null,
     /** The application id of the Android app: notifications about other apps are ignored. */
     val googlePlayPackageName: String? = null,
     val subscriptionCancelled: suspend (userId: String) -> Unit,
@@ -178,18 +178,18 @@ fun Routing.billingRoute(
         }
 
         when (result) {
-            is GooglePlayBilling.ConfirmResult.Confirmed -> call.respond(
+            is GooglePlayBillingService.ConfirmResult.Confirmed -> call.respond(
                 HttpStatusCode.OK,
                 SubscriptionResponse(premium = result.tier == Tier.PREMIUM, tier = result.tier.tierName()),
             )
 
-            GooglePlayBilling.ConfirmResult.OwnedElsewhere ->
+            GooglePlayBillingService.ConfirmResult.OwnedElsewhere ->
                 call.respond(HttpStatusCode.Conflict, "The purchase belongs to another account")
 
-            GooglePlayBilling.ConfirmResult.InvalidPurchase ->
+            GooglePlayBillingService.ConfirmResult.InvalidPurchase ->
                 call.respond(HttpStatusCode.BadRequest, "Not a purchase of the subscription")
 
-            GooglePlayBilling.ConfirmResult.UnknownUser ->
+            GooglePlayBillingService.ConfirmResult.UnknownUser ->
                 call.respond(HttpStatusCode.NotFound, "User not found")
         }
     }

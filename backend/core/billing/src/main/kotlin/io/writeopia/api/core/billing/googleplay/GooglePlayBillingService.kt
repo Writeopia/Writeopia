@@ -22,13 +22,13 @@ import org.slf4j.LoggerFactory
  * The database work blocks: run the calls on the IO dispatcher. No lock is held during a call to
  * Google.
  */
-class GooglePlayBilling(
+class GooglePlayBillingService(
     private val db: WriteopiaDbBackend,
     private val config: GooglePlayConfig = GooglePlayConfig(),
     private val client: HttpClient = wrWebClient,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val logger = LoggerFactory.getLogger(GooglePlayBilling::class.java)
+    private val logger = LoggerFactory.getLogger(GooglePlayBillingService::class.java)
     private val tiers = AccountTier(db, clock)
     private val productIds = config.productIds
 
