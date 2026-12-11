@@ -17,6 +17,7 @@ import io.writeopia.api.documents.documents.repository.deleteDocumentById
 import io.writeopia.api.geteway.module
 import io.writeopia.app.dto.PaginatedUserSearchResponse
 import io.writeopia.app.dto.PaginatedWorkspaceUsersResponse
+import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.app.dto.WorkspaceUserApi
 import io.writeopia.app.requests.AddUserToWorkspaceRequest
 import io.writeopia.databse.configurePersistence
@@ -816,8 +817,105 @@ class WorkspacesTest {
         assertEquals(1, paginatedResult.page)
         assertEquals(100, paginatedResult.pageSize)
 
+        // 5. Search without page/pageSize answers the default page (1) and page size (5)
+        val defaultSearch = client.get("/api/workspace/${workspace.id}/users/search?username=bounds") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, defaultSearch.status)
+        val defaultSearchResult = defaultSearch.body<PaginatedUserSearchResponse>()
+        assertEquals(1, defaultSearchResult.page)
+        assertEquals(5, defaultSearchResult.pageSize)
+
         // Clean up
         db.deleteUserByEmail(email)
+    }
+
+    @Test
+    fun `it should paginate the user search when page and pageSize are given`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val suffix = Random.nextInt(100000)
+        val ownerEmail = "page_owner_$suffix@gmail.com"
+        val ownerUsername = "page_owner_$suffix"
+
+        val regResponse = client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Page Search Workspace",
+                    name = "Page Owner",
+                    email = ownerEmail,
+                    username = ownerUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        assertEquals(HttpStatusCode.Created, regResponse.status)
+        db.enableUserByEmail(ownerEmail)
+
+        val candidateEmails = mutableListOf<String>()
+        repeat(2) { index ->
+            val email = "page_cand_${suffix}_$index@gmail.com"
+            val username = "page_cand_${suffix}_$index"
+            val candidateResponse = client.post("/api/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    db.verifiedRegisterRequest(
+                        workspaceName = "Candidate Workspace $index",
+                        name = "Page Candidate $index",
+                        email = email,
+                        username = username,
+                        password = "testpassword123&",
+                    )
+                )
+            }
+            assertEquals(HttpStatusCode.Created, candidateResponse.status)
+            db.enableUserByEmail(email)
+            candidateEmails.add(email)
+        }
+
+        val workspace = client.get("/api/workspace/user/email/$ownerEmail") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // Page 1 of 1-sized pages: one user and a next page.
+        val firstPage = client.get(
+            "/api/workspace/${workspace.id}/users/search?username=page_cand_${suffix}&page=1&pageSize=1"
+        ) {
+            contentType(ContentType.Application.Json)
+        }.body<PaginatedUserSearchResponse>()
+        assertEquals(1, firstPage.users.size)
+        assertEquals(1, firstPage.page)
+        assertEquals(1, firstPage.pageSize)
+        assertTrue(firstPage.hasNextPage)
+
+        // Page 2: the other user and no next page.
+        val secondPage = client.get(
+            "/api/workspace/${workspace.id}/users/search?username=page_cand_${suffix}&page=2&pageSize=1"
+        ) {
+            contentType(ContentType.Application.Json)
+        }.body<PaginatedUserSearchResponse>()
+        assertEquals(1, secondPage.users.size)
+        assertEquals(2, secondPage.page)
+        assertTrue(!secondPage.hasNextPage)
+        assertTrue(firstPage.users.single().username != secondPage.users.single().username)
+
+        // Without page/pageSize the default page (size 5) holds both candidates.
+        val defaultSearch = client.get("/api/workspace/${workspace.id}/users/search?username=page_cand_${suffix}") {
+            contentType(ContentType.Application.Json)
+        }.body<PaginatedUserSearchResponse>()
+        assertEquals(2, defaultSearch.users.size)
+        assertEquals(1, defaultSearch.page)
+        assertEquals(5, defaultSearch.pageSize)
+        assertTrue(!defaultSearch.hasNextPage)
+
+        // Clean up
+        db.deleteUserByEmail(ownerEmail)
+        candidateEmails.forEach { db.deleteUserByEmail(it) }
     }
 
     @Test
@@ -924,5 +1022,177 @@ class WorkspacesTest {
         db.deleteUserByEmail(activeEmail)
         db.deleteUserByEmail(activeEmail2)
         db.deleteUserByEmail(unconfirmedEmail)
+    }
+
+    @Test
+    fun `autocomplete should search members in workspace and allow non-admin members`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val ownerEmail = "ac_owner_${Random.nextInt(100000)}@gmail.com"
+        val ownerUsername = "ac_owner_${Random.nextInt(100000)}"
+        val memberEmail = "ac_member_${Random.nextInt(100000)}@gmail.com"
+        val memberUsername = "ac_member_${Random.nextInt(100000)}"
+        val outsiderEmail = "ac_outsider_${Random.nextInt(100000)}@gmail.com"
+        val outsiderUsername = "ac_outsider_${Random.nextInt(100000)}"
+        val workspaceName = "ac_test_workspace"
+
+        // Register owner
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = workspaceName,
+                    name = "Owner User",
+                    email = ownerEmail,
+                    username = ownerUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(ownerEmail)
+
+        val workspace = client.get("/api/workspace/user/email/$ownerEmail") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // Register member
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "another_ws",
+                    name = "Member User",
+                    email = memberEmail,
+                    username = memberUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(memberEmail)
+
+        // Register outsider (not added to workspace)
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "outsider_ws",
+                    name = "Outsider User",
+                    email = outsiderEmail,
+                    username = outsiderUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(outsiderEmail)
+
+        // Add member to workspace as EDITOR
+        val addMemberResponse = client.post("/api/workspace/user") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                AddUserToWorkspaceRequest(
+                    username = memberUsername,
+                    workspaceId = workspace.id,
+                    role = "EDITOR"
+                )
+            )
+        }
+        assertTrue(addMemberResponse.status.isSuccess())
+
+        // Autocomplete search should return member and owner, but NOT outsider
+        val autocompleteResponse = client.get("/api/workspace/${workspace.id}/users/autocomplete?username=ac_") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, autocompleteResponse.status)
+        val autocompleteResult = autocompleteResponse.body<List<SearchUserApi>>()
+        assertTrue(autocompleteResult.any { it.username == memberUsername })
+        assertTrue(autocompleteResult.any { it.username == ownerUsername })
+        assertTrue(autocompleteResult.none { it.username == outsiderUsername })
+
+        // Clean up
+        db.deleteUserByEmail(ownerEmail)
+        db.deleteUserByEmail(memberEmail)
+        db.deleteUserByEmail(outsiderEmail)
+    }
+
+    @Test
+    fun `autocomplete should rank the exact username match before prefixed matches`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val suffix = Random.nextInt(100000)
+        val ownerEmail = "rank_owner_$suffix@gmail.com"
+        val ownerUsername = "rank_owner_$suffix"
+        val exactUsername = "rank_alex_$suffix"
+
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Rank Exact Workspace",
+                    name = "Rank Owner",
+                    email = ownerEmail,
+                    username = ownerUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(ownerEmail)
+
+        val workspace = client.get("/api/workspace/user/email/$ownerEmail") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // The exact match plus five names that sort before it alphabetically: six members matching
+        // the query, but only five fit in the autocomplete limit.
+        val usernames = listOf(exactUsername) + ('a'..'e').map { "$it$exactUsername" }
+        usernames.forEachIndexed { index, username ->
+            val email = "$username@gmail.com"
+            client.post("/api/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    db.verifiedRegisterRequest(
+                        workspaceName = "Rank Candidate Workspace $index",
+                        name = "Rank Candidate $index",
+                        email = email,
+                        username = username,
+                        password = "testpassword123&",
+                    )
+                )
+            }
+            db.enableUserByEmail(email)
+
+            val addResponse = client.post("/api/workspace/user") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    AddUserToWorkspaceRequest(
+                        username = username,
+                        workspaceId = workspace.id,
+                        role = "EDITOR"
+                    )
+                )
+            }
+            assertTrue(addResponse.status.isSuccess())
+        }
+
+        val response = client.get("/api/workspace/${workspace.id}/users/autocomplete?username=$exactUsername") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        val results = response.body<List<SearchUserApi>>()
+        assertEquals(5, results.size)
+        // Without the exact-match ranking the five prefixed names would fill the limit and the
+        // exact match would be missing.
+        assertEquals(exactUsername, results.first().username)
+
+        // Clean up
+        db.deleteUserByEmail(ownerEmail)
+        usernames.forEach { db.deleteUserByEmail("$it@gmail.com") }
     }
 }

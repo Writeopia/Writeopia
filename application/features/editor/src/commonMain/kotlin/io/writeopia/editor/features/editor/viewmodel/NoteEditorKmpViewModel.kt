@@ -14,6 +14,7 @@ import io.writeopia.ai.HeaderImages
 import io.writeopia.ai.UiConfigurationAiProviderStore
 import io.writeopia.ai.task.AiTaskManager
 import io.writeopia.ai.task.AiTaskType
+import io.writeopia.auth.core.data.WorkspaceApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.genai.repository.GenAiRepository
 import io.writeopia.core.folders.api.DocumentsApi
@@ -54,6 +55,7 @@ import io.writeopia.sdk.models.span.SpanInfo
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.story.Tag
+import io.writeopia.sdk.models.user.MentionUser
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
@@ -153,6 +155,7 @@ class NoteEditorKmpViewModel(
     private val documentTagRepository: DocumentTagRepository? = null,
     /** The header pictures of the cloud; null when it can't answer right now. */
     private val resolveHeaderImages: suspend () -> HeaderImages? = { aiClients.headerImages() },
+    private val workspaceApi: WorkspaceApi? = null,
 ) : NoteEditorViewModel,
     ViewModel(),
     BackstackInform by writeopiaManager,
@@ -234,6 +237,73 @@ class NoteEditorKmpViewModel(
         }
     }
 
+    private val _mentionSuggestions = MutableStateFlow<ResultData<List<MentionUser>>>(ResultData.Idle())
+    override val mentionSuggestions: StateFlow<ResultData<List<MentionUser>>> = _mentionSuggestions.asStateFlow()
+
+    private var mentionSearchJob: Job? = null
+
+    private var mentionSearchId = 0
+
+    override fun searchMention(query: String) {
+        mentionSearchJob?.cancel()
+        val searchId = ++mentionSearchId
+        if (workspaceApi == null || query.length < 2) {
+            _mentionSuggestions.value = ResultData.Idle()
+            return
+        }
+
+        _mentionSuggestions.value = ResultData.Loading()
+
+        mentionSearchJob = viewModelScope.launch(Dispatchers.Default) {
+            val workspaceId = (authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()).id
+            if (workspaceId.isBlank() ||
+                workspaceId == Workspace.disconnectedWorkspace().id ||
+                !authRepository.isLoggedIn()
+            ) {
+                if (searchId == mentionSearchId) {
+                    _mentionSuggestions.value = ResultData.Idle()
+                }
+                return@launch
+            }
+
+            delay(200)
+            val result = workspaceApi.autocompleteUsers(workspaceId, query)
+            // The user may have typed more while this call was in flight: the answer of an older
+            // search must not replace the Loading (or the results) of the newer one.
+            if (searchId != mentionSearchId) return@launch
+
+            when (result) {
+                is ResultData.Complete -> {
+                    val users = result.data
+                        .filter { it.username.isNotBlank() }
+                        .map { user ->
+                            MentionUser(
+                                id = user.id,
+                                name = user.name,
+                                username = user.username,
+                            )
+                        }
+                    _mentionSuggestions.value = ResultData.Complete(users)
+                }
+
+                is ResultData.Error -> {
+                    _mentionSuggestions.value = ResultData.Error(result.exception)
+                }
+
+                else -> {
+                    _mentionSuggestions.value = ResultData.Idle()
+                }
+            }
+        }
+    }
+
+    override fun clearMentionSearch() {
+        mentionSearchJob?.cancel()
+        // A result already in flight belongs to nobody now.
+        mentionSearchId++
+        _mentionSuggestions.value = ResultData.Idle()
+    }
+
     init {
         // While Claude Code writes, the writing agent stays quiet: no suggestions, no offers. The
         // first value counts too: Claude opens editors while AI mode is already on.
@@ -247,6 +317,16 @@ class NoteEditorKmpViewModel(
                     agent.start()
                 }
             }
+        }
+
+        viewModelScope.launch(Dispatchers.Default) {
+            // The first emission is the workspace the editor opened with, not a change: dropping
+            // it keeps a mention search the user started before it arrived.
+            writeopiaManager.workspaceIdFlow
+                .drop(1)
+                .collect {
+                    clearMentionSearch()
+                }
         }
 
         viewModelScope.launch(Dispatchers.Default) {
@@ -1190,6 +1270,7 @@ class NoteEditorKmpViewModel(
         }
         aiJob?.cancel()
         writingAgent?.stop()
+        clearMentionSearch()
         writeopiaManager.onClear()
     }
 

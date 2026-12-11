@@ -213,3 +213,30 @@ fun WriteopiaDbBackend.searchUsersByUsernameNotInWorkspace(
                 username = result.username,
             )
         }
+
+fun WriteopiaDbBackend.searchUsersByUsernameInWorkspace(
+    workspaceId: String,
+    usernameQuery: String,
+    limit: Long,
+): List<UsernameSearchResult> {
+    // The same escaped query is matched twice: the WHERE clause finds every username containing
+    // it, the ORDER BY puts the exact match ahead of the names that merely wrap it, so a limit
+    // smaller than the number of candidates cannot push the exact match out.
+    val escapedQuery = escapeLikeWildcards(usernameQuery)
+
+    return this.userEntityQueries
+        .searchUsersByUsernameInWorkspace(
+            workspaceId,
+            escapedQuery, //substring match
+            escapedQuery, //exact-match ranking
+            limit
+        )
+        .executeAsList()
+        .map { result ->
+            UsernameSearchResult(
+                id = result.id,
+                name = result.name,
+                username = result.username,
+            )
+        }
+}

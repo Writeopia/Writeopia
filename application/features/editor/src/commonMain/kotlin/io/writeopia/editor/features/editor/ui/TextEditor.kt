@@ -145,7 +145,10 @@ internal fun TextEditor(
                 linkLeadingIcon = WrIcons.pageStyle,
                 customDrawers = mapOf(
                     StoryTypes.DRAWING.type.number to drawingPreviewDrawer
-                )
+                ),
+                mentionUsersState = noteEditorViewModel.mentionSuggestions,
+                onMentionSearch = noteEditorViewModel::searchMention,
+                onMentionDismiss = noteEditorViewModel::clearMentionSearch
             ),
             storyState = storyState,
         )

@@ -221,6 +221,10 @@ class WorkspaceHandlerImpl(
         _userSearchResults.value = ResultData.Idle()
     }
 
+    override fun dismissUserSearch() {
+        _userSearchResults.value = ResultData.Idle()
+    }
+
     override fun changeWorkspaceLocalPath(path: String) {
         coroutineScope.launch(Dispatchers.Default) {
             val userId = authRepository.getUser().id
