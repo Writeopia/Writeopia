@@ -379,7 +379,13 @@ class TextDrawer(
                         }
 
                         // Detect user mention ('@')
-                        mentionHandler.onTextChange(value.text, value.selection.start, value.selection.end, sizeDifference,)
+                        mentionHandler.onTextChange(
+                            value.text,
+                            value.selection.start,
+                            value.selection.end,
+                            sizeDifference,
+                            value.text != previousValue.text,
+                        )
 
                         val edit = {
                             val updatedInputText = value.copy(

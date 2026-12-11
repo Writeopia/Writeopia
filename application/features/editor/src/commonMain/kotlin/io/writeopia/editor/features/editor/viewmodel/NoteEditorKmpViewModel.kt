@@ -242,8 +242,11 @@ class NoteEditorKmpViewModel(
 
     private var mentionSearchJob: Job? = null
 
+    private var mentionSearchId = 0
+
     override fun searchMention(query: String) {
         mentionSearchJob?.cancel()
+        val searchId = ++mentionSearchId
         if (workspaceApi == null || query.length < 2) {
             _mentionSuggestions.value = ResultData.Idle()
             return
@@ -257,12 +260,18 @@ class NoteEditorKmpViewModel(
                 workspaceId == Workspace.disconnectedWorkspace().id ||
                 !authRepository.isLoggedIn()
             ) {
-                _mentionSuggestions.value = ResultData.Idle()
+                if (searchId == mentionSearchId) {
+                    _mentionSuggestions.value = ResultData.Idle()
+                }
                 return@launch
             }
 
             delay(200)
             val result = workspaceApi.autocompleteUsers(workspaceId, query)
+            // The user may have typed more while this call was in flight: the answer of an older
+            // search must not replace the Loading (or the results) of the newer one.
+            if (searchId != mentionSearchId) return@launch
+
             when (result) {
                 is ResultData.Complete -> {
                     val users = result.data
@@ -290,6 +299,8 @@ class NoteEditorKmpViewModel(
 
     override fun clearMentionSearch() {
         mentionSearchJob?.cancel()
+        // A result already in flight belongs to nobody now.
+        mentionSearchId++
         _mentionSuggestions.value = ResultData.Idle()
     }
 
@@ -309,9 +320,13 @@ class NoteEditorKmpViewModel(
         }
 
         viewModelScope.launch(Dispatchers.Default) {
-            writeopiaManager.workspaceIdFlow.collect {
-                clearMentionSearch()
-            }
+            // The first emission is the workspace the editor opened with, not a change: dropping
+            // it keeps a mention search the user started before it arrived.
+            writeopiaManager.workspaceIdFlow
+                .drop(1)
+                .collect {
+                    clearMentionSearch()
+                }
         }
 
         viewModelScope.launch(Dispatchers.Default) {

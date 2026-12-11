@@ -64,6 +64,47 @@ internal fun isInsideActiveMentionToken(
     return text.substring(tokenStart + 1, cursorPos).none { it == ' ' || it == '\n' }
 }
 
+internal fun mentionTokenEnd(text: String, tokenStart: Int): Int {
+    if (tokenStart < 0 || tokenStart >= text.length) return text.length
+
+    var end = tokenStart + 1
+    while (end < text.length && text[end].isUsernameCharacter()) {
+        end++
+    }
+    return end
+}
+
+private fun Char.isUsernameCharacter(): Boolean = isLetterOrDigit() || this == '-' || this == '_'
+
+internal data class MentionInsertion(
+    val text: String,
+    val cursorPos: Int,
+    val replacedEnd: Int,
+)
+
+internal fun insertMention(text: String, tokenStart: Int, username: String): MentionInsertion {
+    val start = tokenStart.coerceIn(0, text.length)
+    val replacedEnd = mentionTokenEnd(text, start)
+    val before = text.take(start)
+    val after = text.substring(replacedEnd)
+    val mentionText = "@$username"
+
+    // The token ends at the first non-username character, so "after" is empty or starts with
+    // whitespace/punctuation: only at the end of the text is a space needed to close the mention.
+    val insertedText = if (after.isEmpty()) "$mentionText " else mentionText
+    val cursorPos = if (after.startsWith(" ")) {
+        start + mentionText.length + 1
+    } else {
+        start + insertedText.length
+    }
+
+    return MentionInsertion(
+        text = before + insertedText + after,
+        cursorPos = cursorPos,
+        replacedEnd = replacedEnd,
+    )
+}
+
 internal fun detectMentionState(
     text: String,
     cursorPos: Int,
@@ -71,13 +112,12 @@ internal fun detectMentionState(
     isPopupCurrentlyShown: Boolean,
     currentStartPosition: Int,
     selectionEnd: Int = cursorPos,
+    textChanged: Boolean = sizeDifference != 0,
 ): MentionDetectionResult {
-    val hasNoRelevantTextChange = sizeDifference == 0
-
-    if (hasNoRelevantTextChange) {
-        // Caret and selection moves also reach here (the text did not change). While the popup is
-        // open, keep it only while the selection is collapsed and stays inside the token it
-        // belongs to; otherwise a later Enter would replace text outside the mention.
+    if (!textChanged) {
+        // Caret and selection moves reach here with the text untouched. While the popup is open,
+        // keep it only while the selection is collapsed and stays inside the token it belongs to;
+        // otherwise a later Enter would replace text outside the mention.
         if (!isPopupCurrentlyShown) {
             return MentionDetectionResult.Unchanged
         }
@@ -140,7 +180,7 @@ internal class MentionHandler(
     val users: List<MentionUser>,
     val selectedIndex: Int,
     val onKeyEvent: (KeyEvent) -> Boolean,
-    val onTextChange: (text: String, cursorPos: Int, selectionEnd: Int, sizeDifference: Int) -> Unit,
+    val onTextChange: (text: String, cursorPos: Int, selectionEnd: Int, sizeDifference: Int, textChanged: Boolean) -> Unit,
     val onSelectUser: (MentionUser) -> Unit,
     val onRetry: () -> Unit,
     val onDismiss: () -> Unit,
@@ -191,20 +231,19 @@ internal fun rememberMentionHandler(
         }
 
         val safeStart = mentionStartPosition
-        val cursorPos = selection.start
-        val beforeMention = currentText.take(safeStart)
-        val afterCursor = currentText.substring(cursorPos)
+        // Replace the whole token, not only the part before the caret: with the caret inside
+        // "@al", picking "alice" must give "@alice" and not "@alicel". The mention is followed by
+        // a space so the next word does not continue the username.
+        val insertion = insertMention(currentText, safeStart, user.username)
         val mentionText = "@${user.username}"
-        val newText = beforeMention + mentionText + afterCursor
-        val newCursorPos = safeStart + mentionText.length
 
         val recalculatedSpans = Spans.recalculateSpans(
             spans = spans,
             oldText = currentText,
-            newText = newText,
+            newText = insertion.text,
             oldSelectionStart = safeStart,
-            oldSelectionEnd = cursorPos,
-            newSelectionStart = newCursorPos,
+            oldSelectionEnd = insertion.replacedEnd,
+            newSelectionStart = insertion.cursorPos,
         )
         val mentionSpan = SpanInfo.create(
             start = safeStart,
@@ -216,12 +255,12 @@ internal fun rememberMentionHandler(
 
         val updatedFieldValue = TextFieldValue(
             annotatedString = Spans.createStringWithSpans(
-                newText,
+                insertion.text,
                 updatedSpans,
                 isDarkTheme,
                 primaryColor
             ),
-            selection = TextRange(newCursorPos),
+            selection = TextRange(insertion.cursorPos),
         )
 
         dismiss()
@@ -271,7 +310,7 @@ internal fun rememberMentionHandler(
         }
     }
 
-    val handleTextChange: (String, Int, Int, Int) -> Unit = { text, cursorPos, selectionEnd, sizeDifference ->
+    val handleTextChange: (String, Int, Int, Int, Boolean) -> Unit = { text, cursorPos, selectionEnd, sizeDifference, textChanged ->
         if (mentionsEnabled) {
             val mentionResult = detectMentionState(
                 text = text,
@@ -280,6 +319,7 @@ internal fun rememberMentionHandler(
                 isPopupCurrentlyShown = showMentionPopup,
                 currentStartPosition = mentionStartPosition,
                 selectionEnd = selectionEnd,
+                textChanged = textChanged,
             )
             when (mentionResult) {
                 is MentionDetectionResult.Active -> {
