@@ -10,6 +10,7 @@ import io.writeopia.api.core.billing.BillingService
 import io.writeopia.api.core.billing.stripe.StripeApiGateway
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.api.core.server.configureSerialization
+import io.writeopia.api.core.server.installCORS
 import io.writeopia.connection.logger
 import io.writeopia.databse.configurePersistence
 import io.writeopia.pubsub.AccountDeletionEventPayload
@@ -34,6 +35,7 @@ fun Application.module(
     billing: Billing? = createBilling(debugMode),
 ) {
     logger.info("Billing microservice starting - debug: $debugMode, configured: ${billing != null}")
+    installCORS()
     installAuth()
     configureSerialization()
     configureRouting(billing, debugMode)
