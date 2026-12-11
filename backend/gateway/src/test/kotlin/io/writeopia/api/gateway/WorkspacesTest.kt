@@ -1116,4 +1116,82 @@ class WorkspacesTest {
         db.deleteUserByEmail(memberEmail)
         db.deleteUserByEmail(outsiderEmail)
     }
+
+    @Test
+    fun `autocomplete should rank the exact username match before prefixed matches`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val suffix = Random.nextInt(100000)
+        val ownerEmail = "rank_owner_$suffix@gmail.com"
+        val ownerUsername = "rank_owner_$suffix"
+        val exactUsername = "rank_alex_$suffix"
+
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Rank Exact Workspace",
+                    name = "Rank Owner",
+                    email = ownerEmail,
+                    username = ownerUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        db.enableUserByEmail(ownerEmail)
+
+        val workspace = client.get("/api/workspace/user/email/$ownerEmail") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // The exact match plus five names that sort before it alphabetically: six members matching
+        // the query, but only five fit in the autocomplete limit.
+        val usernames = listOf(exactUsername) + ('a'..'e').map { "$it$exactUsername" }
+        usernames.forEachIndexed { index, username ->
+            val email = "$username@gmail.com"
+            client.post("/api/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    db.verifiedRegisterRequest(
+                        workspaceName = "Rank Candidate Workspace $index",
+                        name = "Rank Candidate $index",
+                        email = email,
+                        username = username,
+                        password = "testpassword123&",
+                    )
+                )
+            }
+            db.enableUserByEmail(email)
+
+            val addResponse = client.post("/api/workspace/user") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    AddUserToWorkspaceRequest(
+                        username = username,
+                        workspaceId = workspace.id,
+                        role = "EDITOR"
+                    )
+                )
+            }
+            assertTrue(addResponse.status.isSuccess())
+        }
+
+        val response = client.get("/api/workspace/${workspace.id}/users/autocomplete?username=$exactUsername") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        val results = response.body<List<SearchUserApi>>()
+        assertEquals(5, results.size)
+        // Without the exact-match ranking the five prefixed names would fill the limit and the
+        // exact match would be missing.
+        assertEquals(exactUsername, results.first().username)
+
+        // Clean up
+        db.deleteUserByEmail(ownerEmail)
+        usernames.forEach { db.deleteUserByEmail("$it@gmail.com") }
+    }
 }

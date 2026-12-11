@@ -119,7 +119,8 @@ JOIN workspace_to_user
   ON workspace_to_user.workspace_id = ? AND workspace_to_user.user_id = user_entity.id
 WHERE user_entity.username ILIKE '%' || ? || '%' ESCAPE '\'
   AND user_entity.status = 'ACTIVE'
-ORDER BY user_entity.username ASC
+ORDER BY CASE WHEN user_entity.username ILIKE ? ESCAPE '\' THEN 0 ELSE 1 END,
+         user_entity.username ASC
 LIMIT ?;
 
 selectAccountTypeById:
