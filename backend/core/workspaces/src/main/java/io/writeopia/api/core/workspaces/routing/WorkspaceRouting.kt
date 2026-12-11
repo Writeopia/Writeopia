@@ -225,14 +225,9 @@ fun Routing.workspaceRoute(
 
         runIfAdmin(currentUserId, workspaceId, writeopiaDb, debugMode) {
             val offset = ((page - 1) * pageSize).toLong()
-            val limit = (pageSize + 1).toLong() // One extra to know if there is a next page.
+            val limit = (pageSize + 1).toLong() // Request one extra to check if there's a next page
 
-            val results = writeopiaDb.searchUsersByUsernameNotInWorkspace(
-                workspaceId,
-                usernameQuery,
-                limit,
-                offset
-            )
+            val results = writeopiaDb.searchUsersByUsernameNotInWorkspace(workspaceId, usernameQuery, limit, offset)
 
             val hasNextPage = results.size > pageSize
             val users = results.take(pageSize).map { user ->
@@ -243,15 +238,14 @@ fun Routing.workspaceRoute(
                 )
             }
 
-            call.respond(
-                HttpStatusCode.OK,
-                PaginatedUserSearchResponse(
-                    users = users,
-                    page = page,
-                    pageSize = pageSize,
-                    hasNextPage = hasNextPage
-                )
+            val response = PaginatedUserSearchResponse(
+                users = users,
+                page = page,
+                pageSize = pageSize,
+                hasNextPage = hasNextPage
             )
+
+            call.respond(HttpStatusCode.OK, response)
         }
     }
 

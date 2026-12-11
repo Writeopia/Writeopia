@@ -752,7 +752,7 @@ class WorkspacesTest {
     }
 
     @Test
-    fun `it should validate and clamp page and pageSize bounds in paginated endpoints`() = testApplication {
+    fun `it should validate and clamp page and pageSize bounds in search and paginated endpoints`() = testApplication {
         application {
             module(db, debugMode = true, adminKey = "somekey")
         }
@@ -782,22 +782,15 @@ class WorkspacesTest {
             contentType(ContentType.Application.Json)
         }.body<List<WorkspaceApi>>().first()
 
-        // Paginated users with page = -1 and pageSize = 1000000 should clamp to page 1 and pageSize 100
-        val paginatedResponse = client.get("/api/workspace/${workspace.id}/users/paginated?page=-1&pageSize=1000000") {
-            contentType(ContentType.Application.Json)
-        }
-        assertEquals(HttpStatusCode.OK, paginatedResponse.status)
-        val paginatedResult = paginatedResponse.body<PaginatedWorkspaceUsersResponse>()
-        assertEquals(1, paginatedResult.page)
-        assertEquals(100, paginatedResult.pageSize)
-
-        // The paginated user search clamps its own page/pageSize bounds too.
+        // 1. Search with pageSize = 1000000 should be clamped to 100 and succeed (not 500 or unbounded)
         val searchHuge = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&pageSize=1000000") {
             contentType(ContentType.Application.Json)
         }
         assertEquals(HttpStatusCode.OK, searchHuge.status)
-        assertEquals(100, searchHuge.body<PaginatedUserSearchResponse>().pageSize)
+        val searchHugeResult = searchHuge.body<PaginatedUserSearchResponse>()
+        assertEquals(100, searchHugeResult.pageSize)
 
+        // 2. Search with page = 0 and pageSize = 0 should be clamped to 1 and succeed (not PostgreSQL 500)
         val searchZero = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&page=0&pageSize=0") {
             contentType(ContentType.Application.Json)
         }
@@ -806,9 +799,8 @@ class WorkspacesTest {
         assertEquals(1, searchZeroResult.page)
         assertEquals(1, searchZeroResult.pageSize)
 
-        val searchNegative = client.get(
-            "/api/workspace/${workspace.id}/users/search?username=bounds&page=-5&pageSize=-20"
-        ) {
+        // 3. Search with negative page and pageSize should be clamped to 1 and succeed
+        val searchNegative = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&page=-5&pageSize=-20") {
             contentType(ContentType.Application.Json)
         }
         assertEquals(HttpStatusCode.OK, searchNegative.status)
@@ -816,7 +808,16 @@ class WorkspacesTest {
         assertEquals(1, searchNegativeResult.page)
         assertEquals(1, searchNegativeResult.pageSize)
 
-        // Without page/pageSize the route answers the default page (1) and page size (5).
+        // 4. Paginated users with page = -1 and pageSize = 1000000 should clamp to page 1 and pageSize 100
+        val paginatedResponse = client.get("/api/workspace/${workspace.id}/users/paginated?page=-1&pageSize=1000000") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, paginatedResponse.status)
+        val paginatedResult = paginatedResponse.body<PaginatedWorkspaceUsersResponse>()
+        assertEquals(1, paginatedResult.page)
+        assertEquals(100, paginatedResult.pageSize)
+
+        // 5. Search without page/pageSize answers the default page (1) and page size (5)
         val defaultSearch = client.get("/api/workspace/${workspace.id}/users/search?username=bounds") {
             contentType(ContentType.Application.Json)
         }

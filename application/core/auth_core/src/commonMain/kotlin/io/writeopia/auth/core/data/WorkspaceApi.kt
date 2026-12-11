@@ -170,7 +170,7 @@ class WorkspaceApi(
         workspaceId: String,
         usernameQuery: String,
         page: Int = 1,
-        pageSize: Int = 5,
+        pageSize: Int = 5
     ): ResultData<PaginatedUserSearchResponse> = try {
         val response = client.get("$baseUrl/api/workspace/$workspaceId/users/search") {
             url {
