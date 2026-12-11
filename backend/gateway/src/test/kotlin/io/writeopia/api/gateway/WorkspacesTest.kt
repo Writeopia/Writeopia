@@ -15,6 +15,7 @@ import io.writeopia.api.core.auth.repository.disableUserByEmail
 import io.writeopia.api.core.auth.repository.enableUserByEmail
 import io.writeopia.api.documents.documents.repository.deleteDocumentById
 import io.writeopia.api.geteway.module
+import io.writeopia.app.dto.PaginatedUserSearchResponse
 import io.writeopia.app.dto.PaginatedWorkspaceUsersResponse
 import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.app.dto.WorkspaceUserApi
@@ -704,8 +705,8 @@ class WorkspacesTest {
             contentType(ContentType.Application.Json)
         }
         assertEquals(HttpStatusCode.OK, searchResponse.status)
-        val searchResults = searchResponse.body<List<SearchUserApi>>()
-        assertTrue(searchResults.any { it.username == targetUsername })
+        val searchResults = searchResponse.body<PaginatedUserSearchResponse>()
+        assertTrue(searchResults.users.any { it.username == targetUsername })
 
         // 2. Add candidate to workspace using username
         val addResponse = client.post("/api/workspace/user") {
@@ -729,8 +730,8 @@ class WorkspacesTest {
         // 4. Searching again should exclude candidate since they are already a member
         val searchAgainResponse = client.get("/api/workspace/${workspace.id}/users/search?username=target_member") {
             contentType(ContentType.Application.Json)
-        }.body<List<SearchUserApi>>()
-        assertTrue(searchAgainResponse.none { it.username == targetUsername })
+        }.body<PaginatedUserSearchResponse>()
+        assertTrue(searchAgainResponse.users.none { it.username == targetUsername })
 
         // 5. Adding the candidate again should return 409 Conflict
         val addAgainResponse = client.post("/api/workspace/user") {
@@ -790,8 +791,130 @@ class WorkspacesTest {
         assertEquals(1, paginatedResult.page)
         assertEquals(100, paginatedResult.pageSize)
 
+        // The paginated user search clamps its own page/pageSize bounds too.
+        val searchHuge = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&pageSize=1000000") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, searchHuge.status)
+        assertEquals(100, searchHuge.body<PaginatedUserSearchResponse>().pageSize)
+
+        val searchZero = client.get("/api/workspace/${workspace.id}/users/search?username=bounds&page=0&pageSize=0") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, searchZero.status)
+        val searchZeroResult = searchZero.body<PaginatedUserSearchResponse>()
+        assertEquals(1, searchZeroResult.page)
+        assertEquals(1, searchZeroResult.pageSize)
+
+        val searchNegative = client.get(
+            "/api/workspace/${workspace.id}/users/search?username=bounds&page=-5&pageSize=-20"
+        ) {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, searchNegative.status)
+        val searchNegativeResult = searchNegative.body<PaginatedUserSearchResponse>()
+        assertEquals(1, searchNegativeResult.page)
+        assertEquals(1, searchNegativeResult.pageSize)
+
+        // Without page/pageSize the route answers the default page (1) and page size (5).
+        val defaultSearch = client.get("/api/workspace/${workspace.id}/users/search?username=bounds") {
+            contentType(ContentType.Application.Json)
+        }
+        assertEquals(HttpStatusCode.OK, defaultSearch.status)
+        val defaultSearchResult = defaultSearch.body<PaginatedUserSearchResponse>()
+        assertEquals(1, defaultSearchResult.page)
+        assertEquals(5, defaultSearchResult.pageSize)
+
         // Clean up
         db.deleteUserByEmail(email)
+    }
+
+    @Test
+    fun `it should paginate the user search when page and pageSize are given`() = testApplication {
+        application {
+            module(db, debugMode = true, adminKey = "somekey")
+        }
+
+        val client = defaultClient()
+
+        val suffix = Random.nextInt(100000)
+        val ownerEmail = "page_owner_$suffix@gmail.com"
+        val ownerUsername = "page_owner_$suffix"
+
+        val regResponse = client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                db.verifiedRegisterRequest(
+                    workspaceName = "Page Search Workspace",
+                    name = "Page Owner",
+                    email = ownerEmail,
+                    username = ownerUsername,
+                    password = "testpassword123&",
+                )
+            )
+        }
+        assertEquals(HttpStatusCode.Created, regResponse.status)
+        db.enableUserByEmail(ownerEmail)
+
+        val candidateEmails = mutableListOf<String>()
+        repeat(2) { index ->
+            val email = "page_cand_${suffix}_$index@gmail.com"
+            val username = "page_cand_${suffix}_$index"
+            val candidateResponse = client.post("/api/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    db.verifiedRegisterRequest(
+                        workspaceName = "Candidate Workspace $index",
+                        name = "Page Candidate $index",
+                        email = email,
+                        username = username,
+                        password = "testpassword123&",
+                    )
+                )
+            }
+            assertEquals(HttpStatusCode.Created, candidateResponse.status)
+            db.enableUserByEmail(email)
+            candidateEmails.add(email)
+        }
+
+        val workspace = client.get("/api/workspace/user/email/$ownerEmail") {
+            contentType(ContentType.Application.Json)
+        }.body<List<WorkspaceApi>>().first()
+
+        // Page 1 of 1-sized pages: one user and a next page.
+        val firstPage = client.get(
+            "/api/workspace/${workspace.id}/users/search?username=page_cand_${suffix}&page=1&pageSize=1"
+        ) {
+            contentType(ContentType.Application.Json)
+        }.body<PaginatedUserSearchResponse>()
+        assertEquals(1, firstPage.users.size)
+        assertEquals(1, firstPage.page)
+        assertEquals(1, firstPage.pageSize)
+        assertTrue(firstPage.hasNextPage)
+
+        // Page 2: the other user and no next page.
+        val secondPage = client.get(
+            "/api/workspace/${workspace.id}/users/search?username=page_cand_${suffix}&page=2&pageSize=1"
+        ) {
+            contentType(ContentType.Application.Json)
+        }.body<PaginatedUserSearchResponse>()
+        assertEquals(1, secondPage.users.size)
+        assertEquals(2, secondPage.page)
+        assertTrue(!secondPage.hasNextPage)
+        assertTrue(firstPage.users.single().username != secondPage.users.single().username)
+
+        // Without page/pageSize the default page (size 5) holds both candidates.
+        val defaultSearch = client.get("/api/workspace/${workspace.id}/users/search?username=page_cand_${suffix}") {
+            contentType(ContentType.Application.Json)
+        }.body<PaginatedUserSearchResponse>()
+        assertEquals(2, defaultSearch.users.size)
+        assertEquals(1, defaultSearch.page)
+        assertEquals(5, defaultSearch.pageSize)
+        assertTrue(!defaultSearch.hasNextPage)
+
+        // Clean up
+        db.deleteUserByEmail(ownerEmail)
+        candidateEmails.forEach { db.deleteUserByEmail(it) }
     }
 
     @Test
@@ -881,17 +1004,17 @@ class WorkspacesTest {
             contentType(ContentType.Application.Json)
         }
         assertEquals(HttpStatusCode.OK, underscoreSearch.status)
-        val underscoreResults = underscoreSearch.body<List<SearchUserApi>>()
-        assertTrue(underscoreResults.any { it.username == activeUsername })
-        assertTrue(underscoreResults.none { it.username == activeUsername2 })
+        val underscoreResults = underscoreSearch.body<PaginatedUserSearchResponse>()
+        assertTrue(underscoreResults.users.any { it.username == activeUsername })
+        assertTrue(underscoreResults.users.none { it.username == activeUsername2 })
 
         // 2. Unconfirmed user should NOT be returned
         val unconfirmedSearch = client.get("/api/workspace/${workspace.id}/users/search?username=sec_unconf") {
             contentType(ContentType.Application.Json)
         }
         assertEquals(HttpStatusCode.OK, unconfirmedSearch.status)
-        val unconfirmedResults = unconfirmedSearch.body<List<SearchUserApi>>()
-        assertTrue(unconfirmedResults.none { it.username == unconfirmedUsername })
+        val unconfirmedResults = unconfirmedSearch.body<PaginatedUserSearchResponse>()
+        assertTrue(unconfirmedResults.users.none { it.username == unconfirmedUsername })
 
         // Clean up
         db.deleteUserByEmail(ownerEmail)

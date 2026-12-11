@@ -196,12 +196,14 @@ fun WriteopiaDbBackend.searchUsersByUsernameNotInWorkspace(
     workspaceId: String,
     usernameQuery: String,
     limit: Long,
+    offset: Long,
 ): List<UsernameSearchResult> =
     this.userEntityQueries
         .searchUsersByUsernameNotInWorkspace(
             workspaceId,
             escapeLikeWildcards(usernameQuery),
-            limit
+            limit,
+            offset
         )
         .executeAsList()
         .map { result ->

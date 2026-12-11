@@ -15,6 +15,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.writeopia.app.dto.PaginatedUserSearchResponse
 import io.writeopia.app.dto.PaginatedWorkspaceUsersResponse
 import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.app.dto.WorkspaceUserApi
@@ -168,15 +169,19 @@ class WorkspaceApi(
     suspend fun searchUsers(
         workspaceId: String,
         usernameQuery: String,
-    ): ResultData<List<SearchUserApi>> = try {
+        page: Int = 1,
+        pageSize: Int = 5,
+    ): ResultData<PaginatedUserSearchResponse> = try {
         val response = client.get("$baseUrl/api/workspace/$workspaceId/users/search") {
             url {
                 parameters.append("username", usernameQuery)
+                parameters.append("page", page.toString())
+                parameters.append("pageSize", pageSize.toString())
             }
         }
 
         if (response.status.isSuccess()) {
-            ResultData.Complete(response.body<List<SearchUserApi>>())
+            ResultData.Complete(response.body<PaginatedUserSearchResponse>())
         } else {
             ResultData.Error()
         }

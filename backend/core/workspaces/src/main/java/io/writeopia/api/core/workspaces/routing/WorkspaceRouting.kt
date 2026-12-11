@@ -21,6 +21,7 @@ import io.writeopia.api.core.workspaces.repository.listWorkspaces
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.core.workspaces.utils.runIfAdmin
 import io.writeopia.api.core.workspaces.utils.runIfMember
+import io.writeopia.app.dto.PaginatedUserSearchResponse
 import io.writeopia.app.dto.PaginatedWorkspaceUsersResponse
 import io.writeopia.app.dto.SearchUserApi
 import io.writeopia.app.mapping.toApi
@@ -38,6 +39,7 @@ import org.slf4j.LoggerFactory
 private val logger = LoggerFactory.getLogger("WorkspaceRouting")
 private const val DEFAULT_PAGE_SIZE = 20
 private const val SEARCH_USERS_LIMIT = 5L
+private const val DEFAULT_SEARCH_PAGE_SIZE = 5
 private const val MAX_PAGE_SIZE = 100
 
 fun Routing.workspaceRoute(
@@ -212,6 +214,9 @@ fun Routing.workspaceRoute(
             ?: call.request.queryParameters["query"]
             ?: call.request.queryParameters["email"]
             ?: ""
+        val page = (call.request.queryParameters["page"]?.toIntOrNull() ?: 1).coerceAtLeast(1)
+        val pageSize = (call.request.queryParameters["pageSize"]?.toIntOrNull() ?: DEFAULT_SEARCH_PAGE_SIZE)
+            .coerceIn(1, MAX_PAGE_SIZE)
 
         if (usernameQuery.length < 2) {
             call.respond(HttpStatusCode.BadRequest, ServerResponse("Username query must be at least 2 characters"))
@@ -219,11 +224,18 @@ fun Routing.workspaceRoute(
         }
 
         runIfAdmin(currentUserId, workspaceId, writeopiaDb, debugMode) {
-            val users = writeopiaDb.searchUsersByUsernameNotInWorkspace(
+            val offset = ((page - 1) * pageSize).toLong()
+            val limit = (pageSize + 1).toLong() // One extra to know if there is a next page.
+
+            val results = writeopiaDb.searchUsersByUsernameNotInWorkspace(
                 workspaceId,
                 usernameQuery,
-                SEARCH_USERS_LIMIT
-            ).map { user ->
+                limit,
+                offset
+            )
+
+            val hasNextPage = results.size > pageSize
+            val users = results.take(pageSize).map { user ->
                 SearchUserApi(
                     id = user.id,
                     name = user.name,
@@ -231,7 +243,15 @@ fun Routing.workspaceRoute(
                 )
             }
 
-            call.respond(HttpStatusCode.OK, users)
+            call.respond(
+                HttpStatusCode.OK,
+                PaginatedUserSearchResponse(
+                    users = users,
+                    page = page,
+                    pageSize = pageSize,
+                    hasNextPage = hasNextPage
+                )
+            )
         }
     }
 
