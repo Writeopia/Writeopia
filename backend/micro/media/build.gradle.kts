@@ -37,7 +37,6 @@ dependencies {
     implementation(project(":backend:core:pubsub"))
 
     // Ktor
-    implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.cio)
     implementation(libs.logback.classic)
     implementation(libs.ktor.server.content.negotiation)
