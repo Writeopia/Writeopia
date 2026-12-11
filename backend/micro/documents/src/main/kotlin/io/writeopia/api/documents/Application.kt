@@ -1,14 +1,11 @@
 package io.writeopia.api.documents
 
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.server.application.Application
-import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
-import io.ktor.server.plugins.cors.routing.CORS
 import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.server.configureSerialization
+import io.writeopia.api.core.server.installCORS
 import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
 import io.writeopia.api.embeddings.Embedder
 import io.writeopia.api.embeddings.EmbeddingStore
@@ -72,24 +69,4 @@ private fun embeddingService(
 
     return EmbeddingsSetup.create(genAiService, HikariCp.driver())
         ?.let { embeddings -> DocumentEmbeddingService(embeddings.embedder, embeddings.store) }
-}
-
-fun Application.installCORS(stagingMode: Boolean = false) {
-    install(CORS) {
-        allowHost("writeopia.io", schemes = listOf("https"))
-        allowHost("app.writeopia.io", schemes = listOf("https"))
-
-        // Allow any origin in staging mode for local development
-        if (stagingMode) {
-            anyHost()
-        }
-
-        allowHeader(HttpHeaders.ContentType)
-        allowHeader(HttpHeaders.Authorization)
-        allowMethod(HttpMethod.Get)
-        allowMethod(HttpMethod.Post)
-        allowMethod(HttpMethod.Put)
-        allowMethod(HttpMethod.Delete)
-        allowMethod(HttpMethod.Options)
-    }
 }

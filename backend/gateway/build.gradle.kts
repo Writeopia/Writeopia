@@ -29,7 +29,6 @@ dependencies {
 
     implementation(project(":common:endpoints"))
 
-    implementation(libs.ktor.server.cors)
 
     implementation(libs.ktor.server.websocket)
     implementation(libs.ktor.server.cio)
