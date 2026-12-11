@@ -6,6 +6,11 @@ import androidx.lifecycle.viewModelScope
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.billing.BillingApi
+import io.writeopia.billing.GooglePlayPurchaseOwnedElsewhere
+import io.writeopia.billing.store.StoreBilling
+import io.writeopia.billing.store.StorePurchase
+import io.writeopia.billing.store.StorePurchaseResult
+import io.writeopia.billing.store.StoreProduct
 import io.writeopia.billing.suggestedPrice
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
@@ -22,9 +27,15 @@ import kotlinx.coroutines.launch
  * @property checking Asking the backend whether the user is premium.
  * @property answered The backend answered at least once: until then, there is nothing to show.
  * @property premium The backend said the user is premium: the sign-in goes on.
- * @property monthlyPrice The price of the subscription in the user's currency, from Stripe, as
- * the server wrote it for the user's languages ("R$ 24,90"); null while unknown (or when it can't
- * be read), so the price line is hidden.
+ * @property monthlyPrice The price of the subscription in the user's currency, as the server wrote
+ * it for the user's languages ("R$ 24,90") from Stripe, or as the store writes it where the app
+ * sells through the store; null while unknown (or when it can't be read), so the price line is
+ * hidden.
+ * @property sellsInStore The app sells the subscription through the store (Google Play): the
+ * Stripe price is never shown.
+ * @property canSubscribe The store sells the subscription here: the paywall offers to buy it.
+ * @property purchasing The store's purchase sheet is open, or its purchase is being confirmed.
+ * @property purchaseMessage What became of the last purchase, when there is something to say.
  * @property failed The check failed: the user can only retry, never go through.
  * @property stillNotPremium A check asked by the user ("check again") found no subscription yet.
  * @property signOutFailed Signing out failed: the user is still signed in.
@@ -34,10 +45,31 @@ data class PaywallState(
     val answered: Boolean = false,
     val premium: Boolean = false,
     val monthlyPrice: String? = null,
+    val sellsInStore: Boolean = false,
+    val canSubscribe: Boolean = false,
+    val purchasing: Boolean = false,
+    val purchaseMessage: PurchaseMessage? = null,
     val failed: Boolean = false,
     val stillNotPremium: Boolean = false,
     val signOutFailed: Boolean = false,
 )
+
+enum class PurchaseMessage {
+    /** Bought, waiting for the payment: premium starts once the store has it. */
+    PENDING,
+
+    /** The store couldn't complete the purchase. */
+    FAILED,
+
+    /** The backend couldn't confirm the purchase (unreachable, or the purchase was refused). */
+    NOT_CONFIRMED,
+
+    /** Google answered that the subscription is no longer active (expired, refunded). */
+    NOT_ACTIVE,
+
+    /** The store account's subscription was bought for another Writeopia account. */
+    OTHER_ACCOUNT,
+}
 
 /**
  * Shown right after signing in or signing up: asks the backend whether the user is premium. A
@@ -59,6 +91,12 @@ class PaywallViewModel(
 
     private var checkJob: Job? = null
 
+    private var store: StoreBilling? = null
+    private var product: StoreProduct? = null
+    private var purchaseJob: Job? = null
+    private var productJob: Job? = null
+    private val storeJobs = mutableListOf<Job>()
+
     init {
         check(requestedByUser = false)
         loadPrice()
@@ -70,12 +108,137 @@ class PaywallViewModel(
             val prices = (billingApi.prices(languageTags()) as? ResultData.Complete)?.data ?: return@launch
             val price = prices.suggestedPrice() ?: return@launch
 
-            _state.update { it.copy(monthlyPrice = price.formatted) }
+            _state.update { if (it.sellsInStore) it else it.copy(monthlyPrice = price.formatted) }
         }
     }
 
-    /** "I've subscribed, check again". */
+    /**
+     * Sells the subscription through [store] (Google Play on Android) instead of pointing to
+     * Stripe: its price replaces Stripe's, and the purchases the store has for this account that
+     * the backend may lack (the app closed before confirming one) are sent. Called again with the
+     * store of a new activity, it takes its place, and asks for the product again while there is
+     * none.
+     */
+    fun attachStore(store: StoreBilling) {
+        val first = this.store == null
+        this.store = store
+        if (!first) {
+            loadProduct()
+            return
+        }
+
+        _state.update { it.copy(sellsInStore = true, monthlyPrice = null) }
+
+        loadProduct()
+
+        // A pending payment that went through while the paywall is shown.
+        storeJobs += viewModelScope.launch {
+            store.updates.collect { purchase ->
+                if (purchase.accountId == authRepository.getUser().id) confirm(purchase)
+            }
+        }
+
+        storeJobs += viewModelScope.launch { sendStorePurchases(requestedByUser = false) }
+    }
+
+    /**
+     * Asks the store for the subscription and its price while the paywall has none (Play wasn't
+     * reachable, the product wasn't set up yet). Without it, Subscribe stays hidden.
+     */
+    private fun loadProduct() {
+        val store = store ?: return
+        if (product != null || productJob?.isActive == true) return
+
+        productJob = viewModelScope.launch {
+            val product = store.product()
+            this@PaywallViewModel.product = product
+            _state.update { it.copy(monthlyPrice = product?.formattedPrice, canSubscribe = product != null) }
+        }.also { storeJobs += it }
+    }
+
+    /** Opens the store's purchase sheet, then has the backend confirm the purchase. */
+    fun subscribe() {
+        val store = store ?: return
+        val product = product ?: return
+        if (purchaseJob?.isActive == true) return
+
+        _state.update { it.copy(purchasing = true, purchaseMessage = null, stillNotPremium = false) }
+
+        purchaseJob = viewModelScope.launch {
+            try {
+                when (val result = store.purchase(product, accountId = authRepository.getUser().id)) {
+                    is StorePurchaseResult.Purchased -> confirm(result.purchase)
+                    StorePurchaseResult.Pending -> showPurchaseMessage(PurchaseMessage.PENDING)
+                    StorePurchaseResult.Cancelled -> {}
+                    StorePurchaseResult.AlreadyOwned -> sendStorePurchases(requestedByUser = true)
+                    is StorePurchaseResult.Failed -> showPurchaseMessage(PurchaseMessage.FAILED)
+                }
+            } finally {
+                _state.update { it.copy(purchasing = false) }
+            }
+        }
+    }
+
+    /**
+     * Sends the backend the store's purchases made for this account. With [requestedByUser], says
+     * so when the store account's subscription belongs to another Writeopia account.
+     */
+    private suspend fun sendStorePurchases(requestedByUser: Boolean) {
+        val purchases = store?.purchases().orEmpty()
+        val userId = authRepository.getUser().id
+        val mine = purchases.filter { it.accountId == userId }
+
+        mine.forEach { confirm(it) }
+
+        if (requestedByUser && mine.isEmpty() && purchases.isNotEmpty()) {
+            showPurchaseMessage(PurchaseMessage.OTHER_ACCOUNT)
+        }
+    }
+
+    private suspend fun confirm(purchase: StorePurchase) {
+        if (purchase.pending) {
+            showPurchaseMessage(PurchaseMessage.PENDING)
+            return
+        }
+
+        when (val result = billingApi.confirmGooglePlayPurchase(purchase.productId, purchase.purchaseToken)) {
+            is ResultData.Complete -> {
+                if (result.data.premium) {
+                    becamePremium()
+                } else {
+                    // Google answered a subscription that is over (expired, refunded).
+                    showPurchaseMessage(PurchaseMessage.NOT_ACTIVE)
+                }
+            }
+
+            is ResultData.Error -> showPurchaseMessage(
+                if (result.exception is GooglePlayPurchaseOwnedElsewhere) {
+                    PurchaseMessage.OTHER_ACCOUNT
+                } else {
+                    PurchaseMessage.NOT_CONFIRMED
+                }
+            )
+
+            else -> showPurchaseMessage(PurchaseMessage.NOT_CONFIRMED)
+        }
+    }
+
+    private suspend fun becamePremium() {
+        val user = authRepository.getUser()
+        if (user.tier != Tier.PREMIUM) {
+            authRepository.saveUser(user.copy(tier = Tier.PREMIUM), selected = true)
+        }
+
+        _state.update { it.copy(premium = true, answered = true, purchaseMessage = null) }
+    }
+
+    private fun showPurchaseMessage(message: PurchaseMessage) {
+        _state.update { it.copy(purchaseMessage = message) }
+    }
+
+    /** "I've subscribed, check again". Also asks the store for the product again if it has none. */
     fun checkAgain() {
+        loadProduct()
         check(requestedByUser = true)
     }
 
@@ -85,23 +248,26 @@ class PaywallViewModel(
         _state.update { it.copy(checking = true, failed = false, stillNotPremium = false) }
 
         checkJob = viewModelScope.launch {
+            // The store may have a purchase the backend hasn't heard of yet.
+            if (requestedByUser && store != null) {
+                _state.update { it.copy(purchaseMessage = null) }
+                sendStorePurchases(requestedByUser = true)
+            }
+
             when (val result = authApi.subscription()) {
                 is ResultData.Complete -> {
                     val subscription = result.data
 
-                    if (subscription.premium) {
-                        val user = authRepository.getUser()
-                        if (user.tier != Tier.PREMIUM) {
-                            authRepository.saveUser(user.copy(tier = Tier.PREMIUM), selected = true)
-                        }
-                    }
+                    if (subscription.premium) becamePremium()
 
                     _state.update {
+                        // A purchase confirmed meanwhile made the user premium: that stays.
+                        val premium = it.premium || subscription.premium
                         it.copy(
                             checking = false,
                             answered = true,
-                            premium = subscription.premium,
-                            stillNotPremium = requestedByUser && !subscription.premium,
+                            premium = premium,
+                            stillNotPremium = requestedByUser && !premium && it.purchaseMessage == null,
                         )
                     }
                 }
@@ -115,8 +281,11 @@ class PaywallViewModel(
      * Signs the online account out on this device, for the offline space or another account.
      */
     fun signOut(onFailed: () -> Unit = {}, onSignedOut: () -> Unit) {
-        // A late answer of the check must not store anything for the account leaving.
+        // A late answer of the check or of a purchase must not store anything for the account
+        // leaving.
         checkJob?.cancel()
+        purchaseJob?.cancel()
+        storeJobs.forEach { it.cancel() }
         _state.update { it.copy(checking = false, signOutFailed = false) }
 
         viewModelScope.launch {

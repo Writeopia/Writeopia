@@ -432,6 +432,13 @@
   <string name="paywall_checking">Проверяем подписку…</string>
   <string name="paywall_error">Не удалось проверить подписку. Проверьте подключение и попробуйте снова.</string>
   <string name="paywall_still_not_premium">Активная подписка пока не найдена.</string>
+  <string name="paywall_subscribe">Подписаться</string>
+  <string name="paywall_store_terms">Ежемесячная оплата через Google Play. Продлевается автоматически, пока вы не отмените её в Google Play.</string>
+  <string name="paywall_purchase_pending">Платёж ожидает подтверждения. Премиум начнётся, как только Google Play его подтвердит.</string>
+  <string name="paywall_purchase_failed">Не удалось завершить покупку. Попробуйте ещё раз.</string>
+  <string name="paywall_purchase_not_confirmed">Не удалось подтвердить покупку в Google Play. Вы можете проверить ещё раз позже.</string>
+  <string name="paywall_purchase_not_active">По данным Google Play, эта подписка больше не активна. Оформите подписку снова, чтобы продолжить.</string>
+  <string name="paywall_purchase_other_account">Подписка Google Play на этом устройстве принадлежит другому аккаунту Writeopia.</string>
   <string name="paywall_free_title">Хотите сначала попробовать?</string>
   <string name="paywall_free_web">Скачайте приложение Writeopia для компьютера или телефона, чтобы бесплатно попробовать офлайн-пространство: без аккаунта, документы остаются на вашем устройстве.</string>
   <string name="paywall_download_apps">Скачать приложения</string>

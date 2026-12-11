@@ -195,6 +195,13 @@ import writeopia.application.core.resources.generated.resources.paywall_title
 import writeopia.application.core.resources.generated.resources.paywall_message
 import writeopia.application.core.resources.generated.resources.paywall_price
 import writeopia.application.core.resources.generated.resources.paywall_check_again
+import writeopia.application.core.resources.generated.resources.paywall_subscribe
+import writeopia.application.core.resources.generated.resources.paywall_store_terms
+import writeopia.application.core.resources.generated.resources.paywall_purchase_pending
+import writeopia.application.core.resources.generated.resources.paywall_purchase_failed
+import writeopia.application.core.resources.generated.resources.paywall_purchase_not_confirmed
+import writeopia.application.core.resources.generated.resources.paywall_purchase_not_active
+import writeopia.application.core.resources.generated.resources.paywall_purchase_other_account
 import writeopia.application.core.resources.generated.resources.paywall_checking
 import writeopia.application.core.resources.generated.resources.paywall_error
 import writeopia.application.core.resources.generated.resources.paywall_still_not_premium
@@ -816,6 +823,27 @@ object WrStrings {
 
     @Composable
     fun paywallCheckAgain() = stringResource(Res.string.paywall_check_again)
+
+    @Composable
+    fun paywallSubscribe() = stringResource(Res.string.paywall_subscribe)
+
+    @Composable
+    fun paywallStoreTerms() = stringResource(Res.string.paywall_store_terms)
+
+    @Composable
+    fun paywallPurchasePending() = stringResource(Res.string.paywall_purchase_pending)
+
+    @Composable
+    fun paywallPurchaseFailed() = stringResource(Res.string.paywall_purchase_failed)
+
+    @Composable
+    fun paywallPurchaseNotConfirmed() = stringResource(Res.string.paywall_purchase_not_confirmed)
+
+    @Composable
+    fun paywallPurchaseNotActive() = stringResource(Res.string.paywall_purchase_not_active)
+
+    @Composable
+    fun paywallPurchaseOtherAccount() = stringResource(Res.string.paywall_purchase_other_account)
 
     @Composable
     fun paywallChecking() = stringResource(Res.string.paywall_checking)

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.writeopia.billing.store.StoreBilling
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
@@ -53,8 +54,16 @@ fun PaywallScreen(
     onCheckAgain: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    onStoreAvailable: (StoreBilling) -> Unit = {},
+    onSubscribe: () -> Unit = {},
 ) {
     val state by stateFlow.collectAsState()
+
+    // Google Play on Android: the subscription is bought there, never with Stripe.
+    val store = rememberStoreBilling()
+    LaunchedEffect(store) {
+        if (store != null) onStoreAvailable(store)
+    }
 
     LaunchedEffect(state.premium) {
         if (state.premium) onPremium()
@@ -65,7 +74,7 @@ fun PaywallScreen(
             // Nothing to offer until the first answer: a premium user only sees this.
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
         } else {
-            PaywallContent(state, isWeb, onCheckAgain, onSignOut)
+            PaywallContent(state, isWeb, onCheckAgain, onSubscribe, onSignOut)
         }
     }
 }
@@ -75,10 +84,9 @@ private fun PaywallContent(
     state: PaywallState,
     isWeb: Boolean,
     onCheckAgain: () -> Unit,
+    onSubscribe: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    val shape = MaterialTheme.shapes.large
-
     Column(
         modifier = Modifier
             .widthIn(max = 460.dp)
@@ -123,24 +131,10 @@ private fun PaywallContent(
 
         CheckStatus(state)
 
-        TextButton(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primary, shape = shape)
-                .fillMaxWidth(),
-            onClick = onCheckAgain,
-            enabled = !state.checking
-        ) {
-            if (state.checking) {
-                CircularProgressIndicator(
-                    modifier = Modifier.padding(end = 8.dp).size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-            }
-            Text(
-                text = if (state.failed) WrStrings.retry() else WrStrings.paywallCheckAgain(),
-                color = MaterialTheme.colorScheme.onPrimary
-            )
+        if (state.canSubscribe) {
+            StoreSubscription(state, onSubscribe, onCheckAgain)
+        } else {
+            CheckAgainButton(state, onCheckAgain)
         }
 
         if (isWeb) {
@@ -153,6 +147,75 @@ private fun PaywallContent(
         TextButton(onClick = onSignOut) {
             Text(WrStrings.logout(), color = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+/** Asks the backend again: the only way on where the app doesn't sell the subscription. */
+@Composable
+private fun CheckAgainButton(state: PaywallState, onCheckAgain: () -> Unit) {
+    TextButton(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.large)
+            .fillMaxWidth(),
+        onClick = onCheckAgain,
+        enabled = !state.checking
+    ) {
+        if (state.checking) {
+            CircularProgressIndicator(
+                modifier = Modifier.padding(end = 8.dp).size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
+        }
+        Text(
+            text = if (state.failed) WrStrings.retry() else WrStrings.paywallCheckAgain(),
+            color = MaterialTheme.colorScheme.onPrimary
+        )
+    }
+}
+
+/**
+ * Buying through the store: the purchase first, then the check again for a subscription bought
+ * earlier (another device, a payment that was pending).
+ */
+@Composable
+private fun StoreSubscription(state: PaywallState, onSubscribe: () -> Unit, onCheckAgain: () -> Unit) {
+    val busy = state.purchasing || state.checking
+
+    TextButton(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.large)
+            .fillMaxWidth(),
+        onClick = onSubscribe,
+        enabled = !busy
+    ) {
+        if (state.purchasing) {
+            CircularProgressIndicator(
+                modifier = Modifier.padding(end = 8.dp).size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
+        }
+        Text(text = WrStrings.paywallSubscribe(), color = MaterialTheme.colorScheme.onPrimary)
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    // Play asks the price, the period and how to cancel to be clear before buying.
+    Text(
+        WrStrings.paywallStoreTerms(),
+        color = WriteopiaTheme.colorScheme.textLighter,
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center
+    )
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    TextButton(onClick = onCheckAgain, enabled = !busy) {
+        Text(
+            text = if (state.failed) WrStrings.retry() else WrStrings.paywallCheckAgain(),
+            color = MaterialTheme.colorScheme.primary
+        )
     }
 }
 
@@ -203,14 +266,26 @@ private fun CheckStatus(state: PaywallState) {
     val message = when {
         state.signOutFailed -> WrStrings.unknownError()
         state.checking -> WrStrings.paywallChecking()
+        state.purchaseMessage != null -> when (state.purchaseMessage) {
+            PurchaseMessage.PENDING -> WrStrings.paywallPurchasePending()
+            PurchaseMessage.FAILED -> WrStrings.paywallPurchaseFailed()
+            PurchaseMessage.NOT_CONFIRMED -> WrStrings.paywallPurchaseNotConfirmed()
+            PurchaseMessage.NOT_ACTIVE -> WrStrings.paywallPurchaseNotActive()
+            PurchaseMessage.OTHER_ACCOUNT -> WrStrings.paywallPurchaseOtherAccount()
+        }
         state.failed -> WrStrings.paywallError()
         state.stillNotPremium -> WrStrings.paywallStillNotPremium()
         else -> null
     } ?: return
 
+    val isError = state.signOutFailed ||
+        (state.failed && !state.checking) ||
+        state.purchaseMessage == PurchaseMessage.FAILED ||
+        state.purchaseMessage == PurchaseMessage.OTHER_ACCOUNT
+
     Text(
         message,
-        color = if (state.signOutFailed || (state.failed && !state.checking)) {
+        color = if (isError) {
             MaterialTheme.colorScheme.error
         } else {
             WriteopiaTheme.colorScheme.textLighter

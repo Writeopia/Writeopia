@@ -432,6 +432,13 @@
   <string name="paywall_checking">Abonnement wird geprüft…</string>
   <string name="paywall_error">Dein Abonnement konnte nicht geprüft werden. Prüfe deine Verbindung und versuche es erneut.</string>
   <string name="paywall_still_not_premium">Wir haben noch kein aktives Abonnement gefunden.</string>
+  <string name="paywall_subscribe">Abonnieren</string>
+  <string name="paywall_store_terms">Monatliche Abrechnung über Google Play. Verlängert sich automatisch, bis du es in Google Play kündigst.</string>
+  <string name="paywall_purchase_pending">Deine Zahlung steht noch aus. Premium beginnt, sobald Google Play sie bestätigt.</string>
+  <string name="paywall_purchase_failed">Der Kauf konnte nicht abgeschlossen werden. Bitte versuche es erneut.</string>
+  <string name="paywall_purchase_not_confirmed">Wir konnten deinen Kauf bei Google Play nicht bestätigen. Du kannst es später erneut prüfen.</string>
+  <string name="paywall_purchase_not_active">Laut Google Play ist dieses Abo nicht mehr aktiv. Abonniere erneut, um weiterzumachen.</string>
+  <string name="paywall_purchase_other_account">Das Google-Play-Abo auf diesem Gerät gehört zu einem anderen Writeopia-Konto.</string>
   <string name="paywall_free_title">Erst einmal ausprobieren?</string>
   <string name="paywall_free_web">Lade die Writeopia-App für Desktop oder Mobilgeräte herunter, um den kostenlosen Offline-Bereich auszuprobieren: ohne Konto, deine Dokumente bleiben auf deinem Gerät.</string>
   <string name="paywall_download_apps">Apps herunterladen</string>

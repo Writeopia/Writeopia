@@ -7,6 +7,8 @@ import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.billing.Billing
 import io.writeopia.api.core.billing.BillingConfig
 import io.writeopia.api.core.billing.BillingService
+import io.writeopia.api.core.billing.googleplay.GooglePlayContext
+import io.writeopia.api.core.billing.googleplay.model.GooglePlayConfig
 import io.writeopia.api.core.billing.stripe.StripeApiGateway
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.api.core.server.configureSerialization
@@ -54,8 +56,12 @@ private fun createBilling(debugMode: Boolean): Billing? {
         return null
     }
 
+    val db = configurePersistence(debugMode)
+    val googlePlay = GooglePlayConfig.fromEnv()
+
     return Billing(
-        service = BillingService(configurePersistence(debugMode), StripeApiGateway(config)),
+        service = BillingService(db, StripeApiGateway(config)),
+        googlePlay = GooglePlayContext(db, googlePlay),
         webhook = StripeWebhook(config.webhookSecret),
         subscriptionCancelled = { userId ->
             PubsubPublisher.publish(

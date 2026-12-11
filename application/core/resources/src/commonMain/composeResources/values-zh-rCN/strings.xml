@@ -432,6 +432,13 @@
   <string name="paywall_checking">正在检查你的订阅…</string>
   <string name="paywall_error">无法检查你的订阅。请检查网络连接后重试。</string>
   <string name="paywall_still_not_premium">尚未找到有效的订阅。</string>
+  <string name="paywall_subscribe">订阅</string>
+  <string name="paywall_store_terms">通过 Google Play 按月收费。在 Google Play 中取消前会自动续订。</string>
+  <string name="paywall_purchase_pending">您的付款正在处理中。Google Play 确认后即开始高级版。</string>
+  <string name="paywall_purchase_failed">无法完成购买。请重试。</string>
+  <string name="paywall_purchase_not_confirmed">我们无法确认您在 Google Play 上的购买。您可以稍后再检查。</string>
+  <string name="paywall_purchase_not_active">Google Play 显示此订阅已不再有效。请重新订阅以继续。</string>
+  <string name="paywall_purchase_other_account">此设备上的 Google Play 订阅属于另一个 Writeopia 账号。</string>
   <string name="paywall_free_title">想先试用一下吗？</string>
   <string name="paywall_free_web">下载适用于桌面或手机的 Writeopia 应用，免费试用离线空间：无需账户，文档保存在你的设备上。</string>
   <string name="paywall_download_apps">下载应用</string>
