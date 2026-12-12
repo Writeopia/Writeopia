@@ -192,6 +192,7 @@
   <string name="drawing">Dessin</string>
   <string name="new_drawing">Nouveau dessin</string>
   <string name="login_failed">Échec de la connexion. Vérifiez vos identifiants.</string>
+  <string name="google_sign_in_unavailable">La connexion avec Google n’est pas disponible dans cette app pour le moment. Connecte-toi avec ton e-mail et ton mot de passe.</string>
   <string name="registration_failed">Échec de l’inscription. Réessayez.</string>
   <string name="username_taken">Ce nom d’utilisateur est déjà pris</string>
   <string name="register_enter_email">Saisissez votre e-mail pour recevoir un code de vérification</string>

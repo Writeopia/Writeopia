@@ -346,6 +346,7 @@ import writeopia.application.core.resources.generated.resources.user_email
 import writeopia.application.core.resources.generated.resources.your_teams
 import writeopia.application.core.resources.generated.resources.drawing
 import writeopia.application.core.resources.generated.resources.login_failed
+import writeopia.application.core.resources.generated.resources.google_sign_in_unavailable
 import writeopia.application.core.resources.generated.resources.new_drawing
 import writeopia.application.core.resources.generated.resources.registration_failed
 import writeopia.application.core.resources.generated.resources.username_taken
@@ -1054,6 +1055,9 @@ object WrStrings {
 
     @Composable
     fun loginFailed() = stringResource(Res.string.login_failed)
+
+    @Composable
+    fun googleSignInUnavailable() = stringResource(Res.string.google_sign_in_unavailable)
 
     @Composable
     fun continueWithGoogle() = stringResource(Res.string.continue_with_google)

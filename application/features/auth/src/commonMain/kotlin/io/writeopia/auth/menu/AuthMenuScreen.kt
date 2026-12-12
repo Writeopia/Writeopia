@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.writeopia.auth.google.GoogleCredential
 import io.writeopia.auth.google.GoogleSignInResult
+import io.writeopia.auth.google.GoogleSignInUnavailableException
 import io.writeopia.auth.google.rememberGoogleSignInLauncher
 import io.writeopia.auth.utils.arrowPadding
 import io.writeopia.common.utils.configuration.LocalPlatform
@@ -98,6 +99,7 @@ fun AuthMenuScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val loginErrorMessage = WrStrings.loginFailed()
+    val googleUnavailableMessage = WrStrings.googleSignInUnavailable()
     val loginStateValue by loginState.collectAsState()
     val accountDeletionPendingValue by accountDeletionPending.collectAsState()
 
@@ -108,8 +110,15 @@ fun AuthMenuScreen(
     }
 
     LaunchedEffect(loginStateValue) {
-        if (loginStateValue is ResultData.Error && !accountDeletionPendingValue) {
-            snackbarHostState.showSnackbar(loginErrorMessage)
+        val error = loginStateValue as? ResultData.Error
+        if (error != null && !accountDeletionPendingValue) {
+            snackbarHostState.showSnackbar(
+                if (error.exception is GoogleSignInUnavailableException) {
+                    googleUnavailableMessage
+                } else {
+                    loginErrorMessage
+                }
+            )
         }
     }
 

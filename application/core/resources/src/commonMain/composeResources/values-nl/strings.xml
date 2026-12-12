@@ -192,6 +192,7 @@
   <string name="drawing">Tekening</string>
   <string name="new_drawing">Nieuwe tekening</string>
   <string name="login_failed">Inloggen mislukt. Controleer je gegevens.</string>
+  <string name="google_sign_in_unavailable">Inloggen met Google is nu niet beschikbaar in deze app. Log in met je e-mailadres en wachtwoord.</string>
   <string name="registration_failed">Registratie mislukt. Probeer het opnieuw.</string>
   <string name="username_taken">Deze gebruikersnaam is al in gebruik</string>
   <string name="register_enter_email">Voer je e-mailadres in om een verificatiecode te ontvangen</string>

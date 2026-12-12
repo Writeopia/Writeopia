@@ -192,6 +192,7 @@
   <string name="drawing">Zeichnung</string>
   <string name="new_drawing">Neue Zeichnung</string>
   <string name="login_failed">Anmeldung fehlgeschlagen. Bitte prüfe deine Zugangsdaten.</string>
+  <string name="google_sign_in_unavailable">Die Anmeldung mit Google ist in dieser App gerade nicht verfügbar. Bitte melde dich mit E-Mail und Passwort an.</string>
   <string name="registration_failed">Registrierung fehlgeschlagen. Bitte versuche es erneut.</string>
   <string name="username_taken">Dieser Benutzername ist bereits vergeben</string>
   <string name="register_enter_email">Gib deine E-Mail-Adresse ein, um einen Bestätigungscode zu erhalten</string>
