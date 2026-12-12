@@ -192,7 +192,7 @@
   <string name="drawing">Disegno</string>
   <string name="new_drawing">Nuovo disegno</string>
   <string name="login_failed">Accesso non riuscito. Controlla le tue credenziali.</string>
-  <string name="google_sign_in_unavailable">L’accesso con Google non è disponibile in questa app al momento. Accedi con email e password.</string>
+  <string name="google_sign_in_unavailable">L’accesso con Google non è disponibile in questa app al momento. Accedi con email e password. Se hai creato l’account con Google, imposta prima una password con «Password dimenticata?».</string>
   <string name="registration_failed">Registrazione non riuscita. Riprova.</string>
   <string name="username_taken">Questo nome utente è già in uso</string>
   <string name="register_enter_email">Inserisci la tua email per ricevere un codice di verifica</string>

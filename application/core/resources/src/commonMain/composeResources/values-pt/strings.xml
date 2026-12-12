@@ -192,7 +192,7 @@
   <string name="drawing">Desenho</string>
   <string name="new_drawing">Novo desenho</string>
   <string name="login_failed">Falha no login. Por favor, verifique suas credenciais.</string>
-  <string name="google_sign_in_unavailable">O login com o Google não está disponível neste app no momento. Entre com seu e-mail e senha.</string>
+  <string name="google_sign_in_unavailable">O login com o Google não está disponível neste app no momento. Entre com seu e-mail e senha. Se você criou sua conta com o Google, defina antes uma senha em “Esqueceu a senha?”.</string>
   <string name="continue_with_google">Continuar com o Google</string>
   <string name="registration_failed">Falha no registro. Por favor, tente novamente.</string>
   <string name="username_taken">Este nome de usuário já está em uso</string>

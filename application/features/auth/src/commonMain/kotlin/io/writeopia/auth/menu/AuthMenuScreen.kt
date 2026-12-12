@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.width
@@ -112,13 +113,12 @@ fun AuthMenuScreen(
     LaunchedEffect(loginStateValue) {
         val error = loginStateValue as? ResultData.Error
         if (error != null && !accountDeletionPendingValue) {
-            snackbarHostState.showSnackbar(
-                if (error.exception is GoogleSignInUnavailableException) {
-                    googleUnavailableMessage
-                } else {
-                    loginErrorMessage
-                }
-            )
+            if (error.exception is GoogleSignInUnavailableException) {
+                // Two sentences: too long for the default 4 s.
+                snackbarHostState.showSnackbar(googleUnavailableMessage, duration = SnackbarDuration.Long)
+            } else {
+                snackbarHostState.showSnackbar(loginErrorMessage)
+            }
         }
     }
 
