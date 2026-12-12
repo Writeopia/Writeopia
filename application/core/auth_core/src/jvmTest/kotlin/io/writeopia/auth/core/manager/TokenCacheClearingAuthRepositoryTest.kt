@@ -1,56 +1,28 @@
 package io.writeopia.auth.core.manager
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.clearAuthTokens
-import io.ktor.client.plugins.auth.providers.BearerTokens
-import io.ktor.client.plugins.auth.providers.bearer
-import io.ktor.client.request.get
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
 import io.writeopia.sdk.models.user.WriteopiaUser
+import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sqldelight.database.DatabaseFactory
 import io.writeopia.sqldelight.database.driver.DriverFactory
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 /**
- * The client is set up like the app's (`WriteopiaConnectionInjector`): its bearer plugin loads the
- * stored token of the signed-in user once and keeps it.
+ * When the client's tokens are forgotten. What the client then sends is covered by the network
+ * plugin's ClientTokensTest.
  */
 class TokenCacheClearingAuthRepositoryTest {
 
-    private val sentTokens = mutableListOf<String?>()
+    /** The access token stored for the selected user each time the client's copy was forgotten. */
+    private val storedAtClear = mutableListOf<String?>()
 
-    private lateinit var repository: AuthRepository
+    private val stored = SqlDelightAuthRepository(DatabaseFactory.createDatabase(DriverFactory()))
 
-    private val client = HttpClient(
-        MockEngine { request ->
-            sentTokens += request.headers[HttpHeaders.Authorization]
-            respond("", HttpStatusCode.OK)
-        }
-    ) {
-        install(Auth) {
-            bearer {
-                loadTokens {
-                    repository.getAccessToken()?.let { BearerTokens(it, repository.getRefreshToken() ?: "") }
-                }
-                sendWithoutRequest { true }
-            }
-        }
-    }
-
-    private fun repository(clearsClientTokens: Boolean): AuthRepository {
-        val stored = SqlDelightAuthRepository(DatabaseFactory.createDatabase(DriverFactory()))
-        return if (clearsClientTokens) {
-            TokenCacheClearingAuthRepository(stored, clearCachedTokens = client::clearAuthTokens)
-        } else {
-            stored
-        }
+    private val repository = TokenCacheClearingAuthRepository(stored) {
+        storedAtClear += stored.getAccessToken()
     }
 
     private suspend fun signIn(id: String, token: String) {
@@ -59,43 +31,54 @@ class TokenCacheClearingAuthRepositoryTest {
     }
 
     @Test
-    fun `after a sign-out the next account's requests carry its own token`() = runTest {
-        repository = repository(clearsClientTokens = true)
-
+    fun `signing in, out and in as another account forgets the client's tokens after each change`() = runTest {
         signIn("first", "token-first")
-        client.get("https://api.test/api/workspace/user")
         repository.logout()
         signIn("second", "token-second")
-        client.get("https://api.test/api/workspace/user")
 
-        assertEquals<List<String?>>(listOf("Bearer token-first", "Bearer token-second"), sentTokens)
+        // Selecting a user, saving their tokens, signing out: each time after the change.
+        assertEquals<List<String?>>(listOf(null, "token-first", null, null, "token-second"), storedAtClear)
     }
 
     @Test
-    fun `without clearing, the client keeps the previous account's token`() = runTest {
-        // What the app did before: the second account was served as the first one.
-        repository = repository(clearsClientTokens = false)
-
+    fun `switching to the offline space and clearing tokens forget them`() = runTest {
         signIn("first", "token-first")
-        client.get("https://api.test/api/workspace/user")
-        repository.logout()
-        signIn("second", "token-second")
-        client.get("https://api.test/api/workspace/user")
+        storedAtClear.clear()
 
-        assertEquals<List<String?>>(listOf("Bearer token-first", "Bearer token-first"), sentTokens)
-    }
-
-    @Test
-    fun `the offline space sends no token after a sign-out`() = runTest {
-        repository = repository(clearsClientTokens = true)
-
-        signIn("first", "token-first")
-        client.get("https://api.test/api/workspace/user")
-        repository.logout()
         repository.useOffline()
-        client.get("https://api.test/api/workspace/user")
+        repository.clearTokens()
+        repository.unselectAllUsers()
 
-        assertEquals("Bearer token-first", sentTokens.first())
-        assertNull(sentTokens.last())
+        assertEquals(3, storedAtClear.size)
+    }
+
+    @Test
+    fun `saving a user that is not selected keeps them`() = runTest {
+        repository.saveUser(WriteopiaUser(id = "other", name = "other", email = "other@example.com"), selected = false)
+
+        assertEquals(emptyList(), storedAtClear)
+    }
+
+    @Test
+    fun `a sign-out that fails halfway still forgets them`() = runTest {
+        var forgotten = 0
+        val failing = object : AuthRepository by stored {
+            override suspend fun logout(): ResultData<Boolean> = error("token store unavailable")
+
+            override suspend fun useOffline() = error("database closed")
+        }
+        val repository = TokenCacheClearingAuthRepository(failing) { forgotten++ }
+
+        assertFailsWith<IllegalStateException> { repository.logout() }
+        assertFailsWith<IllegalStateException> { repository.useOffline() }
+
+        assertEquals(2, forgotten)
+    }
+
+    @Test
+    fun `a sign-out returns what the stored sign-out answered`() = runTest {
+        signIn("first", "token-first")
+
+        assertIs<ResultData.Complete<Boolean>>(repository.logout())
     }
 }

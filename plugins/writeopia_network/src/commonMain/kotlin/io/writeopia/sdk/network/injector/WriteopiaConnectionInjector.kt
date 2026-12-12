@@ -1,10 +1,11 @@
 package io.writeopia.sdk.network.injector
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.clearAuthTokens
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -20,6 +21,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.writeopia.sdk.network.api.StoryStepSyncApi
 import io.writeopia.sdk.network.api.StoryStepSyncApiImpl
 import io.writeopia.sdk.network.notes.NotesApi
+import io.writeopia.sdk.network.oauth.BearerTokenCache
 import io.writeopia.sdk.network.oauth.BearerTokenHandler
 import io.writeopia.sdk.network.oauth.TokenRefreshResult
 import io.writeopia.sdk.network.websocket.MockWebsocketEditionManager
@@ -89,18 +91,32 @@ class WriteopiaConnectionInjector private constructor(
         internal fun currentBearerTokenHandler(): BearerTokenHandler? = bearerTokenHandler
 
         /**
-         * Forgets the bearer tokens the client keeps between requests, so the next request reads
-         * the stored ones again. The bearer plugin reads them once and keeps them until a 401:
-         * call this whenever the stored tokens change hands (sign-in, sign-out), or requests go
-         * on with the previous account's token.
+         * The tokens every request sends, read from the handler once and kept until
+         * [clearCachedTokens]. Kept here rather than by the client, so clearing works whether or
+         * not the client was built yet.
          */
-        fun clearCachedTokens() {
-            instance?.client?.clearAuthTokens()
+        internal val tokenCache = BearerTokenCache {
+            val handler = currentBearerTokenHandler()
+            // No token means no Authorization header at all. An empty "Bearer " would stop the
+            // web BFF from bridging the session cookie into the header.
+            val accessToken = handler?.getIdToken()?.takeIf { it.isNotBlank() } ?: return@BearerTokenCache null
+
+            BearerTokens(accessToken, handler.getRefreshToken() ?: "")
         }
 
         /**
-         * Clears the singleton instance and closes the HttpClient.
-         * Call this on logout to ensure cached bearer tokens are invalidated.
+         * Forgets the bearer tokens the client keeps between requests: no request that starts
+         * after this returns sends them, the next one reads the stored tokens again. Call it
+         * whenever the stored tokens change hands (sign-in, sign-out), or requests go on with the
+         * previous account's token.
+         */
+        suspend fun clearCachedTokens() {
+            tokenCache.clear()
+        }
+
+        /**
+         * Clears the singleton instance and closes the HttpClient. The tokens it sends are
+         * forgotten by [clearCachedTokens], not by this.
          */
         fun clearInstance() {
             instance?.client?.close()
@@ -120,11 +136,19 @@ class WriteopiaConnectionInjector private constructor(
     }
 }
 
-private object ApiInjectorDefaults {
+internal object ApiInjectorDefaults {
+    /** [engine] is for tests; the platform's default engine otherwise. */
     fun httpClient(
         json: Json = writeopiaJson,
         apiLogger: Logger,
-    ) = HttpClient {
+        engine: HttpClientEngine? = null,
+    ): HttpClient {
+        val config: HttpClientConfig<*>.() -> Unit = { configure(json, apiLogger) }
+        val client = if (engine != null) HttpClient(engine, config) else HttpClient(config)
+        return client.also(::retryAfterSessionRefresh)
+    }
+
+    private fun HttpClientConfig<*>.configure(json: Json, apiLogger: Logger) {
         install(HttpTimeout) {
             requestTimeoutMillis = 300_000
             connectTimeoutMillis = 300_000
@@ -148,29 +172,32 @@ private object ApiInjectorDefaults {
         // WriteopiaConnectionInjector.setBearerTokenHandler() is called.
         install(Auth) {
             bearer {
-                // No token means no Authorization header at all. An empty "Bearer " would
-                // stop the web BFF from bridging the session cookie into the header.
-                loadTokens {
-                    val handler = WriteopiaConnectionInjector.currentBearerTokenHandler()
-                    val accessToken = handler?.getIdToken()?.takeIf { it.isNotBlank() } ?: return@loadTokens null
-                    val refreshToken = handler?.getRefreshToken() ?: ""
+                // Ktor's own cache can't be emptied while a refresh holds its lock, so the tokens
+                // are kept by WriteopiaConnectionInjector.tokenCache instead (see BearerTokenCache).
+                cacheTokens = false
 
-                    BearerTokens(accessToken, refreshToken)
+                loadTokens {
+                    WriteopiaConnectionInjector.tokenCache.get()
                 }
 
                 refreshTokens {
+                    val tokenCache = WriteopiaConnectionInjector.tokenCache
+                    val startedIn = tokenCache.generation()
                     val handler = WriteopiaConnectionInjector.currentBearerTokenHandler()
 
                     when (val result = handler?.refreshTokens()) {
                         is TokenRefreshResult.Success -> {
+                            // Null when the account changed during the refresh: the refused
+                            // request was the previous account's, and is not sent again.
                             BearerTokens(result.accessToken, result.refreshToken)
+                                .takeIf { tokens -> tokenCache.store(tokens, startedIn) }
                         }
                         else -> null
                     }
                 }
             }
         }
-    }.also(::retryAfterSessionRefresh)
+    }
 
     /**
      * Sessions held in cookies the client can't read (the web app) are renewed through

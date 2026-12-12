@@ -54,13 +54,20 @@ class TokenManager(
 
     override suspend fun refreshTokens(): TokenRefreshResult =
         refreshMutex.withLock {
+            // The user whose refresh token is sent: the tokens that come back are theirs.
+            val userId = authRepository.getUser().id
             val refreshToken = authRepository.getRefreshToken()
                 ?: return@withLock TokenRefreshResult.NoRefreshToken
 
             when (val result = authApiProvider().refreshToken(refreshToken)) {
                 is ResultData.Complete -> {
                     val tokenResponse = result.data
-                    val userId = authRepository.getUser().id
+
+                    // Signed out, or another account signed in, during the call: the tokens
+                    // belong to an account that is gone, and must not be stored as the new one's.
+                    if (authRepository.getUser().id != userId) {
+                        return@withLock TokenRefreshResult.Failure
+                    }
 
                     // Calculate expiry time (15 minutes from now, with 1-minute buffer)
                     val expiresAt = Clock.System.now().toEpochMilliseconds() + (14 * 60 * 1000L)
