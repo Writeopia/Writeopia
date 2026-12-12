@@ -192,6 +192,7 @@
   <string name="drawing">描画</string>
   <string name="new_drawing">新規描画</string>
   <string name="login_failed">ログインに失敗しました。認証情報を確認してください。</string>
+  <string name="google_sign_in_unavailable">現在、このアプリでは Google ログインを利用できません。メールアドレスとパスワードでログインしてください。Google でアカウントを作成した場合は、先に「パスワードをお忘れですか？」からパスワードを設定してください。</string>
   <string name="registration_failed">登録に失敗しました。もう一度お試しください。</string>
   <string name="username_taken">このユーザー名はすでに使用されています</string>
   <string name="register_enter_email">確認コードを受け取るメールアドレスを入力してください</string>

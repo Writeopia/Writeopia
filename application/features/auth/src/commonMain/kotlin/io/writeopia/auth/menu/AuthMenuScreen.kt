@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.width
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.writeopia.auth.google.GoogleCredential
 import io.writeopia.auth.google.GoogleSignInResult
+import io.writeopia.auth.google.GoogleSignInUnavailableException
 import io.writeopia.auth.google.rememberGoogleSignInLauncher
 import io.writeopia.auth.utils.arrowPadding
 import io.writeopia.common.utils.configuration.LocalPlatform
@@ -98,6 +100,7 @@ fun AuthMenuScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val loginErrorMessage = WrStrings.loginFailed()
+    val googleUnavailableMessage = WrStrings.googleSignInUnavailable()
     val loginStateValue by loginState.collectAsState()
     val accountDeletionPendingValue by accountDeletionPending.collectAsState()
 
@@ -108,8 +111,14 @@ fun AuthMenuScreen(
     }
 
     LaunchedEffect(loginStateValue) {
-        if (loginStateValue is ResultData.Error && !accountDeletionPendingValue) {
-            snackbarHostState.showSnackbar(loginErrorMessage)
+        val error = loginStateValue as? ResultData.Error
+        if (error != null && !accountDeletionPendingValue) {
+            if (error.exception is GoogleSignInUnavailableException) {
+                // Two sentences: too long for the default 4 s.
+                snackbarHostState.showSnackbar(googleUnavailableMessage, duration = SnackbarDuration.Long)
+            } else {
+                snackbarHostState.showSnackbar(loginErrorMessage)
+            }
         }
     }
 

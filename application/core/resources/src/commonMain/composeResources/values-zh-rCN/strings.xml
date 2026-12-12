@@ -192,6 +192,7 @@
   <string name="drawing">绘图</string>
   <string name="new_drawing">新建绘图</string>
   <string name="login_failed">登录失败。请检查你的登录信息。</string>
+  <string name="google_sign_in_unavailable">此应用目前无法使用 Google 登录。请使用邮箱和密码登录。如果你是用 Google 创建的账户，请先通过“忘记密码？”设置密码。</string>
   <string name="registration_failed">注册失败。请重试。</string>
   <string name="username_taken">该用户名已被占用</string>
   <string name="register_enter_email">输入你的邮箱以接收验证码</string>

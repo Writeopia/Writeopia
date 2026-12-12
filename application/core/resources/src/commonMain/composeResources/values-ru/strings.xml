@@ -192,6 +192,7 @@
   <string name="drawing">Рисунок</string>
   <string name="new_drawing">Новый рисунок</string>
   <string name="login_failed">Не удалось войти. Проверьте данные для входа.</string>
+  <string name="google_sign_in_unavailable">Вход через Google сейчас недоступен в этом приложении. Войдите с помощью электронной почты и пароля. Если вы создали аккаунт через Google, сначала задайте пароль через «Забыли пароль?».</string>
   <string name="registration_failed">Не удалось зарегистрироваться. Попробуйте ещё раз.</string>
   <string name="username_taken">Это имя пользователя уже занято</string>
   <string name="register_enter_email">Введите эл. почту, чтобы получить код подтверждения</string>

@@ -192,6 +192,7 @@
   <string name="drawing">Dibujo</string>
   <string name="new_drawing">Nuevo dibujo</string>
   <string name="login_failed">No se pudo iniciar sesión. Comprueba tus credenciales.</string>
+  <string name="google_sign_in_unavailable">El inicio de sesión con Google no está disponible en esta app por ahora. Inicia sesión con tu correo y contraseña. Si creaste tu cuenta con Google, primero define una contraseña con «¿Olvidaste tu contraseña?».</string>
   <string name="registration_failed">No se pudo completar el registro. Inténtalo de nuevo.</string>
   <string name="username_taken">Este nombre de usuario ya está en uso</string>
   <string name="register_enter_email">Escribe tu correo para recibir un código de verificación</string>

@@ -192,6 +192,7 @@
   <string name="drawing">Drawing</string>
   <string name="new_drawing">New Drawing</string>
   <string name="login_failed">Login failed. Please check your credentials.</string>
+  <string name="google_sign_in_unavailable">Google sign-in isn\'t available in this app right now. Please sign in with your email and password. If you created your account with Google, first set a password with “Forgot password?”.</string>
   <string name="continue_with_google">Continue with Google</string>
   <string name="registration_failed">Registration failed. Please try again.</string>
   <string name="username_taken">This username is already taken</string>

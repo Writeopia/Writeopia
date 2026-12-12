@@ -53,7 +53,12 @@ class AndroidGoogleSignInLauncher(
                 )
             }
         } catch (e: GetCredentialCancellationException) {
-            GoogleSignInResult.Cancelled
+            val message = e.errorMessage?.toString()
+            if (isUserCancellation(message)) {
+                GoogleSignInResult.Cancelled
+            } else {
+                GoogleSignInResult.Failure(GoogleSignInUnavailableException(message))
+            }
         } catch (e: GetCredentialException) {
             // Play services logs nothing useful: "[28444] Developer console is not set up
             // correctly" means no Android OAuth client matches this package name + signing SHA-1.
