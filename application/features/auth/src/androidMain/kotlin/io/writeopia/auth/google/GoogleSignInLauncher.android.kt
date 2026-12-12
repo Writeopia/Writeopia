@@ -57,9 +57,6 @@ class AndroidGoogleSignInLauncher(
             if (isUserCancellation(message)) {
                 GoogleSignInResult.Cancelled
             } else {
-                // e.g. "[16] Account reauth failed." when no Android OAuth client matches this
-                // package + signing SHA-1; Play services logs UNREGISTERED_ON_API_CONSOLE.
-                Log.w(TAG, "Google refused the sign-in: $message", e)
                 GoogleSignInResult.Failure(GoogleSignInUnavailableException(message))
             }
         } catch (e: GetCredentialException) {
