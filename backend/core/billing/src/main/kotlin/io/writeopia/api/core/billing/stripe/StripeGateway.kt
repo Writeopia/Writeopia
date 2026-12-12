@@ -97,7 +97,14 @@ data class StripeSubscription(
     val currentPeriodEnd: Long?,
     val created: Long = 0,
     val cancelAt: Long? = null,
-)
+) {
+    /**
+     * Whether Stripe charges it again: no cancellation, or one set after the current period (a
+     * `cancel_at` chosen later than the period end still lets it renew until then).
+     */
+    val renews: Boolean
+        get() = cancelAt == null || (currentPeriodEnd != null && cancelAt > currentPeriodEnd)
+}
 
 /**
  * @property defaultCurrency ISO 4217, upper case.

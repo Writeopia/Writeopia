@@ -85,6 +85,22 @@ class SubscriptionControllerTest {
     }
 
     @Test
+    fun `opening the settings again during a cancellation never shows the subscription renewing`() = runTest {
+        val answer = CompletableDeferred<ResultData<BillingSubscriptionResponse>>()
+        cancelAnswer = { answer.await() }
+        val controller = controller()
+        controller.load(signedIn = true)
+        controller.cancelSubscription()
+
+        // Closed and opened again: a read now could still see it renewing.
+        controller.load(signedIn = true)
+        answer.complete(ResultData.Complete(stripeCancelled))
+
+        assertEquals(1, reads)
+        assertEquals(SubscriptionUiState.Shown(stripeCancelled), controller.state.value)
+    }
+
+    @Test
     fun `a failed cancellation keeps the subscription and says so`() = runTest {
         cancelAnswer = { ResultData.Error() }
         val controller = controller()

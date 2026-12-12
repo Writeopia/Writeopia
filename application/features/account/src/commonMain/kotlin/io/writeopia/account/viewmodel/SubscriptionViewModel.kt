@@ -56,9 +56,15 @@ class SubscriptionController(
     val state: StateFlow<SubscriptionUiState> = _state.asStateFlow()
 
     private var loading: Job? = null
+    private var cancelling: Job? = null
 
-    /** Reads the subscription when signed in; hides it otherwise. */
+    /**
+     * Reads the subscription when signed in; hides it otherwise. Skipped while a cancellation is
+     * on its way (the settings closed and opened again meanwhile): its answer is newer than any
+     * read started now, which could still see the subscription renewing.
+     */
     fun load(signedIn: Boolean) {
+        if (signedIn && cancelling?.isActive == true) return
         loading?.cancel()
         if (!signedIn) {
             _state.value = SubscriptionUiState.Hidden
@@ -79,7 +85,7 @@ class SubscriptionController(
         if (current.cancelling || !current.canCancel) return
 
         _state.value = current.copy(cancelling = true, cancelFailed = false)
-        scope.launch {
+        cancelling = scope.launch {
             val result = cancel()
             _state.update { state ->
                 when {

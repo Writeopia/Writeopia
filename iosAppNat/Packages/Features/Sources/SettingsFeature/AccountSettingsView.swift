@@ -50,7 +50,7 @@ final class AccountSettingsViewModel {
         subscription = .loading
         do {
             let read = try await session.authAPI.billingSubscription(
-                languages: Locale.preferredLanguages,
+                languages: Self.appLanguages,
                 timeZone: TimeZone.current.identifier
             )
             subscription = Self.state(of: read)
@@ -67,13 +67,24 @@ final class AccountSettingsViewModel {
 
         do {
             let after = try await session.authAPI.cancelSubscription(
-                languages: Locale.preferredLanguages,
+                languages: Self.appLanguages,
                 timeZone: TimeZone.current.identifier
             )
             subscription = Self.state(of: after)
         } catch {
             errorMessage = String(localized: "Could not cancel the subscription. Please try again.")
         }
+    }
+
+    /// The language the app's texts are shown in (the device language the bundle matched, with its
+    /// region when the device gives one), so the backend writes the end day in the same language
+    /// as the text around it rather than in a first device language the app has no texts for.
+    static var appLanguages: [String] {
+        let preferred = Locale.preferredLanguages
+        guard let app = Bundle.main.preferredLocalizations.first(where: { $0 != "Base" }) else { return preferred }
+        let appLanguage = Locale(identifier: app).language.languageCode?.identifier
+        let match = preferred.first { Locale(identifier: $0).language.languageCode?.identifier == appLanguage }
+        return [match ?? app]
     }
 
     private static func state(of subscription: BillingSubscription) -> SubscriptionState {

@@ -141,8 +141,7 @@ class BillingService(
      */
     fun subscription(userId: String): SubscriptionState {
         val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
-        val paying = customer?.let { stripe.listSubscriptions(it.stripe_customer_id).payingNewest() }
-        if (paying != null) return paying.toState()
+        customer?.let { stripe.listSubscriptions(it.stripe_customer_id).stripeState() }?.let { return it }
 
         val now = clock()
         val play = db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList()
@@ -171,8 +170,9 @@ class BillingService(
             .filter { it.status in PREMIUM_STATUSES }
         if (paying.isEmpty()) return@transactionWithResult null
 
+        // Only the ones that would be charged again: a cancellation already at the period end stays.
         val after = paying.map { subscription ->
-            if (subscription.cancelAt != null) {
+            if (!subscription.renews) {
                 subscription
             } else {
                 stripe.cancelAtPeriodEnd(subscription.id).also {
@@ -180,17 +180,30 @@ class BillingService(
                 }
             }
         }
-        after.payingNewest()?.toState()
+        after.stripeState()
     }
 
-    private fun List<StripeSubscription>.payingNewest(): StripeSubscription? =
-        filter { it.status in PREMIUM_STATUSES }.maxByOrNull { it.created }
+    /**
+     * The state of all the paying subscriptions together (a user may have two, see [apply]): it
+     * renews while any of them does, so the apps keep offering to cancel; the end shown is that of
+     * a renewing one, else the last day any of them pays for. Null when none pays.
+     */
+    private fun List<StripeSubscription>.stripeState(): SubscriptionState? {
+        val paying = filter { it.status in PREMIUM_STATUSES }
+        if (paying.isEmpty()) return null
 
-    private fun StripeSubscription.toState() = SubscriptionState(
-        source = SubscriptionState.STRIPE,
-        renews = cancelAt == null,
-        periodEndMs = (cancelAt ?: currentPeriodEnd)?.times(1000),
-    )
+        val renewing = paying.filter { it.renews }
+        val end = if (renewing.isNotEmpty()) {
+            renewing.mapNotNull { it.currentPeriodEnd }.minOrNull()
+        } else {
+            paying.mapNotNull { it.cancelAt ?: it.currentPeriodEnd }.maxOrNull()
+        }
+        return SubscriptionState(
+            source = SubscriptionState.STRIPE,
+            renews = renewing.isNotEmpty(),
+            periodEndMs = end?.times(1000),
+        )
+    }
 
     /**
      * @property source [STRIPE], [GOOGLE_PLAY], or null when no subscription pays.

@@ -400,6 +400,37 @@ class BillingServiceTest {
     }
 
     @Test
+    fun `cancel stays offered while any paying subscription renews, and cancels only those`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_old", customerId, "active")
+        stripe.putSubscription("sub_new", customerId, "active")
+        // The newer one was cancelled before (say the other update failed); the older still renews.
+        stripe.subscriptions["sub_new"] = stripe.subscriptions.getValue("sub_new").copy(cancelAt = 1_800_000_000L)
+
+        assertEquals(BillingService.SubscriptionState("stripe", renews = true, periodEndMs = 1_800_000_000_000L), service.subscription(userId))
+
+        val cancelled = service.cancelSubscription(userId)
+
+        assertEquals(BillingService.SubscriptionState("stripe", renews = false, periodEndMs = 1_800_000_000_000L), cancelled)
+        assertEquals(listOf("sub_old"), stripe.cancelledAtPeriodEnd)
+    }
+
+    @Test
+    fun `a cancellation set after the current period still renews, so it is cancelled at the period end`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_later", customerId, "active")
+        // Ends two months after the current period: Stripe charges it again before then.
+        stripe.subscriptions["sub_later"] = stripe.subscriptions.getValue("sub_later").copy(cancelAt = 1_805_000_000L)
+
+        assertTrue(service.subscription(userId).renews)
+
+        val cancelled = service.cancelSubscription(userId)
+
+        assertEquals(listOf("sub_later"), stripe.cancelledAtPeriodEnd)
+        assertEquals(BillingService.SubscriptionState("stripe", renews = false, periodEndMs = 1_800_000_000_000L), cancelled)
+    }
+
+    @Test
     fun `there is nothing to cancel without a paying Stripe subscription`() {
         val free = db.insertTestUser()
         assertNull(service.cancelSubscription(free))
