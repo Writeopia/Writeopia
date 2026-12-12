@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.clearAuthTokens
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -86,6 +87,16 @@ class WriteopiaConnectionInjector private constructor(
          * bearer token handler in either order without permanently baking in "no auth".
          */
         internal fun currentBearerTokenHandler(): BearerTokenHandler? = bearerTokenHandler
+
+        /**
+         * Forgets the bearer tokens the client keeps between requests, so the next request reads
+         * the stored ones again. The bearer plugin reads them once and keeps them until a 401:
+         * call this whenever the stored tokens change hands (sign-in, sign-out), or requests go
+         * on with the previous account's token.
+         */
+        fun clearCachedTokens() {
+            instance?.client?.clearAuthTokens()
+        }
 
         /**
          * Clears the singleton instance and closes the HttpClient.

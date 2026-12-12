@@ -2,6 +2,7 @@ package io.writeopia.auth.core.di
 
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.auth.core.manager.TokenCacheClearingAuthRepository
 import io.writeopia.auth.core.repository.EncryptedAuthRepository
 import io.writeopia.auth.core.token.TokenManager
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
@@ -13,7 +14,7 @@ actual class AuthCoreInjectionNeo(
 ) {
 
     private val authRepository: AuthRepository by lazy {
-        EncryptedAuthRepository(writeopiaDb)
+        TokenCacheClearingAuthRepository(EncryptedAuthRepository(writeopiaDb))
     }
 
     private val tokenManager: TokenManager by lazy {
