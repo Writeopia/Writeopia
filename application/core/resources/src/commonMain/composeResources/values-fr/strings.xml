@@ -104,6 +104,8 @@
   <string name="image">Image</string>
   <string name="links">Liens</string>
   <string name="page">Page</string>
+  <string name="page_link">Lien de page</string>
+  <string name="page_card">Carte de page</string>
   <string name="ask_ai">Demander à l’IA</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">Dessin</string>
   <string name="new_drawing">Nouveau dessin</string>
   <string name="login_failed">Échec de la connexion. Vérifiez vos identifiants.</string>
+  <string name="google_sign_in_unavailable">La connexion avec Google n’est pas disponible dans cette app pour le moment. Connecte-toi avec ton e-mail et ton mot de passe. Si tu as créé ton compte avec Google, définis d’abord un mot de passe avec « Mot de passe oublié ? ».</string>
   <string name="registration_failed">Échec de l’inscription. Réessayez.</string>
   <string name="username_taken">Ce nom d’utilisateur est déjà pris</string>
   <string name="register_enter_email">Saisissez votre e-mail pour recevoir un code de vérification</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">Vérification de votre abonnement…</string>
   <string name="paywall_error">Impossible de vérifier votre abonnement. Vérifiez votre connexion et réessayez.</string>
   <string name="paywall_still_not_premium">Nous n'avons pas encore trouvé d'abonnement actif.</string>
+  <string name="paywall_subscribe">S\'abonner</string>
+  <string name="paywall_store_terms">Facturé chaque mois via Google Play. Renouvelé automatiquement jusqu\'à ce que vous l\'annuliez dans Google Play.</string>
+  <string name="paywall_purchase_pending">Votre paiement est en attente. Premium commence dès que Google Play le confirme.</string>
+  <string name="paywall_purchase_failed">L\'achat n\'a pas pu aboutir. Veuillez réessayer.</string>
+  <string name="paywall_purchase_not_confirmed">Nous n\'avons pas pu confirmer votre achat sur Google Play. Vous pouvez vérifier à nouveau plus tard.</string>
+  <string name="paywall_purchase_not_active">Google Play indique que cet abonnement n\'est plus actif. Abonnez-vous à nouveau pour continuer.</string>
+  <string name="paywall_purchase_other_account">L\'abonnement Google Play de cet appareil appartient à un autre compte Writeopia.</string>
   <string name="paywall_free_title">Envie d'essayer d'abord ?</string>
   <string name="paywall_free_web">Téléchargez l'app Writeopia pour ordinateur ou mobile pour essayer gratuitement l'espace hors ligne : sans compte, vos documents restent sur votre appareil.</string>
   <string name="paywall_download_apps">Télécharger les apps</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code écrit…</string>
   <string name="claude_code_working">Claude Code travaille…</string>
   <string name="claude_code_stop">Arrêter</string>
+  <string name="show_password">Afficher le mot de passe</string>
+  <string name="hide_password">Masquer le mot de passe</string>
+  <string name="subscription_title">Abonnement</string>
+  <string name="subscription_renews_on">Renouvellement le %1$s</string>
+  <string name="subscription_ends_on">Annulé. Premium jusqu\'au %1$s</string>
+  <string name="subscription_google_play">Payé via Google Play</string>
+  <string name="subscription_manage_google_play">Gérer dans Google Play</string>
+  <string name="subscription_cancel">Annuler l\'abonnement</string>
+  <string name="subscription_cancel_title">Annuler votre abonnement ?</string>
+  <string name="subscription_cancel_message">Il ne sera plus renouvelé. Vous restez premium jusqu\'au %1$s, puis le compte redevient gratuit.</string>
+  <string name="subscription_cancel_message_no_date">Il ne sera plus renouvelé. Vous restez premium jusqu\'à la fin de la période payée, puis le compte redevient gratuit.</string>
+  <string name="subscription_keep">Garder l\'abonnement</string>
+  <string name="subscription_cancel_failed">Impossible d\'annuler l\'abonnement. Veuillez réessayer.</string>
+  <string name="subscription_load_failed">Impossible de charger l\'abonnement.</string>
 </resources>

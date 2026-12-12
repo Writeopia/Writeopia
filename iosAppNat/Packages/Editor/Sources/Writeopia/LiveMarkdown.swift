@@ -111,7 +111,7 @@ public enum LiveMarkdown {
             let label = String(match.1).trimmed
             let title: String? = label.isEmpty ? nil : label
             return StoryStep(
-                type: .documentLink,
+                type: .documentCard,
                 text: title,
                 position: Rank.none,
                 documentLink: DocumentLink(id: String(match.2), title: title)

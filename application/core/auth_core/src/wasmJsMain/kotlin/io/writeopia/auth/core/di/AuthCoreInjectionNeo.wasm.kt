@@ -2,6 +2,7 @@ package io.writeopia.auth.core.di
 
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.auth.core.manager.TokenCacheClearingAuthRepository
 import io.writeopia.auth.core.manager.InMemoryAuthRepository
 import io.writeopia.auth.core.token.TokenManager
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
@@ -9,7 +10,7 @@ import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
 actual class AuthCoreInjectionNeo {
 
     private val authRepository: AuthRepository by lazy {
-        InMemoryAuthRepository()
+        TokenCacheClearingAuthRepository(InMemoryAuthRepository())
     }
 
     // WriteopiaConnectionInjector's client authenticates requests with whatever bearer

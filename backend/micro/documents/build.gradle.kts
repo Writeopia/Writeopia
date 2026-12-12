@@ -32,11 +32,11 @@ dependencies {
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:embeddings"))
     implementation(project(":backend:core:connection"))
+    implementation(project(":backend:core:server"))
     implementation(project(":backend:core:buckets"))
     implementation(project(":backend:core:genai_service"))
 
     // Ktor
-    implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.cio)
     implementation(libs.logback.classic)
     implementation(libs.ktor.server.content.negotiation)
@@ -44,7 +44,6 @@ dependencies {
 
     // Coroutines & DB
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.sqldelight.jvm)
 
     // Testing
     testImplementation(libs.ktor.server.tests)

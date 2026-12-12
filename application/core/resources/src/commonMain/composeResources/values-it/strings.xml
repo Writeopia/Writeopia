@@ -104,6 +104,8 @@
   <string name="image">Immagine</string>
   <string name="links">Link</string>
   <string name="page">Pagina</string>
+  <string name="page_link">Link alla pagina</string>
+  <string name="page_card">Scheda pagina</string>
   <string name="ask_ai">Chiedi all'AI</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">Disegno</string>
   <string name="new_drawing">Nuovo disegno</string>
   <string name="login_failed">Accesso non riuscito. Controlla le tue credenziali.</string>
+  <string name="google_sign_in_unavailable">L’accesso con Google non è disponibile in questa app al momento. Accedi con email e password. Se hai creato l’account con Google, imposta prima una password con «Password dimenticata?».</string>
   <string name="registration_failed">Registrazione non riuscita. Riprova.</string>
   <string name="username_taken">Questo nome utente è già in uso</string>
   <string name="register_enter_email">Inserisci la tua email per ricevere un codice di verifica</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">Verifica dell'abbonamento…</string>
   <string name="paywall_error">Impossibile verificare l'abbonamento. Controlla la connessione e riprova.</string>
   <string name="paywall_still_not_premium">Non abbiamo ancora trovato un abbonamento attivo.</string>
+  <string name="paywall_subscribe">Abbonati</string>
+  <string name="paywall_store_terms">Addebito mensile tramite Google Play. Si rinnova automaticamente finché non lo annulli in Google Play.</string>
+  <string name="paywall_purchase_pending">Il pagamento è in sospeso. Premium inizia appena Google Play lo conferma.</string>
+  <string name="paywall_purchase_failed">Non è stato possibile completare l\'acquisto. Riprova.</string>
+  <string name="paywall_purchase_not_confirmed">Non siamo riusciti a confermare il tuo acquisto su Google Play. Puoi verificare di nuovo più tardi.</string>
+  <string name="paywall_purchase_not_active">Secondo Google Play questo abbonamento non è più attivo. Abbonati di nuovo per continuare.</string>
+  <string name="paywall_purchase_other_account">L\'abbonamento Google Play di questo dispositivo appartiene a un altro account Writeopia.</string>
   <string name="paywall_free_title">Vuoi provarlo prima?</string>
   <string name="paywall_free_web">Scarica l'app Writeopia per desktop o mobile per provare gratis lo spazio offline: senza account, i tuoi documenti restano sul tuo dispositivo.</string>
   <string name="paywall_download_apps">Scarica le app</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code sta scrivendo…</string>
   <string name="claude_code_working">Claude Code sta lavorando…</string>
   <string name="claude_code_stop">Ferma</string>
+  <string name="show_password">Mostra password</string>
+  <string name="hide_password">Nascondi password</string>
+  <string name="subscription_title">Abbonamento</string>
+  <string name="subscription_renews_on">Si rinnova il %1$s</string>
+  <string name="subscription_ends_on">Annullato. Premium fino al %1$s</string>
+  <string name="subscription_google_play">Pagato tramite Google Play</string>
+  <string name="subscription_manage_google_play">Gestisci su Google Play</string>
+  <string name="subscription_cancel">Annulla abbonamento</string>
+  <string name="subscription_cancel_title">Annullare l\'abbonamento?</string>
+  <string name="subscription_cancel_message">Non si rinnoverà più. Resti premium fino al %1$s, poi l\'account torna gratuito.</string>
+  <string name="subscription_cancel_message_no_date">Non si rinnoverà più. Resti premium fino alla fine del periodo pagato, poi l\'account torna gratuito.</string>
+  <string name="subscription_keep">Mantieni abbonamento</string>
+  <string name="subscription_cancel_failed">Impossibile annullare l\'abbonamento. Riprova.</string>
+  <string name="subscription_load_failed">Impossibile caricare l\'abbonamento.</string>
 </resources>

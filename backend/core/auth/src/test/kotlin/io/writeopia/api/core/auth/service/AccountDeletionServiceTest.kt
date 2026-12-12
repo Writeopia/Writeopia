@@ -10,6 +10,7 @@ import io.writeopia.api.core.auth.repository.getAccountDeletionByUserId
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.getUserStatus
 import io.writeopia.api.core.auth.repository.insertUser
+import io.writeopia.api.core.auth.repository.setAccountDeletionBillingCompleted
 import io.writeopia.api.core.auth.repository.setAccountDeletionMediaCompleted
 import io.writeopia.api.core.auth.repository.setAccountDeletionWorkspacesCompleted
 import io.writeopia.sql.WriteopiaDbBackend
@@ -66,6 +67,7 @@ class AccountDeletionServiceTest {
         assertEquals(userEmail, deletion.userEmail)
         assertNull(deletion.workspacesCompletedAt)
         assertNull(deletion.mediaCompletedAt)
+        assertNull(deletion.billingCompletedAt)
         assertNull(deletion.completedAt)
 
         assertEquals(UserStatus.DELETION_PENDING, db.getUserStatus(userId))
@@ -110,11 +112,46 @@ class AccountDeletionServiceTest {
     }
 
     @Test
-    fun `when both legs complete, the user is deleted, status flips to COMPLETED, and exactly one FINALIZED outbox event is inserted`() {
+    fun `the user is not deleted until billing has cancelled the subscription`() {
         AccountDeletionService.requestDeletion(userId, db)
 
         AccountDeletionService.handleWorkspacesCompleted(userId, db)
         AccountDeletionService.handleMediaCompleted(userId, db)
+
+        val waiting = db.getAccountDeletionByUserId(userId)
+        assertNotNull(waiting)
+        assertNull(waiting.billingCompletedAt)
+        assertNotEquals("COMPLETED", waiting.status)
+        assertNotNull(db.getUserById(userId), "Stripe may still charge them: the user must stay")
+        assertTrue(db.outboxEventQueries.selectByAggregateId(userId).executeAsList().none {
+            it.event_type == AccountDeletionEventTypes.FINALIZED
+        })
+
+        AccountDeletionService.handleBillingCompleted(userId, db)
+
+        assertEquals("COMPLETED", db.getAccountDeletionByUserId(userId)?.status)
+        assertNull(db.getUserById(userId))
+    }
+
+    @Test
+    fun `billing may complete first - the user is deleted with the last leg`() {
+        AccountDeletionService.requestDeletion(userId, db)
+
+        AccountDeletionService.handleBillingCompleted(userId, db)
+        AccountDeletionService.handleWorkspacesCompleted(userId, db)
+        assertNotNull(db.getUserById(userId))
+
+        AccountDeletionService.handleMediaCompleted(userId, db)
+        assertNull(db.getUserById(userId))
+    }
+
+    @Test
+    fun `when all three legs complete, the user is deleted, status flips to COMPLETED, and exactly one FINALIZED outbox event is inserted`() {
+        AccountDeletionService.requestDeletion(userId, db)
+
+        AccountDeletionService.handleWorkspacesCompleted(userId, db)
+        AccountDeletionService.handleMediaCompleted(userId, db)
+        AccountDeletionService.handleBillingCompleted(userId, db)
 
         val deletion = db.getAccountDeletionByUserId(userId)
         assertNotNull(deletion)
@@ -129,10 +166,11 @@ class AccountDeletionServiceTest {
     }
 
     @Test
-    fun `checkAndFinalize is race-safe - calling it again after both legs are already done is a harmless no-op`() {
+    fun `checkAndFinalize is race-safe - calling it again after all legs are already done is a harmless no-op`() {
         AccountDeletionService.requestDeletion(userId, db)
         AccountDeletionService.handleWorkspacesCompleted(userId, db)
         AccountDeletionService.handleMediaCompleted(userId, db)
+        AccountDeletionService.handleBillingCompleted(userId, db)
 
         // Simulates the two completion push endpoints racing: both see both legs done and
         // both call checkAndFinalize. Only the first should have actually done anything -
@@ -162,13 +200,14 @@ class AccountDeletionServiceTest {
     fun `the guard flip must roll back with everything else in the same transaction if a later step fails`() {
         AccountDeletionService.requestDeletion(userId, db)
 
-        // Marks both legs done at the repository level directly - unlike
+        // Marks all three legs done at the repository level directly - unlike
         // handleWorkspacesCompleted/handleMediaCompleted, these don't also call
         // checkAndFinalize, so the deletion is left ready-to-finalize-but-not-yet-finalized,
         // which is the exact state a crash would leave it in.
         val now = Clock.System.now().toEpochMilliseconds()
         db.setAccountDeletionWorkspacesCompleted(userId, now)
         db.setAccountDeletionMediaCompleted(userId, now)
+        db.setAccountDeletionBillingCompleted(userId, now)
 
         // Calls the real checkAndFinalize, forcing a failure via afterGuardWon - right after the
         // guard succeeds, still inside its transaction - simulating a crash between the guard

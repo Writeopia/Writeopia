@@ -1,0 +1,73 @@
+-- The Stripe customer of a user and the state of their subscription, written by the billing
+-- service from the Stripe webhook. user_entity.account_type stays the one source of truth for
+-- premium; this table says why.
+--
+-- The account-deletion saga deletes the user only after billing deleted their Stripe customer
+-- (and this row): the cascade below never drops a customer that Stripe still charges.
+CREATE TABLE billing_customer (
+  user_id TEXT PRIMARY KEY REFERENCES user_entity(id) ON DELETE CASCADE,
+  stripe_customer_id TEXT NOT NULL UNIQUE,
+  stripe_subscription_id TEXT,
+  -- The Stripe subscription status: active, trialing, past_due, canceled, unpaid, ...
+  status TEXT,
+  -- Epoch seconds, as Stripe gives it.
+  current_period_end BIGINT,
+  -- Whether the billing service made the user PREMIUM. Only then may a Stripe event make them
+  -- FREE again: a user made premium by hand keeps it.
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL,
+  -- The last Checkout page made for the user: reused while it is open, so that two clicks never
+  -- give two pages that could both be paid.
+  checkout_session_id TEXT
+);
+
+selectByUserId:
+SELECT *
+FROM billing_customer
+WHERE user_id = ?
+LIMIT 1;
+
+selectByCustomerId:
+SELECT *
+FROM billing_customer
+WHERE stripe_customer_id = ?
+LIMIT 1;
+
+-- The row, locked until the end of the transaction. Checkout, the webhook and the account
+-- deletion take it first, so that they never interleave for one customer, on any instance.
+lockByUserId:
+SELECT *
+FROM billing_customer
+WHERE user_id = ?
+FOR UPDATE;
+
+lockByCustomerId:
+SELECT *
+FROM billing_customer
+WHERE stripe_customer_id = ?
+FOR UPDATE;
+
+updateCheckoutSession:
+UPDATE billing_customer
+SET checkout_session_id = ?, updated_at = ?
+WHERE user_id = ?;
+
+insertCustomer:
+INSERT INTO billing_customer(user_id, stripe_customer_id, updated_at)
+VALUES (?, ?, ?)
+ON CONFLICT(user_id) DO NOTHING;
+
+updateSubscription:
+UPDATE billing_customer
+SET stripe_subscription_id = ?, status = ?, current_period_end = ?, updated_at = ?
+WHERE user_id = ?;
+
+updatePremiumGranted:
+UPDATE billing_customer
+SET premium_granted = ?, updated_at = ?
+WHERE user_id = ?;
+
+deleteByUserId:
+DELETE
+FROM billing_customer
+WHERE user_id = ?;

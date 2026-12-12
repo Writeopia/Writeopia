@@ -291,6 +291,9 @@ interface NoteEditorViewModel : BackstackInform, BackstackHandler {
 
     fun addPage()
 
+    /** Like [addPage], but the link is drawn as a card with the first lines of the new document. */
+    fun addPageCard()
+
     fun copySelection()
 
     fun cutSelection()

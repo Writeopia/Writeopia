@@ -10,24 +10,17 @@ import WrStorage
 
     @Test func theStatusIsReadFromTheSubscriptionRoute() async throws {
         let transport = StubTransport([{ _ in
-            (200, #"{"premium":false,"tier":"FREE","monthlyPriceCents":500,"currency":"USD","trialDays":7}"#)
+            (200, #"{"premium":false,"tier":"FREE","trialDays":7}"#)
         }])
         let tokens = InMemoryTokenStore(accessToken: "abc")
         let api = AuthAPI(client: APIClient(transport: transport, tokenStore: tokens, baseURL: baseURL), tokenStore: tokens)
 
         let status = try await api.subscription()
 
-        #expect(status == SubscriptionStatus(premium: false, tier: "FREE", monthlyPriceCents: 500, currency: "USD"))
+        #expect(status == SubscriptionStatus(premium: false, tier: "FREE"))
         #expect(transport.requests[0].url?.path() == "/api/auth/subscription")
         #expect(transport.requests[0].httpMethod == "GET")
         #expect(transport.requests[0].value(forHTTPHeaderField: "Authorization") == "Bearer abc")
-    }
-
-    @Test func thePriceAndTheCurrencyAreOptional() throws {
-        let status = try JSONDecoder().decode(SubscriptionStatus.self, from: Data(#"{"premium":true}"#.utf8))
-
-        #expect(status.premium)
-        #expect(status.formattedMonthlyPrice() == nil)
     }
 
     @Test func theTierAloneTellsPremium() throws {
@@ -35,33 +28,70 @@ import WrStorage
         #expect(status.premium)
 
         #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(SubscriptionStatus.self, from: Data(#"{"currency":"USD"}"#.utf8))
+            try JSONDecoder().decode(SubscriptionStatus.self, from: Data(#"{"other":"field"}"#.utf8))
         }
     }
 
-    @Test func thePriceIsWrittenInTheLocaleOfTheUser() {
-        let status = SubscriptionStatus(premium: false, tier: "FREE", monthlyPriceCents: 500, currency: "USD")
+    @Test func thePricesAreReadFromTheBillingRouteWithoutASession() async throws {
+        let transport = StubTransport([{ _ in
+            (200, #"{"defaultCurrency":"USD","suggestedCurrency":"BRL","prices":[{"currency":"BRL","monthlyAmountCents":2490,"formatted":"R$ 24,90"},{"currency":"USD","monthlyAmountCents":500,"formatted":"US$ 5,00"}]}"#)
+        }])
+        let tokens = InMemoryTokenStore(accessToken: "abc")
+        let api = AuthAPI(client: APIClient(transport: transport, tokenStore: tokens, baseURL: baseURL), tokenStore: tokens)
 
-        #expect(status.formattedMonthlyPrice(locale: Locale(identifier: "en_US")) == "$5.00")
-        let brazilian = status.formattedMonthlyPrice(locale: Locale(identifier: "pt_BR"))
-        #expect(brazilian?.contains("5,00") == true)
-        #expect(brazilian?.contains("US$") == true)
+        let prices = try await api.billingPrices(languages: ["pt-BR", "en-US"])
 
-        let euros = SubscriptionStatus(premium: false, monthlyPriceCents: 1299, currency: "eur")
-        #expect(euros.formattedMonthlyPrice(locale: Locale(identifier: "de_DE"))?.contains("12,99") == true)
+        #expect(prices == BillingPrices(defaultCurrency: "USD", suggestedCurrency: "BRL", prices: [
+            BillingPrice(currency: "BRL", monthlyAmountCents: 2490, formatted: "R$ 24,90"),
+            BillingPrice(currency: "USD", monthlyAmountCents: 500, formatted: "US$ 5,00"),
+        ]))
+        #expect(prices.suggestedPrice == BillingPrice(currency: "BRL", monthlyAmountCents: 2490, formatted: "R$ 24,90"))
+        let url = try #require(transport.requests[0].url)
+        #expect(url.path() == "/api/billing/prices")
+        let languages = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "languages" }?.value
+        #expect(languages == "pt-BR,en-US")
+        #expect(transport.requests[0].value(forHTTPHeaderField: "Authorization") == nil)
     }
 
-    @Test func thePriceFollowsTheMinorUnitOfItsCurrency() {
-        let yen = SubscriptionStatus(premium: false, monthlyPriceCents: 500, currency: "JPY")
-        #expect(yen.formattedMonthlyPrice(locale: Locale(identifier: "en_US")) == "¥500")
+    @Test func thePriceShownIsTheOneInTheSuggestedCurrency() {
+        let prices = BillingPrices(defaultCurrency: "USD", suggestedCurrency: "EUR", prices: [
+            BillingPrice(currency: "EUR", monthlyAmountCents: 500, formatted: "5,00 €"),
+            BillingPrice(currency: "USD", monthlyAmountCents: 500, formatted: "$5.00"),
+        ])
 
-        let dinars = SubscriptionStatus(premium: false, monthlyPriceCents: 1500, currency: "KWD")
-        #expect(dinars.formattedMonthlyPrice(locale: Locale(identifier: "en_US"))?.contains("1.500") == true)
+        #expect(prices.suggestedPrice?.currency == "EUR")
+        let missing = BillingPrices(defaultCurrency: "USD", suggestedCurrency: "BRL", prices: [BillingPrice(currency: "USD", monthlyAmountCents: 500, formatted: "$5.00")])
+        #expect(missing.suggestedPrice == nil)
     }
 
-    @Test func aBadCurrencyShowsNoPrice() {
-        #expect(SubscriptionStatus(premium: false, monthlyPriceCents: 500, currency: nil).formattedMonthlyPrice() == nil)
-        #expect(SubscriptionStatus(premium: false, monthlyPriceCents: 500, currency: "DOLLAR").formattedMonthlyPrice() == nil)
-        #expect(SubscriptionStatus(premium: false, monthlyPriceCents: -1, currency: "USD").formattedMonthlyPrice() == nil)
+    @Test func theBillingSubscriptionIsReadWithTheLanguagesAndTimeZoneAndCancelled() async throws {
+        let body = #"{"source":"stripe","renews":false,"periodEnd":1800000000000,"periodEndText":"15 de janeiro de 2027"}"#
+        let transport = StubTransport([{ _ in (200, body) }, { _ in (200, body) }])
+        let tokens = InMemoryTokenStore(accessToken: "abc")
+        let api = AuthAPI(client: APIClient(transport: transport, tokenStore: tokens, baseURL: baseURL), tokenStore: tokens)
+
+        let read = try await api.billingSubscription(languages: ["pt-BR", "en"], timeZone: "America/Sao_Paulo")
+        let cancelled = try await api.cancelSubscription(languages: ["pt-BR"], timeZone: "UTC")
+
+        let expected = BillingSubscription(source: "stripe", renews: false, periodEnd: 1_800_000_000_000, periodEndText: "15 de janeiro de 2027")
+        #expect(read == expected)
+        #expect(cancelled == expected)
+        #expect(!expected.canCancel)
+        #expect(transport.requests[0].httpMethod == "GET")
+        #expect(transport.requests[0].url?.path() == "/api/billing/subscription")
+        let query = URLComponents(url: try #require(transport.requests[0].url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(query.first { $0.name == "languages" }?.value == "pt-BR,en")
+        #expect(query.first { $0.name == "timeZone" }?.value == "America/Sao_Paulo")
+        #expect(transport.requests[1].httpMethod == "POST")
+        #expect(transport.requests[1].url?.path() == "/api/billing/subscription/cancel")
+        #expect(transport.requests[1].value(forHTTPHeaderField: "Authorization") == "Bearer abc")
+    }
+
+    @Test func aFreeAccountHasNoSubscriptionToShow() throws {
+        let free = try JSONDecoder().decode(BillingSubscription.self, from: Data(#"{"source":null,"renews":false}"#.utf8))
+        #expect(free == BillingSubscription())
+        let play = BillingSubscription(source: "google_play", renews: true)
+        #expect(play.paidWithGooglePlay && !play.canCancel)
+        #expect(BillingSubscription(source: "stripe", renews: true).canCancel)
     }
 }

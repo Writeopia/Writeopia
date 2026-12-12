@@ -377,14 +377,16 @@ class WriteopiaManager(
         storyState: StoryState,
         position: String,
         documentId: String,
-        text: String
+        text: String,
+        asCard: Boolean = false
     ): StoryState {
         val newStories =
             contentHandler.addPage(
                 storyState.stories,
                 position = position,
                 documentId = documentId,
-                text = text
+                text = text,
+                asCard = asCard
             )
 
         return storyState.copy(

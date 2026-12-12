@@ -69,6 +69,7 @@ import io.writeopia.editor.features.editor.viewmodel.ShareDocument
 import io.writeopia.editor.input.InputScreen
 import io.writeopia.editor.input.rememberImagePickerLauncher
 import io.writeopia.editor.model.EditState
+import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.story.StoryStep
@@ -211,6 +212,7 @@ internal fun NoteEditorScreen(
                         noteEditorViewModel::onAddCodeBlockClick,
                         noteEditorViewModel::addPage,
                         noteEditorViewModel::titleClick,
+                        onAddPageCard = noteEditorViewModel::addPageCard,
                         onDrawingClick = onNewDrawingClick,
                         onImageClick = launchImagePicker,
                         onBoxClick = noteEditorViewModel::toggleHighLightBlock,
@@ -255,6 +257,7 @@ internal fun NoteEditorScreen(
                     moveToClick = { showFolderSelection = true },
                     aiCommand = noteEditorViewModel::aiCommand,
                     addPage = noteEditorViewModel::addPage,
+                    addPageCard = noteEditorViewModel::addPageCard,
                     deleteDocument = { showDeleteConfirmation = true },
                     toggleFavorite = noteEditorViewModel::toggleFavorite,
                     aiSummary = noteEditorViewModel::aiSummary,
@@ -545,7 +548,8 @@ private fun BottomScreen(
     onSelectedLinesAiClick: () -> Unit = {},
     onIndentClick: () -> Unit = {},
     onOutdentClick: () -> Unit = {},
-    isWorkspaceOfflineState: StateFlow<Boolean> = MutableStateFlow(false)
+    isWorkspaceOfflineState: StateFlow<Boolean> = MutableStateFlow(false),
+    onAddPageCard: () -> Unit = {},
 ) {
     val edit by editState.collectAsState()
 
@@ -606,7 +610,10 @@ private fun BottomScreen(
                     onAiClick = onSelectedLinesAiClick,
                     onAddPage = onAddPage,
                     titleClick = titleClick,
-                    isWorkspaceOfflineState = isWorkspaceOfflineState
+                    isWorkspaceOfflineState = isWorkspaceOfflineState,
+                    onAddPageCard = onAddPageCard,
+                    pageLinkLabel = WrStrings.pageLink(),
+                    pageCardLabel = WrStrings.pageCard()
                 )
             }
         }

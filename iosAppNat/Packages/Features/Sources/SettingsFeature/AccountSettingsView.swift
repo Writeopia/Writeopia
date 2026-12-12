@@ -10,6 +10,7 @@ final class AccountSettingsViewModel {
     private(set) var isWorking = false
     var errorMessage: String?
     var passwordChanged = false
+    private(set) var subscription: SubscriptionState = .hidden
 
     let session: AppSession
 
@@ -37,6 +38,57 @@ final class AccountSettingsViewModel {
         } catch {
             errorMessage = error.userMessage
         }
+    }
+
+    /// Reads who pays the subscription, its end day written by the backend for the device
+    /// languages and time zone.
+    func loadSubscription() async {
+        guard session.isOnline else {
+            subscription = .hidden
+            return
+        }
+        subscription = .loading
+        do {
+            let read = try await session.authAPI.billingSubscription(
+                languages: Self.appLanguages,
+                timeZone: TimeZone.current.identifier
+            )
+            subscription = Self.state(of: read)
+        } catch {
+            subscription = .loadFailed
+        }
+    }
+
+    /// Stops the renewal of the Stripe subscription; premium stays until the end of the period.
+    func cancelSubscription() async {
+        guard case .shown(let current) = subscription, current.canCancel, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            let after = try await session.authAPI.cancelSubscription(
+                languages: Self.appLanguages,
+                timeZone: TimeZone.current.identifier
+            )
+            subscription = Self.state(of: after)
+        } catch {
+            errorMessage = String(localized: "Could not cancel the subscription. Please try again.")
+        }
+    }
+
+    /// The language the app's texts are shown in (the device language the bundle matched, with its
+    /// region when the device gives one), so the backend writes the end day in the same language
+    /// as the text around it rather than in a first device language the app has no texts for.
+    static var appLanguages: [String] {
+        let preferred = Locale.preferredLanguages
+        guard let app = Bundle.main.preferredLocalizations.first(where: { $0 != "Base" }) else { return preferred }
+        let appLanguage = Locale(identifier: app).language.languageCode?.identifier
+        let match = preferred.first { Locale(identifier: $0).language.languageCode?.identifier == appLanguage }
+        return [match ?? app]
+    }
+
+    private static func state(of subscription: BillingSubscription) -> SubscriptionState {
+        subscription.source == nil ? .hidden : .shown(subscription)
     }
 
     func changePassword(_ password: String) async -> Bool {
@@ -84,7 +136,10 @@ struct AccountSettingsView: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
         }
-        .task { await viewModel.refreshUser() }
+        .task {
+            await viewModel.refreshUser()
+            await viewModel.loadSubscription()
+        }
         .sheet(isPresented: $showDeleteConfirmation) {
             DeleteAccountSheet(email: session.user?.email ?? "") {
                 showDeleteConfirmation = false
@@ -125,6 +180,12 @@ struct AccountSettingsView: View {
             }
             .accessibilityIdentifier("account.plan")
         }
+
+        SubscriptionSection(
+            state: viewModel.subscription,
+            retry: { Task { await viewModel.loadSubscription() } },
+            cancel: { Task { await viewModel.cancelSubscription() } }
+        )
 
         Section {
             LabeledContent("Workspace", value: session.workspace?.name ?? "—")

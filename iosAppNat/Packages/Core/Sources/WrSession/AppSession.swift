@@ -262,24 +262,54 @@ public final class AppSession {
         preferences.setCodable(Workspace.local, for: .selectedWorkspace)
         // Saved before the setup screens, like `useOffline` of the Compose app: quitting in the
         // middle of the setup lands in the app next time.
-        phase = offlineSetupSteps.first.map(Phase.offlineSetup) ?? .ready
+        choosePrivateSpaceAi()
+        phase = shownOfflineSetupSteps.first.map(Phase.offlineSetup) ?? .ready
+    }
+
+    /// The AI that Set up AI starts with, chosen before the screen shows so it doesn't change
+    /// (and animate) while it appears: iOS only has Apple Intelligence, and on the Mac a local
+    /// AI is the choice when Apple Intelligence isn't available.
+    private func choosePrivateSpaceAi() {
+        #if os(iOS)
+        if aiProvider == .ollama { aiProvider = .appleIntelligence }
+        #else
+        if aiProvider == .appleIntelligence, !isAppleIntelligenceAvailable() { aiProvider = .ollama }
+        #endif
     }
 
     /// Continues to the next setup screen of the private space, or to the app.
     public func advanceOfflineSetup() {
-        guard case .offlineSetup(let step) = phase, let index = offlineSetupSteps.firstIndex(of: step) else { return }
-        let next = offlineSetupSteps.index(after: index)
-        phase = next < offlineSetupSteps.endIndex ? .offlineSetup(offlineSetupSteps[next]) : .ready
+        guard case .offlineSetup(let step) = phase else { return }
+        let steps = shownOfflineSetupSteps
+        guard let index = steps.firstIndex(of: step) else {
+            phase = .ready
+            return
+        }
+        let next = steps.index(after: index)
+        phase = next < steps.endIndex ? .offlineSetup(steps[next]) : .ready
     }
 
     /// Back to the previous setup screen, or to "Choose your space" from the first one.
     public func retreatOfflineSetup() {
-        guard case .offlineSetup(let step) = phase, let index = offlineSetupSteps.firstIndex(of: step) else { return }
-        if index == offlineSetupSteps.startIndex {
-            switchSpace()
+        guard case .offlineSetup(let step) = phase else { return }
+        let steps = shownOfflineSetupSteps
+        if let index = steps.firstIndex(of: step), index > steps.startIndex {
+            phase = .offlineSetup(steps[steps.index(before: index)])
         } else {
-            phase = .offlineSetup(offlineSetupSteps[offlineSetupSteps.index(before: index)])
+            switchSpace()
         }
+    }
+
+    /// The setup screens that have something to choose. On iPhone and iPad the AI step only
+    /// offers Apple Intelligence, which is shown only when it's available (D1/M6): without it
+    /// the step is skipped and the private space opens with the AI off.
+    private var shownOfflineSetupSteps: [OfflineSetupStep] {
+        #if os(iOS)
+        let hasAppleIntelligence = isAppleIntelligenceAvailable()
+        return offlineSetupSteps.filter { $0 != .localAi || hasAppleIntelligence }
+        #else
+        return offlineSetupSteps
+        #endif
     }
 
     // MARK: - Private space folder

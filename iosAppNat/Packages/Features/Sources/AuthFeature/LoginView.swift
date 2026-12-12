@@ -85,6 +85,8 @@ final class LoginViewModel {
             }
         } catch GoogleSignInError.cancelled {
             // The user closed Google's page.
+        } catch is CancellationError {
+            // "Cancel" or "Open browser again" on the waiting screen stopped this attempt.
         } catch let error as AuthError {
             errorMessage = error.userMessage
         } catch is GoogleSignInError {
@@ -99,6 +101,8 @@ struct LoginView: View {
     @State private var viewModel: LoginViewModel
     @FocusState private var focusedField: Field?
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    /// The Google sign-in running, so the waiting screen can stop or restart it.
+    @State private var googleTask: Task<Void, Never>?
     private let session: AppSession
     private let navigate: (LoginDestination) -> Void
 
@@ -114,37 +118,89 @@ struct LoginView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                #if os(macOS)
-                WrBackButton("Choose space", action: session.switchSpace)
-                    .accessibilityIdentifier("login.back")
-                #endif
+        AdaptiveOnboardingScreen(width: 440, back: ("Choose space", session.switchSpace)) {
+            if viewModel.isGoogleLoading && Self.showsGoogleWaiting {
+                googleWaiting
+            } else {
+                form
+            }
+        }
+        .animation(.default, value: viewModel.errorMessage)
+        .animation(.default, value: viewModel.isGoogleLoading)
+        .sheet(item: $viewModel.googleSignUp) { signUp in
+            GoogleSignUpView(viewModel: signUp) { viewModel.googleSignUp = nil }
+        }
+    }
 
-                WrScreenHeader(
+    /// The Mac opens Google in the browser, so the window says to go there. iOS shows Google's
+    /// page in a sheet over the app, so the form stays and the button spins.
+    private static var showsGoogleWaiting: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// "Continue in your browser": shown while Google's page is open, in place of the form.
+    private var googleWaiting: some View {
+        VStack(alignment: .leading, spacing: WrTheme.Space.s300) {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s200 + WrTheme.Space.s50) {
+                WrBrandMark()
+                WrTitleBlock(
+                    eyebrow: "Open space",
+                    title: "Continue in your browser",
+                    subtitle: "We opened Google in your browser. Finish signing in there and Writeopia picks up right where you left off.",
+                    eyebrowColor: WrTheme.Colors.accent
+                )
+            }
+
+            WrStatusBanner("Waiting for Google…")
+                .accessibilityIdentifier("login.google.waiting")
+
+            VStack(spacing: WrTheme.Space.s100) {
+                WrButton("Open browser again", kind: .secondary, fillsWidth: true, action: restartGoogle)
+                    .accessibilityIdentifier("login.google.reopen")
+                WrButton("Cancel", kind: .ghost, fillsWidth: true, action: cancelGoogle)
+                    .accessibilityIdentifier("login.google.cancel")
+            }
+        }
+    }
+
+    private var form: some View {
+            VStack(alignment: .leading, spacing: WrTheme.Space.s200) {
+                // Figma: 20 pt between the mark and the eyebrow.
+                WrBrandMark()
+                    .padding(.bottom, WrTheme.Space.s50)
+                    // On a small phone (SE) it goes while the keyboard is up, rather than scroll
+                    // under the bar.
+                    .wrHiddenWhenCrowdedByKeyboard()
+
+                WrTitleBlock(
                     eyebrow: "Open space",
                     title: "Welcome back",
-                    subtitle: "Sign in to sync your documents across devices."
+                    subtitle: "Sign in to sync your documents across devices.",
+                    eyebrowColor: WrTheme.Colors.accent
                 )
-                .padding(.bottom, 12)
+                .padding(.bottom, WrTheme.Space.s100)
 
-                WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .email)
-                    .focused($focusedField, equals: .email)
-                    .submitLabel(.next)
-                    .onSubmit { focusedField = .password }
-                    .accessibilityIdentifier("login.email")
+                AuthField("Email") {
+                    WrTextField("Email", text: $viewModel.email, systemImage: "envelope", kind: .username)
+                        .focused($focusedField, equals: .email)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .password }
+                        .accessibilityIdentifier("login.email")
+                }
 
-                WrTextField("Password", text: $viewModel.password, systemImage: "lock", kind: .password)
-                    .focused($focusedField, equals: .password)
-                    .submitLabel(.go)
-                    .onSubmit(logIn)
-                    .accessibilityIdentifier("login.password")
-
-                HStack {
-                    Spacer()
-                    Button("Forgot password?") { navigate(.forgotPassword) }
-                        .font(.footnote.weight(.semibold))
-                        .tint(WrColors.accent)
+                AuthField("Password") {
+                    WrTextField("Password", text: $viewModel.password, systemImage: "lock", kind: .password)
+                        .focused($focusedField, equals: .password)
+                        .submitLabel(.go)
+                        .onSubmit(logIn)
+                        .accessibilityIdentifier("login.password")
+                } trailing: {
+                    AuthLinkButton("Forgot password?") { navigate(.forgotPassword) }
+                        .accessibilityIdentifier("login.forgotPassword")
                 }
 
                 WrErrorText(viewModel.errorMessage)
@@ -152,6 +208,7 @@ struct LoginView: View {
                 WrPrimaryButton("Sign in", isLoading: viewModel.isLoading, action: logIn)
                     .disabled(!viewModel.canLogIn)
                     .accessibilityIdentifier("login.submit")
+                    .wrKeyboardAnchor()
 
                 if viewModel.isGoogleAvailable {
                     orDivider
@@ -161,35 +218,19 @@ struct LoginView: View {
                         .accessibilityIdentifier("login.google")
                 }
 
-                HStack(spacing: 4) {
+                HStack(spacing: WrTheme.Space.s50) {
                     Text("New to Writeopia?")
-                        .foregroundStyle(WrColors.textLighter)
-                    Button("Create an account") { navigate(.register) }
-                        .fontWeight(.semibold)
-                        .tint(WrColors.accent)
+                        .foregroundStyle(WrTheme.Colors.textTertiary)
+                    AuthLinkButton(action: { navigate(.register) }) {
+                        Text("Create an account")
+                            .fontWeight(.semibold)
+                    }
+                    .accessibilityIdentifier("login.register")
                 }
-                .font(.callout)
-                .padding(.top, 8)
+                .wrTextStyle(.bodySmall)
+                .frame(maxWidth: .infinity)
+                .padding(.top, WrTheme.Space.s100)
             }
-            .padding(24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .background(WrColors.background)
-        .animation(.default, value: viewModel.errorMessage)
-        .sheet(item: $viewModel.googleSignUp) { signUp in
-            GoogleSignUpView(viewModel: signUp) { viewModel.googleSignUp = nil }
-        }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button {
-                    session.switchSpace()
-                } label: {
-                    Label("Choose space", systemImage: "chevron.backward")
-                }
-            }
-        }
     }
 
     private func logIn() {
@@ -199,7 +240,24 @@ struct LoginView: View {
 
     private func signInWithGoogle() {
         focusedField = nil
-        Task {
+        startGoogle(after: nil)
+    }
+
+    /// Stops the attempt running and opens Google's page again once it has stopped.
+    private func restartGoogle() {
+        let running = googleTask
+        running?.cancel()
+        startGoogle(after: running)
+    }
+
+    private func cancelGoogle() {
+        googleTask?.cancel()
+    }
+
+    private func startGoogle(after previous: Task<Void, Never>?) {
+        googleTask = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
             await viewModel.signInWithGoogle { url, scheme in
                 try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: scheme)
             }
@@ -207,14 +265,14 @@ struct LoginView: View {
     }
 
     private var orDivider: some View {
-        HStack(spacing: 12) {
-            Rectangle().fill(WrColors.divider).frame(height: 1)
+        HStack(spacing: WrTheme.Space.s150) {
+            WrDivider()
             Text("or")
-                .font(.footnote)
-                .foregroundStyle(WrColors.textLighter)
-            Rectangle().fill(WrColors.divider).frame(height: 1)
+                .wrTextStyle(.bodySmall)
+                .foregroundStyle(WrTheme.Colors.textTertiary)
+            WrDivider()
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, WrTheme.Space.s50)
     }
 }
 
@@ -222,8 +280,28 @@ struct LoginView: View {
 struct GoogleSignInButton: View {
     let isLoading: Bool
     let action: () -> Void
+    @Environment(\.wrUsesV4) private var usesV4
 
     var body: some View {
+        if usesV4 {
+            Button(action: action) {
+                HStack(spacing: WrTheme.Space.s100) {
+                    if isLoading {
+                        WrSpinner()
+                    } else {
+                        GoogleLogo()
+                            .frame(width: 16, height: 16)
+                    }
+                    Text("Continue with Google")
+                }
+            }
+            .buttonStyle(WrButtonStyle(kind: .secondary, size: .large, fillsWidth: true))
+        } else {
+            legacy
+        }
+    }
+
+    private var legacy: some View {
         Button(action: action) {
             ZStack {
                 HStack(spacing: 10) {

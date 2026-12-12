@@ -47,7 +47,6 @@ public struct AuthFlowView: View {
             LoginView(session: session, navigate: navigate)
                 .navigationDestination(for: AuthRoute.self) { route in
                     destination(route)
-                        .background(WrColors.background)
                 }
         }
     }

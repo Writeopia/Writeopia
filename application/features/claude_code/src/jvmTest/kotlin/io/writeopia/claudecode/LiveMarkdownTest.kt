@@ -147,7 +147,7 @@ class LiveMarkdownTest {
     }
 
     @Test
-    fun `a line holding only a link to a writeopia document is a document link`() {
+    fun `a line holding only a link to a writeopia document is a document card`() {
         val blocks = LiveMarkdown.blocks(
             "[Ditto Android](writeopia://document/9ad80c40-b6ac)\n" +
                 "See [Plan](writeopia://document/p1) here\n" +
@@ -155,7 +155,7 @@ class LiveMarkdownTest {
         )
 
         assertEquals(
-            listOf(StoryTypes.DOCUMENT_LINK, StoryTypes.TEXT, StoryTypes.TEXT).map { it.type },
+            listOf(StoryTypes.DOCUMENT_CARD, StoryTypes.TEXT, StoryTypes.TEXT).map { it.type },
             blocks.map { it.type }
         )
         assertEquals(DocumentLink("9ad80c40-b6ac", "Ditto Android"), blocks[0].documentLink)

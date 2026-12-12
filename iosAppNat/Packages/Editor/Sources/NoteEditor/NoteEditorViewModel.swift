@@ -161,6 +161,10 @@ public final class NoteEditorViewModel {
         writeopiaManager.onEquationEdit = { [weak self] step in self?.editEquation(stepId: step.id) }
         writeopiaManager.fontFamily = defaults.string(forKey: Self.fontKey).flatMap(EditorFont.init(rawValue:)) ?? .system
         writeopiaManager.customDrawableTypes = [StoryType.drawing.number]
+        writeopiaManager.documentCardPreview = { [repository] id in
+            guard let document = try? await repository.document(id: id), !document.deleted else { return nil }
+            return document.cardPreview()
+        }
 
         if aiClient != nil {
             writeopiaManager.onGenerateSection = { [weak self] stepId in self?.generateSection(stepId: stepId) }
@@ -327,8 +331,9 @@ public final class NoteEditorViewModel {
     }
 
     /// Creates a document named after the last selected line and links it right below, like
-    /// "Link to page" of the Compose selection menu.
-    public func linkSelectionToNewPage() async {
+    /// "Link to page" of the Compose selection menu. With `asCard`, the link is drawn as a card
+    /// with the first lines of the new document ("Page card").
+    public func linkSelectionToNewPage(asCard: Bool = false) async {
         guard writeopiaManager.isEditable, let last = writeopiaManager.selectedLines.last else { return }
         let title = (last.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -337,7 +342,7 @@ public final class NoteEditorViewModel {
                 title: title.isEmpty ? "Untitled" : title,
                 parentId: loadedDocument?.parentId ?? Folder.rootId
             )
-            writeopiaManager.addDocumentLinkAfterSelection(documentId: page.id, title: page.displayTitle)
+            writeopiaManager.addDocumentLinkAfterSelection(documentId: page.id, title: page.displayTitle, asCard: asCard)
         } catch {
             linkError = error.userMessage
         }

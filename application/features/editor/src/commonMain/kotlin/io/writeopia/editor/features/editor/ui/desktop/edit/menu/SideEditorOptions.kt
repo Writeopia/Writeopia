@@ -118,6 +118,7 @@ fun SideEditorOptions(
     aiFaq: (AiTargetMode) -> Unit,
     aiTags: (AiTargetMode) -> Unit,
     addPage: () -> Unit,
+    addPageCard: () -> Unit,
     deleteDocument: () -> Unit,
     toggleFavorite: () -> Unit,
     selectModel: (String) -> Unit,
@@ -208,6 +209,7 @@ fun SideEditorOptions(
                                 addImage,
                                 onImagePickRequest,
                                 addPage,
+                                addPageCard,
                                 titleClick,
                                 onDrawingClick = {
                                     changeSideMenuTab(SideMenuTab.NONE)
@@ -1083,6 +1085,7 @@ private fun TextOptions(
     addImage: (String) -> Unit,
     onImagePickRequest: (() -> Unit)? = null,
     addPage: () -> Unit,
+    addPageCard: () -> Unit,
     titleClick: (Tag) -> Unit,
     onDrawingClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1164,7 +1167,20 @@ private fun TextOptions(
 
         Title(WrStrings.links())
         Spacer(modifier = Modifier.height(4.dp))
-        IconAndText(WrStrings.page(), WrSdkIcons.linkPage, click = addPage)
+        Row {
+            IconAndText(
+                WrStrings.pageLink(),
+                WrSdkIcons.linkPage,
+                modifier = Modifier.weight(1F),
+                click = addPage
+            )
+            IconAndText(
+                WrStrings.pageCard(),
+                WrIcons.pageStyle,
+                modifier = Modifier.weight(1F),
+                click = addPageCard
+            )
+        }
     }
 }
 

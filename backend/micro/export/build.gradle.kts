@@ -34,7 +34,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.logback.classic)
-    implementation(libs.sqldelight.jvm)
     implementation(platform(libs.google.cloud.bom))
     implementation(libs.google.cloud.storage)
 

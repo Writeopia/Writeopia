@@ -6,8 +6,8 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
-import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.ktor.server.testing.testApplication
+import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.models.GoogleIdentity
 import io.writeopia.api.core.auth.models.GoogleTokenException
 import io.writeopia.api.core.auth.models.UserStatus
@@ -15,8 +15,8 @@ import io.writeopia.api.core.auth.repository.deleteUserByEmail
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
 import kotlin.test.AfterTest

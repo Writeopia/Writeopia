@@ -95,21 +95,21 @@ object RefreshTokenService {
 
         logger.debug("Token refresh - all checks passed, rotating token...")
 
-        // Minimal transaction: re-check state, revoke, and insert
+        // Revoke only if still active, and rotate only if this request is the one that revoked it:
+        // a plain check-then-revoke lets two requests redeeming the same token at once both pass
+        // the check and both get new tokens.
         val db = this
         return transactionWithResult {
-            // Re-check token is still active (handles race condition)
-            val currentToken = refreshTokenEntityQueries
-                .selectRefreshTokenById(tokenId, currentTime)
+            val redeemed = refreshTokenEntityQueries
+                .redeemRefreshToken(tokenId, currentTime)
                 .executeAsOneOrNull()
 
-            if (currentToken == null) {
-                logger.warn("Token refresh FAILED: Token no longer valid in transaction (race condition or just expired)")
+            if (redeemed == null) {
+                logger.warn("Token refresh FAILED: Token no longer valid in transaction (redeemed concurrently or just expired)")
                 return@transactionWithResult null
             }
 
             logger.info("Token refresh SUCCESS: Rotating token for user $userId")
-            refreshTokenEntityQueries.revokeRefreshToken(tokenId)
             db.generateAndStoreTokens(userId)
         }
     }

@@ -3,6 +3,7 @@ package io.writeopia.auth.core.di
 import android.content.Context
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.auth.core.manager.TokenCacheClearingAuthRepository
 import io.writeopia.auth.core.repository.RoomAuthRepository
 import io.writeopia.auth.core.repository.SecureTokenStorage
 import io.writeopia.auth.core.token.TokenManager
@@ -20,10 +21,12 @@ actual class AuthCoreInjectionNeo(
     }
 
     private val authRepository: AuthRepository by lazy {
-        RoomAuthRepository(
-            appsDaosInjection.provideUserDao(),
-            appsDaosInjection.provideWorkspaceDao(),
-            secureTokenStorage
+        TokenCacheClearingAuthRepository(
+            RoomAuthRepository(
+                appsDaosInjection.provideUserDao(),
+                appsDaosInjection.provideWorkspaceDao(),
+                secureTokenStorage
+            )
         )
     }
 

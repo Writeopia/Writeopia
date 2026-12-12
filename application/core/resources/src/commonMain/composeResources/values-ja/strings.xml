@@ -104,6 +104,8 @@
   <string name="image">画像</string>
   <string name="links">リンク</string>
   <string name="page">ページ</string>
+  <string name="page_link">ページリンク</string>
+  <string name="page_card">ページカード</string>
   <string name="ask_ai">AIに聞く</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">描画</string>
   <string name="new_drawing">新規描画</string>
   <string name="login_failed">ログインに失敗しました。認証情報を確認してください。</string>
+  <string name="google_sign_in_unavailable">現在、このアプリでは Google ログインを利用できません。メールアドレスとパスワードでログインしてください。Google でアカウントを作成した場合は、先に「パスワードをお忘れですか？」からパスワードを設定してください。</string>
   <string name="registration_failed">登録に失敗しました。もう一度お試しください。</string>
   <string name="username_taken">このユーザー名はすでに使用されています</string>
   <string name="register_enter_email">確認コードを受け取るメールアドレスを入力してください</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">サブスクリプションを確認しています…</string>
   <string name="paywall_error">サブスクリプションを確認できませんでした。接続を確認して、もう一度お試しください。</string>
   <string name="paywall_still_not_premium">有効なサブスクリプションがまだ見つかりません。</string>
+  <string name="paywall_subscribe">登録する</string>
+  <string name="paywall_store_terms">Google Play で毎月請求されます。Google Play で解約するまで自動的に更新されます。</string>
+  <string name="paywall_purchase_pending">お支払いは保留中です。Google Play で確認され次第、プレミアムが始まります。</string>
+  <string name="paywall_purchase_failed">購入を完了できませんでした。もう一度お試しください。</string>
+  <string name="paywall_purchase_not_confirmed">Google Play での購入を確認できませんでした。後でもう一度確認できます。</string>
+  <string name="paywall_purchase_not_active">Google Play によると、このサブスクリプションは有効ではなくなりました。続けるには再度登録してください。</string>
+  <string name="paywall_purchase_other_account">この端末の Google Play サブスクリプションは別の Writeopia アカウントのものです。</string>
   <string name="paywall_free_title">まずは試してみますか？</string>
   <string name="paywall_free_web">デスクトップ版またはモバイル版の Writeopia アプリをダウンロードして、無料のオフラインスペースをお試しください。アカウント不要で、ドキュメントはお使いのデバイスに保存されます。</string>
   <string name="paywall_download_apps">アプリをダウンロード</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code が書いています…</string>
   <string name="claude_code_working">Claude Code が作業中です…</string>
   <string name="claude_code_stop">停止</string>
+  <string name="show_password">パスワードを表示</string>
+  <string name="hide_password">パスワードを隠す</string>
+  <string name="subscription_title">サブスクリプション</string>
+  <string name="subscription_renews_on">%1$sに更新</string>
+  <string name="subscription_ends_on">キャンセル済み。%1$sまでプレミアム</string>
+  <string name="subscription_google_play">Google Play でお支払い</string>
+  <string name="subscription_manage_google_play">Google Play で管理</string>
+  <string name="subscription_cancel">サブスクリプションをキャンセル</string>
+  <string name="subscription_cancel_title">サブスクリプションをキャンセルしますか？</string>
+  <string name="subscription_cancel_message">今後は更新されません。%1$sまではプレミアムのままで、その後アカウントは無料プランに戻ります。</string>
+  <string name="subscription_cancel_message_no_date">今後は更新されません。お支払い済みの期間の終わりまではプレミアムのままで、その後アカウントは無料プランに戻ります。</string>
+  <string name="subscription_keep">サブスクリプションを続ける</string>
+  <string name="subscription_cancel_failed">サブスクリプションをキャンセルできませんでした。もう一度お試しください。</string>
+  <string name="subscription_load_failed">サブスクリプションを読み込めませんでした。</string>
 </resources>

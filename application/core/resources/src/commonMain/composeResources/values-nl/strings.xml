@@ -104,6 +104,8 @@
   <string name="image">Afbeelding</string>
   <string name="links">Links</string>
   <string name="page">Pagina</string>
+  <string name="page_link">Paginalink</string>
+  <string name="page_card">Paginakaart</string>
   <string name="ask_ai">Vraag AI</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">Tekening</string>
   <string name="new_drawing">Nieuwe tekening</string>
   <string name="login_failed">Inloggen mislukt. Controleer je gegevens.</string>
+  <string name="google_sign_in_unavailable">Inloggen met Google is nu niet beschikbaar in deze app. Log in met je e-mailadres en wachtwoord. Heb je je account met Google gemaakt? Stel dan eerst een wachtwoord in via ‘Wachtwoord vergeten?’.</string>
   <string name="registration_failed">Registratie mislukt. Probeer het opnieuw.</string>
   <string name="username_taken">Deze gebruikersnaam is al in gebruik</string>
   <string name="register_enter_email">Voer je e-mailadres in om een verificatiecode te ontvangen</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">Je abonnement wordt gecontroleerd…</string>
   <string name="paywall_error">Je abonnement kon niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.</string>
   <string name="paywall_still_not_premium">We hebben nog geen actief abonnement gevonden.</string>
+  <string name="paywall_subscribe">Abonneren</string>
+  <string name="paywall_store_terms">Maandelijks gefactureerd via Google Play. Wordt automatisch verlengd totdat je het opzegt in Google Play.</string>
+  <string name="paywall_purchase_pending">Je betaling is in behandeling. Premium start zodra Google Play het bevestigt.</string>
+  <string name="paywall_purchase_failed">De aankoop kon niet worden voltooid. Probeer het opnieuw.</string>
+  <string name="paywall_purchase_not_confirmed">We konden je aankoop in Google Play niet bevestigen. Je kunt het later opnieuw controleren.</string>
+  <string name="paywall_purchase_not_active">Volgens Google Play is dit abonnement niet meer actief. Abonneer opnieuw om verder te gaan.</string>
+  <string name="paywall_purchase_other_account">Het Google Play-abonnement op dit apparaat hoort bij een ander Writeopia-account.</string>
   <string name="paywall_free_title">Eerst uitproberen?</string>
   <string name="paywall_free_web">Download de Writeopia-app voor desktop of mobiel om de gratis offline ruimte te proberen: geen account nodig, je documenten blijven op je apparaat.</string>
   <string name="paywall_download_apps">Apps downloaden</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code schrijft…</string>
   <string name="claude_code_working">Claude Code is bezig…</string>
   <string name="claude_code_stop">Stoppen</string>
+  <string name="show_password">Wachtwoord tonen</string>
+  <string name="hide_password">Wachtwoord verbergen</string>
+  <string name="subscription_title">Abonnement</string>
+  <string name="subscription_renews_on">Wordt verlengd op %1$s</string>
+  <string name="subscription_ends_on">Opgezegd. Premium tot %1$s</string>
+  <string name="subscription_google_play">Betaald via Google Play</string>
+  <string name="subscription_manage_google_play">Beheren in Google Play</string>
+  <string name="subscription_cancel">Abonnement opzeggen</string>
+  <string name="subscription_cancel_title">Je abonnement opzeggen?</string>
+  <string name="subscription_cancel_message">Het wordt niet meer verlengd. Je blijft premium tot %1$s, daarna is het account weer gratis.</string>
+  <string name="subscription_cancel_message_no_date">Het wordt niet meer verlengd. Je blijft premium tot het einde van de betaalde periode, daarna is het account weer gratis.</string>
+  <string name="subscription_keep">Abonnement behouden</string>
+  <string name="subscription_cancel_failed">Het abonnement kon niet worden opgezegd. Probeer het opnieuw.</string>
+  <string name="subscription_load_failed">Het abonnement kon niet worden geladen.</string>
 </resources>

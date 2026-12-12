@@ -380,10 +380,39 @@ public final class AuthAPI {
         try await client.get("api/auth/user/current")
     }
 
-    /// Whether the signed in user is premium, with the price of the monthly subscription. The
-    /// source of truth for the paywall after signing in, rather than the tier of the login answer.
+    /// Whether the signed in user is premium. The source of truth for the paywall after signing
+    /// in, rather than the tier of the login answer.
     public func subscription() async throws -> SubscriptionStatus {
         try await client.get("api/auth/subscription")
+    }
+
+    /// The price of the monthly subscription in each currency, as Stripe has it, and the currency
+    /// to show for `languages` (the device languages, most preferred first, e.g. "pt-BR"): the
+    /// server decides it, so every app shows the same one. Public.
+    public func billingPrices(languages: [String]) async throws -> BillingPrices {
+        let query = languages.isEmpty ? [] : [URLQueryItem(name: "languages", value: languages.joined(separator: ","))]
+        return try await client.get("api/billing/prices", query: query, authenticated: false)
+    }
+
+    /// Who pays the signed-in user's subscription and whether it renews, its end day written by
+    /// the backend for `languages` (most preferred first) in `timeZone` (an IANA id).
+    public func billingSubscription(languages: [String], timeZone: String) async throws -> BillingSubscription {
+        try await client.get("api/billing/subscription", query: Self.dayQuery(languages, timeZone))
+    }
+
+    /// Stops the renewal of the signed-in user's Stripe subscription: premium stays until the end
+    /// of the period paid for. Answers the subscription after. `APIError.notFound` when no Stripe
+    /// subscription pays (a Google Play one is cancelled in Google Play).
+    public func cancelSubscription(languages: [String], timeZone: String) async throws -> BillingSubscription {
+        try await client.send(.post, "api/billing/subscription/cancel", query: Self.dayQuery(languages, timeZone))
+    }
+
+    private static func dayQuery(_ languages: [String], _ timeZone: String) -> [URLQueryItem] {
+        var query = [URLQueryItem(name: "timeZone", value: timeZone)]
+        if !languages.isEmpty {
+            query.insert(URLQueryItem(name: "languages", value: languages.joined(separator: ",")), at: 0)
+        }
+        return query
     }
 
     /// Revokes the refresh token on the server and forgets the local tokens. Local tokens are

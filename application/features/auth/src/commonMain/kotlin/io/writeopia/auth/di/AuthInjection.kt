@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
+import io.writeopia.billing.BillingApi
+import io.writeopia.billing.di.BillingInjection
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.auth.email.EmailConfirmationPurpose
 import io.writeopia.auth.email.EmailConfirmationViewModel
@@ -74,8 +76,9 @@ class AuthInjection private constructor(
     @Composable
     internal fun providePaywallViewModel(
         authRepository: AuthRepository = authCoreInjection.provideAuthRepository(),
-        authApi: AuthApi = authCoreInjection.provideAuthApi()
-    ): PaywallViewModel = viewModel { PaywallViewModel(authRepository, authApi) }
+        authApi: AuthApi = authCoreInjection.provideAuthApi(),
+        billingApi: BillingApi = BillingInjection.provideBillingApi(),
+    ): PaywallViewModel = viewModel { PaywallViewModel(authRepository, authApi, billingApi) }
 
     @Composable
     internal fun provideResetPasswordViewModel(

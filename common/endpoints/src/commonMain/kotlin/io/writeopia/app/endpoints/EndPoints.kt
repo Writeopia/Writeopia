@@ -3,8 +3,35 @@ package io.writeopia.app.endpoints
 object EndPoints {
     fun localAiGenerate() = "generate"
 
-    /** GET whether the signed-in user is premium, and the price of the monthly subscription. */
+    /** GET whether the signed-in user is premium. The price: [billingPrices]. */
     fun subscription() = "api/auth/subscription"
+
+    /** GET the price of the monthly subscription in each currency, from Stripe. */
+    fun billingPrices() = "api/billing/prices"
+
+    /** POST the Stripe Checkout page where the signed-in user subscribes: answers its url. */
+    fun billingCheckout() = "api/billing/checkout"
+
+    /** POST the Stripe Customer Portal where the signed-in user manages the subscription. */
+    fun billingPortal() = "api/billing/portal"
+
+    /** GET who pays the signed-in user's subscription and whether it renews. */
+    fun billingSubscription() = "api/billing/subscription"
+
+    /**
+     * POST: stops the renewal of the signed-in user's Stripe subscription; premium stays until
+     * the end of the period paid for. A Google Play subscription is cancelled in Google Play.
+     */
+    fun billingCancelSubscription() = "api/billing/subscription/cancel"
+
+    /** POST from Stripe: the subscription events, signed with the webhook secret. */
+    fun billingWebhook() = "api/billing/webhook"
+
+    /**
+     * POST a Google Play subscription the signed-in user bought in the Android app: the backend
+     * checks it with Google, acknowledges it and answers the subscription.
+     */
+    fun billingGooglePlayPurchase() = "api/billing/google-play/purchase"
 
     fun localAiModels() = "api/tags"
 

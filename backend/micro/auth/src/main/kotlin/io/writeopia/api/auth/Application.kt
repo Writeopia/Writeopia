@@ -1,22 +1,23 @@
 package io.writeopia.api.auth
 
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
+import io.writeopia.api.core.server.logAtInfo
 import io.ktor.server.application.Application
-import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
-import io.ktor.server.plugins.cors.routing.CORS
 import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleHttpCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleJwksTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.GoogleOAuthEnv
 import io.writeopia.api.core.auth.utils.installAuth
+import io.writeopia.api.core.server.configureSerialization
+import io.writeopia.api.core.server.installCORS
 import io.writeopia.connection.logger
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sql.WriteopiaDbBackend
 
 fun main() {
+    logAtInfo()
     embeddedServer(
         CIO,
         port = 8080,
@@ -48,25 +49,4 @@ fun Application.module(
         googleCodeExchanger = googleCodeExchanger
     )
     configureSerialization()
-}
-
-fun Application.installCORS(stagingMode: Boolean = false) {
-    install(CORS) {
-        allowHost("writeopia.io", schemes = listOf("https"))
-        allowHost("app.writeopia.io", schemes = listOf("https"))
-
-        // Allow any origin in staging mode for local development
-        if (stagingMode) {
-            anyHost()
-        }
-
-        allowHeader(HttpHeaders.ContentType)
-        allowHeader(HttpHeaders.Authorization)
-        allowHeader("X-Admin-KEY")
-        allowMethod(HttpMethod.Get)
-        allowMethod(HttpMethod.Post)
-        allowMethod(HttpMethod.Put)
-        allowMethod(HttpMethod.Delete)
-        allowMethod(HttpMethod.Options)
-    }
 }

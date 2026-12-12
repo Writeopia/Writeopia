@@ -6,11 +6,14 @@ import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import ch.qos.logback.classic.Level
 import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("ExportApplication")
 
 fun main() = runBlocking {
+    // Logback logs at DEBUG without a configuration (the connection pool every 30 s).
+    (LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME) as? ch.qos.logback.classic.Logger)?.level = Level.INFO
     logger.info("Workspace Export Job starting...")
 
     try {

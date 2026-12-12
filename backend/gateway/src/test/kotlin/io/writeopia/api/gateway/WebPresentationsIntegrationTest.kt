@@ -4,10 +4,9 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
-import io.ktor.client.request.header
-import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -15,25 +14,26 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
-import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
-import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.serialization.data.WebPresentationContentApi
 import io.writeopia.sdk.serialization.data.WebPresentationFieldApi
 import io.writeopia.sdk.serialization.data.WebPresentationSlideApi
-import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
-import kotlinx.serialization.json.Json
-import kotlin.test.assertFalse
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
+import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
+import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
 import java.util.Base64
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
 
 class WebPresentationsIntegrationTest {
 

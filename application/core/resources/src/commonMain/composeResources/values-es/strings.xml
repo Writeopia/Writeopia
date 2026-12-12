@@ -104,6 +104,8 @@
   <string name="image">Imagen</string>
   <string name="links">Enlaces</string>
   <string name="page">Página</string>
+  <string name="page_link">Enlace de página</string>
+  <string name="page_card">Tarjeta de página</string>
   <string name="ask_ai">Preguntar a la IA</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">Dibujo</string>
   <string name="new_drawing">Nuevo dibujo</string>
   <string name="login_failed">No se pudo iniciar sesión. Comprueba tus credenciales.</string>
+  <string name="google_sign_in_unavailable">El inicio de sesión con Google no está disponible en esta app por ahora. Inicia sesión con tu correo y contraseña. Si creaste tu cuenta con Google, primero define una contraseña con «¿Olvidaste tu contraseña?».</string>
   <string name="registration_failed">No se pudo completar el registro. Inténtalo de nuevo.</string>
   <string name="username_taken">Este nombre de usuario ya está en uso</string>
   <string name="register_enter_email">Escribe tu correo para recibir un código de verificación</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">Comprobando tu suscripción…</string>
   <string name="paywall_error">No se pudo comprobar tu suscripción. Revisa tu conexión e inténtalo de nuevo.</string>
   <string name="paywall_still_not_premium">Todavía no encontramos una suscripción activa.</string>
+  <string name="paywall_subscribe">Suscribirse</string>
+  <string name="paywall_store_terms">Se cobra mensualmente a través de Google Play. Se renueva automáticamente hasta que la canceles en Google Play.</string>
+  <string name="paywall_purchase_pending">Tu pago está pendiente. Premium empieza en cuanto Google Play lo confirme.</string>
+  <string name="paywall_purchase_failed">No se pudo completar la compra. Inténtalo de nuevo.</string>
+  <string name="paywall_purchase_not_confirmed">No pudimos confirmar tu compra en Google Play. Puedes volver a comprobarlo más tarde.</string>
+  <string name="paywall_purchase_not_active">Google Play indica que esta suscripción ya no está activa. Suscríbete de nuevo para continuar.</string>
+  <string name="paywall_purchase_other_account">La suscripción de Google Play de este dispositivo pertenece a otra cuenta de Writeopia.</string>
   <string name="paywall_free_title">¿Quieres probarlo antes?</string>
   <string name="paywall_free_web">Descarga la app de Writeopia para escritorio o móvil y prueba gratis el espacio sin conexión: sin cuenta, tus documentos se quedan en tu dispositivo.</string>
   <string name="paywall_download_apps">Descargar las apps</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code está escribiendo…</string>
   <string name="claude_code_working">Claude Code está trabajando…</string>
   <string name="claude_code_stop">Detener</string>
+  <string name="show_password">Mostrar contraseña</string>
+  <string name="hide_password">Ocultar contraseña</string>
+  <string name="subscription_title">Suscripción</string>
+  <string name="subscription_renews_on">Se renueva el %1$s</string>
+  <string name="subscription_ends_on">Cancelada. Premium hasta el %1$s</string>
+  <string name="subscription_google_play">Pagada con Google Play</string>
+  <string name="subscription_manage_google_play">Gestionar en Google Play</string>
+  <string name="subscription_cancel">Cancelar suscripción</string>
+  <string name="subscription_cancel_title">¿Cancelar tu suscripción?</string>
+  <string name="subscription_cancel_message">Dejará de renovarse. Seguirás siendo premium hasta el %1$s y después la cuenta volverá a ser gratuita.</string>
+  <string name="subscription_cancel_message_no_date">Dejará de renovarse. Seguirás siendo premium hasta el final del período pagado y después la cuenta volverá a ser gratuita.</string>
+  <string name="subscription_keep">Mantener suscripción</string>
+  <string name="subscription_cancel_failed">No se pudo cancelar la suscripción. Inténtalo de nuevo.</string>
+  <string name="subscription_load_failed">No se pudo cargar la suscripción.</string>
 </resources>

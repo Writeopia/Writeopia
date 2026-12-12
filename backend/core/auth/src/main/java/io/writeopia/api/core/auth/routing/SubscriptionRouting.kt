@@ -6,7 +6,6 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
-import io.writeopia.api.core.auth.subscription.SubscriptionPlan
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.auth.utils.isPremiumUser
 import io.writeopia.app.endpoints.EndPoints
@@ -15,15 +14,15 @@ import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import io.writeopia.sql.WriteopiaDbBackend
 
 /**
- * `GET /api/auth/subscription`: whether the signed-in user is premium, and the monthly price.
- * The apps ask it right after signing in or signing up and show the paywall to a user who is not.
+ * `GET /api/auth/subscription`: whether the signed-in user is premium. The apps ask it right after
+ * signing in or signing up and show the paywall to a user who is not. The price is not here: it is
+ * kept only in Stripe, and the billing service answers it (`GET /api/billing/prices`).
  *
  * In debug mode every user is premium, as the premium checks of the other routes are skipped there.
  */
 fun Routing.subscriptionRoute(
     writeopiaDb: WriteopiaDbBackend,
     debugMode: Boolean = false,
-    plan: SubscriptionPlan = SubscriptionPlan.fromEnv(),
 ) {
     get("/${EndPoints.subscription()}") {
         val userId = call.getUserIdFromApiGateway(debugMode)
@@ -41,8 +40,6 @@ fun Routing.subscriptionRoute(
             SubscriptionResponse(
                 premium = premium,
                 tier = if (premium) Tier.PREMIUM.name else Tier.FREE.name,
-                monthlyPriceCents = plan.monthlyPriceCents,
-                currency = plan.currency,
             )
         )
     }

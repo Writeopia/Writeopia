@@ -13,6 +13,10 @@ internal class MailgunEmailSender(
     private val apiKey: String? = System.getenv("MAILGUN_API_KEY"),
     private val domain: String? = System.getenv("MAILGUN_DOMAIN"),
     private val fromEmail: String = System.getenv("MAILGUN_FROM_EMAIL") ?: "noreply@writeopia.io",
+    // Only for local checks against a fake Mailgun (the auth native-image check); never set
+    // on Cloud Run.
+    private val baseUrl: String =
+        System.getenv("MAILGUN_API_BASE_URL")?.takeIf { it.isNotBlank() } ?: "https://api.eu.mailgun.net",
 ) {
     suspend fun send(toEmail: String, subject: String, text: String, html: String): Boolean {
         if (apiKey == null || domain == null) {
@@ -23,7 +27,7 @@ internal class MailgunEmailSender(
 
         return try {
             val response = client.submitForm(
-                url = "https://api.eu.mailgun.net/v3/$domain/messages",
+                url = "$baseUrl/v3/$domain/messages",
                 formParameters = Parameters.build {
                     append("from", "Writeopia <$fromEmail>")
                     append("to", toEmail)

@@ -13,6 +13,18 @@ import writeopia.application.core.resources.generated.resources.claude_code_comm
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
+import writeopia.application.core.resources.generated.resources.subscription_title
+import writeopia.application.core.resources.generated.resources.subscription_renews_on
+import writeopia.application.core.resources.generated.resources.subscription_ends_on
+import writeopia.application.core.resources.generated.resources.subscription_google_play
+import writeopia.application.core.resources.generated.resources.subscription_manage_google_play
+import writeopia.application.core.resources.generated.resources.subscription_cancel
+import writeopia.application.core.resources.generated.resources.subscription_cancel_title
+import writeopia.application.core.resources.generated.resources.subscription_cancel_message
+import writeopia.application.core.resources.generated.resources.subscription_cancel_message_no_date
+import writeopia.application.core.resources.generated.resources.subscription_keep
+import writeopia.application.core.resources.generated.resources.subscription_cancel_failed
+import writeopia.application.core.resources.generated.resources.subscription_load_failed
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
 import writeopia.application.core.resources.generated.resources.settings_tags
@@ -195,6 +207,13 @@ import writeopia.application.core.resources.generated.resources.paywall_title
 import writeopia.application.core.resources.generated.resources.paywall_message
 import writeopia.application.core.resources.generated.resources.paywall_price
 import writeopia.application.core.resources.generated.resources.paywall_check_again
+import writeopia.application.core.resources.generated.resources.paywall_subscribe
+import writeopia.application.core.resources.generated.resources.paywall_store_terms
+import writeopia.application.core.resources.generated.resources.paywall_purchase_pending
+import writeopia.application.core.resources.generated.resources.paywall_purchase_failed
+import writeopia.application.core.resources.generated.resources.paywall_purchase_not_confirmed
+import writeopia.application.core.resources.generated.resources.paywall_purchase_not_active
+import writeopia.application.core.resources.generated.resources.paywall_purchase_other_account
 import writeopia.application.core.resources.generated.resources.paywall_checking
 import writeopia.application.core.resources.generated.resources.paywall_error
 import writeopia.application.core.resources.generated.resources.paywall_still_not_premium
@@ -290,7 +309,11 @@ import writeopia.application.core.resources.generated.resources.local_folder_set
 import writeopia.application.core.resources.generated.resources.local_folder_setup_title
 import writeopia.application.core.resources.generated.resources.or_word
 import writeopia.application.core.resources.generated.resources.page
+import writeopia.application.core.resources.generated.resources.page_card
+import writeopia.application.core.resources.generated.resources.page_link
 import writeopia.application.core.resources.generated.resources.password
+import writeopia.application.core.resources.generated.resources.show_password
+import writeopia.application.core.resources.generated.resources.hide_password
 import writeopia.application.core.resources.generated.resources.reset_password
 import writeopia.application.core.resources.generated.resources.recent
 import writeopia.application.core.resources.generated.resources.repeat_password
@@ -335,6 +358,7 @@ import writeopia.application.core.resources.generated.resources.user_email
 import writeopia.application.core.resources.generated.resources.your_teams
 import writeopia.application.core.resources.generated.resources.drawing
 import writeopia.application.core.resources.generated.resources.login_failed
+import writeopia.application.core.resources.generated.resources.google_sign_in_unavailable
 import writeopia.application.core.resources.generated.resources.new_drawing
 import writeopia.application.core.resources.generated.resources.registration_failed
 import writeopia.application.core.resources.generated.resources.username_taken
@@ -660,6 +684,12 @@ object WrStrings {
     fun page() = stringResource(Res.string.page)
 
     @Composable
+    fun pageLink() = stringResource(Res.string.page_link)
+
+    @Composable
+    fun pageCard() = stringResource(Res.string.page_card)
+
+    @Composable
     fun askAi() = stringResource(Res.string.ask_ai)
 
     @Composable
@@ -806,6 +836,27 @@ object WrStrings {
 
     @Composable
     fun paywallCheckAgain() = stringResource(Res.string.paywall_check_again)
+
+    @Composable
+    fun paywallSubscribe() = stringResource(Res.string.paywall_subscribe)
+
+    @Composable
+    fun paywallStoreTerms() = stringResource(Res.string.paywall_store_terms)
+
+    @Composable
+    fun paywallPurchasePending() = stringResource(Res.string.paywall_purchase_pending)
+
+    @Composable
+    fun paywallPurchaseFailed() = stringResource(Res.string.paywall_purchase_failed)
+
+    @Composable
+    fun paywallPurchaseNotConfirmed() = stringResource(Res.string.paywall_purchase_not_confirmed)
+
+    @Composable
+    fun paywallPurchaseNotActive() = stringResource(Res.string.paywall_purchase_not_active)
+
+    @Composable
+    fun paywallPurchaseOtherAccount() = stringResource(Res.string.paywall_purchase_other_account)
 
     @Composable
     fun paywallChecking() = stringResource(Res.string.paywall_checking)
@@ -1016,6 +1067,9 @@ object WrStrings {
 
     @Composable
     fun loginFailed() = stringResource(Res.string.login_failed)
+
+    @Composable
+    fun googleSignInUnavailable() = stringResource(Res.string.google_sign_in_unavailable)
 
     @Composable
     fun continueWithGoogle() = stringResource(Res.string.continue_with_google)
@@ -1761,4 +1815,46 @@ object WrStrings {
 
     @Composable
     fun claudeCodeStop() = stringResource(Res.string.claude_code_stop)
+
+    @Composable
+    fun showPassword() = stringResource(Res.string.show_password)
+
+    @Composable
+    fun hidePassword() = stringResource(Res.string.hide_password)
+
+    @Composable
+    fun subscriptionTitle() = stringResource(Res.string.subscription_title)
+
+    @Composable
+    fun subscriptionRenewsOn(day: String) = stringResource(Res.string.subscription_renews_on, day)
+
+    @Composable
+    fun subscriptionEndsOn(day: String) = stringResource(Res.string.subscription_ends_on, day)
+
+    @Composable
+    fun subscriptionGooglePlay() = stringResource(Res.string.subscription_google_play)
+
+    @Composable
+    fun subscriptionManageGooglePlay() = stringResource(Res.string.subscription_manage_google_play)
+
+    @Composable
+    fun subscriptionCancel() = stringResource(Res.string.subscription_cancel)
+
+    @Composable
+    fun subscriptionCancelTitle() = stringResource(Res.string.subscription_cancel_title)
+
+    @Composable
+    fun subscriptionCancelMessage(day: String) = stringResource(Res.string.subscription_cancel_message, day)
+
+    @Composable
+    fun subscriptionCancelMessageNoDate() = stringResource(Res.string.subscription_cancel_message_no_date)
+
+    @Composable
+    fun subscriptionKeep() = stringResource(Res.string.subscription_keep)
+
+    @Composable
+    fun subscriptionCancelFailed() = stringResource(Res.string.subscription_cancel_failed)
+
+    @Composable
+    fun subscriptionLoadFailed() = stringResource(Res.string.subscription_load_failed)
 }

@@ -27,6 +27,8 @@ import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.span.SpanInfo
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
+import io.writeopia.sdk.preview.DocumentCardPreview
+import io.writeopia.sdk.preview.cardPreview
 import io.writeopia.sdk.models.story.Tag
 import io.writeopia.sdk.models.story.TagInfo
 import io.writeopia.sdk.models.user.WriteopiaUser
@@ -2138,9 +2140,10 @@ class WriteopiaStateManager(
 
     /**
      * Creates a new document and replaces the story at [position] with a link to it. Without a
-     * position, the last selected story is used.
+     * position, the last selected story is used. With [asCard], the link is drawn as a card with
+     * the first lines of the document ([StoryTypes.DOCUMENT_CARD]) instead of its title only.
      */
-    suspend fun addLinkToDocument(position: String? = null) {
+    suspend fun addLinkToDocument(position: String? = null, asCard: Boolean = false) {
         if (!isEditable) return
         if (documentRepository == null) return
 
@@ -2174,8 +2177,22 @@ class WriteopiaStateManager(
             storyState = _currentStory.value,
             position = lastSelection,
             documentId = newDocument.id,
-            text = text
+            text = text,
+            asCard = asCard
         )
+    }
+
+    /**
+     * The preview a [StoryTypes.DOCUMENT_CARD] shows of the document [documentId], or null when
+     * the document is not on this device (not synced yet, deleted, or no repository).
+     */
+    suspend fun documentCardPreview(documentId: String): DocumentCardPreview? {
+        val repository = documentRepository ?: return null
+        val workspaceId = userRepository?.getWorkspace()?.id ?: ""
+
+        return repository.loadDocumentById(documentId, workspaceId)
+            ?.takeIf { document -> !document.deleted }
+            ?.cardPreview()
     }
 
     fun getSelectedStories(): List<StoryStep> {

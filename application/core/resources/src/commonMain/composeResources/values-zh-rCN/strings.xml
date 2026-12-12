@@ -104,6 +104,8 @@
   <string name="image">图片</string>
   <string name="links">链接</string>
   <string name="page">页面</string>
+  <string name="page_link">页面链接</string>
+  <string name="page_card">页面卡片</string>
   <string name="ask_ai">询问 AI</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">绘图</string>
   <string name="new_drawing">新建绘图</string>
   <string name="login_failed">登录失败。请检查你的登录信息。</string>
+  <string name="google_sign_in_unavailable">此应用目前无法使用 Google 登录。请使用邮箱和密码登录。如果你是用 Google 创建的账户，请先通过“忘记密码？”设置密码。</string>
   <string name="registration_failed">注册失败。请重试。</string>
   <string name="username_taken">该用户名已被占用</string>
   <string name="register_enter_email">输入你的邮箱以接收验证码</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">正在检查你的订阅…</string>
   <string name="paywall_error">无法检查你的订阅。请检查网络连接后重试。</string>
   <string name="paywall_still_not_premium">尚未找到有效的订阅。</string>
+  <string name="paywall_subscribe">订阅</string>
+  <string name="paywall_store_terms">通过 Google Play 按月收费。在 Google Play 中取消前会自动续订。</string>
+  <string name="paywall_purchase_pending">您的付款正在处理中。Google Play 确认后即开始高级版。</string>
+  <string name="paywall_purchase_failed">无法完成购买。请重试。</string>
+  <string name="paywall_purchase_not_confirmed">我们无法确认您在 Google Play 上的购买。您可以稍后再检查。</string>
+  <string name="paywall_purchase_not_active">Google Play 显示此订阅已不再有效。请重新订阅以继续。</string>
+  <string name="paywall_purchase_other_account">此设备上的 Google Play 订阅属于另一个 Writeopia 账号。</string>
   <string name="paywall_free_title">想先试用一下吗？</string>
   <string name="paywall_free_web">下载适用于桌面或手机的 Writeopia 应用，免费试用离线空间：无需账户，文档保存在你的设备上。</string>
   <string name="paywall_download_apps">下载应用</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code 正在写作…</string>
   <string name="claude_code_working">Claude Code 正在工作…</string>
   <string name="claude_code_stop">停止</string>
+  <string name="show_password">显示密码</string>
+  <string name="hide_password">隐藏密码</string>
+  <string name="subscription_title">订阅</string>
+  <string name="subscription_renews_on">将于 %1$s 续订</string>
+  <string name="subscription_ends_on">已取消。高级版有效期至 %1$s</string>
+  <string name="subscription_google_play">通过 Google Play 付费</string>
+  <string name="subscription_manage_google_play">在 Google Play 中管理</string>
+  <string name="subscription_cancel">取消订阅</string>
+  <string name="subscription_cancel_title">要取消订阅吗？</string>
+  <string name="subscription_cancel_message">订阅将不再续订。高级版保留至 %1$s，之后账户将恢复为免费版。</string>
+  <string name="subscription_cancel_message_no_date">订阅将不再续订。高级版保留至已付费期限结束，之后账户将恢复为免费版。</string>
+  <string name="subscription_keep">保留订阅</string>
+  <string name="subscription_cancel_failed">无法取消订阅，请重试。</string>
+  <string name="subscription_load_failed">无法加载订阅信息。</string>
 </resources>

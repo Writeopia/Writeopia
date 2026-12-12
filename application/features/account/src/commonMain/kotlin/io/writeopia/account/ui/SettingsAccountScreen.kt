@@ -127,6 +127,20 @@ fun SettingsAccountScreen(
                 onClick = { showLogoutDialog = true }
             )
 
+            SubscriptionSection(
+                signedIn = isLoggedIn,
+                titleStyle = MaterialTheme.typography.titleMedium,
+                actionButton = { text, destructive, onClick ->
+                    AccountMenuItem(
+                        title = text,
+                        icon = if (destructive) WrIcons.close else WrIcons.link,
+                        onClick = onClick,
+                        destructive = destructive
+                    )
+                },
+                modifier = Modifier.padding(top = 24.dp)
+            )
+
             Spacer(modifier = Modifier.height(24.dp))
 
             AccountMenuItem(

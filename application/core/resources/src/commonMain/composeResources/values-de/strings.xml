@@ -104,6 +104,8 @@
   <string name="image">Bild</string>
   <string name="links">Links</string>
   <string name="page">Seite</string>
+  <string name="page_link">Seitenlink</string>
+  <string name="page_card">Seitenkarte</string>
   <string name="ask_ai">KI fragen</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">Zeichnung</string>
   <string name="new_drawing">Neue Zeichnung</string>
   <string name="login_failed">Anmeldung fehlgeschlagen. Bitte prüfe deine Zugangsdaten.</string>
+  <string name="google_sign_in_unavailable">Die Anmeldung mit Google ist in dieser App gerade nicht verfügbar. Bitte melde dich mit E-Mail und Passwort an. Wenn du dein Konto mit Google erstellt hast, lege zuerst über „Passwort vergessen?“ ein Passwort fest.</string>
   <string name="registration_failed">Registrierung fehlgeschlagen. Bitte versuche es erneut.</string>
   <string name="username_taken">Dieser Benutzername ist bereits vergeben</string>
   <string name="register_enter_email">Gib deine E-Mail-Adresse ein, um einen Bestätigungscode zu erhalten</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">Abonnement wird geprüft…</string>
   <string name="paywall_error">Dein Abonnement konnte nicht geprüft werden. Prüfe deine Verbindung und versuche es erneut.</string>
   <string name="paywall_still_not_premium">Wir haben noch kein aktives Abonnement gefunden.</string>
+  <string name="paywall_subscribe">Abonnieren</string>
+  <string name="paywall_store_terms">Monatliche Abrechnung über Google Play. Verlängert sich automatisch, bis du es in Google Play kündigst.</string>
+  <string name="paywall_purchase_pending">Deine Zahlung steht noch aus. Premium beginnt, sobald Google Play sie bestätigt.</string>
+  <string name="paywall_purchase_failed">Der Kauf konnte nicht abgeschlossen werden. Bitte versuche es erneut.</string>
+  <string name="paywall_purchase_not_confirmed">Wir konnten deinen Kauf bei Google Play nicht bestätigen. Du kannst es später erneut prüfen.</string>
+  <string name="paywall_purchase_not_active">Laut Google Play ist dieses Abo nicht mehr aktiv. Abonniere erneut, um weiterzumachen.</string>
+  <string name="paywall_purchase_other_account">Das Google-Play-Abo auf diesem Gerät gehört zu einem anderen Writeopia-Konto.</string>
   <string name="paywall_free_title">Erst einmal ausprobieren?</string>
   <string name="paywall_free_web">Lade die Writeopia-App für Desktop oder Mobilgeräte herunter, um den kostenlosen Offline-Bereich auszuprobieren: ohne Konto, deine Dokumente bleiben auf deinem Gerät.</string>
   <string name="paywall_download_apps">Apps herunterladen</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code schreibt…</string>
   <string name="claude_code_working">Claude Code arbeitet…</string>
   <string name="claude_code_stop">Stoppen</string>
+  <string name="show_password">Passwort anzeigen</string>
+  <string name="hide_password">Passwort ausblenden</string>
+  <string name="subscription_title">Abo</string>
+  <string name="subscription_renews_on">Verlängert sich am %1$s</string>
+  <string name="subscription_ends_on">Gekündigt. Premium bis %1$s</string>
+  <string name="subscription_google_play">Bezahlt über Google Play</string>
+  <string name="subscription_manage_google_play">In Google Play verwalten</string>
+  <string name="subscription_cancel">Abo kündigen</string>
+  <string name="subscription_cancel_title">Abo kündigen?</string>
+  <string name="subscription_cancel_message">Es verlängert sich nicht mehr. Du bleibst bis %1$s Premium, danach ist das Konto wieder kostenlos.</string>
+  <string name="subscription_cancel_message_no_date">Es verlängert sich nicht mehr. Du bleibst bis zum Ende des bezahlten Zeitraums Premium, danach ist das Konto wieder kostenlos.</string>
+  <string name="subscription_keep">Abo behalten</string>
+  <string name="subscription_cancel_failed">Das Abo konnte nicht gekündigt werden. Bitte versuche es erneut.</string>
+  <string name="subscription_load_failed">Das Abo konnte nicht geladen werden.</string>
 </resources>

@@ -16,6 +16,11 @@ final class SmokeUITests: XCTestCase {
     func testPrivateSpaceDocumentsSearchAndSettings() {
         app.buttons["space.private"].tap()
 
+        // Set up AI, the one setup step of the private space on iOS.
+        let skip = app.buttons["setup.ai.skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 3))
+        skip.tap()
+
         // Documents: the seeded welcome document opens and renders its steps.
         let welcome = app.buttons.containing(.staticText, identifier: "Welcome to Writeopia").firstMatch
         XCTAssertTrue(welcome.waitForExistence(timeout: 5))
@@ -82,6 +87,21 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["space.open"].waitForExistence(timeout: 3))
     }
 
+    /// Taps the back button of the navigation bar until `element` is gone. The v4 auth steps
+    /// carry their title in the screen, so their bar has no title to wait on.
+    private func goBack(leaving element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let back = app.navigationBars.firstMatch.buttons.element(boundBy: 0)
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "No back button", file: file, line: line)
+
+        for _ in 0..<3 {
+            back.tap()
+            if element.waitForNonExistence(timeout: 2) {
+                return
+            }
+        }
+        XCTFail("Could not go back", file: file, line: line)
+    }
+
     /// Taps the system back button of the top navigation bar. Taps made while a push
     /// transition is still running are dropped, so it retries until the bar is gone.
     private func goBack(file: StaticString = #filePath, line: UInt = #line) {
@@ -111,17 +131,19 @@ final class SmokeUITests: XCTestCase {
         app.secureTextFields["login.password"].typeText("secret")
         XCTAssertTrue(app.buttons["login.submit"].isEnabled)
 
-        app.buttons["Create an account"].tap()
+        app.buttons["login.register"].tap()
         // Sign-up starts by verifying the email, before any account details are asked for.
-        XCTAssertTrue(app.textFields["register.email"].waitForExistence(timeout: 3))
+        let registerEmail = app.textFields["register.email"]
+        XCTAssertTrue(registerEmail.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["register.sendCode"].isEnabled)
-        goBack()
+        goBack(leaving: registerEmail)
 
-        let forgot = app.buttons["Forgot password?"]
+        let forgot = app.buttons["login.forgotPassword"]
         XCTAssertTrue(forgot.waitForExistence(timeout: 3))
         forgot.tap()
-        XCTAssertTrue(app.textFields["forgot.email"].waitForExistence(timeout: 3))
-        goBack()
+        let forgotEmail = app.textFields["forgot.email"]
+        XCTAssertTrue(forgotEmail.waitForExistence(timeout: 3))
+        goBack(leaving: forgotEmail)
 
         app.buttons["Choose space"].tap()
         XCTAssertTrue(app.buttons["space.private"].waitForExistence(timeout: 3))

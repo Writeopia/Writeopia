@@ -204,15 +204,22 @@ public struct WriteopiaManager {
     public func text(of positions: [String], state: StoryState) -> String {
         positions.sorted()
             .compactMap { state.stories[$0] }
-            .filter { $0.isTextStep || $0.type.number == StoryType.documentLink.number }
+            .filter { $0.isTextStep || $0.isDocumentLink }
             .compactMap(\.text)
             .joined(separator: "\n")
     }
 
-    /// Adds a link to the document `documentId` right after `position`.
-    public func addDocumentLink(after position: String, documentId: String, title: String, state: StoryState) -> StoryState {
+    /// Adds a link to the document `documentId` right after `position`; with `asCard`, drawn as a
+    /// card with the first lines of the document (`StoryType.documentCard`).
+    public func addDocumentLink(
+        after position: String,
+        documentId: String,
+        title: String,
+        asCard: Bool = false,
+        state: StoryState
+    ) -> StoryState {
         let link = StoryStep(
-            type: .documentLink,
+            type: asCard ? .documentCard : .documentLink,
             text: title,
             position: Rank.first,
             documentLink: DocumentLink(id: documentId, title: title)

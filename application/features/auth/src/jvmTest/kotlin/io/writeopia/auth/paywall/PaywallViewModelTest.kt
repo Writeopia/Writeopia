@@ -5,9 +5,14 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.billing.BillingApi
+import io.writeopia.billing.GooglePlayPurchaseOwnedElsewhere
+import io.writeopia.billing.store.StorePurchaseResult
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.response.BillingPriceResponse
+import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +36,7 @@ class PaywallViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var authRepository: AuthRepository
     private lateinit var authApi: AuthApi
+    private lateinit var billingApi: BillingApi
 
     private val user = WriteopiaUser(id = "user-1", email = "a@b.c", name = "A", tier = Tier.FREE)
 
@@ -38,18 +44,31 @@ class PaywallViewModelTest {
         SubscriptionResponse(
             premium = premium,
             tier = if (premium) "PREMIUM" else "FREE",
-            monthlyPriceCents = 500,
-            currency = "USD"
         )
     )
+
+    private fun prices(suggested: String = "USD") = BillingPricesResponse(
+        defaultCurrency = "USD",
+        suggestedCurrency = suggested,
+        prices = listOf(
+            BillingPriceResponse("BRL", 2490, "R$ 24,90"),
+            BillingPriceResponse("EUR", 500, "5,00 €"),
+            BillingPriceResponse("USD", 500, "$5.00"),
+        ),
+    )
+
+    private fun viewModel(languages: List<String> = listOf("en-US")) =
+        PaywallViewModel(authRepository, authApi, billingApi, languageTags = { languages })
 
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         authRepository = mockk(relaxed = true)
         authApi = mockk(relaxed = true)
+        billingApi = mockk(relaxed = true)
         coEvery { authRepository.getUser() } returns user
         coEvery { authRepository.logout() } returns ResultData.Complete(true)
+        coEvery { billingApi.prices(any()) } returns ResultData.Complete(prices())
     }
 
     @AfterTest
@@ -61,7 +80,7 @@ class PaywallViewModelTest {
     fun `a premium user goes on and is stored as premium`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = true)
 
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.premium)
@@ -72,7 +91,7 @@ class PaywallViewModelTest {
     fun `a free user sees the paywall with the monthly price`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
 
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         val state = viewModel.state.value
@@ -83,10 +102,38 @@ class PaywallViewModelTest {
     }
 
     @Test
+    fun `the device languages are sent, and the price is the one the server wrote for the suggested currency`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(listOf("pt-BR", "en-US")) } returns ResultData.Complete(prices("BRL"))
+        coEvery { billingApi.prices(listOf("de-DE")) } returns ResultData.Complete(prices("EUR"))
+
+        val brazil = viewModel(languages = listOf("pt-BR", "en-US"))
+        val germany = viewModel(languages = listOf("de-DE"))
+        advanceUntilIdle()
+
+        assertEquals("R$ 24,90", brazil.state.value.monthlyPrice)
+        assertEquals("5,00 €", germany.state.value.monthlyPrice)
+        coVerify { billingApi.prices(listOf("pt-BR", "en-US")) }
+    }
+
+    @Test
+    fun `without the prices the paywall still shows, without a price`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(any()) } returns ResultData.Error(Exception("Stripe is down"))
+
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.answered)
+        assertFalse(viewModel.state.value.failed)
+        assertEquals(null, viewModel.state.value.monthlyPrice)
+    }
+
+    @Test
     fun `a failed check never lets the user through`() = runTest {
         coEvery { authApi.subscription() } returns ResultData.Error(Exception("offline"))
 
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         assertTrue(viewModel.state.value.failed)
@@ -96,7 +143,7 @@ class PaywallViewModelTest {
     @Test
     fun `checking again tells when there is still no subscription, and goes on once there is`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         viewModel.checkAgain()
@@ -112,7 +159,7 @@ class PaywallViewModelTest {
     @Test
     fun `signing out logs the online account out`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         var signedOut = false
@@ -127,7 +174,7 @@ class PaywallViewModelTest {
     fun `a failed sign out keeps the user on the paywall`() = runTest {
         coEvery { authApi.subscription() } returns subscription(premium = false)
         coEvery { authRepository.logout() } returns ResultData.Error(Exception("disk"))
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         advanceUntilIdle()
 
         var signedOut = false
@@ -146,7 +193,7 @@ class PaywallViewModelTest {
             delay(1_000)
             subscription(premium = true)
         }
-        val viewModel = PaywallViewModel(authRepository, authApi)
+        val viewModel = viewModel()
         runCurrent()
 
         viewModel.signOut {}
@@ -156,18 +203,263 @@ class PaywallViewModelTest {
         coVerify(exactly = 0) { authRepository.saveUser(any(), any()) }
     }
 
+    // Google Play (Android): the subscription is bought in the store, and the backend confirms it.
+
+    private fun storeViewModel(store: FakeStoreBilling): PaywallViewModel =
+        viewModel().also { it.attachStore(store) }
+
     @Test
-    fun `prices are formatted with two decimals`() {
-        assertEquals("$5.00", formatPrice(500, "USD"))
-        assertEquals("€12.99", formatPrice(1299, "EUR"))
-        assertEquals("R$ 29.90", formatPrice(2990, "BRL"))
-        assertEquals("7.05 CHF", formatPrice(705, "CHF"))
+    fun `with a store the price is the store's, never Stripe's`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+
+        val viewModel = storeViewModel(FakeStoreBilling())
+        advanceUntilIdle()
+
+        assertEquals("R$ 19,90", viewModel.state.value.monthlyPrice)
+        assertTrue(viewModel.state.value.canSubscribe)
+        assertTrue(viewModel.state.value.sellsInStore)
     }
 
     @Test
-    fun `prices follow the minor unit of their currency`() {
-        assertEquals("¥500", formatPrice(500, "JPY"))
-        assertEquals("5000 KRW", formatPrice(5000, "KRW"))
-        assertEquals("1.500 KWD", formatPrice(1500, "KWD"))
+    fun `a store that can't sell the subscription shows no price and no purchase`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+
+        val viewModel = storeViewModel(FakeStoreBilling(product = null))
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.state.value.monthlyPrice)
+        assertFalse(viewModel.state.value.canSubscribe)
+    }
+
+    @Test
+    fun `a purchase is bought for the user and confirmed by the backend`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns subscription(premium = true)
+        val store = FakeStoreBilling()
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+
+        assertEquals(listOf("user-1"), store.purchasedFor)
+        coVerify { billingApi.confirmGooglePlayPurchase("writeopia_premium", "token-new") }
+        assertTrue(viewModel.state.value.premium)
+        assertFalse(viewModel.state.value.purchasing)
+        coVerify { authRepository.saveUser(user.copy(tier = Tier.PREMIUM), true) }
+    }
+
+    @Test
+    fun `a purchase the backend can't confirm keeps the paywall and says so`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns ResultData.Error(Exception("503"))
+        val viewModel = storeViewModel(FakeStoreBilling())
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.premium)
+        assertEquals(PurchaseMessage.NOT_CONFIRMED, viewModel.state.value.purchaseMessage)
+    }
+
+    @Test
+    fun `cancelling the sheet says nothing`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        val viewModel = storeViewModel(FakeStoreBilling(purchaseResult = { StorePurchaseResult.Cancelled }))
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.state.value.purchaseMessage)
+        assertFalse(viewModel.state.value.purchasing)
+        coVerify(exactly = 0) { billingApi.confirmGooglePlayPurchase(any(), any()) }
+    }
+
+    @Test
+    fun `a pending payment waits, and the user goes on once the store delivers it`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns subscription(premium = true)
+        val store = FakeStoreBilling(purchaseResult = { StorePurchaseResult.Pending })
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+        assertEquals(PurchaseMessage.PENDING, viewModel.state.value.purchaseMessage)
+
+        store.updates.emit(FakeStoreBilling.purchase(token = "token-paid", accountId = "user-1"))
+        advanceUntilIdle()
+
+        coVerify { billingApi.confirmGooglePlayPurchase("writeopia_premium", "token-paid") }
+        assertTrue(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `a delivered purchase of another account is not sent`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        val store = FakeStoreBilling()
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+
+        store.updates.emit(FakeStoreBilling.purchase(token = "token-other", accountId = "user-2"))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { billingApi.confirmGooglePlayPurchase(any(), any()) }
+        assertFalse(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `the store's purchases of this account are sent when the paywall opens`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns subscription(premium = true)
+        val store = FakeStoreBilling(
+            owned = listOf(
+                FakeStoreBilling.purchase(token = "token-mine", accountId = "user-1"),
+                FakeStoreBilling.purchase(token = "token-other", accountId = "user-2"),
+            )
+        )
+
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+
+        coVerify { billingApi.confirmGooglePlayPurchase("writeopia_premium", "token-mine") }
+        coVerify(exactly = 0) { billingApi.confirmGooglePlayPurchase(any(), "token-other") }
+        assertTrue(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `a store account subscribed for another Writeopia account is told so`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        val store = FakeStoreBilling(
+            purchaseResult = { StorePurchaseResult.AlreadyOwned },
+            owned = listOf(FakeStoreBilling.purchase(token = "token-other", accountId = "user-2")),
+        )
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+        assertEquals(null, viewModel.state.value.purchaseMessage)
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+
+        assertEquals(PurchaseMessage.OTHER_ACCOUNT, viewModel.state.value.purchaseMessage)
+        assertFalse(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `the backend refusing a purchase of another account is told so`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns
+            ResultData.Error(GooglePlayPurchaseOwnedElsewhere())
+        val viewModel = storeViewModel(FakeStoreBilling())
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+
+        assertEquals(PurchaseMessage.OTHER_ACCOUNT, viewModel.state.value.purchaseMessage)
+    }
+
+    @Test
+    fun `checking again sends the store's purchases first`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns ResultData.Error(Exception("offline"))
+        val store = FakeStoreBilling()
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+
+        store.owned = listOf(FakeStoreBilling.purchase(token = "token-mine", accountId = "user-1"))
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns subscription(premium = true)
+        viewModel.checkAgain()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `a slow check answering not premium doesn't undo a confirmed purchase`() = runTest {
+        coEvery { authApi.subscription() } coAnswers {
+            delay(1_000)
+            subscription(premium = false)
+        }
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns subscription(premium = true)
+        val viewModel = storeViewModel(
+            FakeStoreBilling(owned = listOf(FakeStoreBilling.purchase(token = "t", accountId = "user-1")))
+        )
+
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `checking again asks the store for the product it couldn't sell before`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        val store = FakeStoreBilling(product = null)
+        val viewModel = storeViewModel(store)
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.canSubscribe)
+
+        viewModel.checkAgain()
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.canSubscribe)
+
+        store.product = FakeStoreBilling().product
+        viewModel.checkAgain()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.canSubscribe)
+        assertEquals("R$ 19,90", viewModel.state.value.monthlyPrice)
+
+        // Once there is one, it isn't asked again.
+        val calls = store.productCalls
+        viewModel.checkAgain()
+        advanceUntilIdle()
+        assertEquals(calls, store.productCalls)
+    }
+
+    @Test
+    fun `a store attached again asks for the product while there is none`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        val viewModel = storeViewModel(FakeStoreBilling(product = null))
+        advanceUntilIdle()
+
+        viewModel.attachStore(FakeStoreBilling())
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.canSubscribe)
+    }
+
+    @Test
+    fun `a subscription Google says is over is told apart from one not confirmed`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } returns subscription(premium = false)
+        val viewModel = storeViewModel(FakeStoreBilling())
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        advanceUntilIdle()
+
+        assertEquals(PurchaseMessage.NOT_ACTIVE, viewModel.state.value.purchaseMessage)
+    }
+
+    @Test
+    fun `signing out while a purchase is confirmed shows nothing about it`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.confirmGooglePlayPurchase(any(), any()) } coAnswers {
+            delay(1_000)
+            subscription(premium = true)
+        }
+        val viewModel = storeViewModel(FakeStoreBilling())
+        advanceUntilIdle()
+
+        viewModel.subscribe()
+        runCurrent()
+        viewModel.signOut {}
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.state.value.purchaseMessage)
+        assertFalse(viewModel.state.value.premium)
     }
 }

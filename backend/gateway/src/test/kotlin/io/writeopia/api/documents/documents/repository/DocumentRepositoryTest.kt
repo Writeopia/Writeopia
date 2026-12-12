@@ -2,17 +2,17 @@
 
 package io.writeopia.api.documents.documents.repository
 
-import io.writeopia.sdk.utils.iterables.Rank
-import io.writeopia.api.geteway.configurePersistence
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
-import kotlinx.coroutines.test.runTest
-import kotlin.time.Clock
+import io.writeopia.sdk.utils.iterables.Rank
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.test.runTest
 
 class DocumentRepositoryTest {
 

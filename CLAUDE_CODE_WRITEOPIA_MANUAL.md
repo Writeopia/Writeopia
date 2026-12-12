@@ -82,7 +82,7 @@ Each element in the `content` array is a StoryStep:
 | `spans` | array | Inline formatting (bold, italic, etc.) |
 | `decoration` | object | Background color and other decorations |
 | `checked` | boolean | For check_item type only |
-| `documentLink` | object | For document_link type only |
+| `documentLink` | object | For document_link and document_card types only |
 
 ---
 
@@ -98,6 +98,7 @@ Each element in the `content` array is a StoryStep:
 | `check_item` | 10 | Checkbox item | Todo lists with `checked` field |
 | `code_block` | 23 | Code block | Code snippets |
 | `document_link` | 20 | Link to another document | Uses `documentLink` field |
+| `document_card` | 26 | Link to another document, drawn as a card with its first lines | Uses `documentLink` field |
 | `divider` | 21 | Horizontal divider | Section separators |
 | `link_card` | 24 | Card for a web address | `url` is the address, `text` the AI description (max 60 words) |
 | `image` | 2 | Image | Uses `url` or `path` field |

@@ -104,6 +104,8 @@
   <string name="image">Изображение</string>
   <string name="links">Ссылки</string>
   <string name="page">Страница</string>
+  <string name="page_link">Ссылка на страницу</string>
+  <string name="page_card">Карточка страницы</string>
   <string name="ask_ai">Спросить ИИ</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">Рисунок</string>
   <string name="new_drawing">Новый рисунок</string>
   <string name="login_failed">Не удалось войти. Проверьте данные для входа.</string>
+  <string name="google_sign_in_unavailable">Вход через Google сейчас недоступен в этом приложении. Войдите с помощью электронной почты и пароля. Если вы создали аккаунт через Google, сначала задайте пароль через «Забыли пароль?».</string>
   <string name="registration_failed">Не удалось зарегистрироваться. Попробуйте ещё раз.</string>
   <string name="username_taken">Это имя пользователя уже занято</string>
   <string name="register_enter_email">Введите эл. почту, чтобы получить код подтверждения</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">Проверяем подписку…</string>
   <string name="paywall_error">Не удалось проверить подписку. Проверьте подключение и попробуйте снова.</string>
   <string name="paywall_still_not_premium">Активная подписка пока не найдена.</string>
+  <string name="paywall_subscribe">Подписаться</string>
+  <string name="paywall_store_terms">Ежемесячная оплата через Google Play. Продлевается автоматически, пока вы не отмените её в Google Play.</string>
+  <string name="paywall_purchase_pending">Платёж ожидает подтверждения. Премиум начнётся, как только Google Play его подтвердит.</string>
+  <string name="paywall_purchase_failed">Не удалось завершить покупку. Попробуйте ещё раз.</string>
+  <string name="paywall_purchase_not_confirmed">Не удалось подтвердить покупку в Google Play. Вы можете проверить ещё раз позже.</string>
+  <string name="paywall_purchase_not_active">По данным Google Play, эта подписка больше не активна. Оформите подписку снова, чтобы продолжить.</string>
+  <string name="paywall_purchase_other_account">Подписка Google Play на этом устройстве принадлежит другому аккаунту Writeopia.</string>
   <string name="paywall_free_title">Хотите сначала попробовать?</string>
   <string name="paywall_free_web">Скачайте приложение Writeopia для компьютера или телефона, чтобы бесплатно попробовать офлайн-пространство: без аккаунта, документы остаются на вашем устройстве.</string>
   <string name="paywall_download_apps">Скачать приложения</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code пишет…</string>
   <string name="claude_code_working">Claude Code работает…</string>
   <string name="claude_code_stop">Остановить</string>
+  <string name="show_password">Показать пароль</string>
+  <string name="hide_password">Скрыть пароль</string>
+  <string name="subscription_title">Подписка</string>
+  <string name="subscription_renews_on">Продлится %1$s</string>
+  <string name="subscription_ends_on">Отменена. Premium до %1$s</string>
+  <string name="subscription_google_play">Оплачена через Google Play</string>
+  <string name="subscription_manage_google_play">Управлять в Google Play</string>
+  <string name="subscription_cancel">Отменить подписку</string>
+  <string name="subscription_cancel_title">Отменить подписку?</string>
+  <string name="subscription_cancel_message">Она больше не будет продлеваться. Premium сохранится до %1$s, затем аккаунт станет бесплатным.</string>
+  <string name="subscription_cancel_message_no_date">Она больше не будет продлеваться. Premium сохранится до конца оплаченного периода, затем аккаунт станет бесплатным.</string>
+  <string name="subscription_keep">Оставить подписку</string>
+  <string name="subscription_cancel_failed">Не удалось отменить подписку. Попробуйте ещё раз.</string>
+  <string name="subscription_load_failed">Не удалось загрузить подписку.</string>
 </resources>

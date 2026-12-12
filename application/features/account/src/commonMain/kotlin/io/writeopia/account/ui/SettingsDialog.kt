@@ -276,6 +276,29 @@ private fun AccountScreen(
                 }
             }
 
+            SubscriptionSection(
+                signedIn = true,
+                titleStyle = titleStyle,
+                actionButton = { text, destructive, onClick ->
+                    Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+                        if (destructive) {
+                            CommonButton(
+                                text = text,
+                                modifier = Modifier.fillMaxWidth(),
+                                defaultColor = Color.Red,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                clickListener = onClick
+                            )
+                        } else {
+                            CommonButton(text = text, modifier = Modifier.fillMaxWidth(), clickListener = onClick)
+                        }
+                    }
+                },
+                modifier = Modifier.padding(top = SPACE_AFTER_TITLE.dp)
+            )
+
             // Signing out dialog
             val isLoggingOut by logoutInProgress.collectAsState()
             if (isLoggingOut) {

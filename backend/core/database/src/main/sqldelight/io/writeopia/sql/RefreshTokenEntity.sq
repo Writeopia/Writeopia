@@ -36,6 +36,15 @@ UPDATE refresh_token_entity
 SET revoked = TRUE
 WHERE id = ?;
 
+-- Redeems a refresh token: revokes it only while it is still active, and returns its id only
+-- then. Two requests redeeming the same token at once both reach the row, but the second waits
+-- on the first's row lock, then finds it revoked and gets no row: only one of them rotates.
+redeemRefreshToken:
+UPDATE refresh_token_entity
+SET revoked = TRUE
+WHERE id = ? AND revoked = FALSE AND expires_at > ?
+RETURNING id;
+
 revokeAllUserRefreshTokens:
 UPDATE refresh_token_entity
 SET revoked = TRUE

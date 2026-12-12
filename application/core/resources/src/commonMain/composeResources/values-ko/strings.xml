@@ -104,6 +104,8 @@
   <string name="image">이미지</string>
   <string name="links">링크</string>
   <string name="page">페이지</string>
+  <string name="page_link">페이지 링크</string>
+  <string name="page_card">페이지 카드</string>
   <string name="ask_ai">AI에게 묻기</string>
   <string name="json">JSON</string>
   <string name="markdown">Markdown</string>
@@ -190,6 +192,7 @@
   <string name="drawing">드로잉</string>
   <string name="new_drawing">새 드로잉</string>
   <string name="login_failed">로그인에 실패했습니다. 로그인 정보를 확인해 주세요.</string>
+  <string name="google_sign_in_unavailable">지금은 이 앱에서 Google 로그인을 사용할 수 없습니다. 이메일과 비밀번호로 로그인해 주세요. Google로 계정을 만든 경우 먼저 \'비밀번호를 잊으셨나요?\'에서 비밀번호를 설정해 주세요.</string>
   <string name="registration_failed">가입에 실패했습니다. 다시 시도해 주세요.</string>
   <string name="username_taken">이미 사용 중인 사용자 이름입니다</string>
   <string name="register_enter_email">인증 코드를 받을 이메일을 입력하세요</string>
@@ -430,6 +433,13 @@
   <string name="paywall_checking">구독을 확인하는 중…</string>
   <string name="paywall_error">구독을 확인할 수 없습니다. 연결을 확인하고 다시 시도하세요.</string>
   <string name="paywall_still_not_premium">아직 활성화된 구독을 찾지 못했습니다.</string>
+  <string name="paywall_subscribe">구독하기</string>
+  <string name="paywall_store_terms">Google Play를 통해 매월 청구됩니다. Google Play에서 해지할 때까지 자동으로 갱신됩니다.</string>
+  <string name="paywall_purchase_pending">결제가 대기 중입니다. Google Play에서 확인되는 대로 프리미엄이 시작됩니다.</string>
+  <string name="paywall_purchase_failed">구매를 완료할 수 없습니다. 다시 시도해 주세요.</string>
+  <string name="paywall_purchase_not_confirmed">Google Play 구매를 확인하지 못했습니다. 나중에 다시 확인할 수 있습니다.</string>
+  <string name="paywall_purchase_not_active">Google Play에 따르면 이 구독은 더 이상 활성 상태가 아닙니다. 계속하려면 다시 구독하세요.</string>
+  <string name="paywall_purchase_other_account">이 기기의 Google Play 구독은 다른 Writeopia 계정의 것입니다.</string>
   <string name="paywall_free_title">먼저 사용해 보시겠어요?</string>
   <string name="paywall_free_web">데스크톱 또는 모바일용 Writeopia 앱을 다운로드해 무료 오프라인 공간을 사용해 보세요. 계정이 필요 없고 문서는 기기에 저장됩니다.</string>
   <string name="paywall_download_apps">앱 다운로드</string>
@@ -456,4 +466,18 @@
   <string name="claude_code_writing">Claude Code가 작성 중입니다…</string>
   <string name="claude_code_working">Claude Code가 작업 중입니다…</string>
   <string name="claude_code_stop">중지</string>
+  <string name="show_password">비밀번호 표시</string>
+  <string name="hide_password">비밀번호 숨기기</string>
+  <string name="subscription_title">구독</string>
+  <string name="subscription_renews_on">%1$s에 갱신</string>
+  <string name="subscription_ends_on">취소됨. %1$s까지 프리미엄</string>
+  <string name="subscription_google_play">Google Play로 결제됨</string>
+  <string name="subscription_manage_google_play">Google Play에서 관리</string>
+  <string name="subscription_cancel">구독 취소</string>
+  <string name="subscription_cancel_title">구독을 취소할까요?</string>
+  <string name="subscription_cancel_message">더 이상 갱신되지 않습니다. %1$s까지 프리미엄이 유지되고 그 후 계정은 무료로 돌아갑니다.</string>
+  <string name="subscription_cancel_message_no_date">더 이상 갱신되지 않습니다. 결제한 기간이 끝날 때까지 프리미엄이 유지되고 그 후 계정은 무료로 돌아갑니다.</string>
+  <string name="subscription_keep">구독 유지</string>
+  <string name="subscription_cancel_failed">구독을 취소하지 못했습니다. 다시 시도해 주세요.</string>
+  <string name="subscription_load_failed">구독 정보를 불러오지 못했습니다.</string>
 </resources>

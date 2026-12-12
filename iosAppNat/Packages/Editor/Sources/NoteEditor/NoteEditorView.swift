@@ -295,6 +295,9 @@ public struct NoteEditorView: View {
             Button("Link to page") { Task { await viewModel.linkSelectionToNewPage() } }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(!canEdit || !manager.hasSelectedLines)
+            Button("Link to page as card") { Task { await viewModel.linkSelectionToNewPage(asCard: true) } }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(!canEdit || !manager.hasSelectedLines)
             // Backspace and Delete remove the selected lines wherever the keyboard focus is,
             // except in the AI command field, where they edit the command; without a selection
             // they reach the text as usual.
@@ -434,6 +437,7 @@ public struct NoteEditorView: View {
                 showsAi: viewModel.isAiAvailable,
                 onAiClick: { showSelectedLinesAiDialog = true },
                 onLinkToPage: { Task { await viewModel.linkSelectionToNewPage() } },
+                onLinkToPageCard: { Task { await viewModel.linkSelectionToNewPage(asCard: true) } },
                 onCopy: { viewModel.copySelectedLines(to: SystemLinePasteboard()) },
                 onCut: { withAnimation(.snappy) { viewModel.cutSelectedLines(to: SystemLinePasteboard()) } }
             )
