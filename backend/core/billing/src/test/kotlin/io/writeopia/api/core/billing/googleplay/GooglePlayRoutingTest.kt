@@ -64,7 +64,7 @@ class GooglePlayRoutingTest {
     fun `a purchase needs a signed-in user`() = testApplication {
         module()
 
-        assertEquals(HttpStatusCode.Unauthorized, purchase("premium", token()).status)
+        assertEquals(HttpStatusCode.Unauthorized, purchase("writeopia_premium", token()).status)
     }
 
     @Test
@@ -74,7 +74,7 @@ class GooglePlayRoutingTest {
         val token = token()
         play.put(token, accountId = userId)
 
-        val response = purchase("premium", token) { signedIn(userId) }
+        val response = purchase("writeopia_premium", token) { signedIn(userId) }
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(SubscriptionResponse(premium = true, tier = "PREMIUM"), Json.decodeFromString(response.bodyAsText()))
@@ -88,8 +88,8 @@ class GooglePlayRoutingTest {
         val token = token()
         play.put(token, accountId = "someone-else")
 
-        assertEquals(HttpStatusCode.Conflict, purchase("premium", token) { signedIn(userId) }.status)
-        assertEquals(HttpStatusCode.BadRequest, purchase("premium", "unknown") { signedIn(userId) }.status)
+        assertEquals(HttpStatusCode.Conflict, purchase("writeopia_premium", token) { signedIn(userId) }.status)
+        assertEquals(HttpStatusCode.BadRequest, purchase("writeopia_premium", "unknown") { signedIn(userId) }.status)
         assertEquals(HttpStatusCode.BadRequest, purchase("other", token) { signedIn(userId) }.status)
 
         val invalid = client.post("/api/billing/google-play/purchase") {
@@ -106,7 +106,7 @@ class GooglePlayRoutingTest {
         val userId = db.insertTestUser()
         play.failSubscription = true
 
-        assertEquals(HttpStatusCode.ServiceUnavailable, purchase("premium", token()) { signedIn(userId) }.status)
+        assertEquals(HttpStatusCode.ServiceUnavailable, purchase("writeopia_premium", token()) { signedIn(userId) }.status)
     }
 
     @Test
@@ -118,7 +118,7 @@ class GooglePlayRoutingTest {
         }
         val userId = db.insertTestUser()
 
-        assertEquals(HttpStatusCode.ServiceUnavailable, purchase("premium", token()) { signedIn(userId) }.status)
+        assertEquals(HttpStatusCode.ServiceUnavailable, purchase("writeopia_premium", token()) { signedIn(userId) }.status)
         assertEquals(HttpStatusCode.ServiceUnavailable, notify("""{"packageName":"io.writeopia"}""").status)
     }
 
@@ -131,7 +131,7 @@ class GooglePlayRoutingTest {
 
         val response = notify(
             """{"version":"1.0","packageName":"io.writeopia","eventTimeMillis":"1","subscriptionNotification":""" +
-                """{"version":"1.0","notificationType":4,"purchaseToken":"$token","subscriptionId":"premium"}}"""
+                """{"version":"1.0","notificationType":4,"purchaseToken":"$token","subscriptionId":"writeopia_premium"}}"""
         )
 
         assertEquals(HttpStatusCode.OK, response.status)
@@ -144,7 +144,7 @@ class GooglePlayRoutingTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        purchase("premium", token) { signedIn(userId) }
+        purchase("writeopia_premium", token) { signedIn(userId) }
 
         play.put(token, accountId = userId, state = PlaySubscriptionState.EXPIRED, acknowledged = true)
         val response = notify(
@@ -198,7 +198,7 @@ class GooglePlayRoutingTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId)
-        purchase("premium", token) { signedIn(userId) }
+        purchase("writeopia_premium", token) { signedIn(userId) }
 
         val data = Base64.getEncoder().encodeToString("""{"userId":"$userId"}""".toByteArray())
         val response = client.post("/api/billing/internal/events/account-deletion-requested") {
@@ -221,7 +221,7 @@ class GooglePlayRoutingTest {
         val userId = db.insertTestUser()
         val token = token()
         play.put(token, accountId = userId, expiryTimeMs = System.currentTimeMillis() + 300)
-        purchase("premium", token) { signedIn(userId) }
+        purchase("writeopia_premium", token) { signedIn(userId) }
         Thread.sleep(400)
         play.failSubscription = true
 

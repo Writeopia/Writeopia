@@ -105,17 +105,17 @@ class BillingApiTest {
         }
         val api = BillingApi(HttpClient(engine) { install(ContentNegotiation) { json() } }, "https://api.example.com")
 
-        val result = api.confirmGooglePlayPurchase("premium", "token-1")
+        val result = api.confirmGooglePlayPurchase("writeopia_premium", "token-1")
 
         assertEquals("https://api.example.com/api/billing/google-play/purchase", url)
-        assertEquals("""{"productId":"premium","purchaseToken":"token-1"}""", sent)
+        assertEquals("""{"productId":"writeopia_premium","purchaseToken":"token-1"}""", sent)
         assertEquals(ResultData.Complete(SubscriptionResponse(premium = true, tier = "PREMIUM")), result)
     }
 
     @Test
     fun `a purchase of another account is told apart from other errors`() = runTest {
-        val conflict = api(HttpStatusCode.Conflict, "{}").confirmGooglePlayPurchase("premium", "t")
-        val down = api(HttpStatusCode.ServiceUnavailable, "down").confirmGooglePlayPurchase("premium", "t")
+        val conflict = api(HttpStatusCode.Conflict, "{}").confirmGooglePlayPurchase("writeopia_premium", "t")
+        val down = api(HttpStatusCode.ServiceUnavailable, "down").confirmGooglePlayPurchase("writeopia_premium", "t")
 
         assertIs<GooglePlayPurchaseOwnedElsewhere>((conflict as ResultData.Error).exception)
         assertTrue((down as ResultData.Error).exception !is GooglePlayPurchaseOwnedElsewhere)
@@ -126,6 +126,6 @@ class BillingApiTest {
         val engine = MockEngine { throw CancellationException("signed out") }
         val api = BillingApi(HttpClient(engine) { install(ContentNegotiation) { json() } }, "https://api.example.com")
 
-        assertFailsWith<CancellationException> { api.confirmGooglePlayPurchase("premium", "t") }
+        assertFailsWith<CancellationException> { api.confirmGooglePlayPurchase("writeopia_premium", "t") }
     }
 }

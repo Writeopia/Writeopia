@@ -65,8 +65,8 @@ class GooglePlayApiTest {
              "regionCode":"BR","subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","latestOrderId":"GPA.1",
              "linkedPurchaseToken":"old-token","acknowledgementState":"ACKNOWLEDGEMENT_STATE_PENDING",
              "externalAccountIdentifiers":{"obfuscatedExternalAccountId":"user-1"},
-             "lineItems":[{"productId":"premium","expiryTime":"2027-01-01T10:00:00.123Z",
-               "autoRenewingPlan":{"autoRenewEnabled":true},"offerDetails":{"basePlanId":"monthly"}}],
+             "lineItems":[{"productId":"writeopia_premium","expiryTime":"2027-01-01T10:00:00.123Z",
+               "autoRenewingPlan":{"autoRenewEnabled":true},"offerDetails":{"basePlanId":"writeopia-premium-plan"}}],
              "testPurchase":{}}
         """.trimIndent()
 
@@ -75,7 +75,7 @@ class GooglePlayApiTest {
         assertEquals(
             PlaySubscription(
                 state = PlaySubscriptionState.ACTIVE,
-                productIds = listOf("premium"),
+                productIds = listOf("writeopia_premium"),
                 expiryTimeMs = Instant.parse("2027-01-01T10:00:00.123Z").toEpochMilli(),
                 accountId = "user-1",
                 acknowledged = false,
@@ -147,13 +147,13 @@ class GooglePlayApiTest {
     fun `acknowledge and cancel post to the subscription of the product`() = runBlocking<Unit> {
         val client = answering(HttpStatusCode.OK, "{}")
 
-        GooglePlayApi.acknowledge(client, config, "premium", "t1", deadline)
-        GooglePlayApi.cancel(client, config, "premium", "t2", deadline)
+        GooglePlayApi.acknowledge(client, config, "writeopia_premium", "t1", deadline)
+        GooglePlayApi.cancel(client, config, "writeopia_premium", "t2", deadline)
 
         assertEquals(
             listOf(
-                "POST /androidpublisher/v3/applications/io.writeopia/purchases/subscriptions/premium/tokens/t1:acknowledge",
-                "POST /androidpublisher/v3/applications/io.writeopia/purchases/subscriptions/premium/tokens/t2:cancel",
+                "POST /androidpublisher/v3/applications/io.writeopia/purchases/subscriptions/writeopia_premium/tokens/t1:acknowledge",
+                "POST /androidpublisher/v3/applications/io.writeopia/purchases/subscriptions/writeopia_premium/tokens/t2:cancel",
             ),
             requests,
         )

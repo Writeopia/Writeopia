@@ -100,7 +100,7 @@ class FakeGooglePlay {
         state: String = PlaySubscriptionState.ACTIVE,
         expiryTimeMs: Long? = System.currentTimeMillis() + 30 * DAY,
         acknowledged: Boolean = false,
-        productId: String = "premium",
+        productId: String = "writeopia_premium",
         linkedPurchaseToken: String? = null,
     ) {
         subscriptions[token] = PlaySubscription(

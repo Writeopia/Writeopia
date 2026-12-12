@@ -8,10 +8,10 @@ import kotlinx.coroutines.flow.Flow
  */
 object GooglePlayProducts {
     /** The subscription. */
-    const val PREMIUM = "premium"
+    const val PREMIUM = "writeopia_premium"
 
     /** Its monthly auto-renewing base plan. */
-    const val MONTHLY_BASE_PLAN = "monthly"
+    const val MONTHLY_BASE_PLAN = "writeopia-premium-plan"
 }
 
 /**

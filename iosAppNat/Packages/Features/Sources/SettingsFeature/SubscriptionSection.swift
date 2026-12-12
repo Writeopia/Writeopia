@@ -14,7 +14,7 @@ enum SubscriptionState: Equatable {
 
 /// Google Play's page of the subscriptions of the signed-in Google account, this one first.
 private let googlePlaySubscriptions = URL(
-    string: "https://play.google.com/store/account/subscriptions?sku=premium&package=io.writeopia"
+    string: "https://play.google.com/store/account/subscriptions?sku=writeopia_premium&package=io.writeopia"
 )!
 
 /// The subscription in the account settings, like the Compose `SubscriptionSection`: when it

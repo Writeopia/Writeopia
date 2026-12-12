@@ -27,7 +27,7 @@ import io.writeopia.resources.WrStrings
 
 /** Google Play's page of the subscriptions of the signed-in Google account, this one first. */
 private const val GOOGLE_PLAY_SUBSCRIPTIONS =
-    "https://play.google.com/store/account/subscriptions?sku=premium&package=io.writeopia"
+    "https://play.google.com/store/account/subscriptions?sku=writeopia_premium&package=io.writeopia"
 
 /**
  * The subscription in the account settings, shown only while one pays: when it renews, or until

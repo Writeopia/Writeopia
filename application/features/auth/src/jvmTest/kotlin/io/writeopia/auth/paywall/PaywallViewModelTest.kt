@@ -243,7 +243,7 @@ class PaywallViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("user-1"), store.purchasedFor)
-        coVerify { billingApi.confirmGooglePlayPurchase("premium", "token-new") }
+        coVerify { billingApi.confirmGooglePlayPurchase("writeopia_premium", "token-new") }
         assertTrue(viewModel.state.value.premium)
         assertFalse(viewModel.state.value.purchasing)
         coVerify { authRepository.saveUser(user.copy(tier = Tier.PREMIUM), true) }
@@ -292,7 +292,7 @@ class PaywallViewModelTest {
         store.updates.emit(FakeStoreBilling.purchase(token = "token-paid", accountId = "user-1"))
         advanceUntilIdle()
 
-        coVerify { billingApi.confirmGooglePlayPurchase("premium", "token-paid") }
+        coVerify { billingApi.confirmGooglePlayPurchase("writeopia_premium", "token-paid") }
         assertTrue(viewModel.state.value.premium)
     }
 
@@ -324,7 +324,7 @@ class PaywallViewModelTest {
         val viewModel = storeViewModel(store)
         advanceUntilIdle()
 
-        coVerify { billingApi.confirmGooglePlayPurchase("premium", "token-mine") }
+        coVerify { billingApi.confirmGooglePlayPurchase("writeopia_premium", "token-mine") }
         coVerify(exactly = 0) { billingApi.confirmGooglePlayPurchase(any(), "token-other") }
         assertTrue(viewModel.state.value.premium)
     }
