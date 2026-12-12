@@ -50,11 +50,6 @@ SELECT *
 FROM folder_entity
 WHERE folder_entity.workspace_id = ? AND last_updated_at > ? AND deleted = FALSE;
 
-selectChildrenFolder:
-SELECT *
-FROM folder_entity
-WHERE folder_entity.parent_id = ? AND deleted = FALSE;
-
 -- Scoped to the workspace: the root is shared by every workspace.
 selectChildrenFolderByWorkspace:
 SELECT *

@@ -90,8 +90,10 @@ suspend fun WriteopiaDbBackend.allFoldersByWorkspaceId(workspaceId: String): Lis
     return getDocumentDaoFn().loadAllFoldersByWorkspaceId(workspaceId)
 }
 
-fun WriteopiaDbBackend.getDocumentsByParentId(parentId: String = "root"): List<Document> =
-    getDocumentDaoFn().loadDocumentByParentId(parentId)
+// Every lookup by parent is scoped to the workspace: the root ("root") is shared by every
+// workspace, and a folder id from another workspace must find nothing.
+fun WriteopiaDbBackend.getDocumentsByParentId(parentId: String, workspaceId: String): List<Document> =
+    getDocumentDaoFn().loadDocumentByParentId(parentId, workspaceId)
 
 suspend fun WriteopiaDbBackend.getDocumentById(
     id: String = "test",
@@ -109,8 +111,8 @@ suspend fun WriteopiaDbBackend.getDocumentByTitle(
 suspend fun WriteopiaDbBackend.getFolderById(id: String = "test", workspaceId: String): Folder? =
     getDocumentDaoFn().loadFolderById(id, workspaceId)
 
-suspend fun WriteopiaDbBackend.getIdsByParentId(parentId: String = "root"): List<String> =
-    getDocumentDaoFn().loadDocumentIdsByParentId(parentId)
+suspend fun WriteopiaDbBackend.getIdsByParentId(parentId: String, workspaceId: String): List<String> =
+    getDocumentDaoFn().loadDocumentIdsByParentId(parentId, workspaceId)
 
 /** The documents of a folder with only their first [stepsPerDocument] top-level steps. */
 fun WriteopiaDbBackend.getDocumentsPreviewByParentId(
@@ -122,9 +124,6 @@ fun WriteopiaDbBackend.getDocumentsPreviewByParentId(
 fun WriteopiaDbBackend.getFoldersByParentId(parentId: String, workspaceId: String): List<Folder> =
     getDocumentDaoFn().loadFoldersByParentId(parentId, workspaceId)
 
-fun WriteopiaDbBackend.getFoldersByParentId(parentId: String = "root"): List<Folder> =
-    getDocumentDaoFn().loadFoldersByParentId(parentId)
-
 suspend fun WriteopiaDbBackend.deleteDocumentById(vararg documentIds: String) {
     val dao = getDocumentDaoFn()
     documentIds.forEach(dao::deleteDocumentById)
@@ -134,8 +133,8 @@ fun WriteopiaDbBackend.deleteFolder(folderId: String, workspaceId: String) {
     getDocumentDaoFn().deleteFolder(folderId, workspaceId)
 }
 
-fun WriteopiaDbBackend.deleteDocumentsByFolderId(folderId: String) {
-    getDocumentDaoFn().deleteDocumentsByFolderId(folderId)
+fun WriteopiaDbBackend.deleteDocumentsByFolderId(folderId: String, workspaceId: String) {
+    getDocumentDaoFn().deleteDocumentsByFolderId(folderId, workspaceId)
 }
 
 fun WriteopiaDbBackend.moveFolderToFolder(folderId: String, parentId: String) {

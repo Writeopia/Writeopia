@@ -173,7 +173,7 @@ class DocumentationIntegrationTests {
         assertEquals(HttpStatusCode.OK, response.status)
 
         val response1 = client.get(
-            "/api/docs/workspace/workspace/document/parent/${documentApiList.first().parentId}"
+            "/api/docs/workspace/$workspace/document/parent/${documentApiList.first().parentId}"
         )
 
         assertEquals(HttpStatusCode.OK, response1.status)
@@ -211,7 +211,7 @@ class DocumentationIntegrationTests {
         assertEquals(HttpStatusCode.OK, response.status)
 
         val response1 =
-            client.get("/api/docs/workspace/workspace/document/parent/${documentApi.parentId}")
+            client.get("/api/docs/workspace/$workspace/document/parent/${documentApi.parentId}")
 
         assertEquals(HttpStatusCode.OK, response1.status)
         assertEquals(

@@ -405,7 +405,7 @@ object DocumentsService {
         deletedFolderIds: MutableList<String>,
         deletedDocumentIds: MutableList<String>
     ) {
-        val childFolders = writeopiaDb.getFoldersByParentId(folderId)
+        val childFolders = writeopiaDb.getFoldersByParentId(folderId, workspaceId)
 
         // Recursively delete all child folders
         childFolders.forEach { childFolder ->
@@ -413,7 +413,7 @@ object DocumentsService {
         }
 
         // Get document IDs in this folder before deleting them
-        val documentIds = writeopiaDb.getIdsByParentId(folderId)
+        val documentIds = writeopiaDb.getIdsByParentId(folderId, workspaceId)
         deletedDocumentIds.addAll(documentIds)
         deletedFolderIds.add(folderId)
 
@@ -428,7 +428,7 @@ object DocumentsService {
         }
 
         // Delete all documents in this folder
-        writeopiaDb.deleteDocumentsByFolderId(folderId)
+        writeopiaDb.deleteDocumentsByFolderId(folderId, workspaceId)
 
         // Create DELETE_FOLDER event
         writeopiaDb.createSyncEvent(

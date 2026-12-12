@@ -108,7 +108,7 @@ selectWithContentByParentId:
 SELECT *
 FROM document_entity
 LEFT JOIN story_step_entity ON document_entity.id=story_step_entity.document_id
-WHERE document_entity.parent_document_id = ? AND deleted = FALSE
+WHERE document_entity.parent_document_id = ? AND workspace_id = ? AND deleted = FALSE
 ORDER BY position;
 
 -- The documents of a folder without their content, scoped to the workspace: the root is
@@ -121,7 +121,7 @@ WHERE parent_document_id = ? AND workspace_id = ? AND deleted = FALSE;
 selectIdsByParentId:
 SELECT id
 FROM document_entity
-WHERE document_entity.parent_document_id = ? AND deleted = FALSE;
+WHERE document_entity.parent_document_id = ? AND workspace_id = ? AND deleted = FALSE;
 
 -- The documents of a folder, most recently updated first, without their content: the profile of
 -- the folder for the AI (which titles it holds).
@@ -167,7 +167,7 @@ UPDATE document_entity
 SET
     deleted = TRUE,
     last_updated_at = ?
-WHERE parent_document_id = ?;
+WHERE parent_document_id = ? AND workspace_id = ?;
 
 favoriteById:
 UPDATE document_entity SET favorite = 1 WHERE id = ?;
