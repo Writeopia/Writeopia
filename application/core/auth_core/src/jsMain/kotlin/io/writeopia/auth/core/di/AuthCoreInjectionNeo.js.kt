@@ -2,6 +2,7 @@ package io.writeopia.auth.core.di
 
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.auth.core.manager.TokenCacheClearingAuthRepository
 import io.writeopia.auth.core.manager.LocalStorageAuthRepository
 import io.writeopia.auth.core.token.TokenManager
 import io.writeopia.di.AppConnectionInjection
@@ -12,7 +13,7 @@ actual class AuthCoreInjectionNeo(
 ) {
 
     private val authRepository: AuthRepository by lazy {
-        LocalStorageAuthRepository()
+        TokenCacheClearingAuthRepository(LocalStorageAuthRepository())
     }
 
     // Use getBaseUrl() to avoid triggering singleton creation before bearer handler is set
