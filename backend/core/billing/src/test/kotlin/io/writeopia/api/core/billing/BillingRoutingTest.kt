@@ -20,6 +20,7 @@ import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
+import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import io.writeopia.sdk.serialization.response.BillingUrlResponse
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,38 @@ class BillingRoutingTest {
         assertEquals(HttpStatusCode.Unauthorized, unsigned.status)
         assertTrue(stripe.customers.isEmpty())
     }
+
+    @Test
+    fun `the subscription is read and cancelled by the signed-in user`() = testApplication {
+        billingModule()
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/billing/subscription").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/api/billing/subscription/cancel").status)
+
+        val userId = db.insertTestUser()
+        assertEquals(BillingSubscriptionResponse(), subscriptionOf(client.get("/api/billing/subscription") { signedIn(userId) }.bodyAsText()))
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/billing/subscription/cancel") { signedIn(userId) }.status)
+
+        client.post("/api/billing/checkout") { signedIn(userId) }
+        val customerId = db.billingCustomerQueries.selectByUserId(userId).executeAsOne().stripe_customer_id
+        stripe.putSubscription("sub_r", customerId, "active")
+
+        val cancel = client.post("/api/billing/subscription/cancel?languages=pt-BR&timeZone=America/Sao_Paulo") {
+            signedIn(userId)
+        }
+        assertEquals(HttpStatusCode.OK, cancel.status)
+        // 1_800_000_000 s is 2027-01-15T08:00Z.
+        val expected = BillingSubscriptionResponse(
+            "stripe",
+            renews = false,
+            periodEnd = 1_800_000_000_000L,
+            periodEndText = "15 de janeiro de 2027",
+        )
+        assertEquals(expected, subscriptionOf(cancel.bodyAsText()))
+        val read = client.get("/api/billing/subscription?languages=en-US") { signedIn(userId) }
+        assertEquals(expected.copy(periodEndText = "January 15, 2027"), subscriptionOf(read.bodyAsText()))
+    }
+
+    private fun subscriptionOf(body: String) = Json.decodeFromString<BillingSubscriptionResponse>(body)
 
     @Test
     fun `checkout answers the Stripe page, then the portal is available`() = testApplication {

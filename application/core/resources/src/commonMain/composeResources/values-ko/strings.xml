@@ -468,4 +468,16 @@
   <string name="claude_code_stop">중지</string>
   <string name="show_password">비밀번호 표시</string>
   <string name="hide_password">비밀번호 숨기기</string>
+  <string name="subscription_title">구독</string>
+  <string name="subscription_renews_on">%1$s에 갱신</string>
+  <string name="subscription_ends_on">취소됨. %1$s까지 프리미엄</string>
+  <string name="subscription_google_play">Google Play로 결제됨</string>
+  <string name="subscription_manage_google_play">Google Play에서 관리</string>
+  <string name="subscription_cancel">구독 취소</string>
+  <string name="subscription_cancel_title">구독을 취소할까요?</string>
+  <string name="subscription_cancel_message">더 이상 갱신되지 않습니다. %1$s까지 프리미엄이 유지되고 그 후 계정은 무료로 돌아갑니다.</string>
+  <string name="subscription_cancel_message_no_date">더 이상 갱신되지 않습니다. 결제한 기간이 끝날 때까지 프리미엄이 유지되고 그 후 계정은 무료로 돌아갑니다.</string>
+  <string name="subscription_keep">구독 유지</string>
+  <string name="subscription_cancel_failed">구독을 취소하지 못했습니다. 다시 시도해 주세요.</string>
+  <string name="subscription_load_failed">구독 정보를 불러오지 못했습니다.</string>
 </resources>

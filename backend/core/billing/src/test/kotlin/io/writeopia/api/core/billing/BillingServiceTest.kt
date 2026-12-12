@@ -373,6 +373,58 @@ class BillingServiceTest {
 
     private fun customerIdRow(userId: String) = db.billingCustomerQueries.selectByUserId(userId).executeAsOne()
 
+    @Test
+    fun `cancelling stops the renewal and keeps premium until the period ends`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_c", customerId, "active")
+        service.handle(subscriptionEvent("customer.subscription.created", "sub_c", customerId))
+
+        assertEquals(
+            BillingService.SubscriptionState("stripe", renews = true, periodEndMs = 1_800_000_000_000L),
+            service.subscription(userId),
+        )
+
+        val cancelled = service.cancelSubscription(userId)
+
+        val expected = BillingService.SubscriptionState("stripe", renews = false, periodEndMs = 1_800_000_000_000L)
+        assertEquals(expected, cancelled)
+        assertEquals(expected, service.subscription(userId))
+        assertEquals(listOf("sub_c"), stripe.cancelledAtPeriodEnd)
+        // Stripe still says active: premium stays until it ends the subscription.
+        service.handle(subscriptionEvent("customer.subscription.updated", "sub_c", customerId))
+        assertEquals("PREMIUM", db.accountTypeOf(userId))
+
+        // Asking again changes nothing in Stripe.
+        assertEquals(expected, service.cancelSubscription(userId))
+        assertEquals(listOf("sub_c"), stripe.cancelledAtPeriodEnd)
+    }
+
+    @Test
+    fun `there is nothing to cancel without a paying Stripe subscription`() {
+        val free = db.insertTestUser()
+        assertNull(service.cancelSubscription(free))
+        assertEquals(BillingService.SubscriptionState.NONE, service.subscription(free))
+
+        val (ended, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_old", customerId, "canceled")
+        assertNull(service.cancelSubscription(ended))
+        assertEquals(BillingService.SubscriptionState.NONE, service.subscription(ended))
+        assertTrue(stripe.cancelledAtPeriodEnd.isEmpty())
+    }
+
+    @Test
+    fun `a Google Play subscription is reported, not cancelled here`() {
+        val userId = db.insertTestUser()
+        val expiry = System.currentTimeMillis() + 86_400_000L
+        db.googlePlaySubscriptionQueries.upsert("token-1", userId, "premium", "SUBSCRIPTION_STATE_ACTIVE", expiry, 1L, 1L)
+
+        assertEquals(BillingService.SubscriptionState("google_play", renews = true, periodEndMs = expiry), service.subscription(userId))
+        assertNull(service.cancelSubscription(userId))
+
+        db.googlePlaySubscriptionQueries.upsert("token-1", userId, "premium", "SUBSCRIPTION_STATE_CANCELED", expiry, 2L, 2L)
+        assertEquals(BillingService.SubscriptionState("google_play", renews = false, periodEndMs = expiry), service.subscription(userId))
+    }
+
     private fun customerIdOf(userId: String) =
         db.billingCustomerQueries.selectByUserId(userId).executeAsOne().stripe_customer_id
 

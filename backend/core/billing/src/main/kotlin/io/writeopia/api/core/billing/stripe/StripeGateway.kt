@@ -49,6 +49,12 @@ interface StripeGateway {
 
     /** Every subscription of [customerId], whatever its status, as Stripe has them now. */
     fun listSubscriptions(customerId: String): List<StripeSubscription>
+
+    /**
+     * Stops the renewal of the subscription: it stays paid until the end of its period, then
+     * Stripe ends it (`customer.subscription.deleted`). Answers it as Stripe has it after.
+     */
+    fun cancelAtPeriodEnd(subscriptionId: String): StripeSubscription
 }
 
 /**
@@ -81,6 +87,8 @@ const val CHECKOUT_PAGE_VERSION = "2"
  * @property status The Stripe subscription status, such as `active` or `canceled`.
  * @property currentPeriodEnd When the paid period ends, in epoch seconds; null if Stripe did not say.
  * @property created When it was created, in epoch seconds.
+ * @property cancelAt When Stripe ends it, in epoch seconds; null while it renews. Set when the
+ * renewal was cancelled (`cancel_at_period_end`, or a `cancel_at` from the Customer Portal).
  */
 data class StripeSubscription(
     val id: String,
@@ -88,6 +96,7 @@ data class StripeSubscription(
     val status: String,
     val currentPeriodEnd: Long?,
     val created: Long = 0,
+    val cancelAt: Long? = null,
 )
 
 /**

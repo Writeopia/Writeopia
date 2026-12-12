@@ -468,4 +468,16 @@
   <string name="claude_code_stop">停止</string>
   <string name="show_password">显示密码</string>
   <string name="hide_password">隐藏密码</string>
+  <string name="subscription_title">订阅</string>
+  <string name="subscription_renews_on">将于 %1$s 续订</string>
+  <string name="subscription_ends_on">已取消。高级版有效期至 %1$s</string>
+  <string name="subscription_google_play">通过 Google Play 付费</string>
+  <string name="subscription_manage_google_play">在 Google Play 中管理</string>
+  <string name="subscription_cancel">取消订阅</string>
+  <string name="subscription_cancel_title">要取消订阅吗？</string>
+  <string name="subscription_cancel_message">订阅将不再续订。高级版保留至 %1$s，之后账户将恢复为免费版。</string>
+  <string name="subscription_cancel_message_no_date">订阅将不再续订。高级版保留至已付费期限结束，之后账户将恢复为免费版。</string>
+  <string name="subscription_keep">保留订阅</string>
+  <string name="subscription_cancel_failed">无法取消订阅，请重试。</string>
+  <string name="subscription_load_failed">无法加载订阅信息。</string>
 </resources>

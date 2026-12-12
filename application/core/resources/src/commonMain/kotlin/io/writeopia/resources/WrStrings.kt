@@ -13,6 +13,18 @@ import writeopia.application.core.resources.generated.resources.claude_code_comm
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
+import writeopia.application.core.resources.generated.resources.subscription_title
+import writeopia.application.core.resources.generated.resources.subscription_renews_on
+import writeopia.application.core.resources.generated.resources.subscription_ends_on
+import writeopia.application.core.resources.generated.resources.subscription_google_play
+import writeopia.application.core.resources.generated.resources.subscription_manage_google_play
+import writeopia.application.core.resources.generated.resources.subscription_cancel
+import writeopia.application.core.resources.generated.resources.subscription_cancel_title
+import writeopia.application.core.resources.generated.resources.subscription_cancel_message
+import writeopia.application.core.resources.generated.resources.subscription_cancel_message_no_date
+import writeopia.application.core.resources.generated.resources.subscription_keep
+import writeopia.application.core.resources.generated.resources.subscription_cancel_failed
+import writeopia.application.core.resources.generated.resources.subscription_load_failed
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
 import writeopia.application.core.resources.generated.resources.settings_tags
@@ -1809,4 +1821,40 @@ object WrStrings {
 
     @Composable
     fun hidePassword() = stringResource(Res.string.hide_password)
+
+    @Composable
+    fun subscriptionTitle() = stringResource(Res.string.subscription_title)
+
+    @Composable
+    fun subscriptionRenewsOn(day: String) = stringResource(Res.string.subscription_renews_on, day)
+
+    @Composable
+    fun subscriptionEndsOn(day: String) = stringResource(Res.string.subscription_ends_on, day)
+
+    @Composable
+    fun subscriptionGooglePlay() = stringResource(Res.string.subscription_google_play)
+
+    @Composable
+    fun subscriptionManageGooglePlay() = stringResource(Res.string.subscription_manage_google_play)
+
+    @Composable
+    fun subscriptionCancel() = stringResource(Res.string.subscription_cancel)
+
+    @Composable
+    fun subscriptionCancelTitle() = stringResource(Res.string.subscription_cancel_title)
+
+    @Composable
+    fun subscriptionCancelMessage(day: String) = stringResource(Res.string.subscription_cancel_message, day)
+
+    @Composable
+    fun subscriptionCancelMessageNoDate() = stringResource(Res.string.subscription_cancel_message_no_date)
+
+    @Composable
+    fun subscriptionKeep() = stringResource(Res.string.subscription_keep)
+
+    @Composable
+    fun subscriptionCancelFailed() = stringResource(Res.string.subscription_cancel_failed)
+
+    @Composable
+    fun subscriptionLoadFailed() = stringResource(Res.string.subscription_load_failed)
 }

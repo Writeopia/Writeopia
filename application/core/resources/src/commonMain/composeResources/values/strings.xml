@@ -468,4 +468,16 @@
   <string name="claude_code_stop">Stop</string>
   <string name="show_password">Show password</string>
   <string name="hide_password">Hide password</string>
+  <string name="subscription_title">Subscription</string>
+  <string name="subscription_renews_on">Renews on %1$s</string>
+  <string name="subscription_ends_on">Cancelled. Premium until %1$s</string>
+  <string name="subscription_google_play">Paid through Google Play</string>
+  <string name="subscription_manage_google_play">Manage in Google Play</string>
+  <string name="subscription_cancel">Cancel subscription</string>
+  <string name="subscription_cancel_title">Cancel your subscription?</string>
+  <string name="subscription_cancel_message">It stops renewing. You keep premium until %1$s, then the account goes back to free.</string>
+  <string name="subscription_cancel_message_no_date">It stops renewing. You keep premium until the end of the period you paid for, then the account goes back to free.</string>
+  <string name="subscription_keep">Keep subscription</string>
+  <string name="subscription_cancel_failed">Could not cancel the subscription. Please try again.</string>
+  <string name="subscription_load_failed">Could not load the subscription.</string>
 </resources>

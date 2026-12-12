@@ -118,6 +118,14 @@ class FakeStripeGateway : StripeGateway {
         return subscriptions.getValue(subscriptionId)
     }
 
+    val cancelledAtPeriodEnd = mutableListOf<String>()
+
+    override fun cancelAtPeriodEnd(subscriptionId: String): StripeSubscription {
+        cancelledAtPeriodEnd += subscriptionId
+        val subscription = subscriptions.getValue(subscriptionId)
+        return subscription.copy(cancelAt = subscription.currentPeriodEnd).also { subscriptions[subscriptionId] = it }
+    }
+
     /** Adds or changes a subscription; one added later counts as created later. */
     fun putSubscription(id: String, customerId: String, status: String) {
         val createdAt = subscriptions[id]?.created ?: ++created

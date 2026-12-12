@@ -468,4 +468,16 @@
   <string name="claude_code_stop">Arrêter</string>
   <string name="show_password">Afficher le mot de passe</string>
   <string name="hide_password">Masquer le mot de passe</string>
+  <string name="subscription_title">Abonnement</string>
+  <string name="subscription_renews_on">Renouvellement le %1$s</string>
+  <string name="subscription_ends_on">Annulé. Premium jusqu\'au %1$s</string>
+  <string name="subscription_google_play">Payé via Google Play</string>
+  <string name="subscription_manage_google_play">Gérer dans Google Play</string>
+  <string name="subscription_cancel">Annuler l\'abonnement</string>
+  <string name="subscription_cancel_title">Annuler votre abonnement ?</string>
+  <string name="subscription_cancel_message">Il ne sera plus renouvelé. Vous restez premium jusqu\'au %1$s, puis le compte redevient gratuit.</string>
+  <string name="subscription_cancel_message_no_date">Il ne sera plus renouvelé. Vous restez premium jusqu\'à la fin de la période payée, puis le compte redevient gratuit.</string>
+  <string name="subscription_keep">Garder l\'abonnement</string>
+  <string name="subscription_cancel_failed">Impossible d\'annuler l\'abonnement. Veuillez réessayer.</string>
+  <string name="subscription_load_failed">Impossible de charger l\'abonnement.</string>
 </resources>

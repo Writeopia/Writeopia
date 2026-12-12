@@ -468,4 +468,16 @@
   <string name="claude_code_stop">停止</string>
   <string name="show_password">パスワードを表示</string>
   <string name="hide_password">パスワードを隠す</string>
+  <string name="subscription_title">サブスクリプション</string>
+  <string name="subscription_renews_on">%1$sに更新</string>
+  <string name="subscription_ends_on">キャンセル済み。%1$sまでプレミアム</string>
+  <string name="subscription_google_play">Google Play でお支払い</string>
+  <string name="subscription_manage_google_play">Google Play で管理</string>
+  <string name="subscription_cancel">サブスクリプションをキャンセル</string>
+  <string name="subscription_cancel_title">サブスクリプションをキャンセルしますか？</string>
+  <string name="subscription_cancel_message">今後は更新されません。%1$sまではプレミアムのままで、その後アカウントは無料プランに戻ります。</string>
+  <string name="subscription_cancel_message_no_date">今後は更新されません。お支払い済みの期間の終わりまではプレミアムのままで、その後アカウントは無料プランに戻ります。</string>
+  <string name="subscription_keep">サブスクリプションを続ける</string>
+  <string name="subscription_cancel_failed">サブスクリプションをキャンセルできませんでした。もう一度お試しください。</string>
+  <string name="subscription_load_failed">サブスクリプションを読み込めませんでした。</string>
 </resources>

@@ -12,6 +12,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
+import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -60,6 +61,33 @@ class BillingApiTest {
     fun `prices that can't be read are an error`() = runTest {
         assertIs<ResultData.Error<BillingPricesResponse>>(api(HttpStatusCode.ServiceUnavailable, "down").prices(emptyList()))
         assertIs<ResultData.Error<BillingPricesResponse>>(api(HttpStatusCode.OK, "not json").prices(emptyList()))
+    }
+
+    @Test
+    fun `the subscription is read with the languages and time zone, and cancelled`() = runTest {
+        val urls = mutableListOf<String>()
+        val body = """{"source":"stripe","renews":false,"periodEnd":1800000000000,"periodEndText":"15 de janeiro de 2027"}"""
+        val api = api(HttpStatusCode.OK, body) { urls += it }
+
+        val read = api.subscription(listOf("pt-BR", "en"), "America/Sao_Paulo")
+        val cancelled = api.cancelSubscription(listOf("pt-BR"), "UTC")
+
+        val expected = BillingSubscriptionResponse("stripe", false, 1_800_000_000_000L, "15 de janeiro de 2027")
+        assertEquals(ResultData.Complete(expected), read)
+        assertEquals(ResultData.Complete(expected), cancelled)
+        assertEquals(
+            listOf(
+                "https://api.example.com/api/billing/subscription?languages=pt-BR%2Cen&timeZone=America%2FSao_Paulo",
+                "https://api.example.com/api/billing/subscription/cancel?languages=pt-BR&timeZone=UTC",
+            ),
+            urls,
+        )
+    }
+
+    @Test
+    fun `cancelling without a Stripe subscription says so`() = runTest {
+        val result = api(HttpStatusCode.NotFound, "No subscription paid with Stripe").cancelSubscription(emptyList(), "UTC")
+        assertIs<NoStripeSubscription>((result as ResultData.Error).exception)
     }
 
     @Test
