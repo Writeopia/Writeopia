@@ -28,9 +28,6 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     val showSettingsState: StateFlow<Boolean>
 
-    /** The folders from the root down to the one shown, for the breadcrumb of the header. */
-    val folderPath: StateFlow<List<Folder>>
-
     val showSearchDialog: StateFlow<Boolean>
 
     val workspaceLocalPath: StateFlow<String>
