@@ -2,10 +2,12 @@ package io.writeopia.billing
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -14,6 +16,7 @@ import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
+import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.CancellationException
 
@@ -77,7 +80,55 @@ class BillingApi(
         println("google play purchase error: ${e.message}")
         ResultData.Error(e)
     }
+
+    /**
+     * Who pays the signed-in user's subscription and whether it renews, its end day written by
+     * the backend for [languageTags] (most preferred first) in [timeZone] (an IANA id).
+     */
+    suspend fun subscription(
+        languageTags: List<String>,
+        timeZone: String,
+    ): ResultData<BillingSubscriptionResponse> = subscriptionCall("subscription") {
+        client.get("$baseUrl/${EndPoints.billingSubscription()}") { dateQuery(languageTags, timeZone) }
+    }
+
+    /**
+     * Stops the renewal of the signed-in user's Stripe subscription: premium stays until the end
+     * of the period paid for. Answers the subscription after, like [subscription]. The error is a
+     * [NoStripeSubscription] when no Stripe subscription pays (Google Play's is cancelled there).
+     */
+    suspend fun cancelSubscription(
+        languageTags: List<String>,
+        timeZone: String,
+    ): ResultData<BillingSubscriptionResponse> = subscriptionCall("cancel subscription") {
+        client.post("$baseUrl/${EndPoints.billingCancelSubscription()}") { dateQuery(languageTags, timeZone) }
+    }
+
+    private suspend fun subscriptionCall(
+        name: String,
+        request: suspend () -> HttpResponse,
+    ): ResultData<BillingSubscriptionResponse> = try {
+        val response = request()
+        when {
+            response.status.isSuccess() -> ResultData.Complete(response.body<BillingSubscriptionResponse>())
+            response.status == HttpStatusCode.NotFound -> ResultData.Error(NoStripeSubscription())
+            else -> ResultData.Error(Exception("$name failed: ${response.status}"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("billing $name error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    private fun HttpRequestBuilder.dateQuery(languageTags: List<String>, timeZone: String) {
+        if (languageTags.isNotEmpty()) parameter("languages", languageTags.joinToString(","))
+        parameter("timeZone", timeZone)
+    }
 }
+
+/** No Stripe subscription pays for the user: nothing to cancel from the app. */
+class NoStripeSubscription : Exception("No subscription paid with Stripe")
 
 /** The Google Play subscription on this device was bought for another Writeopia account. */
 class GooglePlayPurchaseOwnedElsewhere : Exception("The purchase belongs to another account")

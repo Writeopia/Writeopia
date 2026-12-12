@@ -15,6 +15,15 @@ object EndPoints {
     /** POST the Stripe Customer Portal where the signed-in user manages the subscription. */
     fun billingPortal() = "api/billing/portal"
 
+    /** GET who pays the signed-in user's subscription and whether it renews. */
+    fun billingSubscription() = "api/billing/subscription"
+
+    /**
+     * POST: stops the renewal of the signed-in user's Stripe subscription; premium stays until
+     * the end of the period paid for. A Google Play subscription is cancelled in Google Play.
+     */
+    fun billingCancelSubscription() = "api/billing/subscription/cancel"
+
     /** POST from Stripe: the subscription events, signed with the webhook secret. */
     fun billingWebhook() = "api/billing/webhook"
 

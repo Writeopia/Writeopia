@@ -67,6 +67,8 @@ kotlin {
                 // The header pictures, drawn like in the editor.
                 implementation(project(":writeopia_ui"))
                 implementation(project(":application:features:claude_code"))
+                implementation(project(":application:core:billing"))
+                implementation(libs.kotlinx.datetime)
 
                 //
 

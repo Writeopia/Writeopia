@@ -468,4 +468,16 @@
   <string name="claude_code_stop">Stoppen</string>
   <string name="show_password">Wachtwoord tonen</string>
   <string name="hide_password">Wachtwoord verbergen</string>
+  <string name="subscription_title">Abonnement</string>
+  <string name="subscription_renews_on">Wordt verlengd op %1$s</string>
+  <string name="subscription_ends_on">Opgezegd. Premium tot %1$s</string>
+  <string name="subscription_google_play">Betaald via Google Play</string>
+  <string name="subscription_manage_google_play">Beheren in Google Play</string>
+  <string name="subscription_cancel">Abonnement opzeggen</string>
+  <string name="subscription_cancel_title">Je abonnement opzeggen?</string>
+  <string name="subscription_cancel_message">Het wordt niet meer verlengd. Je blijft premium tot %1$s, daarna is het account weer gratis.</string>
+  <string name="subscription_cancel_message_no_date">Het wordt niet meer verlengd. Je blijft premium tot het einde van de betaalde periode, daarna is het account weer gratis.</string>
+  <string name="subscription_keep">Abonnement behouden</string>
+  <string name="subscription_cancel_failed">Het abonnement kon niet worden opgezegd. Probeer het opnieuw.</string>
+  <string name="subscription_load_failed">Het abonnement kon niet worden geladen.</string>
 </resources>

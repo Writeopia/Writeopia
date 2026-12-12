@@ -468,4 +468,16 @@
   <string name="claude_code_stop">Остановить</string>
   <string name="show_password">Показать пароль</string>
   <string name="hide_password">Скрыть пароль</string>
+  <string name="subscription_title">Подписка</string>
+  <string name="subscription_renews_on">Продлится %1$s</string>
+  <string name="subscription_ends_on">Отменена. Premium до %1$s</string>
+  <string name="subscription_google_play">Оплачена через Google Play</string>
+  <string name="subscription_manage_google_play">Управлять в Google Play</string>
+  <string name="subscription_cancel">Отменить подписку</string>
+  <string name="subscription_cancel_title">Отменить подписку?</string>
+  <string name="subscription_cancel_message">Она больше не будет продлеваться. Premium сохранится до %1$s, затем аккаунт станет бесплатным.</string>
+  <string name="subscription_cancel_message_no_date">Она больше не будет продлеваться. Premium сохранится до конца оплаченного периода, затем аккаунт станет бесплатным.</string>
+  <string name="subscription_keep">Оставить подписку</string>
+  <string name="subscription_cancel_failed">Не удалось отменить подписку. Попробуйте ещё раз.</string>
+  <string name="subscription_load_failed">Не удалось загрузить подписку.</string>
 </resources>

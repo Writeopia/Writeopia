@@ -468,4 +468,16 @@
   <string name="claude_code_stop">Stoppen</string>
   <string name="show_password">Passwort anzeigen</string>
   <string name="hide_password">Passwort ausblenden</string>
+  <string name="subscription_title">Abo</string>
+  <string name="subscription_renews_on">Verlängert sich am %1$s</string>
+  <string name="subscription_ends_on">Gekündigt. Premium bis %1$s</string>
+  <string name="subscription_google_play">Bezahlt über Google Play</string>
+  <string name="subscription_manage_google_play">In Google Play verwalten</string>
+  <string name="subscription_cancel">Abo kündigen</string>
+  <string name="subscription_cancel_title">Abo kündigen?</string>
+  <string name="subscription_cancel_message">Es verlängert sich nicht mehr. Du bleibst bis %1$s Premium, danach ist das Konto wieder kostenlos.</string>
+  <string name="subscription_cancel_message_no_date">Es verlängert sich nicht mehr. Du bleibst bis zum Ende des bezahlten Zeitraums Premium, danach ist das Konto wieder kostenlos.</string>
+  <string name="subscription_keep">Abo behalten</string>
+  <string name="subscription_cancel_failed">Das Abo konnte nicht gekündigt werden. Bitte versuche es erneut.</string>
+  <string name="subscription_load_failed">Das Abo konnte nicht geladen werden.</string>
 </resources>

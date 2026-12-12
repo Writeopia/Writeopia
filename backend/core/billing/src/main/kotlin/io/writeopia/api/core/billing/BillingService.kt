@@ -1,11 +1,13 @@
 package io.writeopia.api.core.billing
 
+import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
 import io.writeopia.api.core.billing.stripe.CHECKOUT_PAGE_VERSION
 import io.writeopia.api.core.billing.stripe.StripeEvent
 import io.writeopia.api.core.billing.stripe.StripeGateway
 import io.writeopia.api.core.billing.stripe.StripePrice
 import io.writeopia.api.core.billing.stripe.StripeSubscription
 import io.writeopia.sdk.models.user.Tier
+import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import io.writeopia.sql.Billing_customer
 import io.writeopia.sql.WriteopiaDbBackend
 import org.slf4j.LoggerFactory
@@ -129,6 +131,91 @@ class BillingService(
         val session = stripe.createCheckoutSession(customerId, customer.user_id, currency)
         db.billingCustomerQueries.updateCheckoutSession(session.id, clock(), customer.user_id)
         return CheckoutResult.Redirect(checkNotNull(session.url) { "Stripe made a Checkout page without url" })
+    }
+
+    /**
+     * Who pays the user's subscription and whether it renews: Stripe first (a user who pays both
+     * ways can cancel the Stripe one here), then Google Play, else none (free, or premium given by
+     * hand). Reads the Stripe subscriptions from Stripe: the database doesn't keep whether one
+     * renews.
+     */
+    fun subscription(userId: String): SubscriptionState {
+        val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
+        customer?.let { stripe.listSubscriptions(it.stripe_customer_id).stripeState() }?.let { return it }
+
+        val now = clock()
+        val play = db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList()
+            .filter { PlaySubscriptionState.grantsPremium(it.state, it.expiry_time, now) }
+            .maxByOrNull { it.expiry_time ?: 0 }
+            ?: return SubscriptionState.NONE
+
+        return SubscriptionState(
+            source = SubscriptionState.GOOGLE_PLAY,
+            renews = play.state != PlaySubscriptionState.CANCELED,
+            periodEndMs = play.expiry_time,
+        )
+    }
+
+    /**
+     * Stops the renewal of every Stripe subscription that pays for the user: they stay premium
+     * until the end of the period paid for, then the webhook (`customer.subscription.deleted`)
+     * makes them free. Asking twice changes nothing. Null when no Stripe subscription pays (a
+     * Google Play one is cancelled in Google Play). Runs with the customer row locked, like
+     * checkout and the account deletion.
+     */
+    fun cancelSubscription(userId: String): SubscriptionState? = db.transactionWithResult {
+        val customer = db.billingCustomerQueries.lockByUserId(userId).executeAsOneOrNull()
+            ?: return@transactionWithResult null
+        val paying = stripe.listSubscriptions(customer.stripe_customer_id)
+            .filter { it.status in PREMIUM_STATUSES }
+        if (paying.isEmpty()) return@transactionWithResult null
+
+        // Only the ones that would be charged again: a cancellation already at the period end stays.
+        val after = paying.map { subscription ->
+            if (!subscription.renews) {
+                subscription
+            } else {
+                stripe.cancelAtPeriodEnd(subscription.id).also {
+                    logger.info("User {}: Stripe subscription {} will not renew", userId, subscription.id)
+                }
+            }
+        }
+        after.stripeState()
+    }
+
+    /**
+     * The state of all the paying subscriptions together (a user may have two, see [apply]): it
+     * renews while any of them does, so the apps keep offering to cancel; the end shown is that of
+     * a renewing one, else the last day any of them pays for. Null when none pays.
+     */
+    private fun List<StripeSubscription>.stripeState(): SubscriptionState? {
+        val paying = filter { it.status in PREMIUM_STATUSES }
+        if (paying.isEmpty()) return null
+
+        val renewing = paying.filter { it.renews }
+        val end = if (renewing.isNotEmpty()) {
+            renewing.mapNotNull { it.currentPeriodEnd }.minOrNull()
+        } else {
+            paying.mapNotNull { it.cancelAt ?: it.currentPeriodEnd }.maxOrNull()
+        }
+        return SubscriptionState(
+            source = SubscriptionState.STRIPE,
+            renews = renewing.isNotEmpty(),
+            periodEndMs = end?.times(1000),
+        )
+    }
+
+    /**
+     * @property source [STRIPE], [GOOGLE_PLAY], or null when no subscription pays.
+     * @property renews Whether it renews at [periodEndMs]; false once cancelled.
+     * @property periodEndMs When the period paid for ends (or the subscription, once cancelled).
+     */
+    data class SubscriptionState(val source: String?, val renews: Boolean, val periodEndMs: Long?) {
+        companion object {
+            const val STRIPE = BillingSubscriptionResponse.STRIPE
+            const val GOOGLE_PLAY = BillingSubscriptionResponse.GOOGLE_PLAY
+            val NONE = SubscriptionState(source = null, renews = false, periodEndMs = null)
+        }
     }
 
     /** A Customer Portal page for the user; null when they never went to Checkout. */

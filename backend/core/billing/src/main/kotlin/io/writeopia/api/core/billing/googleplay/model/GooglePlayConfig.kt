@@ -17,7 +17,7 @@ data class GooglePlayConfig(
 ) {
     companion object {
         const val DEFAULT_PACKAGE_NAME = "io.writeopia"
-        const val DEFAULT_PRODUCT_ID = "premium"
+        const val DEFAULT_PRODUCT_ID = "writeopia_premium"
         const val DEFAULT_API_BASE_URL = "https://androidpublisher.googleapis.com"
 
         fun fromEnv(env: (String) -> String? = System::getenv): GooglePlayConfig {

@@ -6,13 +6,17 @@ import io.writeopia.account.viewmodel.AccountMenuKmpViewModel
 import io.writeopia.account.viewmodel.AiSettingsViewModel
 import io.writeopia.account.viewmodel.AccountMenuViewModel
 import io.writeopia.account.viewmodel.CloudAiUsageViewModel
+import io.writeopia.account.viewmodel.SubscriptionViewModel
 import io.writeopia.account.viewmodel.UserAddViewModel
 import io.writeopia.account.viewmodel.UserEditViewModel
 import io.writeopia.account.viewmodel.UserSearchViewModel
 import io.writeopia.account.viewmodel.WorkspaceHeaderImagesViewModel
 import io.writeopia.account.viewmodel.WorkspaceTagsViewModel
 import io.writeopia.account.viewmodel.WorkspaceUsersViewModel
+import androidx.compose.ui.text.intl.LocaleList
 import io.writeopia.ai.AiClients
+import io.writeopia.billing.di.BillingInjection
+import kotlinx.datetime.TimeZone
 import io.writeopia.ai.UiConfigurationAiProviderStore
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
 import io.writeopia.core.configuration.di.UiConfigurationCoreInjector
@@ -143,6 +147,21 @@ class AccountMenuKmpInjector private constructor(
             CloudAiUsageViewModel(
                 genAiApi = genAiInjection?.provideGenAiApi(),
                 isCloudAiAvailable = { aiClients.isCloudAiReady() }
+            )
+        }
+
+    /** The subscription in the account settings: who pays it, and its cancellation. */
+    @Composable
+    fun provideSubscriptionViewModel(): SubscriptionViewModel =
+        viewModel {
+            val billingApi = BillingInjection.provideBillingApi()
+            // The backend writes the end day in the device languages and time zone.
+            val languages = { LocaleList.current.localeList.map { it.toLanguageTag() } }
+            val timeZone = { TimeZone.currentSystemDefault().id }
+
+            SubscriptionViewModel(
+                read = { billingApi.subscription(languages(), timeZone()) },
+                cancel = { billingApi.cancelSubscription(languages(), timeZone()) },
             )
         }
 

@@ -17,6 +17,7 @@ import io.writeopia.api.core.billing.googleplay.GooglePlayContext
 import io.writeopia.api.core.billing.googleplay.dto.PlayDeveloperNotification
 import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
+import io.writeopia.api.core.locale.DateFormat
 import io.writeopia.api.core.locale.LanguageTag
 import io.writeopia.api.core.locale.LocaleCurrency
 import io.writeopia.api.core.locale.PriceFormat
@@ -28,6 +29,7 @@ import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
 import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
+import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import io.writeopia.sdk.serialization.response.BillingUrlResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.CoroutineDispatcher
@@ -61,6 +63,13 @@ class Billing(
  * - `POST /api/billing/checkout`: the Checkout page where the signed-in user subscribes, in the
  *   currency of the body (`{"currency":"BRL"}`; no body: the default currency).
  * - `POST /api/billing/portal`: the Customer Portal of the signed-in user.
+ * - `GET /api/billing/subscription?languages=pt-BR,en&timeZone=America/Sao_Paulo`: who pays the
+ *   signed-in user's subscription (Stripe or Google Play) and whether it renews
+ *   (`BillingSubscriptionResponse`, its end day written for those languages, in that zone), for
+ *   the apps' settings.
+ * - `POST /api/billing/subscription/cancel`: stops the renewal of the signed-in user's Stripe
+ *   subscription, premium staying until the end of the period paid for; answers the subscription
+ *   as above (same query). 404 when no Stripe subscription pays (Google Play's is cancelled in Google Play).
  * - `POST /api/billing/webhook`: the Stripe events. No user session: the signature is the check.
  * - `POST /api/billing/internal/events/account-deletion-requested`: the account-deletion saga,
  *   pushed by Pub/Sub. Deletes the Stripe customer, then reports the leg done; the saga waits for
@@ -220,6 +229,39 @@ fun Routing.billingRoute(
         }
     }
 
+    get("/${EndPoints.billingSubscription()}") {
+        val service = billing?.service ?: return@get notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@get
+
+        val state = try {
+            withContext(io) { service.subscription(userId) }
+        } catch (e: Exception) {
+            logger.error("Could not read the subscription of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The subscription could not be read")
+            return@get
+        }
+        call.respond(HttpStatusCode.OK, state.toResponse(this))
+    }
+
+    post("/${EndPoints.billingCancelSubscription()}") {
+        val service = billing?.service ?: return@post notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
+
+        val state = try {
+            withContext(io) { service.cancelSubscription(userId) }
+        } catch (e: Exception) {
+            logger.error("Could not cancel the subscription of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The subscription could not be cancelled")
+            return@post
+        }
+
+        if (state == null) {
+            call.respond(HttpStatusCode.NotFound, "No subscription paid with Stripe")
+        } else {
+            call.respond(HttpStatusCode.OK, state.toResponse(this))
+        }
+    }
+
     post("/${EndPoints.billingWebhook()}") {
         if (billing == null) return@post notConfigured()
 
@@ -321,6 +363,18 @@ private suspend fun RoutingContext.signedInUser(debugMode: Boolean, verifier: JW
         return null
     }
     return userId
+}
+
+/** The day is written for the `languages` and in the `timeZone` of the query. */
+private fun BillingService.SubscriptionState.toResponse(context: RoutingContext): BillingSubscriptionResponse {
+    val query = context.call.request.queryParameters
+    val languages = LanguageTag.parseList(query["languages"])
+    return BillingSubscriptionResponse(
+        source = source,
+        renews = renews,
+        periodEnd = periodEndMs,
+        periodEndText = periodEndMs?.let { DateFormat.format(it, languages, query["timeZone"]) },
+    )
 }
 
 private suspend fun RoutingContext.notConfigured() {

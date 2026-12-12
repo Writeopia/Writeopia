@@ -468,4 +468,16 @@
   <string name="claude_code_stop">Parar</string>
   <string name="show_password">Mostrar senha</string>
   <string name="hide_password">Ocultar senha</string>
+  <string name="subscription_title">Assinatura</string>
+  <string name="subscription_renews_on">Renova em %1$s</string>
+  <string name="subscription_ends_on">Cancelada. Premium até %1$s</string>
+  <string name="subscription_google_play">Paga pelo Google Play</string>
+  <string name="subscription_manage_google_play">Gerenciar no Google Play</string>
+  <string name="subscription_cancel">Cancelar assinatura</string>
+  <string name="subscription_cancel_title">Cancelar sua assinatura?</string>
+  <string name="subscription_cancel_message">Ela não será mais renovada. Você continua premium até %1$s e depois a conta volta a ser gratuita.</string>
+  <string name="subscription_cancel_message_no_date">Ela não será mais renovada. Você continua premium até o fim do período pago e depois a conta volta a ser gratuita.</string>
+  <string name="subscription_keep">Manter assinatura</string>
+  <string name="subscription_cancel_failed">Não foi possível cancelar a assinatura. Tente novamente.</string>
+  <string name="subscription_load_failed">Não foi possível carregar a assinatura.</string>
 </resources>

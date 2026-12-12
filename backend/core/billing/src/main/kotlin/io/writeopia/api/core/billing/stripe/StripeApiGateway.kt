@@ -8,6 +8,7 @@ import com.stripe.net.RequestOptions
 import com.stripe.param.CustomerCreateParams
 import com.stripe.param.PriceRetrieveParams
 import com.stripe.param.SubscriptionListParams
+import com.stripe.param.SubscriptionUpdateParams
 import io.writeopia.api.core.billing.BillingConfig
 import com.stripe.param.billingportal.SessionCreateParams as PortalSessionParams
 import com.stripe.param.checkout.SessionCreateParams as CheckoutSessionParams
@@ -89,14 +90,23 @@ class StripeApiGateway(
         return client.v1().subscriptions().list(params).data.map { it.toSubscription() }
     }
 
-    private fun Subscription.toSubscription() = StripeSubscription(
-        id = id,
-        customerId = customer,
-        status = status,
+    override fun cancelAtPeriodEnd(subscriptionId: String): StripeSubscription {
+        val params = SubscriptionUpdateParams.builder().setCancelAtPeriodEnd(true).build()
+        return client.v1().subscriptions().update(subscriptionId, params).toSubscription()
+    }
+
+    private fun Subscription.toSubscription(): StripeSubscription {
         // Since the 2025-03-31 API version the period lives on the items.
-        currentPeriodEnd = items?.data?.mapNotNull { it.currentPeriodEnd }?.maxOrNull(),
-        created = created ?: 0,
-    )
+        val periodEnd = items?.data?.mapNotNull { it.currentPeriodEnd }?.maxOrNull()
+        return StripeSubscription(
+            id = id,
+            customerId = customer,
+            status = status,
+            currentPeriodEnd = periodEnd,
+            created = created ?: 0,
+            cancelAt = cancelAt ?: periodEnd.takeIf { cancelAtPeriodEnd == true },
+        )
+    }
 
     private fun Session.toCheckoutSession() = StripeCheckoutSession(
         id = id,

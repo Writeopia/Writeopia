@@ -114,6 +114,16 @@ public final class APIClient {
         return try decode(data)
     }
 
+    /// Sends a request with a query and no body, and decodes the answer.
+    public func send<Response: Decodable>(
+        _ method: Method,
+        _ path: String,
+        query: [URLQueryItem]
+    ) async throws -> Response {
+        let data = try await send(method, path, query: query, body: Optional<EmptyBody>.none, authenticated: true)
+        return try decode(data)
+    }
+
     /// Sends a request whose response body is not relevant.
     public func perform<Body: Encodable>(
         _ method: Method,
