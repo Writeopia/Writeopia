@@ -1,5 +1,6 @@
 package io.writeopia.api.media
 
+import io.writeopia.api.core.server.logAtInfo
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -9,6 +10,7 @@ import io.writeopia.api.core.server.installCORS
 import io.writeopia.connection.logger
 
 fun main() {
+    logAtInfo()
     // Cloud Run injects PORT env var
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
 
