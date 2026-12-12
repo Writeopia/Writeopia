@@ -879,11 +879,11 @@ class DocumentSqlBeDao(
             }
             ?.firstOrNull()
 
-    fun loadDocumentByParentId(parentId: String): List<Document> =
-        attachTagIds(loadDocumentByParentIdRaw(parentId))
+    fun loadDocumentByParentId(parentId: String, workspaceId: String): List<Document> =
+        attachTagIds(loadDocumentByParentIdRaw(parentId, workspaceId))
 
-    private fun loadDocumentByParentIdRaw(parentId: String): List<Document> {
-        return documentQueries?.selectWithContentByParentId(parentId)
+    private fun loadDocumentByParentIdRaw(parentId: String, workspaceId: String): List<Document> {
+        return documentQueries?.selectWithContentByParentId(parentId, workspaceId)
             ?.executeAsList()
             ?.groupBy { it.id }
             ?.mapNotNull { (documentId, content) ->
@@ -1044,8 +1044,8 @@ class DocumentSqlBeDao(
         storyStepQueries?.deleteByDocumentIds(ids)
     }
 
-    fun loadDocumentIdsByParentId(parentId: String): List<String> =
-        documentQueries?.selectIdsByParentId(parentId)
+    fun loadDocumentIdsByParentId(parentId: String, workspaceId: String): List<String> =
+        documentQueries?.selectIdsByParentId(parentId, workspaceId)
             ?.executeAsList()
             ?: emptyList()
 
@@ -1104,19 +1104,12 @@ class DocumentSqlBeDao(
             ?.map { it.toModel(0) }
             ?: emptyList()
 
-    fun loadFoldersByParentId(parentId: String): List<Folder> {
-        return foldersQueries?.selectChildrenFolder(parentId)
-            ?.executeAsList()
-            ?.map { it.toModel(0) }
-            ?: emptyList()
-    }
-
     fun deleteDocumentsByUserId(userId: String) {
         documentQueries?.deleteByUserId(Clock.System.now().toEpochMilliseconds(), userId)
     }
 
-    fun deleteDocumentsByFolderId(folderId: String) {
-        documentQueries?.deleteByFolderId(Clock.System.now().toEpochMilliseconds(), folderId)
+    fun deleteDocumentsByFolderId(folderId: String, workspaceId: String) {
+        documentQueries?.deleteByFolderId(Clock.System.now().toEpochMilliseconds(), folderId, workspaceId)
     }
 
     fun addUserFavorite(userId: String, documentId: String, workspaceId: String) {
