@@ -72,6 +72,7 @@ import io.writeopia.sdk.serialization.response.UnsyncedDocumentInfo
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 object DocumentsService {
 
@@ -696,6 +697,38 @@ object DocumentsService {
      * 4. Process deletions
      * 5. Return steps newer than client's lastSync (excluding client's changes)
      */
+    /**
+     * The document that steps arriving before it belong to: the metadata the request carries
+     * (folder, title, icon, lock), the path's id and workspace, no content, and the title of
+     * its title step when one came. Nothing that isn't the client's to set: no favorite (per
+     * user), not deleted, not published.
+     */
+    internal fun newDocumentForSteps(
+        documentId: String,
+        workspaceId: String,
+        request: StoryStepSyncRequest,
+    ): Document {
+        val metadata = request.document
+        val titleStep = request.changes.firstOrNull { it.storyStep.type.name == "title" }
+        val title = titleStep?.storyStep?.text
+            ?: metadata?.title?.takeIf { it.isNotBlank() }
+            ?: "Untitled"
+
+        val now = Clock.System.now()
+        return Document(
+            id = documentId,
+            title = title,
+            content = emptyMap(),
+            createdAt = metadata?.createdAt?.let(Instant::fromEpochMilliseconds) ?: now,
+            lastUpdatedAt = now,
+            lastSyncedAt = now,
+            parentId = metadata?.parentId?.takeIf { it.isNotBlank() } ?: Folder.ROOT_PATH,
+            workspaceId = workspaceId,
+            isLocked = metadata?.isLocked ?: false,
+            icon = metadata?.icon?.toModel(),
+        )
+    }
+
     suspend fun syncStorySteps(
         documentId: String,
         workspaceId: String,
@@ -705,25 +738,13 @@ object DocumentsService {
     ): StoryStepSyncResponse {
         val serverTimestamp = Clock.System.now().toEpochMilliseconds()
 
-        // Check if document exists, create it if not
+        // The steps may arrive before the document (the editor sends them as they are typed):
+        // it is made here, from the metadata the request carries, so it is in its folder from
+        // the start. Without it (older clients) it goes to the top level until its metadata
+        // comes. A document that exists is never changed from here: its metadata has its own sync.
         val existingDocument = writeopiaDb.getDocumentById(documentId, workspaceId)
         if (existingDocument == null) {
-            // Extract title from the first title-type story step, or use a default
-            val titleStep = request.changes.firstOrNull { it.storyStep.type.name == "title" }
-            val title = titleStep?.storyStep?.text ?: "Untitled"
-
-            val now = Clock.System.now()
-            val newDocument = Document(
-                id = documentId,
-                title = title,
-                content = emptyMap(),
-                createdAt = now,
-                lastUpdatedAt = now,
-                lastSyncedAt = now,
-                parentId = "root",
-                workspaceId = workspaceId
-            )
-            writeopiaDb.saveDocument(newDocument)
+            writeopiaDb.saveDocument(newDocumentForSteps(documentId, workspaceId, request))
         }
 
         // Get server steps updated after client's last sync

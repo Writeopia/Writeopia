@@ -72,7 +72,7 @@ class FolderSyncTest {
 
         coVerify { documentsApi.getFolderNewData(folderId, workspaceId, any(), any()) }
         // The received documents are merged step by step, never saved whole.
-        coVerify { documentSyncService.mergeReceivedDocuments(match { it.size == 1 && it.first().id == newDocument.id }, any()) }
+        coVerify { documentSyncService.mergeReceivedDocuments(match { it.size == 1 && it.first().id == newDocument.id }, any(), any()) }
         coVerify(exactly = 0) { documentRepository.saveDocument(any()) }
         coVerify { folderConflictHandler.handleConflict(any(), match { it.size == 1 && it.first().id == newSubfolder.id }) }
         coVerify { documentSyncService.syncDocuments(any(), workspaceId) }
@@ -217,7 +217,7 @@ class FolderSyncTest {
             documentSyncService.sendDeletedSteps(workspaceId)
             documentSyncService.syncDocuments(listOf(edited), workspaceId)
             documentSyncService.receiveDeletedSteps(workspaceId, any())
-            documentSyncService.mergeReceivedDocuments(any(), any())
+            documentSyncService.mergeReceivedDocuments(any(), any(), any())
             documentSyncService.receiveFavorites(workspaceId)
         }
         // The sync never writes a document itself: stamping is the step sync's job.
@@ -236,7 +236,7 @@ class FolderSyncTest {
 
         coVerify(exactly = 0) { documentsApi.sendFolders(any(), any()) }
         coVerify(exactly = 0) { documentSyncService.receiveDeletedSteps(any(), any()) }
-        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any()) }
+        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any(), any()) }
         coVerify(exactly = 0) { folderRepository.setContentSyncedAt(any(), any(), any()) }
     }
 
@@ -257,7 +257,7 @@ class FolderSyncTest {
 
         coVerify(exactly = 0) { documentSyncService.syncDocuments(any(), any()) }
         coVerify(exactly = 0) { documentsApi.sendFolders(any(), any()) }
-        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any()) }
+        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any(), any()) }
         coVerify(exactly = 0) { folderRepository.setContentSyncedAt(any(), any(), any()) }
     }
 
@@ -276,7 +276,7 @@ class FolderSyncTest {
 
         coVerifyOrder {
             documentSyncService.receiveDeletedSteps(workspaceId, deletionsSyncedAt)
-            documentSyncService.mergeReceivedDocuments(any(), any())
+            documentSyncService.mergeReceivedDocuments(any(), any(), any())
         }
         // The backend's time, not this device's: a clock ahead of the backend would skip deletions.
         coVerify { folderRepository.setContentSyncedAt(DocumentSyncService.DELETIONS_WATERMARK_ID, workspaceId, serverTimestamp) }
@@ -293,7 +293,7 @@ class FolderSyncTest {
 
         folderSync.syncFolder(folderId, workspaceId, force = true)
 
-        coVerify { documentSyncService.mergeReceivedDocuments(any(), setOf("deleted-here", "deleted-elsewhere")) }
+        coVerify { documentSyncService.mergeReceivedDocuments(any(), setOf("deleted-here", "deleted-elsewhere"), any()) }
     }
 
     @Test
@@ -305,7 +305,7 @@ class FolderSyncTest {
 
         folderSync.syncFolder(folderId, workspaceId, force = true)
 
-        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any()) }
+        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any(), any()) }
         coVerify(exactly = 0) { folderRepository.setContentSyncedAt(any(), any(), any()) }
     }
 
@@ -380,7 +380,7 @@ class FolderSyncTest {
         coVerify(exactly = 0) { folderRepository.setContentSyncedAt(any(), any(), any()) }
         // Nothing received is applied either: the sync is tried again whole.
         coVerify(exactly = 0) { documentSyncService.receiveDeletedSteps(any(), any()) }
-        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any()) }
+        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any(), any()) }
     }
 
     private fun document(
