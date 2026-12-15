@@ -4,6 +4,8 @@ package io.writeopia.api.core.auth.service
 
 import io.writeopia.api.core.auth.hash.HashUtils
 import io.writeopia.api.core.auth.hash.toBase64
+import io.writeopia.api.core.auth.repository.getUserById
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.connection.logger
 import io.writeopia.sql.WriteopiaDbBackend
@@ -39,7 +41,14 @@ object RefreshTokenService {
         return TokenPair(accessToken, refreshToken)
     }
 
-    fun WriteopiaDbBackend.validateAndRotate(refreshToken: String): TokenPair? {
+    /**
+     * Redeems [refreshToken] for a new pair. A user [allowlist] no longer allows (or never did,
+     * for an account made before it) gets null, like an invalid token, and is signed out.
+     */
+    fun WriteopiaDbBackend.validateAndRotate(
+        refreshToken: String,
+        allowlist: AccountAllowlist = AccountAllowlist.OPEN,
+    ): TokenPair? {
         logger.debug("validateAndRotate called")
 
         val tokenId = JwtConfig.extractTokenId(refreshToken)
@@ -91,6 +100,14 @@ object RefreshTokenService {
         if (storedToken.revoked) {
             logger.warn("Token refresh FAILED: Token was already revoked (tokenId: $tokenId, userId: $userId). This may be a race condition from concurrent refresh attempts.")
             return null
+        }
+
+        if (!allowlist.isOpen) {
+            val email = getUserById(userId)?.email
+            if (email == null || !allowlist.allows(email)) {
+                logger.warn("Token refresh FAILED: user $userId is not on the allowlist")
+                return null
+            }
         }
 
         logger.debug("Token refresh - all checks passed, rotating token...")

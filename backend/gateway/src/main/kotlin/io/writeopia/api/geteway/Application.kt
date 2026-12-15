@@ -7,6 +7,7 @@ import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleHttpCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleJwksTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.GoogleOAuthEnv
 import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.server.configureSerialization
@@ -38,10 +39,12 @@ fun Application.module(
     embedder: Embedder? = null,
     embeddingStore: EmbeddingStore? = null,
     googleTokenVerifier: GoogleTokenVerifier = GoogleJwksTokenVerifier(GoogleOAuthEnv.allowedClientIds()),
-    googleCodeExchanger: GoogleCodeExchanger = GoogleHttpCodeExchanger(GoogleOAuthEnv.clientSecrets())
+    googleCodeExchanger: GoogleCodeExchanger = GoogleHttpCodeExchanger(GoogleOAuthEnv.clientSecrets()),
+    allowlist: AccountAllowlist = AccountAllowlist.fromEnv(stagingMode),
 ) {
     val db = writeopiaDb ?: configurePersistence()
     logger.info("debug: $debugMode, staging: $stagingMode")
+    logger.info("Sign-up and sign-in: $allowlist")
     installCORS(stagingMode)
     installAuth()
     configureRouting(
@@ -52,7 +55,8 @@ fun Application.module(
         embedder = embedder,
         embeddingStore = embeddingStore,
         googleTokenVerifier = googleTokenVerifier,
-        googleCodeExchanger = googleCodeExchanger
+        googleCodeExchanger = googleCodeExchanger,
+        allowlist = allowlist,
     )
     configureSerialization()
     configureEditorSockets()

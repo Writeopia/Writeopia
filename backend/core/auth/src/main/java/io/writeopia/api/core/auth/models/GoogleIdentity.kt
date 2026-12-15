@@ -60,4 +60,7 @@ sealed class GoogleLoginResult {
     data class InvalidToken(val reason: String) : GoogleLoginResult()
 
     data class BadRequest(val reason: String) : GoogleLoginResult()
+
+    /** The Google email is not on this environment's allowlist: no account, no token. */
+    data object NotAllowed : GoogleLoginResult()
 }

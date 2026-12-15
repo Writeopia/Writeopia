@@ -13,6 +13,7 @@ import io.writeopia.api.core.auth.repository.isCodeValid
 import io.writeopia.api.core.auth.repository.updateConfirmationCode
 import io.writeopia.api.core.auth.service.EmailVerificationService
 import io.writeopia.api.core.auth.service.RefreshTokenService
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.email.EmailService
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
@@ -21,7 +22,10 @@ import io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse
 import io.writeopia.sdk.serialization.data.auth.EmailResendRequest
 import io.writeopia.sql.WriteopiaDbBackend
 
-fun Routing.emailRoute(writeopiaDb: WriteopiaDbBackend) {
+fun Routing.emailRoute(
+    writeopiaDb: WriteopiaDbBackend,
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
+) {
     // Step 1 of sign-up: email a code to prove ownership of the address. No account exists yet.
     post("/api/auth/register/email/send") {
         try {
@@ -32,6 +36,16 @@ fun Routing.emailRoute(writeopiaDb: WriteopiaDbBackend) {
                 call.respond(
                     HttpStatusCode.BadRequest,
                     EmailConfirmResponse(success = false, message = "Invalid email address format")
+                )
+                return@post
+            }
+
+            // Before any mail goes out: a restricted environment sends nothing to strangers.
+            if (!allowlist.allows(email)) {
+                logger.info("Registration code refused, email not on the allowlist: $email")
+                call.respond(
+                    HttpStatusCode.Forbidden,
+                    EmailConfirmResponse(success = false, message = AccountAllowlist.NOT_ALLOWED_MESSAGE)
                 )
                 return@post
             }
@@ -125,7 +139,12 @@ fun Routing.emailRoute(writeopiaDb: WriteopiaDbBackend) {
 
                 val user = writeopiaDb.getUserByEmail(request.email)
 
-                if (user != null) {
+                if (user != null && !allowlist.allows(user.email)) {
+                    call.respond(
+                        HttpStatusCode.Forbidden,
+                        EmailConfirmResponse(success = false, message = AccountAllowlist.NOT_ALLOWED_MESSAGE)
+                    )
+                } else if (user != null) {
                     val tokenPair = with(RefreshTokenService) {
                         writeopiaDb.generateAndStoreTokens(user.id)
                     }

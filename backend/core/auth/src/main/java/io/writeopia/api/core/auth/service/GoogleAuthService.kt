@@ -20,6 +20,7 @@ import io.writeopia.api.core.auth.repository.recordLegalAcceptance
 import io.writeopia.api.core.auth.routing.validateUsername
 import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.service.RefreshTokenService.generateAndStoreTokens
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.isUniqueViolation
 import io.writeopia.connection.logger
 import io.writeopia.sdk.models.id.GenerateId
@@ -61,6 +62,7 @@ object GoogleAuthService {
             userId: String
         ) -> Unit,
         onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit,
+        allowlist: AccountAllowlist = AccountAllowlist.OPEN,
     ): GoogleLoginResult {
         val idToken: String
         val identity = try {
@@ -74,6 +76,12 @@ object GoogleAuthService {
 
         if (!identity.emailVerified) {
             return GoogleLoginResult.InvalidToken("Google account email is not verified")
+        }
+
+        // Before anything is looked up, linked or created.
+        if (!allowlist.allows(identity.email)) {
+            logger.info("Google login refused, email not on the allowlist")
+            return GoogleLoginResult.NotAllowed
         }
 
         // Another request may make the same account, identity or username meanwhile (two first

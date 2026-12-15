@@ -12,6 +12,7 @@ import io.writeopia.api.core.auth.models.toApi
 import io.writeopia.api.core.auth.service.GoogleAuthService
 import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
@@ -42,7 +43,8 @@ fun Routing.googleAuthRoute(
         workspaceName: String,
         userId: String
     ) -> Unit,
-    onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> }
+    onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> },
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
 ) {
     val secureCookies = !debugMode
 
@@ -62,7 +64,8 @@ fun Routing.googleAuthRoute(
                 verifier,
                 exchanger,
                 provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned
+                onWorkspaceProvisioned,
+                allowlist,
             )
         } catch (e: Exception) {
             logger.error("Google login error: ${e.message}", e)
@@ -124,6 +127,9 @@ fun Routing.googleAuthRoute(
 
             is GoogleLoginResult.BadRequest ->
                 call.respond(HttpStatusCode.BadRequest, result.reason)
+
+            GoogleLoginResult.NotAllowed ->
+                call.respond(HttpStatusCode.Forbidden, AccountAllowlist.NOT_ALLOWED_MESSAGE)
         }
     }
 

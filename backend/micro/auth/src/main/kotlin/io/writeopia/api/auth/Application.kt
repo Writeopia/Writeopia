@@ -8,6 +8,7 @@ import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleHttpCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleJwksTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.GoogleOAuthEnv
 import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.server.configureSerialization
@@ -32,9 +33,11 @@ fun Application.module(
     stagingMode: Boolean = System.getenv("WRITEOPIA_STAGING_MODE")?.toBoolean() ?: false,
     adminKey: String? = System.getenv("ADMIN_KEY"),
     googleTokenVerifier: GoogleTokenVerifier = GoogleJwksTokenVerifier(GoogleOAuthEnv.allowedClientIds()),
-    googleCodeExchanger: GoogleCodeExchanger = GoogleHttpCodeExchanger(GoogleOAuthEnv.clientSecrets())
+    googleCodeExchanger: GoogleCodeExchanger = GoogleHttpCodeExchanger(GoogleOAuthEnv.clientSecrets()),
+    allowlist: AccountAllowlist = AccountAllowlist.fromEnv(stagingMode),
 ) {
     logger.info("Auth microservice starting - debug: $debugMode, staging: $stagingMode")
+    logger.info("Sign-up and sign-in: $allowlist")
     logger.info(
         "Google sign-in: ${GoogleOAuthEnv.allowedClientIds().size} allowed client id(s), " +
             "${GoogleOAuthEnv.clientSecrets().size} client secret(s) configured"
@@ -46,7 +49,8 @@ fun Application.module(
         debugMode = debugMode,
         adminKey = adminKey,
         googleTokenVerifier = googleTokenVerifier,
-        googleCodeExchanger = googleCodeExchanger
+        googleCodeExchanger = googleCodeExchanger,
+        allowlist = allowlist,
     )
     configureSerialization()
 }
