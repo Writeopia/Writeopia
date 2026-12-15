@@ -105,7 +105,7 @@ fun Routing.authRoute(
                 call.respond(HttpStatusCode.Unauthorized, "Invalid credentials")
 
             LoginResult.NotAllowed ->
-                call.respond(HttpStatusCode.Forbidden, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+                call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
         }
     }
 

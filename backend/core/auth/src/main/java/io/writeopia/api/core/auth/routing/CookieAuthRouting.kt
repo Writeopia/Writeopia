@@ -107,7 +107,7 @@ fun Routing.cookieAuthRoute(
                     call.respond(HttpStatusCode.Unauthorized, "Invalid credentials")
 
                 LoginResult.NotAllowed ->
-                    call.respond(HttpStatusCode.Forbidden, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+                    call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
             }
         } catch (e: Exception) {
             logger.error("Web login internal error: ${e.message}", e)

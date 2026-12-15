@@ -9,8 +9,11 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.models.GoogleIdentity
+import io.writeopia.api.core.auth.repository.deleteEmailVerification
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
+import io.writeopia.api.core.auth.repository.PROVIDER_GOOGLE
 import io.writeopia.api.core.auth.repository.getUserByEmail
+import io.writeopia.api.core.auth.repository.insertExternalIdentity
 import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.AccountAllowlist
@@ -52,8 +55,11 @@ class AccountAllowlistIntegrationTest {
 
     @BeforeTest
     fun setUp() {
-        db.deleteUserByEmail(allowedEmail)
-        db.deleteUserByEmail(strangerEmail)
+        for (email in listOf(allowedEmail, strangerEmail)) {
+            db.deleteUserByEmail(email)
+            // The sign-up helper seeds a code, which a refused sign-up leaves behind.
+            db.deleteEmailVerification(email)
+        }
     }
 
     @AfterTest
@@ -137,8 +143,9 @@ class AccountAllowlistIntegrationTest {
             installApp()
             val client = defaultClient()
 
-            assertEquals(HttpStatusCode.Forbidden, client.login(strangerEmail).status)
-            assertEquals(HttpStatusCode.Forbidden, client.login(strangerEmail, "/api/auth/login/web").status)
+            // 401, not 403: the apps read a 403 on login as account deletion.
+            assertEquals(HttpStatusCode.Unauthorized, client.login(strangerEmail).status)
+            assertEquals(HttpStatusCode.Unauthorized, client.login(strangerEmail, "/api/auth/login/web").status)
 
             val refresh = client.post("/api/auth/refresh") {
                 contentType(ContentType.Application.Json)
@@ -157,8 +164,30 @@ class AccountAllowlistIntegrationTest {
             setBody(GoogleLoginRequest(idToken = "id-token", username = "stranger", acceptedLegalVersion = LegalDocuments.VERSION))
         }
 
-        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals(HttpStatusCode.Unauthorized, response.status)
         assertNull(db.getUserByEmail(strangerEmail))
+    }
+
+    @Test
+    fun `Google sign-in goes by the stored email of the linked account, not by Google's`() {
+        testApplication {
+            installApp(allowlist = AccountAllowlist.OPEN)
+            assertEquals(HttpStatusCode.Created, defaultClient().register(strangerEmail).status)
+        }
+        // A Google identity whose email is allowed, linked to the account whose email is not.
+        val stranger = assertNotNull(db.getUserByEmail(strangerEmail))
+        db.insertExternalIdentity(PROVIDER_GOOGLE, "sub-$allowedEmail", stranger.id)
+
+        testApplication {
+            installApp(googleEmail = allowedEmail)
+
+            val response = defaultClient().post("/api/auth/login/google") {
+                contentType(ContentType.Application.Json)
+                setBody(GoogleLoginRequest(idToken = "id-token"))
+            }
+
+            assertEquals(HttpStatusCode.Unauthorized, response.status)
+        }
     }
 
     @Test

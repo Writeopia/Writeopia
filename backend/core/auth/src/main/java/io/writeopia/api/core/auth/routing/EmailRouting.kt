@@ -126,6 +126,17 @@ fun Routing.emailRoute(
             val isValid = writeopiaDb.isCodeValid(request.email, request.code)
 
             if (isValid) {
+                // Before the account is activated or its code cleared.
+                val pending = writeopiaDb.getUserByEmail(request.email)
+                if (pending != null && !allowlist.allows(pending.email)) {
+                    logger.info("Email confirmation refused, email not on the allowlist: ${request.email}")
+                    call.respond(
+                        HttpStatusCode.Forbidden,
+                        EmailConfirmResponse(success = false, message = AccountAllowlist.NOT_ALLOWED_MESSAGE)
+                    )
+                    return@post
+                }
+
                 val confirmed = writeopiaDb.confirmEmailIfNotPendingDeletion(request.email)
 
                 if (!confirmed) {
@@ -139,12 +150,7 @@ fun Routing.emailRoute(
 
                 val user = writeopiaDb.getUserByEmail(request.email)
 
-                if (user != null && !allowlist.allows(user.email)) {
-                    call.respond(
-                        HttpStatusCode.Forbidden,
-                        EmailConfirmResponse(success = false, message = AccountAllowlist.NOT_ALLOWED_MESSAGE)
-                    )
-                } else if (user != null) {
+                if (user != null) {
                     val tokenPair = with(RefreshTokenService) {
                         writeopiaDb.generateAndStoreTokens(user.id)
                     }

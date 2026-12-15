@@ -128,8 +128,9 @@ fun Routing.googleAuthRoute(
             is GoogleLoginResult.BadRequest ->
                 call.respond(HttpStatusCode.BadRequest, result.reason)
 
+            // 401, not 403: the apps read a 403 here as account deletion.
             GoogleLoginResult.NotAllowed ->
-                call.respond(HttpStatusCode.Forbidden, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+                call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
         }
     }
 
