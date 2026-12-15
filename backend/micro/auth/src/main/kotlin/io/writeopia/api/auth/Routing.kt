@@ -15,6 +15,7 @@ import io.writeopia.api.core.auth.routing.jwksRouting
 import io.writeopia.api.core.auth.routing.passwordResetRoute
 import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.workspaces.routing.workspaceRoute
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.TutorialsService
@@ -26,7 +27,8 @@ fun Application.configureRouting(
     debugMode: Boolean = false,
     adminKey: String?,
     googleTokenVerifier: GoogleTokenVerifier,
-    googleCodeExchanger: GoogleCodeExchanger
+    googleCodeExchanger: GoogleCodeExchanger,
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
 ) {
     routing {
         // Health check endpoint for Cloud Run
@@ -78,11 +80,12 @@ fun Application.configureRouting(
                 writeopiaDb,
                 debugMode,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
             )
 
             // Web-specific auth routes using HttpOnly cookies
-            cookieAuthRoute(writeopiaDb, debugMode)
+            cookieAuthRoute(writeopiaDb, debugMode, allowlist)
 
             // Sign in with Google (token-in-body and cookie variants)
             googleAuthRoute(
@@ -91,7 +94,8 @@ fun Application.configureRouting(
                 verifier = googleTokenVerifier,
                 exchanger = googleCodeExchanger,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
             )
 
             // Workspace routes: workspace CRUD operations
@@ -105,7 +109,7 @@ fun Application.configureRouting(
                 logger.info("Admin key is null. Admin routes are disabled.")
             }
 
-            emailRoute(writeopiaDb)
+            emailRoute(writeopiaDb, allowlist)
 
             passwordResetRoute(writeopiaDb)
 

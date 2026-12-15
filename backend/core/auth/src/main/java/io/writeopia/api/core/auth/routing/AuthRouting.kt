@@ -24,6 +24,7 @@ import io.writeopia.api.core.auth.service.AccountDeletionService
 import io.writeopia.api.core.auth.service.AuthService
 import io.writeopia.api.core.auth.service.EmailVerificationService
 import io.writeopia.api.core.auth.service.RefreshTokenService
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.auth.utils.isUniqueViolation
@@ -68,12 +69,13 @@ fun Routing.authRoute(
         workspaceName: String,
         userId: String
     ) -> Unit,
-    onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> }
+    onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> },
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
 ) {
     post("/api/auth/login") {
         val credentials = call.receive<LoginRequest>()
 
-        when (val result = AuthService.authenticate(writeopiaDb, credentials, debugMode)) {
+        when (val result = AuthService.authenticate(writeopiaDb, credentials, debugMode, allowlist)) {
             is LoginResult.Success -> call.respond(
                 HttpStatusCode.OK,
                 AuthResponse(
@@ -101,6 +103,9 @@ fun Routing.authRoute(
 
             LoginResult.InvalidCredentials ->
                 call.respond(HttpStatusCode.Unauthorized, "Invalid credentials")
+
+            LoginResult.NotAllowed ->
+                call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
         }
     }
 
@@ -108,7 +113,7 @@ fun Routing.authRoute(
         try {
             val request = call.receive<RefreshTokenRequest>()
             val tokenPair = with(RefreshTokenService) {
-                writeopiaDb.validateAndRotate(request.refreshToken)
+                writeopiaDb.validateAndRotate(request.refreshToken, allowlist)
             }
 
             if (tokenPair != null) {
@@ -172,6 +177,12 @@ fun Routing.authRoute(
                 email = rawRequest.email.trim().lowercase()
             )
             request.validate()
+
+            if (!allowlist.allows(request.email)) {
+                logger.info("register request - email not on the allowlist")
+                call.respond(HttpStatusCode.Forbidden, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+                return@post
+            }
 
             // The email must be verified before an account exists for it - see
             // EmailVerificationService. Older clients that don't send a code are rejected.

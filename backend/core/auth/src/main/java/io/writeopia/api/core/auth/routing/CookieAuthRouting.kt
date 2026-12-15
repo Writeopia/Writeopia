@@ -13,6 +13,7 @@ import io.writeopia.api.core.auth.models.LoginResult
 import io.writeopia.api.core.auth.models.toApi
 import io.writeopia.api.core.auth.service.AuthService
 import io.writeopia.api.core.auth.service.RefreshTokenService
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
@@ -46,7 +47,11 @@ private const val COOKIE_SESSION_META = "writeopia_session"
  * - SameSite=Strict: CSRF protection
  * - Path=/api: Cookies only sent to API endpoints
  */
-fun Routing.cookieAuthRoute(writeopiaDb: WriteopiaDbBackend, debugMode: Boolean = false) {
+fun Routing.cookieAuthRoute(
+    writeopiaDb: WriteopiaDbBackend,
+    debugMode: Boolean = false,
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
+) {
 
     val secureCookies = !debugMode // Use secure cookies in production only
 
@@ -54,7 +59,7 @@ fun Routing.cookieAuthRoute(writeopiaDb: WriteopiaDbBackend, debugMode: Boolean 
         try {
             val credentials = call.receive<LoginRequest>()
 
-            when (val result = AuthService.authenticate(writeopiaDb, credentials, debugMode)) {
+            when (val result = AuthService.authenticate(writeopiaDb, credentials, debugMode, allowlist)) {
                 is LoginResult.Success -> {
                     val user = result.user
                     val tokenPair = result.tokenPair
@@ -100,6 +105,9 @@ fun Routing.cookieAuthRoute(writeopiaDb: WriteopiaDbBackend, debugMode: Boolean 
 
                 LoginResult.InvalidCredentials ->
                     call.respond(HttpStatusCode.Unauthorized, "Invalid credentials")
+
+                LoginResult.NotAllowed ->
+                    call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
             }
         } catch (e: Exception) {
             logger.error("Web login internal error: ${e.message}", e)
@@ -118,7 +126,7 @@ fun Routing.cookieAuthRoute(writeopiaDb: WriteopiaDbBackend, debugMode: Boolean 
             }
 
             val tokenPair = with(RefreshTokenService) {
-                writeopiaDb.validateAndRotate(refreshToken)
+                writeopiaDb.validateAndRotate(refreshToken, allowlist)
             }
 
             if (tokenPair != null) {

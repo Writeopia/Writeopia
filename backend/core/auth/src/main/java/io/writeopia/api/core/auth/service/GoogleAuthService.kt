@@ -20,6 +20,7 @@ import io.writeopia.api.core.auth.repository.recordLegalAcceptance
 import io.writeopia.api.core.auth.routing.validateUsername
 import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.service.RefreshTokenService.generateAndStoreTokens
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.isUniqueViolation
 import io.writeopia.connection.logger
 import io.writeopia.sdk.models.id.GenerateId
@@ -61,6 +62,7 @@ object GoogleAuthService {
             userId: String
         ) -> Unit,
         onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit,
+        allowlist: AccountAllowlist = AccountAllowlist.OPEN,
     ): GoogleLoginResult {
         val idToken: String
         val identity = try {
@@ -76,15 +78,21 @@ object GoogleAuthService {
             return GoogleLoginResult.InvalidToken("Google account email is not verified")
         }
 
+        // Before anything is looked up, linked or created.
+        if (!allowlist.allows(identity.email)) {
+            logger.info("Google login refused, email not on the allowlist")
+            return GoogleLoginResult.NotAllowed
+        }
+
         // Another request may make the same account, identity or username meanwhile (two first
         // sign-ins racing). Once more, the login finds what the other one made, or says why not
         // (the username is taken). The ID token is reused: a code can only be exchanged once.
         return try {
-            loginVerified(writeopiaDb, request, idToken, identity, provisionWorkspaceForNewUser, onWorkspaceProvisioned)
+            loginVerified(writeopiaDb, request, idToken, identity, provisionWorkspaceForNewUser, onWorkspaceProvisioned, allowlist)
         } catch (e: Exception) {
             if (!e.isUniqueViolation()) throw e
             logger.info("Google login conflict, trying again: ${e.message}")
-            loginVerified(writeopiaDb, request, idToken, identity, provisionWorkspaceForNewUser, onWorkspaceProvisioned)
+            loginVerified(writeopiaDb, request, idToken, identity, provisionWorkspaceForNewUser, onWorkspaceProvisioned, allowlist)
         }
     }
 
@@ -100,6 +108,7 @@ object GoogleAuthService {
             userId: String
         ) -> Unit,
         onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit,
+        allowlist: AccountAllowlist,
     ): GoogleLoginResult {
         val email = identity.email.trim().lowercase()
         val name = identity.name?.trim()?.takeIf { it.isNotBlank() } ?: email.substringBefore('@')
@@ -140,6 +149,13 @@ object GoogleAuthService {
                     )
                 }
             }
+        }
+
+        // The account found by the Google link may have another email than Google's claim:
+        // the stored one decides, as it does on refresh.
+        if (!allowlist.allows(user.email)) {
+            logger.info("Google login refused, account ${user.id} not on the allowlist")
+            return GoogleLoginResult.NotAllowed
         }
 
         val tokenPair = writeopiaDb.generateAndStoreTokens(user.id)

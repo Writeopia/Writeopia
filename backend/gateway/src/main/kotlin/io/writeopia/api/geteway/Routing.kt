@@ -25,6 +25,7 @@ import io.writeopia.api.embeddings.Embeddings
 import io.writeopia.api.embeddings.EmbeddingsSetup
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.databse.HikariCp
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.connection.logger
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.runBlocking
@@ -37,7 +38,8 @@ fun Application.configureRouting(
     embedder: Embedder? = null,
     embeddingStore: EmbeddingStore? = null,
     googleTokenVerifier: GoogleTokenVerifier,
-    googleCodeExchanger: GoogleCodeExchanger
+    googleCodeExchanger: GoogleCodeExchanger,
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
 ) {
     val useCloudAi = System.getenv("WRITEOPIA_USE_CLOUD_AI")?.toBoolean() == true
     val genAiService = if (useCloudAi) GenAiService() else null
@@ -81,11 +83,12 @@ fun Application.configureRouting(
                 writeopiaDb,
                 debugMode,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
             )
 
             // Web-specific auth routes using HttpOnly cookies
-            cookieAuthRoute(writeopiaDb, debugMode)
+            cookieAuthRoute(writeopiaDb, debugMode, allowlist)
 
             // Sign in with Google (token-in-body and cookie variants)
             googleAuthRoute(
@@ -94,7 +97,8 @@ fun Application.configureRouting(
                 verifier = googleTokenVerifier,
                 exchanger = googleCodeExchanger,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
             )
 
             workspaceRoute(
@@ -110,7 +114,7 @@ fun Application.configureRouting(
                 }
             )
 
-            emailRoute(writeopiaDb)
+            emailRoute(writeopiaDb, allowlist)
 
             passwordResetRoute(writeopiaDb)
 
