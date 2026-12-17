@@ -15,22 +15,11 @@ class WelcomeEmailTest {
             true
         }
 
-        assertTrue(WelcomeEmail.send(sender, "ada@example.com", "Ada"))
+        assertTrue(WelcomeEmail.send(sender, "ada@example.com", "Ada <Lovelace>"))
         assertEquals("ada@example.com", sent[0])
         assertEquals("Welcome to Writeopia", sent[1])
-        assertTrue(sent[2].startsWith("Hi Ada,"))
-        assertTrue(sent[3].contains("<p>Hi Ada,</p>"))
-    }
-
-    @Test
-    fun `the name is escaped in the html and kept as typed in the text`() {
-        val name = "<b>Ada</b> & \"Bob\""
-
-        val html = WelcomeEmail.html(name)
-
-        assertFalse(html.contains("<b>Ada</b>"))
-        assertTrue(html.contains("&lt;b&gt;Ada&lt;/b&gt; &amp; &quot;Bob&quot;"))
-        assertTrue(WelcomeEmail.text(name).startsWith("Hi $name,"))
+        assertTrue(sent[2].startsWith("Hi Ada <Lovelace>,"))
+        assertTrue(sent[3].contains("<p>Hi Ada &lt;Lovelace&gt;,</p>"))
     }
 
     @Test

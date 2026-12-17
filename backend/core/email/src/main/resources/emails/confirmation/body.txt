@@ -1,0 +1,12 @@
+Hi {{name}},
+
+Welcome to Writeopia! Please confirm your email address by entering the following code:
+
+{{code}}
+
+This code will expire in 15 minutes.
+
+If you didn't create an account with Writeopia, you can safely ignore this email.
+
+Best regards,
+The Writeopia Team
