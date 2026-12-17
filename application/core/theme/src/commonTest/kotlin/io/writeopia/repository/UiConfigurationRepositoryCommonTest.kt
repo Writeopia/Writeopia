@@ -30,7 +30,7 @@ object UiConfigurationRepositoryCommonTest {
 
         repository.run {
             insertUiConfiguration(UiConfiguration(userId, ColorThemeOption.SYSTEM, AccentColor.PURPLE, width))
-            assertEquals(getUiConfigurationEntity(userId)?.sideMenuWidth, width)
+            assertEquals(getUiConfigurationEntity(userId)?.sideMenuWidthDp, width)
         }
     }
 
