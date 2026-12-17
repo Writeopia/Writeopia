@@ -143,6 +143,7 @@
   <string name="repeat_password">Herhaal wachtwoord</string>
   <string name="company">Bedrijf</string>
   <string name="change_workspace">Werkruimte wijzigen</string>
+  <string name="danger_zone">Gevarenzone</string>
   <string name="delete_account">Account verwijderen</string>
   <string name="delete_account_failed">Je account kon niet worden verwijderd. Probeer het opnieuw.</string>
   <string name="are_you_sure">Weet je het zeker?</string>

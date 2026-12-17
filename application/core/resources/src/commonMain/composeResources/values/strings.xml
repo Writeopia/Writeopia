@@ -143,6 +143,7 @@
   <string name="repeat_password">Repeat password</string>
   <string name="company">Company</string>
   <string name="change_workspace">Change workspace</string>
+  <string name="danger_zone">Danger zone</string>
   <string name="delete_account">Delete Account</string>
   <string name="delete_account_failed">Could not delete your account. Please try again.</string>
   <string name="are_you_sure">Are you sure?</string>

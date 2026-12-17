@@ -143,6 +143,7 @@
   <string name="repeat_password">비밀번호 확인</string>
   <string name="company">회사</string>
   <string name="change_workspace">워크스페이스 변경</string>
+  <string name="danger_zone">위험 구역</string>
   <string name="delete_account">계정 삭제</string>
   <string name="delete_account_failed">계정을 삭제하지 못했습니다. 다시 시도해 주세요.</string>
   <string name="are_you_sure">정말 진행하시겠습니까?</string>

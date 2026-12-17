@@ -143,6 +143,7 @@
   <string name="repeat_password">Passwort wiederholen</string>
   <string name="company">Unternehmen</string>
   <string name="change_workspace">Arbeitsbereich wechseln</string>
+  <string name="danger_zone">Gefahrenbereich</string>
   <string name="delete_account">Konto löschen</string>
   <string name="delete_account_failed">Dein Konto konnte nicht gelöscht werden. Bitte versuche es erneut.</string>
   <string name="are_you_sure">Bist du sicher?</string>

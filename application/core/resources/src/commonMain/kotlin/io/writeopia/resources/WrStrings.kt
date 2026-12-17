@@ -235,6 +235,7 @@ import writeopia.application.core.resources.generated.resources.create_your_acco
 import writeopia.application.core.resources.generated.resources.dark_theme
 import writeopia.application.core.resources.generated.resources.decoration
 import writeopia.application.core.resources.generated.resources.delete
+import writeopia.application.core.resources.generated.resources.danger_zone
 import writeopia.application.core.resources.generated.resources.delete_account
 import writeopia.application.core.resources.generated.resources.delete_account_failed
 import writeopia.application.core.resources.generated.resources.dismiss
@@ -953,6 +954,9 @@ object WrStrings {
 
     @Composable
     fun signingOut() = stringResource(Res.string.signing_out)
+
+    @Composable
+    fun dangerZone() = stringResource(Res.string.danger_zone)
 
     @Composable
     fun deleteAccount() = stringResource(Res.string.delete_account)

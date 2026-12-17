@@ -143,6 +143,7 @@
   <string name="repeat_password">Повторите пароль</string>
   <string name="company">Компания</string>
   <string name="change_workspace">Сменить рабочее пространство</string>
+  <string name="danger_zone">Опасная зона</string>
   <string name="delete_account">Удалить учётную запись</string>
   <string name="delete_account_failed">Не удалось удалить учётную запись. Попробуйте ещё раз.</string>
   <string name="are_you_sure">Вы уверены?</string>

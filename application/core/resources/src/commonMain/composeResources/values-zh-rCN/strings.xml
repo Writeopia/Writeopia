@@ -143,6 +143,7 @@
   <string name="repeat_password">再次输入密码</string>
   <string name="company">公司</string>
   <string name="change_workspace">切换工作区</string>
+  <string name="danger_zone">危险区域</string>
   <string name="delete_account">删除账户</string>
   <string name="delete_account_failed">无法删除账户，请重试。</string>
   <string name="are_you_sure">确定吗？</string>
