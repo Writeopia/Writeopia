@@ -119,7 +119,7 @@ fun Navigation(
                 SideGlobalMenu(
                     modifier = Modifier.fillMaxHeight(),
                     foldersState = globalShellViewModel.sideMenuItems,
-                    width = density.run { sideMenuWidth.toDp() },
+                    width = sideMenuWidth.dp,
                     homeClick = { navController.navigateToNotes(NotesNavigation.Root) },
                     favoritesClick = { navController.navigateToNotes(NotesNavigation.Favorites) },
                     graphClick = if (documentsGraphInjection != null) {
@@ -152,7 +152,7 @@ fun Navigation(
                         .draggable(
                             orientation = Orientation.Horizontal,
                             state = rememberDraggableState { delta ->
-                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta)
+                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta / density.density)
                             },
                             onDragStopped = { globalShellViewModel.saveMenuWidth() }
                         )

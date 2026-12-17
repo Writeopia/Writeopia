@@ -2,7 +2,6 @@
 
 package io.writeopia.global.shell.viewmodel
 
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
@@ -267,7 +266,7 @@ class GlobalShellKmpViewModel(
             uiConfiguration,
             sideMenuWidthState.asStateFlow()
         ) { configuration, width ->
-            width ?: configuration.sideMenuWidth
+            width ?: configuration.sideMenuWidthDp ?: sideMenuDefaultWidth()
         }.stateIn(viewModelScope, SharingStarted.Lazily, sideMenuDefaultWidth())
     }
 
@@ -453,7 +452,7 @@ class GlobalShellKmpViewModel(
     override fun toggleSideMenu() {
         val width = showSideMenuState.value
 
-        sideMenuWidthState.value = if (width.dp < 5.dp) sideMenuDefaultWidth() else 0F
+        sideMenuWidthState.value = if (width < 5F) sideMenuDefaultWidth() else 0F
         saveMenuWidth()
     }
 
@@ -466,9 +465,9 @@ class GlobalShellKmpViewModel(
                     ?: UiConfiguration(
                         userId = getUserId(),
                         colorThemeOption = ColorThemeOption.SYSTEM,
-                        sideMenuWidth = width
+                        sideMenuWidthDp = width
                     )
-            uiConfigurationRepo.insertUiConfiguration(uiConfiguration.copy(sideMenuWidth = width))
+            uiConfigurationRepo.insertUiConfiguration(uiConfiguration.copy(sideMenuWidthDp = width))
         }
     }
 

@@ -1,0 +1,4 @@
+-- The side menu width moves to dp. side_menu_width held pixels, so the menu was twice as wide on
+-- screens of density 1 (Linux, Windows at 100%) as on a Retina Mac. Pixels can't be turned into
+-- dp without the density they were saved at, so every width starts again from the default.
+ALTER TABLE uiConfigurationEntity ADD COLUMN side_menu_width_dp REAL;

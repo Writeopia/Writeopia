@@ -11,7 +11,8 @@ fun UiConfiguration.toEntity() = UiConfigurationEntity(
     user_id = userId,
     color_theme_option = colorThemeOption.theme,
     accent_color = accentColor.id,
-    side_menu_width = sideMenuWidth.toLong(),
+    side_menu_width = null,
+    side_menu_width_dp = sideMenuWidthDp?.toDouble(),
     font_family = font.label,
     ai_provider = aiProvider?.id
 )
@@ -20,7 +21,7 @@ fun UiConfigurationEntity.toModel() = UiConfiguration(
     userId = user_id,
     colorThemeOption = ColorThemeOption.fromText(color_theme_option) ?: ColorThemeOption.SYSTEM,
     accentColor = AccentColor.fromId(accent_color),
-    sideMenuWidth = side_menu_width?.toFloat() ?: 280F,
+    sideMenuWidthDp = side_menu_width_dp?.toFloat(),
     font = Font.fromLabel(font_family),
     aiProvider = AiProvider.fromId(ai_provider)
 )

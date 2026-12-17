@@ -298,7 +298,7 @@ fun DesktopApp(
                         SideGlobalMenu(
                             modifier = Modifier.fillMaxHeight(),
                             foldersState = globalShellViewModel.sideMenuItems,
-                            width = density.run { sideMenuWidth.toDp() },
+                            width = sideMenuWidth.dp,
                             homeClick = {
                                 val controller = nav()
                                 val navType = controller?.currentBackStackEntry
@@ -554,7 +554,7 @@ fun DesktopApp(
                                         .draggable(
                                             orientation = Orientation.Horizontal,
                                             state = rememberDraggableState { delta ->
-                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta)
+                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta / density.density)
                                             },
                                             onDragStopped = {
                                                 globalShellViewModel.saveMenuWidth()
@@ -574,7 +574,7 @@ fun DesktopApp(
                                         .draggable(
                                             orientation = Orientation.Horizontal,
                                             state = rememberDraggableState { delta ->
-                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta)
+                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta / density.density)
                                             },
                                             onDragStopped = {
                                                 globalShellViewModel.saveMenuWidth()

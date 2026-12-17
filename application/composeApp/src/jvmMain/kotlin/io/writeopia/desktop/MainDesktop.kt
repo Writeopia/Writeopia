@@ -79,8 +79,12 @@ import java.io.File
 private const val APP_DIRECTORY = ".writeopia"
 private const val DB_VERSION = 1
 
-fun main() = application {
-    App()
+fun main() {
+    setLinuxWindowClass()
+
+    application {
+        App()
+    }
 }
 
 @Composable
