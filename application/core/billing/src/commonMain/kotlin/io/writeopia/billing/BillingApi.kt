@@ -58,15 +58,18 @@ class BillingApi(
 
     /**
      * The Stripe Checkout page where the signed-in user subscribes, paying in [currency] (ISO 4217;
-     * null: the default currency of the price), to open in the browser. The backend reuses the
-     * page still open, so asking twice is harmless. The error is a [CheckoutAlreadyPremium] when
-     * the account already has a subscription, and a [CheckoutCurrencyLocked] when the user paid
-     * before in another currency, the only one they can pay in.
+     * null: the default currency of the price), to open in the browser. After it, Stripe sends the
+     * browser to a page that needs no session and sends the person back to the app (the browser
+     * isn't signed in: the app's session stays in the app), which sees the payment itself. The
+     * backend reuses the page still open, so asking twice is harmless. The error is a
+     * [CheckoutAlreadyPremium] when the account already has a subscription, and a
+     * [CheckoutCurrencyLocked] when the user paid before in another currency, the only one they
+     * can pay in.
      */
     suspend fun checkout(currency: String?): ResultData<String> = try {
         val response = client.post("$baseUrl/${EndPoints.billingCheckout()}") {
             contentType(ContentType.Application.Json)
-            setBody(BillingCheckoutRequest(currency = currency))
+            setBody(BillingCheckoutRequest(currency = currency, returnTo = BillingCheckoutRequest.RETURN_TO_APP))
         }
 
         when {

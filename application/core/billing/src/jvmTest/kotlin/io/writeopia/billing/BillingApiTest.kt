@@ -130,14 +130,25 @@ class BillingApiTest {
     }
 
     @Test
-    fun `checkout answers the Stripe page for the currency asked`() = runTest {
+    fun `checkout answers the Stripe page for the currency asked, going back to the app`() = runTest {
         var url: String? = null
-        val api = api(HttpStatusCode.OK, """{"url":"https://checkout.stripe.com/c/pay/cs_1"}""") { url = it }
+        var body: String? = null
+        val engine = MockEngine { request ->
+            url = request.url.toString()
+            body = request.body.toByteArray().decodeToString()
+            respond(
+                """{"url":"https://checkout.stripe.com/c/pay/cs_1"}""",
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val api = BillingApi(HttpClient(engine) { install(ContentNegotiation) { json() } }, "https://api.example.com")
 
         val result = api.checkout("BRL")
 
         assertEquals(ResultData.Complete("https://checkout.stripe.com/c/pay/cs_1"), result)
         assertEquals("https://api.example.com/api/billing/checkout", url)
+        assertEquals("""{"currency":"BRL","returnTo":"app"}""", body)
     }
 
     @Test

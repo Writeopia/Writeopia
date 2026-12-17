@@ -1,5 +1,7 @@
 package io.writeopia.api.core.billing.stripe
 
+import io.writeopia.api.core.billing.CheckoutReturn
+
 /**
  * The few Stripe API calls billing makes. [StripeApiGateway] makes them over the network; the
  * tests use a fake, so no test talks to Stripe.
@@ -16,9 +18,14 @@ interface StripeGateway {
 
     /**
      * A Checkout page where [customerId] subscribes to the price, paying in [currency] (ISO 4217,
-     * one of the currencies of [retrievePrice]).
+     * one of the currencies of [retrievePrice]), sending the browser back to [returnTo].
      */
-    fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession
+    fun createCheckoutSession(
+        customerId: String,
+        userId: String,
+        currency: String,
+        returnTo: CheckoutReturn = CheckoutReturn.WEB,
+    ): StripeCheckoutSession
 
     /** A Checkout page made before, as Stripe has it now. */
     fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession
@@ -72,6 +79,7 @@ data class StripeCheckoutSession(
     val status: String?,
     val currency: String?,
     val version: String? = CHECKOUT_PAGE_VERSION,
+    val returnTo: CheckoutReturn = CheckoutReturn.WEB,
 )
 
 /**

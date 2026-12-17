@@ -68,14 +68,18 @@ class BillingService(
 
     /**
      * A Checkout page where the user subscribes, paying in [currency] (ISO 4217); null: the default
-     * currency of the price.
+     * currency of the price. The browser goes back to [returnTo] after the page.
      *
      * A user never gets two pages that could both be paid, nor a second subscription: the open page
      * is reused, and a user with a subscription is answered [CheckoutResult.AlreadyPremium] (or the
      * Customer Portal, while their payment is pending). All of it runs with the customer row locked,
      * so two clicks, or a click during the account deletion, take turns.
      */
-    fun checkout(userId: String, currency: String? = null): CheckoutResult {
+    fun checkout(
+        userId: String,
+        currency: String? = null,
+        returnTo: CheckoutReturn = CheckoutReturn.WEB,
+    ): CheckoutResult {
         val user = db.userEntityQueries.selectUserById(userId).executeAsOneOrNull()
             ?: return CheckoutResult.UnknownUser
         // Being deleted: billing may already have cancelled; a new subscription would outlive them.
@@ -99,12 +103,12 @@ class BillingService(
                 return@transactionWithResult CheckoutResult.UnknownUser
             }
 
-            if (customer == null) CheckoutResult.UnknownUser else checkoutLocked(customer, chosen)
+            if (customer == null) CheckoutResult.UnknownUser else checkoutLocked(customer, chosen, returnTo)
         }
     }
 
     /** [checkout], with [customer] locked. */
-    private fun checkoutLocked(customer: Billing_customer, currency: String): CheckoutResult {
+    private fun checkoutLocked(customer: Billing_customer, currency: String, returnTo: CheckoutReturn): CheckoutResult {
         val customerId = customer.stripe_customer_id
         val subscriptions = stripe.listSubscriptions(customerId)
 
@@ -122,13 +126,16 @@ class BillingService(
         val previous = customer.checkout_session_id?.let { stripe.retrieveCheckoutSession(it) }
         if (previous?.status == "open") {
             val url = previous.url
-            val current = previous.currency == currency && previous.version == CHECKOUT_PAGE_VERSION
+            val current = previous.currency == currency &&
+                previous.version == CHECKOUT_PAGE_VERSION &&
+                previous.returnTo == returnTo
             if (current && url != null) return CheckoutResult.Redirect(url)
-            // Another currency, or a page made with older settings: it must not stay payable.
+            // Another currency, another place to go back to (the web, an app), or a page made with
+            // older settings: it must not stay payable.
             stripe.expireCheckoutSession(previous.id)
         }
 
-        val session = stripe.createCheckoutSession(customerId, customer.user_id, currency)
+        val session = stripe.createCheckoutSession(customerId, customer.user_id, currency, returnTo)
         db.billingCustomerQueries.updateCheckoutSession(session.id, clock(), customer.user_id)
         return CheckoutResult.Redirect(checkNotNull(session.url) { "Stripe made a Checkout page without url" })
     }

@@ -344,4 +344,24 @@ class BillingRoutingTest {
     private fun io.ktor.client.request.HttpRequestBuilder.signedIn(userId: String, key: String = tokenKey) {
         header("X-Forwarded-Authorization", "Bearer " + JWT.create().withClaim("userId", userId).sign(Algorithm.HMAC256(key)))
     }
+
+    @Test
+    fun `checkout from an app asks Stripe for the app return page`() = testApplication {
+        billingModule()
+        val web = db.insertTestUser()
+        val app = db.insertTestUser()
+
+        client.post("/api/billing/checkout") { signedIn(web) }
+        val fromApp = client.post("/api/billing/checkout") {
+            signedIn(app)
+            contentType(ContentType.Application.Json)
+            setBody("""{"currency":"USD","returnTo":"app"}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, fromApp.status)
+        assertEquals(
+            listOf(CheckoutReturn.WEB, CheckoutReturn.APP),
+            stripe.sessions.values.map { it.returnTo },
+        )
+    }
 }

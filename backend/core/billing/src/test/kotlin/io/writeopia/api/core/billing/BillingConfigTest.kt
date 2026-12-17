@@ -54,4 +54,25 @@ class BillingConfigTest {
         assertFalse(text.contains("sk_test_123"))
         assertFalse(text.contains("whsec_123"))
     }
+
+    @Test
+    fun `a page opened from an app goes back to a page that needs no session`() {
+        val config = BillingConfig.fromEnv(complete::get)
+
+        assertEquals("https://app.writeopia.io/back-to-app?checkout=success", config.successUrl(CheckoutReturn.APP))
+        assertEquals("https://app.writeopia.io/back-to-app?checkout=cancel", config.cancelUrl(CheckoutReturn.APP))
+        assertEquals(config.successUrl, config.successUrl(CheckoutReturn.WEB))
+
+        val staging = BillingConfig.fromEnv((complete + ("BILLING_APP_RETURN_URL" to "https://staging.writeopia.io/back-to-app/"))::get)
+        assertEquals("https://staging.writeopia.io/back-to-app?checkout=success", staging.successUrl(CheckoutReturn.APP))
+    }
+
+    @Test
+    fun `only the app value asks for the app return, anything else is the web`() {
+        assertEquals(CheckoutReturn.APP, CheckoutReturn.fromRequest("app"))
+        assertEquals(CheckoutReturn.APP, CheckoutReturn.fromRequest(" APP "))
+        assertEquals(CheckoutReturn.WEB, CheckoutReturn.fromRequest(null))
+        assertEquals(CheckoutReturn.WEB, CheckoutReturn.fromRequest("https://evil.example"))
+        assertEquals(CheckoutReturn.WEB, CheckoutReturn.fromMetadata(null))
+    }
 }

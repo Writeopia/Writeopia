@@ -61,7 +61,9 @@ class Billing(
  *   the currency to show first for those languages (`LocaleCurrency`), each price written for
  *   them (`PriceFormat`). Public.
  * - `POST /api/billing/checkout`: the Checkout page where the signed-in user subscribes, in the
- *   currency of the body (`{"currency":"BRL"}`; no body: the default currency).
+ *   currency of the body (`{"currency":"BRL"}`; no body: the default currency), the browser going
+ *   back to the web app's paywall, or with `"returnTo":"app"` to a page sending the person back to
+ *   the app that opened it (`CheckoutReturn`).
  * - `POST /api/billing/portal`: the Customer Portal of the signed-in user.
  * - `GET /api/billing/subscription?languages=pt-BR,en&timeZone=America/Sao_Paulo`: who pays the
  *   signed-in user's subscription (Stripe or Google Play) and whether it renews
@@ -142,7 +144,9 @@ fun Routing.billingRoute(
             return@post
         }
 
-        when (val result = withContext(io) { service.checkout(userId, request?.currency) }) {
+        val returnTo = CheckoutReturn.fromRequest(request?.returnTo)
+
+        when (val result = withContext(io) { service.checkout(userId, request?.currency, returnTo) }) {
             is BillingService.CheckoutResult.Redirect ->
                 call.respond(HttpStatusCode.OK, BillingUrlResponse(result.url))
 
