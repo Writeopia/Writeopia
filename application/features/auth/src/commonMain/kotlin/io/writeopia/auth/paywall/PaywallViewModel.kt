@@ -17,7 +17,10 @@ import io.writeopia.billing.suggestedPrice
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -118,9 +121,14 @@ class PaywallViewModel(
     private var productJob: Job? = null
     private val storeJobs = mutableListOf<Job>()
 
-    private var prices: BillingPricesResponse? = null
+    /** The prices from Stripe; null when they couldn't be read. */
+    private lateinit var prices: Deferred<BillingPricesResponse?>
 
-    /** The currency of the price shown, the one Checkout asks to pay in. */
+    /**
+     * The currency of the price shown, the one Checkout asks to pay in: the one the server
+     * suggests, or the one Checkout imposes (paid before in it). Null while the prices load, or
+     * when they couldn't be read (Checkout then takes the default currency, and no price shows).
+     */
     private var currency: String? = null
     private var checkoutJob: Job? = null
     private var paymentWaitJob: Job? = null
@@ -132,16 +140,15 @@ class PaywallViewModel(
 
     /** The price in the currency of the user's country. Without it, the price line is hidden. */
     private fun loadPrice() {
-        viewModelScope.launch {
-            val prices = (billingApi.prices(languageTags()) as? ResultData.Complete)?.data ?: return@launch
-            val price = prices.suggestedPrice() ?: return@launch
-            this@PaywallViewModel.prices = prices
-            // A currency imposed by Checkout (paid before in it) stays.
-            if (currency == null) currency = price.currency
+        prices = viewModelScope.async {
+            (billingApi.prices(languageTags()) as? ResultData.Complete)?.data
+        }
 
-            _state.update {
-                if (it.sellsInStore || currency != price.currency) it else it.copy(monthlyPrice = price.formatted)
-            }
+        viewModelScope.launch {
+            val prices = prices.await() ?: return@launch
+            // A currency imposed by Checkout meanwhile stays.
+            val currency = currency ?: prices.suggestedPrice()?.currency ?: return@launch
+            showCurrency(currency, prices)
         }
     }
 
@@ -225,19 +232,38 @@ class PaywallViewModel(
 
         checkoutJob = viewModelScope.launch {
             try {
-                var result = billingApi.checkout(currency)
+                // The currency of the price shown: wait for the prices rather than pay in another.
+                val prices = prices.await()
+                val chosen = currency ?: prices?.suggestedPrice()?.currency
+                chosen?.let { showCurrency(it, prices) }
+
+                var result = billingApi.checkout(chosen)
                 val locked = (result as? ResultData.Error)?.exception as? CheckoutCurrencyLocked
                 if (locked != null) {
                     // Paid before in another currency: the only one Stripe takes from this user.
-                    showCurrency(locked.currency)
+                    showCurrency(locked.currency, prices)
                     result = billingApi.checkout(locked.currency)
                 }
 
                 when {
                     result is ResultData.Complete -> {
-                        openUrl(result.data)
-                        _state.update { it.copy(checkoutOpened = true) }
-                        waitForPayment()
+                        val opened = try {
+                            openUrl(result.data)
+                            true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // No browser to open it in.
+                            println("checkout page not opened: ${e.message}")
+                            false
+                        }
+
+                        if (opened) {
+                            _state.update { it.copy(checkoutOpened = true) }
+                            waitForPayment()
+                        } else {
+                            _state.update { it.copy(checkoutFailed = true) }
+                        }
                     }
 
                     // Paid already, maybe from another device: the check lets the user through.
@@ -253,16 +279,17 @@ class PaywallViewModel(
     }
 
     /** Shows the price in [currency] and pays in it from now on. */
-    private fun showCurrency(currency: String) {
+    private fun showCurrency(currency: String, prices: BillingPricesResponse?) {
         this.currency = currency
         val price = prices?.prices?.firstOrNull { it.currency == currency }
-        _state.update { it.copy(monthlyPrice = price?.formatted) }
+        // The store's price replaces Stripe's.
+        _state.update { if (it.sellsInStore) it else it.copy(monthlyPrice = price?.formatted) }
     }
 
     /**
      * Asks the backend every [paymentCheckInterval] whether the user is premium yet, for
-     * [PAYMENT_WAIT_MS] at most (the person can still press "check again" after), and goes on as
-     * soon as Stripe's webhook has made them premium.
+     * [PAYMENT_WAIT_MS] at most, and goes on as soon as Stripe's webhook has made them premium.
+     * After that the paywall no longer says it goes on by itself: the person checks again.
      */
     private fun waitForPayment() {
         if (paymentWaitJob?.isActive == true) return
@@ -276,6 +303,7 @@ class PaywallViewModel(
                     return@launch
                 }
             }
+            _state.update { it.copy(checkoutOpened = false) }
         }
     }
 
@@ -349,6 +377,9 @@ class PaywallViewModel(
 
         checkJob = viewModelScope.launch {
             // The store may have a purchase the backend hasn't heard of yet.
+            // What the person does now replaces an older failure to open the payment page.
+            if (requestedByUser) _state.update { it.copy(checkoutFailed = false) }
+
             if (requestedByUser && store != null) {
                 _state.update { it.copy(purchaseMessage = null) }
                 sendStorePurchases(requestedByUser = true)

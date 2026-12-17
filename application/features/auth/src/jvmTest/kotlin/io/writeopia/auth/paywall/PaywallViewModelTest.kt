@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -563,6 +564,8 @@ class PaywallViewModelTest {
         val checks = 1 + (PaywallViewModel.PAYMENT_WAIT_MS / PaywallViewModel.PAYMENT_CHECK_INTERVAL_MS).toInt()
         coVerify(exactly = checks) { authApi.subscription() }
         assertFalse(viewModel.state.value.premium)
+        // It no longer says it goes on by itself.
+        assertFalse(viewModel.state.value.checkoutOpened)
 
         // Again, then signing out: nothing more is asked.
         viewModel.subscribeWithStripe { }
@@ -581,5 +584,78 @@ class PaywallViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.state.value.canCheckout)
+    }
+
+    @Test
+    fun `a browser that can't open the page says so, and nothing is awaited`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.checkout(any()) } returns ResultData.Complete("https://checkout.stripe.com/cs_1")
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { throw UnsupportedOperationException("no browser") }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.checkoutFailed)
+        assertFalse(viewModel.state.value.checkoutOpened)
+        assertFalse(viewModel.state.value.openingCheckout)
+        coVerify(exactly = 1) { authApi.subscription() }
+    }
+
+    @Test
+    fun `checking again replaces the checkout failure with its own answer`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.checkout(any()) } returns ResultData.Error(Exception("down"))
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { }
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.checkoutFailed)
+
+        viewModel.checkAgain()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.checkoutFailed)
+        assertTrue(viewModel.state.value.stillNotPremium)
+    }
+
+    @Test
+    fun `a checkout before the prices arrive waits for them and pays in the currency shown`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(any()) } coAnswers {
+            delay(10_000)
+            ResultData.Complete(prices("BRL"))
+        }
+        coEvery { billingApi.checkout("BRL") } returns ResultData.Complete("https://checkout.stripe.com/cs_brl")
+        val opened = mutableListOf<String>()
+
+        val viewModel = viewModel(languages = listOf("pt-BR"), sellsWithStripe = true)
+        runCurrent()
+        viewModel.subscribeWithStripe { opened += it }
+        runCurrent()
+        assertTrue(opened.isEmpty())
+
+        advanceTimeBy(10_001)
+
+        assertEquals(listOf("https://checkout.stripe.com/cs_brl"), opened)
+        assertEquals("R$ 24,90", viewModel.state.value.monthlyPrice)
+        coVerify(exactly = 0) { billingApi.checkout(null) }
+    }
+
+    @Test
+    fun `without the prices checkout takes the default currency and shows no price`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(any()) } returns ResultData.Error(Exception("Stripe is down"))
+        coEvery { billingApi.checkout(null) } returns ResultData.Complete("https://checkout.stripe.com/cs_1")
+        val opened = mutableListOf<String>()
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { opened += it }
+        runCurrent()
+
+        assertEquals(listOf("https://checkout.stripe.com/cs_1"), opened)
+        assertEquals(null, viewModel.state.value.monthlyPrice)
     }
 }
