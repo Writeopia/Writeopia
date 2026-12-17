@@ -10,6 +10,7 @@ import io.writeopia.pubsub.AccountDeletionTopics
 import io.writeopia.api.core.auth.repository.getAccountDeletionByUserId
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.insertAccountDeletion
+import io.writeopia.api.core.auth.repository.deleteUserSignedUpEvents
 import io.writeopia.api.core.auth.repository.insertOutboxEvent
 import io.writeopia.api.core.auth.repository.setAccountDeletionBillingCompleted
 import io.writeopia.api.core.auth.repository.setAccountDeletionMediaCompleted
@@ -167,6 +168,8 @@ object AccountDeletionService {
                     // customer and billing_customer) was already torn down by the
                     // documents/media/billing legs before their completion events fired.
                     writeopiaDb.userEntityQueries.deleteUser(deletion.userId)
+                    // The sign-up event's copy of the email and name goes with the account.
+                    writeopiaDb.deleteUserSignedUpEvents(deletion.userId)
                     writeopiaDb.insertOutboxEvent(
                         id = GenerateId.generate(),
                         aggregateType = ACCOUNT_DELETION_AGGREGATE_TYPE,

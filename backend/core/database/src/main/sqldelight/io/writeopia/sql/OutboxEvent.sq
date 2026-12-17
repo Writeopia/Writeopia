@@ -28,3 +28,9 @@ SELECT * FROM outbox_event WHERE aggregate_id = ? ORDER BY created_at;
 
 deleteByAggregateId:
 DELETE FROM outbox_event WHERE aggregate_id = ?;
+
+-- Removes the rows of one topic for one account: the user-signed-up rows carry the person's
+-- email and name, and go with the account when it is deleted (AccountDeletionService.
+-- checkAndFinalize). Debezium's outbox router filters out DELETEs, so nothing is published.
+deleteByAggregateIdAndTopic:
+DELETE FROM outbox_event WHERE aggregate_id = ? AND topic = ?;

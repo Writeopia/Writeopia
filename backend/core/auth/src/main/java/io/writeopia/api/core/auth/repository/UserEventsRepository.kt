@@ -28,3 +28,11 @@ fun WriteopiaDbBackend.insertUserSignedUpEvent(userId: String, email: String, na
         createdAt = Clock.System.now().toEpochMilliseconds(),
     )
 }
+
+/**
+ * Removes the account's [UserEventTopics.SIGNED_UP] rows, which hold its email and name. Call it
+ * in the transaction that deletes the account, so no copy of them outlives it.
+ */
+fun WriteopiaDbBackend.deleteUserSignedUpEvents(userId: String) {
+    outboxEventQueries.deleteByAggregateIdAndTopic(userId, UserEventTopics.SIGNED_UP)
+}

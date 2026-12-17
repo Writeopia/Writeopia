@@ -10,6 +10,8 @@ import io.writeopia.api.core.email.EmailSender
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ApplicationTest {
     private val route = "/api/communication/internal/events/user-signed-up"
@@ -55,5 +57,12 @@ class ApplicationTest {
     @Test
     fun `an unreadable push is acked, since a retry can't fix it`() = app({ _, _, _, _ -> error("must not send") }) {
         assertEquals(HttpStatusCode.OK, client.post(route) { setBody("not json") }.status)
+    }
+
+    @Test
+    fun `only debug runs may start without Mailgun`() {
+        assertTrue(canSend(debugMode = false, mailgunConfigured = true))
+        assertTrue(canSend(debugMode = true, mailgunConfigured = false))
+        assertFalse(canSend(debugMode = false, mailgunConfigured = false))
     }
 }

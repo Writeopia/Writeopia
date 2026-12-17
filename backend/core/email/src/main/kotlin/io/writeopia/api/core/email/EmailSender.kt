@@ -7,5 +7,11 @@ fun interface EmailSender {
     companion object {
         /** Mailgun, configured by MAILGUN_API_KEY, MAILGUN_DOMAIN and MAILGUN_FROM_EMAIL. */
         fun mailgun(): EmailSender = mailgunSender
+
+        /**
+         * Whether [mailgun] really sends. Without MAILGUN_API_KEY and MAILGUN_DOMAIN it only logs
+         * each email and still reports it sent.
+         */
+        fun mailgunConfigured(): Boolean = mailgunSender.isConfigured
     }
 }

@@ -2,8 +2,9 @@ Hi {{name}},
 
 Welcome to Writeopia! Your account is ready.
 
-Your documents are saved on your device and synced to your account, so you can keep
-writing on the desktop, on your phone or on the web, online or offline.
+With a Writeopia subscription, the documents of your online workspaces sync with your
+account, so you can keep writing on the desktop, on your phone or on the web. Documents in
+the offline workspace stay on your device and are never sent anywhere.
 
 A few things to try first:
 - Open the tutorials in your workspace to learn the editor.
