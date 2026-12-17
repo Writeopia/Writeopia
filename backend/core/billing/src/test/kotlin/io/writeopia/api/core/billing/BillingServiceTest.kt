@@ -534,4 +534,20 @@ class BillingServiceTest {
         StripeEvent(nextEventId(), "checkout.session.completed", subscriptionId, customerId, userId)
 
     private fun nextEventId() = "evt_${System.nanoTime()}_${eventCount++}"
+
+    @Test
+    fun `an open page is reused only for the same return, else closed and made again`() {
+        val (userId, _) = userAtCheckout()
+        val web = customerIdRow(userId).checkout_session_id!!
+
+        val app = service.checkout(userId, returnTo = CheckoutReturn.APP)
+        val appAgain = service.checkout(userId, returnTo = CheckoutReturn.APP)
+
+        assertEquals(listOf(web), stripe.expiredSessions)
+        val made = stripe.sessions.keys.last()
+        assertEquals(CheckoutReturn.APP, stripe.sessions.getValue(made).returnTo)
+        assertEquals(BillingService.CheckoutResult.Redirect("https://checkout.stripe.com/c/pay/$made"), app)
+        assertEquals(app, appAgain)
+        assertEquals(made, customerIdRow(userId).checkout_session_id)
+    }
 }

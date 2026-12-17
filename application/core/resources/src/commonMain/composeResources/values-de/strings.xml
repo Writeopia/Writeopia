@@ -440,6 +440,9 @@
   <string name="paywall_purchase_not_confirmed">Wir konnten deinen Kauf bei Google Play nicht bestätigen. Du kannst es später erneut prüfen.</string>
   <string name="paywall_purchase_not_active">Laut Google Play ist dieses Abo nicht mehr aktiv. Abonniere erneut, um weiterzumachen.</string>
   <string name="paywall_purchase_other_account">Das Google-Play-Abo auf diesem Gerät gehört zu einem anderen Writeopia-Konto.</string>
+  <string name="paywall_stripe_terms">Monatliche Abrechnung per Karte über Stripe. Verlängert sich automatisch, bis du es in den Kontoeinstellungen kündigst.</string>
+  <string name="paywall_checkout_opened">Schließe die Zahlung in deinem Browser ab. Writeopia macht von selbst weiter, sobald die Zahlung bestätigt ist.</string>
+  <string name="paywall_checkout_failed">Die Zahlungsseite konnte nicht geöffnet werden. Prüfe deine Verbindung und versuche es erneut.</string>
   <string name="paywall_free_title">Erst einmal ausprobieren?</string>
   <string name="paywall_free_web">Lade die Writeopia-App für Desktop oder Mobilgeräte herunter, um den kostenlosen Offline-Bereich auszuprobieren: ohne Konto, deine Dokumente bleiben auf deinem Gerät.</string>
   <string name="paywall_download_apps">Apps herunterladen</string>

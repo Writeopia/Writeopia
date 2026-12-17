@@ -68,10 +68,15 @@ class FakeStripeGateway : StripeGateway {
     override fun createCustomer(userId: String, email: String): String =
         customers.getOrPut(userId) { "cus_${UUID.randomUUID()}" }.also { onCreateCustomer(userId) }
 
-    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession {
+    override fun createCheckoutSession(
+        customerId: String,
+        userId: String,
+        currency: String,
+        returnTo: CheckoutReturn,
+    ): StripeCheckoutSession {
         checkoutCurrencies[customerId] = currency
         val id = "cs_${sessions.size + 1}_$customerId"
-        return StripeCheckoutSession(id, "https://checkout.stripe.com/c/pay/$id", "open", currency)
+        return StripeCheckoutSession(id, "https://checkout.stripe.com/c/pay/$id", "open", currency, returnTo = returnTo)
             .also { sessions[id] = it }
     }
 

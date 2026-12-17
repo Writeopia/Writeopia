@@ -440,6 +440,9 @@
   <string name="paywall_purchase_not_confirmed">Google Play での購入を確認できませんでした。後でもう一度確認できます。</string>
   <string name="paywall_purchase_not_active">Google Play によると、このサブスクリプションは有効ではなくなりました。続けるには再度登録してください。</string>
   <string name="paywall_purchase_other_account">この端末の Google Play サブスクリプションは別の Writeopia アカウントのものです。</string>
+  <string name="paywall_stripe_terms">Stripe を通じて毎月カードで請求されます。アカウント設定で解約するまで自動的に更新されます。</string>
+  <string name="paywall_checkout_opened">ブラウザでお支払いを完了してください。支払いが確認されると Writeopia は自動的に続行します。</string>
+  <string name="paywall_checkout_failed">支払いページを開けませんでした。接続を確認して、もう一度お試しください。</string>
   <string name="paywall_free_title">まずは試してみますか？</string>
   <string name="paywall_free_web">デスクトップ版またはモバイル版の Writeopia アプリをダウンロードして、無料のオフラインスペースをお試しください。アカウント不要で、ドキュメントはお使いのデバイスに保存されます。</string>
   <string name="paywall_download_apps">アプリをダウンロード</string>
