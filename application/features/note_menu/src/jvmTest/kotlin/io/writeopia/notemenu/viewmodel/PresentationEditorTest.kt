@@ -13,6 +13,8 @@ import io.writeopia.ai.task.AiTaskStatus
 import io.writeopia.ai.task.AiTaskType
 import io.writeopia.core.presentations.api.WebPresentationsApi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -127,6 +129,14 @@ class PresentationEditorTest {
         assertNull(editor.state.value)
     }
 
+    /**
+     * Finished tasks stay in the list until the test ends. The mock HTTP engine answers on a real thread
+     * while the manager's removal delay runs on virtual time, so a removal after a delay could take a
+     * finished task away before the test sees its status.
+     */
+    private fun taskManager(dispatcher: CoroutineDispatcher, scope: CoroutineScope) =
+        AiTaskManager(dispatcher = dispatcher, scope = scope, autoRemoveDelayMs = Long.MAX_VALUE)
+
     /** Answers like the backend while the AI changes slides: [jobAnswer] to the POST (once [hold] completes), then [after] as the texts. */
     private fun slidesApi(
         jobAnswer: Pair<String, HttpStatusCode>,
@@ -168,7 +178,7 @@ class PresentationEditorTest {
         val done = """{"id":"j1","documentId":"d1","status":"done","presentation":$presentation}"""
         val hold = CompletableDeferred<Unit>()
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val tasks = AiTaskManager(dispatcher = dispatcher, scope = backgroundScope)
+        val tasks = taskManager(dispatcher, backgroundScope)
         val editor = PresentationEditor(this, slidesApi(done to HttpStatusCode.Accepted, after, hold), { "w1" }, dispatcher, tasks)
         editor.open("p1", "Club")
         editor.state.first { it?.isLoading == false }
@@ -215,7 +225,7 @@ class PresentationEditorTest {
     fun `a refused change fails its AI task with the reason, and the last slide stays`() = runTest(UnconfinedTestDispatcher()) {
         val busy = """{"error":"The slides of this presentation are being changed. Wait until that is done."}"""
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val tasks = AiTaskManager(dispatcher = dispatcher, scope = backgroundScope)
+        val tasks = taskManager(dispatcher, backgroundScope)
         val editor = PresentationEditor(this, slidesApi(busy to HttpStatusCode.Conflict, content), { "w1" }, dispatcher, tasks)
         editor.open("p1", "Club")
         editor.state.first { it?.isLoading == false }
