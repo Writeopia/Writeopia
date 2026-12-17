@@ -6,6 +6,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.AuthCircuitBreaker
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -14,6 +15,7 @@ import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.plugin
 import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.request.HttpRequestPipeline
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodedPath
@@ -145,8 +147,26 @@ internal object ApiInjectorDefaults {
     ): HttpClient {
         val config: HttpClientConfig<*>.() -> Unit = { configure(json, apiLogger) }
         val client = if (engine != null) HttpClient(engine, config) else HttpClient(config)
-        return client.also(::retryAfterSessionRefresh)
+        return client.also(::markRefreshRequests).also(::retryAfterSessionRefresh)
     }
+
+    /**
+     * The refresh goes through this same client, so its own 401 (a refresh token already used,
+     * expired or revoked) would make the bearer plugin refresh again from inside the refresh:
+     * that waits on the lock the outer refresh holds, and every request waits behind them for
+     * good. Marked with [AuthCircuitBreaker], its 401 is answered as it is, and it carries no
+     * access token (the refresh token is in the body).
+     */
+    private fun markRefreshRequests(client: HttpClient) {
+        client.requestPipeline.intercept(HttpRequestPipeline.Before) {
+            if (context.url.encodedPath.contains(REFRESH_PATH)) {
+                context.attributes.put(AuthCircuitBreaker, Unit)
+            }
+        }
+    }
+
+    /** `/api/auth/refresh` and the web app's `/api/auth/refresh/web`. */
+    private const val REFRESH_PATH = "/api/auth/refresh"
 
     private fun HttpClientConfig<*>.configure(json: Json, apiLogger: Logger) {
         install(HttpTimeout) {
@@ -185,7 +205,9 @@ internal object ApiInjectorDefaults {
                     val startedIn = tokenCache.generation()
                     val handler = WriteopiaConnectionInjector.currentBearerTokenHandler()
 
-                    when (val result = handler?.refreshTokens()) {
+                    // The token the refused request carried: when a refresh already replaced
+                    // it, the handler hands back the stored tokens instead of rotating again.
+                    when (val result = handler?.refreshTokens(staleAccessToken = oldTokens?.accessToken)) {
                         is TokenRefreshResult.Success -> {
                             // Null when the account changed during the refresh: the refused
                             // request was the previous account's, and is not sent again.
