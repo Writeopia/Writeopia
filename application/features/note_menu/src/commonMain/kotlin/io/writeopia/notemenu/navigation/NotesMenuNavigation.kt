@@ -15,19 +15,35 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import io.writeopia.common.utils.Destinations
+import io.writeopia.common.utils.encoding.decodeFromNavigation
+import io.writeopia.common.utils.encoding.encodeForNavigation
 import io.writeopia.di.LocalAiConfigInjector
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.common.utils.NotesNavigationType
 import io.writeopia.notemenu.di.NotesMenuInjection
 import io.writeopia.notemenu.ui.screen.menu.NotesMenuScreen
+import io.writeopia.notemenu.ui.screen.presentation.PresentationEditRoute
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 
 const val NAVIGATION_TYPE = "type"
 const val NAVIGATION_PATH = "path"
 
+private const val PRESENTATION_ID = "presentationId"
+private const val PRESENTATION_TITLE = "title"
+
 object NoteMenuDestiny {
     fun noteMenu() = "${Destinations.CHOOSE_NOTE.id}/{$NAVIGATION_TYPE}/{$NAVIGATION_PATH}"
+
+    fun presentationEdit() = "${Destinations.PRESENTATION_EDIT.id}/{$PRESENTATION_ID}?$PRESENTATION_TITLE={$PRESENTATION_TITLE}"
+}
+
+/** Opens the edit screen of a presentation as a screen of its own (mobile). */
+fun NavController.navigateToPresentationEdit(presentationId: String, title: String) {
+    navigate(
+        "${Destinations.PRESENTATION_EDIT.id}/${presentationId.encodeForNavigation()}" +
+            "?$PRESENTATION_TITLE=${title.encodeForNavigation()}"
+    )
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -102,6 +118,32 @@ fun NavGraphBuilder.notesMenuNavigation(
             sideMenuContent = sideMenuContent,
             modifier = Modifier.background(MaterialTheme.colorScheme.background)
         )
+    }
+
+    composable(
+        route = NoteMenuDestiny.presentationEdit(),
+        arguments = listOf(
+            navArgument(PRESENTATION_ID) { type = NavType.StringType },
+            navArgument(PRESENTATION_TITLE) {
+                type = NavType.StringType
+                defaultValue = ""
+            },
+        ),
+    ) { backStackEntry ->
+        val presentationId = backStackEntry.savedStateHandle.get<String?>(PRESENTATION_ID)?.decodeFromNavigation()
+        val title = backStackEntry.savedStateHandle.get<String?>(PRESENTATION_TITLE)?.decodeFromNavigation().orEmpty()
+        val viewModel = notesMenuInjection.providePresentationEditViewModel()
+
+        if (presentationId != null && viewModel != null) {
+            PresentationEditRoute(
+                viewModel = viewModel,
+                presentationId = presentationId,
+                title = title,
+                navigateBack = { navigationController.popBackStack() },
+            )
+        } else {
+            LaunchedEffect(Unit) { navigationController.popBackStack() }
+        }
     }
 
     composable(route = Destinations.MAIN_APP.id) { backStackEntry ->

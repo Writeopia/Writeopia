@@ -176,6 +176,8 @@ fun NotesCardsScreen(
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
     /** Why the last unpublish failed, shown until dismissed. */
     presentationError: String? = null,
     onDismissPresentationError: () -> Unit = {},
@@ -242,6 +244,7 @@ fun NotesCardsScreen(
                                     onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
                                     onEditPresentation = onEditPresentation,
+                                    onPresentationOptions = onPresentationOptions,
                                 )
                             }
 
@@ -267,6 +270,7 @@ fun NotesCardsScreen(
                                     onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
                                     onEditPresentation = onEditPresentation,
+                                    onPresentationOptions = onPresentationOptions,
                                 )
                             }
 
@@ -291,6 +295,7 @@ fun NotesCardsScreen(
                                     onPresentationClick = onPresentationClick,
                                     onUnpublishPresentation = onUnpublishPresentation,
                                     onEditPresentation = onEditPresentation,
+                                    onPresentationOptions = onPresentationOptions,
                                 )
                             }
                         }
@@ -404,6 +409,8 @@ private fun LazyStaggeredGridNotes(
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
     val spacing = 6.dp
 
@@ -459,6 +466,7 @@ private fun LazyStaggeredGridNotes(
                             onClick = onPresentationClick,
                             onUnpublish = onUnpublishPresentation,
                             onEdit = onEditPresentation,
+                            onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem(),
                         )
@@ -509,6 +517,8 @@ private fun LazyGridNotes(
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
     val spacing = Arrangement.spacedBy(6.dp)
 
@@ -564,6 +574,7 @@ private fun LazyGridNotes(
                             onClick = onPresentationClick,
                             onUnpublish = onUnpublishPresentation,
                             onEdit = onEditPresentation,
+                            onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
                         )
@@ -613,6 +624,8 @@ private fun LazyColumnNotes(
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
     onUnpublishPresentation: (String) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
     LazyColumn(
         modifier = modifier,
@@ -662,6 +675,7 @@ private fun LazyColumnNotes(
                             onClick = onPresentationClick,
                             onUnpublish = onUnpublishPresentation,
                             onEdit = onEditPresentation,
+                            onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem(),
                         )
@@ -1044,7 +1058,8 @@ private fun DocumentItem(
  * A presentation Claude Code published, among the documents: selected, dragged into folders and
  * favorited like a document card, with the same border. A click opens it in the browser (or
  * selects it, while selecting); the "…" menu copies its link or unpublishes it (its link stops
- * working for everyone, so it asks first).
+ * working for everyone, so it asks first). With [onOptions] the "…" hands the card to the screen
+ * instead, which shows its own sheet (touch screens).
  */
 @Composable
 private fun PresentationItem(
@@ -1056,6 +1071,7 @@ private fun PresentationItem(
     onEdit: (String, String) -> Unit,
     onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
@@ -1144,7 +1160,9 @@ private fun PresentationItem(
                             tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { showMenu = true }
+                                .clickable {
+                                    if (onOptions != null) onOptions(presentationUi) else showMenu = true
+                                }
                                 .padding(4.dp)
                                 .size(20.dp)
                         )
