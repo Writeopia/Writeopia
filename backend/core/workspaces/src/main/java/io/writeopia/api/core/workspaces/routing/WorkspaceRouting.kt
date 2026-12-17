@@ -8,6 +8,7 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
+import io.writeopia.api.core.auth.repository.searchUsersByUsernameInWorkspace
 import io.writeopia.api.core.auth.repository.searchUsersByUsernameNotInWorkspace
 import io.writeopia.api.core.auth.routing.adminUserFn
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
@@ -37,6 +38,7 @@ import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("WorkspaceRouting")
 private const val DEFAULT_PAGE_SIZE = 20
+private const val SEARCH_USERS_LIMIT = 5L
 private const val DEFAULT_SEARCH_PAGE_SIZE = 5
 private const val MAX_PAGE_SIZE = 100
 
@@ -244,6 +246,39 @@ fun Routing.workspaceRoute(
             )
 
             call.respond(HttpStatusCode.OK, response)
+        }
+    }
+
+    get("/api/workspace/{workspaceId}/users/autocomplete") {
+        val currentUserId = call.getUserIdFromApiGateway(debugMode) ?: run {
+            call.respond(HttpStatusCode.Unauthorized, ServerResponse("Authentication required"))
+            return@get
+        }
+        val workspaceId = call.pathParameters["workspaceId"]
+            ?: throw IllegalArgumentException("Workspace id is required")
+        val usernameQuery = call.request.queryParameters["username"]
+            ?: call.request.queryParameters["query"]
+            ?: ""
+
+        if (usernameQuery.length < 2) {
+            call.respond(HttpStatusCode.BadRequest, ServerResponse("Username query must be at least 2 characters"))
+            return@get
+        }
+
+        runIfMember(currentUserId, workspaceId, writeopiaDb, debugMode) {
+            val users = writeopiaDb.searchUsersByUsernameInWorkspace(
+                workspaceId,
+                usernameQuery,
+                SEARCH_USERS_LIMIT
+            ).map { user ->
+                SearchUserApi(
+                    id = user.id,
+                    name = user.name,
+                    username = user.username,
+                )
+            }
+
+            call.respond(HttpStatusCode.OK, users)
         }
     }
 
