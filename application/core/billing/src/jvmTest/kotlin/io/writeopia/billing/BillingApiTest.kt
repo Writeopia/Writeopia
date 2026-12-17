@@ -128,4 +128,26 @@ class BillingApiTest {
 
         assertFailsWith<CancellationException> { api.confirmGooglePlayPurchase("writeopia_premium", "t") }
     }
+
+    @Test
+    fun `checkout answers the Stripe page for the currency asked`() = runTest {
+        var url: String? = null
+        val api = api(HttpStatusCode.OK, """{"url":"https://checkout.stripe.com/c/pay/cs_1"}""") { url = it }
+
+        val result = api.checkout("BRL")
+
+        assertEquals(ResultData.Complete("https://checkout.stripe.com/c/pay/cs_1"), result)
+        assertEquals("https://api.example.com/api/billing/checkout", url)
+    }
+
+    @Test
+    fun `checkout tells an account already premium and a currency locked apart`() = runTest {
+        val premium = api(HttpStatusCode.Conflict, "The account is already premium").checkout("USD")
+        val locked = api(HttpStatusCode.UnprocessableEntity, """{"currency":"EUR"}""").checkout("USD")
+        val down = api(HttpStatusCode.ServiceUnavailable, "down").checkout(null)
+
+        assertIs<CheckoutAlreadyPremium>((premium as ResultData.Error).exception)
+        assertEquals("EUR", assertIs<CheckoutCurrencyLocked>((locked as ResultData.Error).exception).currency)
+        assertIs<ResultData.Error<String>>(down)
+    }
 }

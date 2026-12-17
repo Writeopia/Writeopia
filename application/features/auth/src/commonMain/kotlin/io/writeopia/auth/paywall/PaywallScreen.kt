@@ -56,8 +56,10 @@ fun PaywallScreen(
     modifier: Modifier = Modifier,
     onStoreAvailable: (StoreBilling) -> Unit = {},
     onSubscribe: () -> Unit = {},
+    onSubscribeWithStripe: (openUrl: (String) -> Unit) -> Unit = {},
 ) {
     val state by stateFlow.collectAsState()
+    val uriHandler = LocalUriHandler.current
 
     // Google Play on Android: the subscription is bought there, never with Stripe.
     val store = rememberStoreBilling()
@@ -74,7 +76,17 @@ fun PaywallScreen(
             // Nothing to offer until the first answer: a premium user only sees this.
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
         } else {
-            PaywallContent(state, isWeb, onCheckAgain, onSubscribe, onSignOut)
+            PaywallContent(
+                state = state,
+                isWeb = isWeb,
+                onCheckAgain = onCheckAgain,
+                onSubscribe = if (state.canSubscribe) {
+                    onSubscribe
+                } else {
+                    { onSubscribeWithStripe(uriHandler::openUri) }
+                },
+                onSignOut = onSignOut,
+            )
         }
     }
 }
@@ -132,7 +144,9 @@ private fun PaywallContent(
         CheckStatus(state)
 
         if (state.canSubscribe) {
-            StoreSubscription(state, onSubscribe, onCheckAgain)
+            Subscription(state, state.purchasing, WrStrings.paywallStoreTerms(), onSubscribe, onCheckAgain)
+        } else if (state.canCheckout) {
+            Subscription(state, state.openingCheckout, WrStrings.paywallStripeTerms(), onSubscribe, onCheckAgain)
         } else {
             CheckAgainButton(state, onCheckAgain)
         }
@@ -175,12 +189,19 @@ private fun CheckAgainButton(state: PaywallState, onCheckAgain: () -> Unit) {
 }
 
 /**
- * Buying through the store: the purchase first, then the check again for a subscription bought
- * earlier (another device, a payment that was pending).
+ * Buying through the store, or through Stripe Checkout in the browser: the purchase first, then
+ * the check again for a subscription bought earlier (another device, a payment that was pending).
+ * [inProgress]: the purchase sheet or the Checkout page is being opened.
  */
 @Composable
-private fun StoreSubscription(state: PaywallState, onSubscribe: () -> Unit, onCheckAgain: () -> Unit) {
-    val busy = state.purchasing || state.checking
+private fun Subscription(
+    state: PaywallState,
+    inProgress: Boolean,
+    terms: String,
+    onSubscribe: () -> Unit,
+    onCheckAgain: () -> Unit,
+) {
+    val busy = inProgress || state.checking
 
     TextButton(
         modifier = Modifier
@@ -189,7 +210,7 @@ private fun StoreSubscription(state: PaywallState, onSubscribe: () -> Unit, onCh
         onClick = onSubscribe,
         enabled = !busy
     ) {
-        if (state.purchasing) {
+        if (inProgress) {
             CircularProgressIndicator(
                 modifier = Modifier.padding(end = 8.dp).size(16.dp),
                 strokeWidth = 2.dp,
@@ -201,9 +222,9 @@ private fun StoreSubscription(state: PaywallState, onSubscribe: () -> Unit, onCh
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    // Play asks the price, the period and how to cancel to be clear before buying.
+    // The price, the period and how to cancel must be clear before buying (Play asks it).
     Text(
-        WrStrings.paywallStoreTerms(),
+        terms,
         color = WriteopiaTheme.colorScheme.textLighter,
         style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center
@@ -273,13 +294,16 @@ private fun CheckStatus(state: PaywallState) {
             PurchaseMessage.NOT_ACTIVE -> WrStrings.paywallPurchaseNotActive()
             PurchaseMessage.OTHER_ACCOUNT -> WrStrings.paywallPurchaseOtherAccount()
         }
+        state.checkoutFailed -> WrStrings.paywallCheckoutFailed()
         state.failed -> WrStrings.paywallError()
         state.stillNotPremium -> WrStrings.paywallStillNotPremium()
+        state.checkoutOpened -> WrStrings.paywallCheckoutOpened()
         else -> null
     } ?: return
 
     val isError = state.signOutFailed ||
         (state.failed && !state.checking) ||
+        state.checkoutFailed ||
         state.purchaseMessage == PurchaseMessage.FAILED ||
         state.purchaseMessage == PurchaseMessage.OTHER_ACCOUNT
 

@@ -13,6 +13,7 @@ import io.writeopia.auth.email.EmailConfirmationViewModel
 import io.writeopia.auth.forgotpassword.ForgotPasswordViewModel
 import io.writeopia.auth.menu.AuthMenuViewModel
 import io.writeopia.auth.paywall.PaywallViewModel
+import io.writeopia.auth.paywall.paywallSellsWithStripe
 import io.writeopia.auth.register.RegisterViewModel
 import io.writeopia.auth.register.ResetPasswordViewModel
 import io.writeopia.auth.spacechoice.LocalFolderSetupViewModel
@@ -78,7 +79,9 @@ class AuthInjection private constructor(
         authRepository: AuthRepository = authCoreInjection.provideAuthRepository(),
         authApi: AuthApi = authCoreInjection.provideAuthApi(),
         billingApi: BillingApi = BillingInjection.provideBillingApi(),
-    ): PaywallViewModel = viewModel { PaywallViewModel(authRepository, authApi, billingApi) }
+    ): PaywallViewModel = viewModel {
+        PaywallViewModel(authRepository, authApi, billingApi, sellsWithStripe = paywallSellsWithStripe)
+    }
 
     @Composable
     internal fun provideResetPasswordViewModel(

@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.billing.BillingApi
+import io.writeopia.billing.CheckoutAlreadyPremium
+import io.writeopia.billing.CheckoutCurrencyLocked
 import io.writeopia.billing.GooglePlayPurchaseOwnedElsewhere
 import io.writeopia.billing.store.StoreBilling
 import io.writeopia.billing.store.StorePurchase
@@ -14,7 +16,9 @@ import io.writeopia.billing.store.StoreProduct
 import io.writeopia.billing.suggestedPrice
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +38,12 @@ import kotlinx.coroutines.launch
  * @property sellsInStore The app sells the subscription through the store (Google Play): the
  * Stripe price is never shown.
  * @property canSubscribe The store sells the subscription here: the paywall offers to buy it.
+ * @property canCheckout The subscription is paid with Stripe Checkout in the browser here (the
+ * desktop app): the paywall offers to subscribe there.
+ * @property openingCheckout Asking the backend for the Checkout page.
+ * @property checkoutOpened The Checkout page was opened in the browser: the paywall waits for the
+ * payment, asking the backend now and then, and goes on by itself once it is premium.
+ * @property checkoutFailed The Checkout page couldn't be had.
  * @property purchasing The store's purchase sheet is open, or its purchase is being confirmed.
  * @property purchaseMessage What became of the last purchase, when there is something to say.
  * @property failed The check failed: the user can only retry, never go through.
@@ -47,6 +57,10 @@ data class PaywallState(
     val monthlyPrice: String? = null,
     val sellsInStore: Boolean = false,
     val canSubscribe: Boolean = false,
+    val canCheckout: Boolean = false,
+    val openingCheckout: Boolean = false,
+    val checkoutOpened: Boolean = false,
+    val checkoutFailed: Boolean = false,
     val purchasing: Boolean = false,
     val purchaseMessage: PurchaseMessage? = null,
     val failed: Boolean = false,
@@ -84,9 +98,16 @@ class PaywallViewModel(
     private val languageTags: () -> List<String> = {
         LocaleList.current.localeList.map { it.toLanguageTag() }
     },
+    /**
+     * The subscription is paid with Stripe Checkout, opened in the browser (the desktop app). Not
+     * on Android (Google Play only), nor on iOS (Apple's rules), nor on the web (the React app sells it).
+     */
+    sellsWithStripe: Boolean = false,
+    /** Between two checks while the paywall waits for a payment made in the browser. */
+    private val paymentCheckInterval: Long = PAYMENT_CHECK_INTERVAL_MS,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(PaywallState())
+    private val _state = MutableStateFlow(PaywallState(canCheckout = sellsWithStripe))
     val state: StateFlow<PaywallState> = _state.asStateFlow()
 
     private var checkJob: Job? = null
@@ -96,6 +117,13 @@ class PaywallViewModel(
     private var purchaseJob: Job? = null
     private var productJob: Job? = null
     private val storeJobs = mutableListOf<Job>()
+
+    private var prices: BillingPricesResponse? = null
+
+    /** The currency of the price shown, the one Checkout asks to pay in. */
+    private var currency: String? = null
+    private var checkoutJob: Job? = null
+    private var paymentWaitJob: Job? = null
 
     init {
         check(requestedByUser = false)
@@ -107,8 +135,13 @@ class PaywallViewModel(
         viewModelScope.launch {
             val prices = (billingApi.prices(languageTags()) as? ResultData.Complete)?.data ?: return@launch
             val price = prices.suggestedPrice() ?: return@launch
+            this@PaywallViewModel.prices = prices
+            // A currency imposed by Checkout (paid before in it) stays.
+            if (currency == null) currency = price.currency
 
-            _state.update { if (it.sellsInStore) it else it.copy(monthlyPrice = price.formatted) }
+            _state.update {
+                if (it.sellsInStore || currency != price.currency) it else it.copy(monthlyPrice = price.formatted)
+            }
         }
     }
 
@@ -127,7 +160,7 @@ class PaywallViewModel(
             return
         }
 
-        _state.update { it.copy(sellsInStore = true, monthlyPrice = null) }
+        _state.update { it.copy(sellsInStore = true, canCheckout = false, monthlyPrice = null) }
 
         loadProduct()
 
@@ -175,6 +208,73 @@ class PaywallViewModel(
                 }
             } finally {
                 _state.update { it.copy(purchasing = false) }
+            }
+        }
+    }
+
+    /**
+     * Asks the backend for the Stripe Checkout page in the currency of the price shown and opens it
+     * with [openUrl] (the browser); then waits for the payment ([waitForPayment]). Paying there
+     * proves nothing here: only the backend, told by Stripe, makes the user premium. Clicking again
+     * opens the same page, the backend keeping the one still open.
+     */
+    fun subscribeWithStripe(openUrl: (String) -> Unit) {
+        if (!_state.value.canCheckout || checkoutJob?.isActive == true) return
+
+        _state.update { it.copy(openingCheckout = true, checkoutFailed = false, stillNotPremium = false) }
+
+        checkoutJob = viewModelScope.launch {
+            try {
+                var result = billingApi.checkout(currency)
+                val locked = (result as? ResultData.Error)?.exception as? CheckoutCurrencyLocked
+                if (locked != null) {
+                    // Paid before in another currency: the only one Stripe takes from this user.
+                    showCurrency(locked.currency)
+                    result = billingApi.checkout(locked.currency)
+                }
+
+                when {
+                    result is ResultData.Complete -> {
+                        openUrl(result.data)
+                        _state.update { it.copy(checkoutOpened = true) }
+                        waitForPayment()
+                    }
+
+                    // Paid already, maybe from another device: the check lets the user through.
+                    (result as? ResultData.Error)?.exception is CheckoutAlreadyPremium ->
+                        check(requestedByUser = true)
+
+                    else -> _state.update { it.copy(checkoutFailed = true) }
+                }
+            } finally {
+                _state.update { it.copy(openingCheckout = false) }
+            }
+        }
+    }
+
+    /** Shows the price in [currency] and pays in it from now on. */
+    private fun showCurrency(currency: String) {
+        this.currency = currency
+        val price = prices?.prices?.firstOrNull { it.currency == currency }
+        _state.update { it.copy(monthlyPrice = price?.formatted) }
+    }
+
+    /**
+     * Asks the backend every [paymentCheckInterval] whether the user is premium yet, for
+     * [PAYMENT_WAIT_MS] at most (the person can still press "check again" after), and goes on as
+     * soon as Stripe's webhook has made them premium.
+     */
+    private fun waitForPayment() {
+        if (paymentWaitJob?.isActive == true) return
+
+        paymentWaitJob = viewModelScope.launch {
+            repeat((PAYMENT_WAIT_MS / paymentCheckInterval).toInt()) {
+                delay(paymentCheckInterval)
+                val subscription = (authApi.subscription() as? ResultData.Complete)?.data
+                if (subscription?.premium == true) {
+                    becamePremium()
+                    return@launch
+                }
             }
         }
     }
@@ -285,6 +385,8 @@ class PaywallViewModel(
         // leaving.
         checkJob?.cancel()
         purchaseJob?.cancel()
+        checkoutJob?.cancel()
+        paymentWaitJob?.cancel()
         storeJobs.forEach { it.cancel() }
         _state.update { it.copy(checking = false, signOutFailed = false) }
 
@@ -297,5 +399,12 @@ class PaywallViewModel(
                 onFailed()
             }
         }
+    }
+
+    companion object {
+        const val PAYMENT_CHECK_INTERVAL_MS = 5_000L
+
+        /** Long enough to type a card, short enough not to ask forever behind a forgotten window. */
+        const val PAYMENT_WAIT_MS = 30 * 60_000L
     }
 }

@@ -214,6 +214,9 @@ import writeopia.application.core.resources.generated.resources.paywall_purchase
 import writeopia.application.core.resources.generated.resources.paywall_purchase_not_confirmed
 import writeopia.application.core.resources.generated.resources.paywall_purchase_not_active
 import writeopia.application.core.resources.generated.resources.paywall_purchase_other_account
+import writeopia.application.core.resources.generated.resources.paywall_stripe_terms
+import writeopia.application.core.resources.generated.resources.paywall_checkout_opened
+import writeopia.application.core.resources.generated.resources.paywall_checkout_failed
 import writeopia.application.core.resources.generated.resources.paywall_checking
 import writeopia.application.core.resources.generated.resources.paywall_error
 import writeopia.application.core.resources.generated.resources.paywall_still_not_premium
@@ -857,6 +860,15 @@ object WrStrings {
 
     @Composable
     fun paywallPurchaseOtherAccount() = stringResource(Res.string.paywall_purchase_other_account)
+
+    @Composable
+    fun paywallStripeTerms() = stringResource(Res.string.paywall_stripe_terms)
+
+    @Composable
+    fun paywallCheckoutOpened() = stringResource(Res.string.paywall_checkout_opened)
+
+    @Composable
+    fun paywallCheckoutFailed() = stringResource(Res.string.paywall_checkout_failed)
 
     @Composable
     fun paywallChecking() = stringResource(Res.string.paywall_checking)

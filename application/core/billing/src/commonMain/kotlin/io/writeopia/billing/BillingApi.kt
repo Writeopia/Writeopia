@@ -14,9 +14,12 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
 import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
+import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
+import io.writeopia.sdk.serialization.response.BillingUrlResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.CancellationException
 
@@ -50,6 +53,34 @@ class BillingApi(
         }
     } catch (e: Exception) {
         println("billing prices error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * The Stripe Checkout page where the signed-in user subscribes, paying in [currency] (ISO 4217;
+     * null: the default currency of the price), to open in the browser. The backend reuses the
+     * page still open, so asking twice is harmless. The error is a [CheckoutAlreadyPremium] when
+     * the account already has a subscription, and a [CheckoutCurrencyLocked] when the user paid
+     * before in another currency, the only one they can pay in.
+     */
+    suspend fun checkout(currency: String?): ResultData<String> = try {
+        val response = client.post("$baseUrl/${EndPoints.billingCheckout()}") {
+            contentType(ContentType.Application.Json)
+            setBody(BillingCheckoutRequest(currency = currency))
+        }
+
+        when {
+            response.status.isSuccess() -> ResultData.Complete(response.body<BillingUrlResponse>().url)
+            response.status == HttpStatusCode.Conflict -> ResultData.Error(CheckoutAlreadyPremium())
+            response.status == HttpStatusCode.UnprocessableEntity ->
+                ResultData.Error(CheckoutCurrencyLocked(response.body<BillingCurrencyLockedResponse>().currency))
+
+            else -> ResultData.Error(Exception("Checkout unavailable: ${response.status}"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("billing checkout error: ${e.message}")
         ResultData.Error(e)
     }
 
@@ -132,3 +163,9 @@ class NoStripeSubscription : Exception("No subscription paid with Stripe")
 
 /** The Google Play subscription on this device was bought for another Writeopia account. */
 class GooglePlayPurchaseOwnedElsewhere : Exception("The purchase belongs to another account")
+
+/** Checkout refused: the account already has a subscription (the webhook may not have come yet). */
+class CheckoutAlreadyPremium : Exception("The account is already premium")
+
+/** Checkout refused: the user paid before in [currency], the only currency they can pay in. */
+class CheckoutCurrencyLocked(val currency: String) : Exception("The subscription must be paid in $currency")

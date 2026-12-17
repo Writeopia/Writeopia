@@ -228,6 +228,7 @@ fun NavGraphBuilder.authNavigation(
                 onCheckAgain = paywallViewModel::checkAgain,
                 onStoreAvailable = paywallViewModel::attachStore,
                 onSubscribe = paywallViewModel::subscribe,
+                onSubscribeWithStripe = paywallViewModel::subscribeWithStripe,
                 onSignOut = {
                     if (!leaving) {
                         leaving = true

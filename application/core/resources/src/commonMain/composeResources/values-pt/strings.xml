@@ -441,6 +441,9 @@
   <string name="paywall_purchase_not_confirmed">Não conseguimos confirmar sua compra no Google Play. Você pode verificar de novo mais tarde.</string>
   <string name="paywall_purchase_not_active">O Google Play informa que esta assinatura não está mais ativa. Assine de novo para continuar.</string>
   <string name="paywall_purchase_other_account">A assinatura do Google Play deste dispositivo pertence a outra conta do Writeopia.</string>
+  <string name="paywall_stripe_terms">Cobrado mensalmente no cartão pela Stripe. Renova automaticamente até você cancelar nas configurações da conta.</string>
+  <string name="paywall_checkout_opened">Conclua o pagamento no navegador. O Writeopia continua sozinho assim que o pagamento for confirmado.</string>
+  <string name="paywall_checkout_failed">Não foi possível abrir a página de pagamento. Verifique sua conexão e tente novamente.</string>
   <string name="paywall_free_title">Quer experimentar antes?</string>
   <string name="paywall_free_web">Baixe o app do Writeopia para desktop ou celular para experimentar o espaço offline gratuito: sem conta, seus documentos ficam no seu dispositivo.</string>
   <string name="paywall_download_apps">Baixar os apps</string>
