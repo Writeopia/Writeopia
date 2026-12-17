@@ -5,8 +5,8 @@ import io.writeopia.api.core.email.WelcomeEmail
 import io.writeopia.connection.logger
 import io.writeopia.pubsub.UserSignedUpEventPayload
 import io.writeopia.pubsub.decodePubsubPushData
+import io.writeopia.sdk.serialization.json.writeopiaJson
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 
 /**
  * Writes to a person whose account was just created (the user-signed-up event, written by
@@ -21,7 +21,8 @@ class SignUpCommunication(private val emailSender: EmailSender = EmailSender.mai
     /** [body] is the request body of a Pub/Sub push. */
     suspend fun onSignedUpPush(body: String): CommunicationResult {
         val event = try {
-            eventJson.decodeFromString(UserSignedUpEventPayload.serializer(), decodePubsubPushData(body))
+            // writeopiaJson ignores unknown keys: auth may add fields before this service is redeployed.
+            writeopiaJson.decodeFromString(UserSignedUpEventPayload.serializer(), decodePubsubPushData(body))
         } catch (e: SerializationException) {
             logger.error("[Communication] unreadable user-signed-up event: ${e.message}")
             return CommunicationResult.MALFORMED
@@ -50,10 +51,5 @@ class SignUpCommunication(private val emailSender: EmailSender = EmailSender.mai
             logger.warn("[Communication] welcome email for user ${event.userId} not sent, Pub/Sub will retry")
             CommunicationResult.FAILED
         }
-    }
-
-    private companion object {
-        // Auth may add fields to the event before this service is redeployed.
-        val eventJson = Json { ignoreUnknownKeys = true }
     }
 }

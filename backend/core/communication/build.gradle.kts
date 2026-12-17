@@ -18,6 +18,7 @@ dependencies {
     api(project(":backend:core:email"))
     implementation(project(":backend:core:pubsub"))
     implementation(project(":backend:core:connection"))
+    implementation(project(":plugins:writeopia_serialization"))
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
