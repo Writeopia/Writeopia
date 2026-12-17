@@ -143,6 +143,7 @@
   <string name="repeat_password">パスワードを再入力</string>
   <string name="company">会社</string>
   <string name="change_workspace">ワークスペースを変更</string>
+  <string name="danger_zone">危険な操作</string>
   <string name="delete_account">アカウントを削除</string>
   <string name="delete_account_failed">アカウントを削除できませんでした。もう一度お試しください。</string>
   <string name="are_you_sure">本当によろしいですか？</string>

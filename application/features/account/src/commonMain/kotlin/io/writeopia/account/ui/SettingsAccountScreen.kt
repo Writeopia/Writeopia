@@ -143,6 +143,14 @@ fun SettingsAccountScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            Text(
+                text = WrStrings.dangerZone(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
             AccountMenuItem(
                 title = WrStrings.deleteAccount(),
                 icon = WrIcons.delete,

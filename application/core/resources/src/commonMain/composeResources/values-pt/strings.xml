@@ -143,6 +143,7 @@
   <string name="repeat_password">Repita a senha</string>
   <string name="company">Empresa</string>
   <string name="change_workspace">Trocar workspace</string>
+  <string name="danger_zone">Zona de perigo</string>
   <string name="delete_account">Deletar conta</string>
   <string name="delete_account_failed">Não foi possível deletar sua conta. Tente novamente.</string>
   <string name="are_you_sure">Tem certeza?</string>
