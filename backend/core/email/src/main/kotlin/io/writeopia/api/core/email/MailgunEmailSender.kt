@@ -17,8 +17,8 @@ internal class MailgunEmailSender(
     // on Cloud Run.
     private val baseUrl: String =
         System.getenv("MAILGUN_API_BASE_URL")?.takeIf { it.isNotBlank() } ?: "https://api.eu.mailgun.net",
-) {
-    suspend fun send(toEmail: String, subject: String, text: String, html: String): Boolean {
+) : EmailSender {
+    override suspend fun send(toEmail: String, subject: String, text: String, html: String): Boolean {
         if (apiKey == null || domain == null) {
             logger.warn("Mailgun not configured. MAILGUN_API_KEY or MAILGUN_DOMAIN missing.")
             logger.info("Email not sent to $toEmail. Subject: $subject\n$text")

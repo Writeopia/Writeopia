@@ -1,0 +1,190 @@
+[
+  {
+    "name": "[B"
+  },
+  {
+    "name": "[Ljava.lang.Object;"
+  },
+  {
+    "name": "[Ljava.lang.String;"
+  },
+  {
+    "fields": [
+      {
+        "name": "fd"
+      }
+    ],
+    "name": "java.io.FileDescriptor"
+  },
+  {
+    "name": "java.io.IOException"
+  },
+  {
+    "methods": [
+      {
+        "name": "read",
+        "parameterTypes": [
+          "byte[]"
+        ]
+      }
+    ],
+    "name": "java.io.InputStream"
+  },
+  {
+    "methods": [
+      {
+        "name": "flush",
+        "parameterTypes": []
+      },
+      {
+        "name": "write",
+        "parameterTypes": [
+          "byte[]"
+        ]
+      }
+    ],
+    "name": "java.io.OutputStream"
+  },
+  {
+    "methods": [
+      {
+        "name": "getBoolean",
+        "parameterTypes": [
+          "java.lang.String"
+        ]
+      }
+    ],
+    "name": "java.lang.Boolean"
+  },
+  {
+    "methods": [
+      {
+        "name": "valueOf",
+        "parameterTypes": [
+          "int"
+        ]
+      }
+    ],
+    "name": "java.lang.Integer"
+  },
+  {
+    "name": "java.lang.Object"
+  },
+  {
+    "name": "java.lang.OutOfMemoryError"
+  },
+  {
+    "name": "java.lang.RuntimeException"
+  },
+  {
+    "name": "java.lang.String"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": [
+          "java.lang.String",
+          "int"
+        ]
+      }
+    ],
+    "name": "java.net.InetSocketAddress"
+  },
+  {
+    "name": "java.net.PortUnreachableException"
+  },
+  {
+    "fields": [
+      {
+        "name": "limit"
+      },
+      {
+        "name": "position"
+      }
+    ],
+    "methods": [
+      {
+        "name": "isDirect",
+        "parameterTypes": []
+      },
+      {
+        "name": "limit",
+        "parameterTypes": []
+      },
+      {
+        "name": "position",
+        "parameterTypes": []
+      }
+    ],
+    "name": "java.nio.Buffer"
+  },
+  {
+    "name": "java.nio.ByteBuffer"
+  },
+  {
+    "name": "java.nio.DirectByteBuffer"
+  },
+  {
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ],
+    "name": "java.nio.channels.ClosedChannelException"
+  },
+  {
+    "methods": [
+      {
+        "name": "set",
+        "parameterTypes": [
+          "int",
+          "int",
+          "int",
+          "int",
+          "int",
+          "int"
+        ]
+      }
+    ],
+    "name": "java.util.Calendar"
+  },
+  {
+    "fields": [
+      {
+        "name": "compTimeMonitoringSupport"
+      },
+      {
+        "name": "currentThreadCpuTimeSupport"
+      },
+      {
+        "name": "objectMonitorUsageSupport"
+      },
+      {
+        "name": "otherThreadCpuTimeSupport"
+      },
+      {
+        "name": "remoteDiagnosticCommandsSupport"
+      },
+      {
+        "name": "synchronizerUsageSupport"
+      },
+      {
+        "name": "threadAllocatedMemorySupport"
+      },
+      {
+        "name": "threadContentionMonitoringSupport"
+      }
+    ],
+    "name": "sun.management.VMManagementImpl"
+  },
+  {
+    "fields": [
+      {
+        "name": "fd"
+      }
+    ],
+    "name": "sun.nio.ch.FileChannelImpl"
+  }
+]
