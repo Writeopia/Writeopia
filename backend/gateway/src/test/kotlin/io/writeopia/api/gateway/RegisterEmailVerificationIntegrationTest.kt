@@ -98,6 +98,12 @@ class RegisterEmailVerificationIntegrationTest {
                 // The code is consumed by the registration.
                 assertNull(db.getEmailVerification(email))
 
+                // The welcome email is announced in the transaction that made the account.
+                val signedUp = db.outboxEventQueries.selectByAggregateId(user.id).executeAsList()
+                    .filter { it.topic == "user-signed-up" }
+                assertEquals(1, signedUp.size)
+                assertTrue(signedUp.single().payload.contains("\"email\":\"$email\""))
+
                 // The account can log in straight away, even outside debug mode.
                 val loginResponse = client.post("/api/auth/login") {
                     contentType(ContentType.Application.Json)

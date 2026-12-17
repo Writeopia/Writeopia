@@ -143,6 +143,14 @@ class GoogleLoginIntegrationTest {
         assertEquals(user.id, db.getUserIdByExternalIdentity(PROVIDER_GOOGLE, subject))
         assertEquals(2, db.legalAcceptancesOf(user.id).size)
 
+        // The welcome email is announced in the transaction that made the account.
+        val signedUp = db.outboxEventQueries.selectByAggregateId(user.id).executeAsList()
+            .filter { it.topic == "user-signed-up" }
+        assertEquals(1, signedUp.size)
+        assertEquals("UserSignedUp", signedUp.single().event_type)
+        assertTrue(signedUp.single().payload.contains("\"email\":\"$testEmail\""))
+        assertTrue(signedUp.single().payload.contains("\"name\":\"Ana Silva\""))
+
         val workspaces = client.get("/api/workspace/user") {
             header("X-Forwarded-Authorization", "Bearer ${auth.accessToken}")
         }.body<List<WorkspaceApi>>()

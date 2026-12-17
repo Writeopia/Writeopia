@@ -36,6 +36,7 @@ import io.writeopia.sdk.serialization.data.auth.LoginRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterRequest
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.repository.recordLegalAcceptance
+import io.writeopia.api.core.auth.repository.insertUserSignedUpEvent
 import io.writeopia.sdk.serialization.data.auth.RefreshTokenRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterResponse
 import io.writeopia.sdk.serialization.data.auth.ResetPasswordRequest
@@ -236,6 +237,9 @@ fun Routing.authRoute(
                 onWorkspaceProvisioned(user.id, workspaceId)
 
                 writeopiaDb.recordLegalAcceptance(user.id, LegalDocuments.VERSION)
+
+                // The welcome email: sent by the communication service once this commits.
+                writeopiaDb.insertUserSignedUpEvent(user.id, user.email, user.name)
 
                 writeopiaDb.deleteEmailVerification(request.email)
 

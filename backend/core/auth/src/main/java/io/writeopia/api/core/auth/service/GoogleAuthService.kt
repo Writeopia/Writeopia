@@ -16,6 +16,7 @@ import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.getUserIdByExternalIdentity
 import io.writeopia.api.core.auth.repository.insertExternalIdentity
 import io.writeopia.api.core.auth.repository.insertUser
+import io.writeopia.api.core.auth.repository.insertUserSignedUpEvent
 import io.writeopia.api.core.auth.repository.recordLegalAcceptance
 import io.writeopia.api.core.auth.routing.validateUsername
 import io.writeopia.api.core.auth.repository.usernameExists
@@ -245,6 +246,8 @@ object GoogleAuthService {
 
         writeopiaDb.insertExternalIdentity(PROVIDER_GOOGLE, identity.subject, userId)
         writeopiaDb.recordLegalAcceptance(userId, LegalDocuments.VERSION)
+        // The welcome email: sent by the communication service once this commits.
+        writeopiaDb.insertUserSignedUpEvent(userId, email, name)
         logger.info("Google login created user $userId")
 
         return writeopiaDb.getUserById(userId)

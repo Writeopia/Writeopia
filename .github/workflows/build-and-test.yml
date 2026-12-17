@@ -228,14 +228,17 @@ jobs:
           :backend:core:ai:test
           :backend:core:auth:test
           :backend:core:billing:test
+          :backend:core:communication:test
           :backend:core:locale:test
           :backend:core:email:test
           :backend:core:equation:test
           :backend:core:genai_service:test
+          :backend:core:pubsub:test
           :backend:documents:documents:test
           :backend:editor:api_editor_socket:test
           :backend:micro:auth:test
           :backend:micro:billing:test
+          :backend:micro:communication:test
           :backend:micro:media:test
           :backend:micro:renderer:test
       - name: Upload test reports
@@ -308,11 +311,15 @@ jobs:
               - *common
               - 'backend/micro/media/**'
               - 'backend/core/buckets/**'
+            communication:
+              - *common
+              - 'backend/micro/communication/**'
+              - 'backend/core/communication/**'
       # changes also lists "common", which is no service.
       - id: services
         env:
           CHANGES: ${{ steps.filter.outputs.changes }}
-        run: echo "list=$(jq -c 'map(select(. == "auth" or . == "media"))' <<<"$CHANGES")" >> "$GITHUB_OUTPUT"
+        run: echo "list=$(jq -c 'map(select(. == "auth" or . == "media" or . == "communication"))' <<<"$CHANGES")" >> "$GITHUB_OUTPUT"
   # Builds each GraalVM native image (Dockerfile.native) and runs it through native-image/check.sh
   # test: a class, resource or JNI registration missing from the recorded metadata fails only
   # in the native image, at runtime, so the JVM tests can't catch it. Auth's check also calls
