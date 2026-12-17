@@ -2,6 +2,12 @@ package io.writeopia.notemenu.ui.screen.menu
 
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
 import androidx.compose.ui.platform.LocalUriHandler
+import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationOptionsSheet
+import io.writeopia.commonui.dtos.MenuItemUi
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -98,6 +104,8 @@ internal fun MobileChooseNoteScreen(
     onCurrentFolderDeleted: () -> Unit = {},
     navigateToAncestor: (NotesNavigation) -> Unit = navigateToNotes,
     navigateToForceGraph: (() -> Unit)? = null,
+    /** Opens the edit screen of a presentation as a screen of its own; null shows it over the menu. */
+    navigateToPresentationEdit: ((String, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(key1 = "refresh", block = {
@@ -106,8 +114,19 @@ internal fun MobileChooseNoteScreen(
 //        chooseNoteViewModel.requestDocuments(false)
     })
 
-    // The edit screen of a presentation, over the menu while one is open.
-    chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
+    // The edit screen of a presentation, over the menu while one is open, unless it is a screen of its own.
+    if (navigateToPresentationEdit == null) {
+        chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
+    }
+    val editPresentation = navigateToPresentationEdit ?: chooseNoteViewModel::editPresentation
+
+    // The presentation whose "…" was tapped: its options open in a sheet.
+    var presentationWithOptions by remember { mutableStateOf<MenuItemUi.PresentationUi?>(null) }
+    var presentationToUnpublish by remember { mutableStateOf<MenuItemUi.PresentationUi?>(null) }
+    val uriHandler = LocalUriHandler.current
+
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
 
     val hasSelectedNotes by chooseNoteViewModel.hasSelectedNotes.collectAsState()
     val selectionHasFolders by chooseNoteViewModel.selectionHasFolders.collectAsState()
@@ -254,6 +273,8 @@ internal fun MobileChooseNoteScreen(
                     navigateToAncestor = navigateToAncestor,
                     isWideLayout = isWideLayout,
                     sideMenuContent = sideMenuContent,
+                    onEditPresentation = editPresentation,
+                    onPresentationOptions = { presentation -> presentationWithOptions = presentation },
                 )
 
                 val selected = chooseNoteViewModel.notesArrangement.toNumberDesktop()
@@ -279,6 +300,49 @@ internal fun MobileChooseNoteScreen(
                         }
                     },
                 )
+
+                presentationWithOptions?.let { presentation ->
+                    PresentationOptionsSheet(
+                        title = presentation.title,
+                        onDismissRequest = { presentationWithOptions = null },
+                        onEdit = {
+                            presentationWithOptions = null
+                            editPresentation(presentation.documentId, presentation.title)
+                        },
+                        onOpen = {
+                            presentationWithOptions = null
+                            runCatching { uriHandler.openUri(presentation.url) }
+                        },
+                        onCopyLink = {
+                            presentationWithOptions = null
+                            clipboard.setText(AnnotatedString(presentation.url))
+                        },
+                        onUnpublish = {
+                            presentationWithOptions = null
+                            presentationToUnpublish = presentation
+                        },
+                    )
+                }
+
+                // Its link stops working for everyone, so it asks first.
+                presentationToUnpublish?.let { presentation ->
+                    AlertDialog(
+                        onDismissRequest = { presentationToUnpublish = null },
+                        title = { Text("Unpublish this presentation?") },
+                        text = { Text("The link of \"${presentation.title}\" will stop working for everyone who has it.") },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    presentationToUnpublish = null
+                                    chooseNoteViewModel.unpublishPresentation(presentation.documentId)
+                                }
+                            ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { presentationToUnpublish = null }) { Text("Cancel") }
+                        }
+                    )
+                }
 
                 if (folderWithOptions != null) {
                     FolderOptionsSheet(
@@ -599,6 +663,8 @@ private fun Content(
     paddingValues: PaddingValues,
     isWideLayout: Boolean,
     sideMenuContent: @Composable () -> Unit,
+    onEditPresentation: (String, String) -> Unit,
+    onPresentationOptions: (MenuItemUi.PresentationUi) -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
     // The notes scroll under the top bar when it fades away and under the system navigation bar:
@@ -658,7 +724,8 @@ private fun Content(
                     if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
                 },
                 onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
-                onEditPresentation = chooseNoteViewModel::editPresentation,
+                onEditPresentation = onEditPresentation,
+                onPresentationOptions = onPresentationOptions,
                 presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                 onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
                 showAddMenuState = chooseNoteViewModel.showAddMenuState,

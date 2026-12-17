@@ -181,8 +181,11 @@ fun PortraitMobile(
                         route.startsWith(Destinations.START_APP.id)
                 } == true
 
+            // Screens of their own, with their own close button and a keyboard often open.
+            val isFullScreen = currentDestination?.route?.startsWith(Destinations.PRESENTATION_EDIT.id) == true
+
             // Hide the bottom navigation bar for every screen while in landscape (wide) mode.
-            val showBottomBar = !isAuthScreen && !isWideScreen
+            val showBottomBar = !isAuthScreen && !isFullScreen && !isWideScreen
 
             // The bar hides by its whole height, which includes the system navigation bar under
             // it: a fixed offset would leave a strip of it over the content at the bottom edge.
