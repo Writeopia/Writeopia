@@ -32,14 +32,14 @@ import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.buttons.WrButtonSize
-import io.writeopia.designsystem.cards.WrOptionCard
-import io.writeopia.designsystem.cards.WrOptionIconStyle
+import io.writeopia.auth.ui.OptionCard
+import io.writeopia.auth.ui.OptionIconStyle
 import io.writeopia.designsystem.feedback.WrPill
 import io.writeopia.designsystem.feedback.WrPillKind
 import io.writeopia.designsystem.feedback.WrProgressBar
 import io.writeopia.designsystem.feedback.WrSpinner
 import io.writeopia.designsystem.feedback.WrStatusBanner
-import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.localaiconfig.ui.LocalAiManualConfiguration
 import io.writeopia.model.LocalAiWizardState
@@ -73,7 +73,7 @@ fun LocalAiSetupScreen(
         selectedModel.isNotBlank()
     val loadingModels = models is ResultData.Loading
 
-    WrOnboardingScreen(
+    OnboardingScreen(
         modifier = modifier,
         width = WrTheme.size.dialogMd,
         footerSpacing = WrTheme.space.s300,
@@ -110,11 +110,11 @@ fun LocalAiSetupScreen(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s150)) {
-                WrOptionCard(
+                OptionCard(
                     title = WrStrings.obLocalAi(),
                     description = WrStrings.obLocalAiDesc(),
                     icon = WrIcons.ai,
-                    iconStyle = WrOptionIconStyle.AI,
+                    iconStyle = OptionIconStyle.AI,
                     selected = true,
                     onSelect = {},
                     status = {

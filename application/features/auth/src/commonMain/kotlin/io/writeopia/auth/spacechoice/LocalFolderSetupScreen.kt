@@ -25,8 +25,8 @@ import io.writeopia.common.utils.file.directoryChooserSave
 import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
-import io.writeopia.designsystem.layout.WrBack
-import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.auth.ui.OnboardingBack
+import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import kotlinx.coroutines.flow.StateFlow
@@ -45,10 +45,10 @@ fun LocalFolderSetupScreen(
 ) {
     val workplacePath by workplacePathState.collectAsState()
 
-    WrOnboardingScreen(
+    OnboardingScreen(
         modifier = modifier,
         width = WrTheme.size.dialogMd,
-        back = WrBack(WrStrings.obBack(), onBack),
+        back = OnboardingBack(WrStrings.obBack(), onBack),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
             WrTitleBlock(

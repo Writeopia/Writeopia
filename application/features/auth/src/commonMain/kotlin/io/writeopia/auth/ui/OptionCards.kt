@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.cards
+package io.writeopia.auth.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -35,21 +35,21 @@ import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.forms.WrRadio
 
-enum class WrOptionIconStyle { NEUTRAL, AI }
+internal enum class OptionIconStyle { NEUTRAL, AI }
 
 /**
  * `OptionCard`: one choice among a few (which AI answers): a radio, an icon, a title, a
  * description, an optional status and meta line, and an optional action of its own at the end.
  */
 @Composable
-fun WrOptionCard(
+internal fun OptionCard(
     title: String,
     description: String,
     icon: ImageVector,
     selected: Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
-    iconStyle: WrOptionIconStyle = WrOptionIconStyle.NEUTRAL,
+    iconStyle: OptionIconStyle = OptionIconStyle.NEUTRAL,
     status: (@Composable () -> Unit)? = null,
     meta: String? = null,
     action: (@Composable RowScope.() -> Unit)? = null,
@@ -94,7 +94,7 @@ fun WrOptionCard(
                 modifier = Modifier
                     .size(WrTheme.size.controlMd)
                     .background(
-                        if (iconStyle == WrOptionIconStyle.AI) colors.aiSubtle else colors.bgHover,
+                        if (iconStyle == OptionIconStyle.AI) colors.aiSubtle else colors.bgHover,
                         RoundedCornerShape(WrTheme.radius.md)
                     ),
                 contentAlignment = Alignment.Center
@@ -102,7 +102,7 @@ fun WrOptionCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (iconStyle == WrOptionIconStyle.AI) colors.ai else colors.iconSecondary,
+                    tint = if (iconStyle == OptionIconStyle.AI) colors.ai else colors.iconSecondary,
                     modifier = Modifier.size(WrTheme.size.iconSm)
                 )
             }
@@ -138,7 +138,7 @@ fun WrOptionCard(
 
 /** `WorkspaceRow`: one workspace of a list, its initial in an accent tile; [badge] marks one. */
 @Composable
-fun WrWorkspaceRow(
+internal fun WorkspaceRow(
     name: String,
     meta: String,
     onClick: () -> Unit,

@@ -35,7 +35,7 @@ import io.writeopia.designsystem.buttons.WrTextLink
 import io.writeopia.designsystem.feedback.WrStatusBanner
 import io.writeopia.designsystem.icons.WrBrandMark
 import io.writeopia.designsystem.layout.WrDivider
-import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import kotlinx.coroutines.flow.StateFlow
@@ -125,7 +125,7 @@ private fun PaywallContent(
     val subscribing = if (state.canSubscribe) state.purchasing else state.openingCheckout
     val busy = subscribing || state.checking
 
-    WrOnboardingScreen(
+    OnboardingScreen(
         modifier = modifier,
         width = PaywallWidth,
         footerSpacing = WrTheme.space.s300,

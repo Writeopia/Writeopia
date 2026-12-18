@@ -22,7 +22,7 @@ import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.feedback.WrProgressBar
 import io.writeopia.designsystem.icons.WrBrandMark
-import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 
@@ -37,7 +37,7 @@ fun WorkspaceSyncScreen(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    WrOnboardingScreen(modifier = modifier, width = FormWidth) {
+    OnboardingScreen(modifier = modifier, width = FormWidth) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,

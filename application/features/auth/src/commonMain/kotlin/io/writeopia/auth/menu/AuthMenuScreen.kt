@@ -43,7 +43,7 @@ import io.writeopia.designsystem.forms.WrField
 import io.writeopia.designsystem.forms.WrTextField
 import io.writeopia.designsystem.icons.WrBrandMark
 import io.writeopia.designsystem.layout.WrLabeledDivider
-import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
@@ -136,7 +136,7 @@ fun AuthMenuScreen(
     // Google's page is over the app and the button spins.
     val showsGoogleWaiting = googleOpen && LocalPlatform.current == PlatformType.DESKTOP
 
-    WrOnboardingScreen(
+    OnboardingScreen(
         modifier = modifier,
         width = FormWidth,
         back = backUnlessWeb(WrStrings.obChooseSpace(), navigateUp),

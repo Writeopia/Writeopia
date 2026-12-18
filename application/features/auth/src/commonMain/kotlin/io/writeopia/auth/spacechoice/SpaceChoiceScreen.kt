@@ -46,12 +46,10 @@ import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.WrTheme
-import io.writeopia.designsystem.cards.WrSpaceCard
-import io.writeopia.designsystem.cards.WrSpaceCardDensity
 import io.writeopia.designsystem.feedback.WrPill
 import io.writeopia.designsystem.feedback.WrPillKind
 import io.writeopia.designsystem.icons.WrBrandMark
-import io.writeopia.designsystem.layout.WrCompactWidth
+import io.writeopia.auth.ui.OnboardingCompactWidth
 import io.writeopia.designsystem.layout.WrSystemBars
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
@@ -117,7 +115,7 @@ fun SpaceChoiceScreen(
                     baseDark = baseDark
                 )
         ) {
-            val isCompact = maxWidth < WrCompactWidth
+            val isCompact = maxWidth < OnboardingCompactWidth
             val sideBySide = !isCompact && maxWidth > maxHeight
 
             val viewportHeight = maxHeight
@@ -142,7 +140,7 @@ fun SpaceChoiceScreen(
                 ) {
                     Header(large = !isCompact)
 
-                    val density = if (isCompact) WrSpaceCardDensity.ROW else WrSpaceCardDensity.REGULAR
+                    val density = if (isCompact) SpaceCardDensity.ROW else SpaceCardDensity.REGULAR
                     val cards = SpaceCards(
                         hovered = hovered,
                         density = density,
@@ -213,18 +211,18 @@ private class SpaceCardSlots(
 @Composable
 private fun SpaceCards(
     hovered: HoveredSpace,
-    density: WrSpaceCardDensity,
+    density: SpaceCardDensity,
     onHover: (HoveredSpace, Boolean) -> Unit,
     onPositioned: (HoveredSpace, Float) -> Unit,
     onOfflineSelected: () -> Unit,
     onOnlineSelected: () -> Unit,
 ): SpaceCardSlots {
     val desktop = LocalPlatform.current == PlatformType.DESKTOP
-    val regular = density == WrSpaceCardDensity.REGULAR
+    val regular = density == SpaceCardDensity.REGULAR
 
     return SpaceCardSlots(
         private = { modifier ->
-            WrSpaceCard(
+            SpaceCard(
                 eyebrow = WrStrings.obPrivateSpace(),
                 title = WrStrings.obPrivateTitle(),
                 description = if (desktop) WrStrings.obPrivateDescDesktop() else WrStrings.obPrivateDescMobile(),
@@ -255,7 +253,7 @@ private fun SpaceCards(
             )
         },
         open = { modifier ->
-            WrSpaceCard(
+            SpaceCard(
                 eyebrow = WrStrings.obOpenSpace(),
                 title = WrStrings.obOpenTitle(),
                 description = if (desktop) WrStrings.obOpenDescDesktop() else WrStrings.obOpenDescMobile(),

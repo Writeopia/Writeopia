@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.cards
+package io.writeopia.auth.spacechoice
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,6 +47,7 @@ import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.cards.wrElevation
 import io.writeopia.designsystem.feedback.WrCheckItem
 import io.writeopia.designsystem.feedback.WrChip
 import io.writeopia.designsystem.icons.WrIconTile
@@ -56,8 +57,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** How much of a [WrSpaceCard] is drawn, so both spaces fit on one screen whatever its size. */
-enum class WrSpaceCardDensity {
+/** How much of a [SpaceCard] is drawn, so both spaces fit on one screen whatever its size. */
+internal enum class SpaceCardDensity {
     /** Everything: the models, the benefits, the action and its footnote (desktop, tablet). */
     REGULAR,
 
@@ -78,7 +79,7 @@ private const val HOLD_MILLIS = 400L
  * the finger stays, and lifting it after a hold only ends the preview.
  */
 @Composable
-fun WrSpaceCard(
+internal fun SpaceCard(
     eyebrow: String,
     title: String,
     description: String,
@@ -94,7 +95,7 @@ fun WrSpaceCard(
     models: List<String> = emptyList(),
     modelsTitle: String = "",
     benefits: List<String> = emptyList(),
-    density: WrSpaceCardDensity = WrSpaceCardDensity.REGULAR,
+    density: SpaceCardDensity = SpaceCardDensity.REGULAR,
     onHoverChange: (Boolean) -> Unit = {},
 ) {
     val colors = WrTheme.colors
@@ -151,12 +152,12 @@ fun WrSpaceCard(
             }
             .padding(
                 when (density) {
-                    WrSpaceCardDensity.REGULAR -> WrTheme.space.s400
+                    SpaceCardDensity.REGULAR -> WrTheme.space.s400
                     else -> WrTheme.space.s300
                 }
             )
     ) {
-        if (density == WrSpaceCardDensity.ROW) {
+        if (density == SpaceCardDensity.ROW) {
             RowContent(eyebrow, title, description, icon, accent, status, footnote, highlighted)
         } else {
             StackedContent(
@@ -172,7 +173,7 @@ fun WrSpaceCard(
                 models = models,
                 modelsTitle = modelsTitle,
                 benefits = benefits,
-                compact = density == WrSpaceCardDensity.COMPACT,
+                compact = density == SpaceCardDensity.COMPACT,
             )
         }
     }

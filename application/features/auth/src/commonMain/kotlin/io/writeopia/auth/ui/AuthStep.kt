@@ -15,8 +15,6 @@ import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrTextLink
 import io.writeopia.designsystem.icons.WrBrandMark
-import io.writeopia.designsystem.layout.WrBack
-import io.writeopia.designsystem.layout.WrOnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.model.isDarkTheme
@@ -42,8 +40,8 @@ internal fun OnboardingTheme(colorTheme: ColorThemeOption?, content: @Composable
  * A way back, except on the web: the browser's own back button is the way there, as before.
  */
 @Composable
-internal fun backUnlessWeb(title: String, onClick: () -> Unit): WrBack? =
-    if (LocalPlatform.current == PlatformType.WEB) null else WrBack(title, onClick)
+internal fun backUnlessWeb(title: String, onClick: () -> Unit): OnboardingBack? =
+    if (LocalPlatform.current == PlatformType.WEB) null else OnboardingBack(title, onClick)
 
 /**
  * One step of the open space (sign in, sign up, password recovery, email confirmation), like
@@ -56,11 +54,11 @@ internal fun AuthStepScreen(
     modifier: Modifier = Modifier,
     eyebrow: String = WrStrings.obOpenSpace(),
     subtitle: String? = null,
-    back: WrBack? = null,
+    back: OnboardingBack? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    WrOnboardingScreen(modifier = modifier, width = FormWidth, back = back, footer = footer) {
+    OnboardingScreen(modifier = modifier, width = FormWidth, back = back, footer = footer) {
         Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
             WrBrandMark(modifier = Modifier.padding(bottom = WrTheme.space.s50))
 

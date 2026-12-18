@@ -1,4 +1,4 @@
-package io.writeopia.designsystem.layout
+package io.writeopia.auth.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,13 +29,13 @@ import io.writeopia.designsystem.buttons.WrBackButtonInset
 import io.writeopia.designsystem.cards.WrCard
 
 /** The way back of an onboarding step: its title ("Choose space", "Back") and what it does. */
-class WrBack(val title: String, val onClick: () -> Unit)
+internal class OnboardingBack(val title: String, val onClick: () -> Unit)
 
 /** Narrower than this, a step is the whole screen (a phone); wider, a card in the window. */
-val WrCompactWidth: Dp = 600.dp
+internal val OnboardingCompactWidth: Dp = 600.dp
 
 /**
- * A full-window onboarding step, like the native apps' `WrOnboardingScreen`: the app background,
+ * A full-window onboarding step, like the native apps' `OnboardingScreen`: the app background,
  * an optional way back at the top and a card of [width] in the middle. Scrolls when the window
  * is short, and keeps above the keyboard.
  *
@@ -44,10 +44,10 @@ val WrCompactWidth: Dp = 600.dp
  * the content. Elsewhere the footer ends the card.
  */
 @Composable
-fun WrOnboardingScreen(
+internal fun OnboardingScreen(
     modifier: Modifier = Modifier,
     width: Dp = 520.dp,
-    back: WrBack? = null,
+    back: OnboardingBack? = null,
     footerSpacing: Dp = WrTheme.space.s200,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -55,7 +55,7 @@ fun WrOnboardingScreen(
     val colors = WrTheme.colors
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val compact = maxWidth < WrCompactWidth
+        val compact = maxWidth < OnboardingCompactWidth
 
         if (compact) {
             Column(

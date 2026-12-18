@@ -24,15 +24,15 @@ import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
-import io.writeopia.designsystem.cards.WrWorkspaceRow
+import io.writeopia.auth.ui.WorkspaceRow
 import io.writeopia.designsystem.feedback.WrEmptyState
 import io.writeopia.designsystem.feedback.WrErrorText
 import io.writeopia.designsystem.feedback.WrPill
 import io.writeopia.designsystem.feedback.WrPillKind
 import io.writeopia.designsystem.feedback.WrStatusBanner
-import io.writeopia.designsystem.layout.WrBack
+import io.writeopia.auth.ui.OnboardingBack
 import io.writeopia.designsystem.layout.WrDivider
-import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
@@ -97,11 +97,11 @@ fun ChooseWorkspace(
 
     val back = when {
         platform == PlatformType.WEB && canGoBack -> null
-        canGoBack -> WrBack(WrStrings.obBack(), onBackClick)
-        else -> WrBack(WrStrings.obSignOut()) { confirmsSignOut = true }
+        canGoBack -> OnboardingBack(WrStrings.obBack(), onBackClick)
+        else -> OnboardingBack(WrStrings.obSignOut()) { confirmsSignOut = true }
     }
 
-    WrOnboardingScreen(modifier = modifier, width = 520.dp, back = back) {
+    OnboardingScreen(modifier = modifier, width = 520.dp, back = back) {
         Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
             WrTitleBlock(
                 title = WrStrings.obChooseAWorkspace(),
@@ -161,7 +161,7 @@ private fun WorkspaceList(workspaces: List<Workspace>, lastUsedId: String?, onSe
     ) {
         workspaces.forEachIndexed { index, workspace ->
             if (index > 0) WrDivider()
-            WrWorkspaceRow(
+            WorkspaceRow(
                 name = workspace.name,
                 meta = WrStrings.obWorkspaceMeta(
                     workspace.role.lowercase().replaceFirstChar { it.uppercase() },
