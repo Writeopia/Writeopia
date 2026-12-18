@@ -110,7 +110,8 @@ fun Routing.aiRoute(
         writeopiaDb
     )
 
-    // The interview of a person creating a workspace: Gemini asks until it can summarize it.
+    // The interview of a person creating a workspace: Gemini asks, then proposes its folders and
+    // templates, which are created with the workspace.
     workspaceInterviewRoute(WorkspaceInterviewService(genAiService), debugMode, writeopiaDb)
 
     authenticate("auth-jwt", optional = debugMode) {

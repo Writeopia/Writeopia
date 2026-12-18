@@ -613,7 +613,9 @@
   <string name="wa_describe_placeholder">用你自己的话告诉我</string>
   <string name="wa_send">发送</string>
   <string name="wa_thinking">思考中…</string>
-  <string name="wa_summary_title">这是我的理解</string>
+  <string name="wa_proposal_title">这是我将为你创建的工作区</string>
+  <string name="wa_proposal_hint">之后你可以随时重命名、移动或删除其中任何内容。</string>
+  <string name="wa_tutorials_desc">如何使用 Writeopia</string>
   <string name="wa_workspace_name">工作区名称</string>
   <string name="wa_create_workspace">创建工作区</string>
   <string name="wa_name_rules">请使用 3 到 30 个字符。</string>

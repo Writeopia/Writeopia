@@ -24,7 +24,14 @@ import io.writeopia.api.ai.repository.getAiUsageSummary
 import io.writeopia.api.genai.model.AiGenerateResponse
 import io.writeopia.api.genai.model.TokenUsage
 import io.writeopia.api.workspaceassistant.WorkspaceInterviewService
+import io.writeopia.app.dto.ai.CreateWorkspaceFromInterviewRequest
+import io.writeopia.app.dto.ai.CreateWorkspaceFromInterviewResponse
+import io.writeopia.app.dto.ai.DocumentTemplate
+import io.writeopia.app.dto.ai.FolderTemplate
 import io.writeopia.app.dto.ai.InterviewAnswer
+import io.writeopia.app.dto.ai.TemplateBlock
+import io.writeopia.app.dto.ai.WorkspaceStructure
+import io.writeopia.tutorials.Tutorials
 import io.writeopia.app.dto.ai.WorkspaceInterviewRequest
 import io.writeopia.app.dto.ai.WorkspaceInterviewResponse
 import io.writeopia.app.endpoints.EndPoints
@@ -122,16 +129,79 @@ class WorkspaceInterviewRoutingTest {
     }
 
     @Test
-    fun `the summary comes back`() = testApplication {
+    fun `the proposed workspace comes back`() = testApplication {
         setUpApp()
         answer = AiGenerateResponse(
-            response = """{"type":"summary","summary":"You will run your company.","learned":["Work"],"workspaceName":"Company"}"""
+            response = """{"type":"workspace","workspaceName":"Company","folders":[{"name":"Clients"},{"name":"Meetings"}]}"""
         )
 
         val body = json.decodeFromString<WorkspaceInterviewResponse>(send(json.encodeToString(request)).bodyAsText())
 
-        assertEquals("You will run your company.", body.summary)
+        assertEquals(listOf("Clients", "Meetings"), body.structure?.folders?.map { it.name })
         assertEquals("Company", body.workspaceName)
+    }
+
+    @Test
+    fun `the workspace is created with its folders, templates and the tutorials folder`() = testApplication {
+        setUpApp()
+        val structure = WorkspaceStructure(
+            folders = listOf(
+                FolderTemplate(
+                    "Clients",
+                    folders = listOf(FolderTemplate("Archive")),
+                    documents = listOf(DocumentTemplate("Client brief", listOf(TemplateBlock("heading", "Goals"))))
+                ),
+                FolderTemplate("Tutorials"),
+            ),
+        )
+
+        val response = client.post("/${EndPoints.aiWorkspaceInterviewCreate()}") {
+            header(HttpHeaders.Authorization, "Bearer ${token(freeUserId)}")
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(CreateWorkspaceFromInterviewRequest(" Company ", structure)))
+        }
+
+        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+        val workspaceId = assertNotNull(
+            json.decodeFromString<CreateWorkspaceFromInterviewResponse>(response.bodyAsText()).workspaceId
+        )
+
+        val workspace = db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOne()
+        assertEquals("Company", workspace.name)
+
+        val folders = db.folderEntityQueries.selectByWorkspace(workspaceId).executeAsList()
+        assertEquals(setOf("Tutorials", "Clients", "Archive"), folders.map { it.title }.toSet())
+        val clients = folders.single { it.title == "Clients" }
+        assertEquals("root", clients.parent_id)
+        assertEquals(clients.id, folders.single { it.title == "Archive" }.parent_id)
+
+        val tutorialsFolder = folders.single { it.title == "Tutorials" }
+        val tutorials = db.documentEntityQueries.selectByParentIdAndWorkspace(tutorialsFolder.id, workspaceId).executeAsList()
+        assertEquals(Tutorials.allTutorialsDocuments().count(), tutorials.size)
+
+        val brief = db.documentEntityQueries.selectByParentIdAndWorkspace(clients.id, workspaceId).executeAsList()
+        assertEquals(listOf("Client brief"), brief.map { it.title })
+        // Nothing lands at the top of the workspace but the folders.
+        assertEquals(emptyList(), db.documentEntityQueries.selectByParentIdAndWorkspace("root", workspaceId).executeAsList())
+    }
+
+    @Test
+    fun `a workspace needs a name of 3 to 30 characters and a session`() = testApplication {
+        setUpApp()
+        val body = { name: String -> json.encodeToString(CreateWorkspaceFromInterviewRequest(name, WorkspaceStructure())) }
+
+        val short = client.post("/${EndPoints.aiWorkspaceInterviewCreate()}") {
+            header(HttpHeaders.Authorization, "Bearer ${token()}")
+            contentType(ContentType.Application.Json)
+            setBody(body(" ab "))
+        }
+        assertEquals(HttpStatusCode.BadRequest, short.status)
+
+        val anonymous = client.post("/${EndPoints.aiWorkspaceInterviewCreate()}") {
+            contentType(ContentType.Application.Json)
+            setBody(body("Company"))
+        }
+        assertEquals(HttpStatusCode.Unauthorized, anonymous.status)
     }
 
     @Test

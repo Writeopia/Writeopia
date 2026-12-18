@@ -12,8 +12,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
+import io.writeopia.app.dto.ai.DocumentTemplate
+import io.writeopia.app.dto.ai.FolderTemplate
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.WorkspaceInterviewResponse
+import io.writeopia.app.dto.ai.WorkspaceStructure
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.sdk.models.utils.ResultData
@@ -33,12 +36,15 @@ class WorkspaceAssistantScreenTest {
         val queue = ArrayDeque(responses.toList())
         return WorkspaceAssistantViewModel(
             repository = WorkspaceInterviewRepository(InMemoryWorkspaceInterviewDao()),
-            api = { answers, _ ->
-                sent += answers
-                queue.removeFirstOrNull()?.let { ResultData.Complete(it) } ?: ResultData.Error()
+            api = object : WorkspaceInterviewApi {
+                override suspend fun next(answers: List<InterviewAnswer>, languages: List<String>) =
+                    queue.removeFirstOrNull().also { sent += answers }?.let { ResultData.Complete(it) } ?: ResultData.Error()
+
+                override suspend fun create(name: String, structure: WorkspaceStructure): ResultData<String> =
+                    ResultData.Complete("ws")
             },
             userId = { "user" },
-            createWorkspace = { ResultData.Complete(Unit) },
+            createWorkspace = { _, _ -> ResultData.Complete(Unit) },
             languageTags = { listOf("en") },
             now = { 0L },
         )
@@ -73,8 +79,17 @@ class WorkspaceAssistantScreenTest {
             viewModel(
                 WorkspaceInterviewResponse(question = "Who will use this workspace?", options = listOf("Just me", "My team")),
                 WorkspaceInterviewResponse(
-                    summary = "You will use this workspace to run your team's projects at work.",
-                    learned = listOf("Work, for your company", "Shared with your team", "Organized by project"),
+                    structure = WorkspaceStructure(
+                        folders = listOf(
+                            FolderTemplate(
+                                "Projects",
+                                folders = listOf(FolderTemplate("Archive")),
+                                documents = listOf(DocumentTemplate("Project brief")),
+                            ),
+                            FolderTemplate("Meetings", documents = listOf(DocumentTemplate("Meeting notes"))),
+                            FolderTemplate("Team"),
+                        )
+                    ),
                     workspaceName = "Team projects"
                 )
             )
@@ -99,8 +114,10 @@ class WorkspaceAssistantScreenTest {
         onNodeWithTag("WorkspaceAssistant.send").performClick()
         settle()
 
-        onNodeWithText("Here's what I understood").assertIsDisplayed()
-        screenshot("4-summary")
+        onNodeWithText("Here's the workspace I'd create").assertIsDisplayed()
+        onNodeWithText("Project brief").assertIsDisplayed()
+        onNodeWithText("Tutorials").assertIsDisplayed()
+        screenshot("4-proposal")
         assertEquals("Me and two friends from school", sent.last().last().answer)
 
         onNodeWithTag("WorkspaceAssistant.createWorkspace").performClick()

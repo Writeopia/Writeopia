@@ -41,6 +41,7 @@ dependencies {
     implementation(project(":backend:core:workspace_assistant"))
 
     testImplementation(libs.ktor.server.tests)
+    testImplementation(project(":tutorials"))
     testImplementation(libs.ktor.server.content.negotiation)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.mockk)

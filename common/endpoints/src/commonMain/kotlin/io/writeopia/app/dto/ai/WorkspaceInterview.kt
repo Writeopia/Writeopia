@@ -21,15 +21,66 @@ data class WorkspaceInterviewRequest(
 
 /**
  * What the AI does next: either one more [question] with its [options] (the app adds the free-text
- * option itself), or, once it knows enough, the [summary] of what it learned, the points of it
- * ([learned]) and a name for the workspace ([workspaceName]). [error] when it could do neither.
+ * option itself), or, once it knows enough, the [structure] of the workspace it proposes and a
+ * name for it ([workspaceName]). [error] when it could do neither.
  */
 @Serializable
 data class WorkspaceInterviewResponse(
     val question: String? = null,
     val options: List<String> = emptyList(),
-    val summary: String? = null,
-    val learned: List<String> = emptyList(),
+    val structure: WorkspaceStructure? = null,
     val workspaceName: String? = null,
+    val error: String? = null,
+)
+
+/**
+ * The folders and documents of a new workspace, as the AI proposed them. The backend always adds a
+ * "Tutorials" folder of its own beside them, holding the tutorials of Writeopia.
+ */
+@Serializable
+data class WorkspaceStructure(
+    val folders: List<FolderTemplate> = emptyList(),
+    val documents: List<DocumentTemplate> = emptyList(),
+)
+
+/** A folder with the folders and documents inside it. */
+@Serializable
+data class FolderTemplate(
+    val name: String,
+    val folders: List<FolderTemplate> = emptyList(),
+    val documents: List<DocumentTemplate> = emptyList(),
+)
+
+/** A document to start from (a template): its title and its first lines. */
+@Serializable
+data class DocumentTemplate(
+    val title: String,
+    val blocks: List<TemplateBlock> = emptyList(),
+)
+
+/** One line of a template: [type] is `heading`, `text`, `bullet` or `check`. */
+@Serializable
+data class TemplateBlock(
+    val type: String = TYPE_TEXT,
+    val text: String = "",
+) {
+    companion object {
+        const val TYPE_HEADING = "heading"
+        const val TYPE_TEXT = "text"
+        const val TYPE_BULLET = "bullet"
+        const val TYPE_CHECK = "check"
+    }
+}
+
+/** Creates the workspace named [name] with [structure] (and the Tutorials folder). */
+@Serializable
+data class CreateWorkspaceFromInterviewRequest(
+    val name: String,
+    val structure: WorkspaceStructure,
+)
+
+@Serializable
+data class CreateWorkspaceFromInterviewResponse(
+    val workspaceId: String? = null,
     val error: String? = null,
 )

@@ -1,7 +1,9 @@
 package io.writeopia.workspaceassistant
 
+import io.writeopia.app.dto.ai.FolderTemplate
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.WorkspaceInterviewResponse
+import io.writeopia.app.dto.ai.WorkspaceStructure
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,7 +30,7 @@ class WorkspaceAssistantViewModelTest {
 
     private val sentAnswers = mutableListOf<List<InterviewAnswer>>()
     private var responses = ArrayDeque<ResultData<WorkspaceInterviewResponse>>()
-    private val created = mutableListOf<String>()
+    private val created = mutableListOf<Pair<String, WorkspaceStructure>>()
     private var createResult: ResultData<Unit> = ResultData.Complete(Unit)
 
     @BeforeTest
@@ -43,13 +45,16 @@ class WorkspaceAssistantViewModelTest {
 
     private fun viewModel() = WorkspaceAssistantViewModel(
         repository = repository,
-        api = { answers, _ ->
-            sentAnswers += answers
-            responses.removeFirstOrNull() ?: ResultData.Error()
+        api = object : WorkspaceInterviewApi {
+            override suspend fun next(answers: List<InterviewAnswer>, languages: List<String>) =
+                responses.removeFirstOrNull().also { sentAnswers += answers } ?: ResultData.Error()
+
+            override suspend fun create(name: String, structure: WorkspaceStructure): ResultData<String> =
+                error("The view model creates through createWorkspace")
         },
         userId = { USER },
-        createWorkspace = { name ->
-            created += name
+        createWorkspace = { name, structure ->
+            created += name to structure
             createResult
         },
         languageTags = { listOf("en") },
@@ -59,9 +64,9 @@ class WorkspaceAssistantViewModelTest {
     private fun question(text: String) =
         ResultData.Complete(WorkspaceInterviewResponse(question = text, options = listOf("A", "B")))
 
-    private val summary = ResultData.Complete(
-        WorkspaceInterviewResponse(summary = "You run a company.", learned = listOf("Work"), workspaceName = "Acme")
-    )
+    private val structure = WorkspaceStructure(folders = listOf(FolderTemplate("Clients"), FolderTemplate("Meetings")))
+
+    private val proposal = ResultData.Complete(WorkspaceInterviewResponse(structure = structure, workspaceName = "Acme"))
 
     private suspend fun TestScope.started(): WorkspaceAssistantViewModel {
         val viewModel = viewModel()
@@ -72,9 +77,9 @@ class WorkspaceAssistantViewModelTest {
     }
 
     @Test
-    fun `the interview asks until the AI sums up, then creates the workspace`() = runTest(testDispatcher) {
+    fun `the interview asks until the AI proposes the workspace, then creates it with its structure`() = runTest(testDispatcher) {
         responses += question("Who uses it?")
-        responses += summary
+        responses += proposal
         val viewModel = started()
 
         assertEquals(WorkspaceAssistantUiState.Asking(firstQuestion, 1), viewModel.state.value)
@@ -87,8 +92,9 @@ class WorkspaceAssistantViewModelTest {
 
         viewModel.answer("  My whole team  ")
         advanceUntilIdle()
-        val result = assertIs<WorkspaceAssistantUiState.Summary>(viewModel.state.value)
+        val result = assertIs<WorkspaceAssistantUiState.Proposal>(viewModel.state.value)
         assertEquals("Acme", result.suggestedName)
+        assertEquals(structure, result.structure)
         assertEquals(
             listOf(InterviewAnswer(firstQuestion.text, "Work"), InterviewAnswer("Who uses it?", "My whole team")),
             sentAnswers.last()
@@ -96,7 +102,7 @@ class WorkspaceAssistantViewModelTest {
 
         viewModel.create(" Acme Inc ")
         advanceUntilIdle()
-        assertEquals(listOf("Acme Inc"), created)
+        assertEquals(listOf("Acme Inc" to structure), created)
         assertEquals(WorkspaceAssistantExit.CREATED, viewModel.exit.value)
         assertEquals(InterviewStatus.COMPLETED, repository.load(USER)?.status)
     }
@@ -118,13 +124,19 @@ class WorkspaceAssistantViewModelTest {
     @Test
     fun `an interview closed while the AI thought asks it again`() = runTest(testDispatcher) {
         repository.save(USER, WorkspaceInterviewState(answers = listOf(InterviewAnswer("Q", "A"))))
-        responses += summary
+        responses += proposal
 
         val viewModel = viewModel()
         advanceUntilIdle()
 
-        assertIs<WorkspaceAssistantUiState.Summary>(viewModel.state.value)
+        assertIs<WorkspaceAssistantUiState.Proposal>(viewModel.state.value)
         assertEquals(listOf(InterviewAnswer("Q", "A")), sentAnswers.single())
+
+        // And the proposal itself comes back from the device, without asking again.
+        val again = viewModel()
+        advanceUntilIdle()
+        assertEquals(structure, assertIs<WorkspaceAssistantUiState.Proposal>(again.state.value).structure)
+        assertEquals(1, sentAnswers.size)
     }
 
     @Test
@@ -134,10 +146,10 @@ class WorkspaceAssistantViewModelTest {
         advanceUntilIdle()
         assertEquals(WorkspaceAssistantUiState.Failed, viewModel.state.value)
 
-        responses += summary
+        responses += proposal
         viewModel.retry()
         advanceUntilIdle()
-        assertIs<WorkspaceAssistantUiState.Summary>(viewModel.state.value)
+        assertIs<WorkspaceAssistantUiState.Proposal>(viewModel.state.value)
         assertEquals(2, sentAnswers.size)
     }
 
@@ -156,8 +168,8 @@ class WorkspaceAssistantViewModelTest {
     }
 
     @Test
-    fun `a workspace that can't be created leaves the summary with the error`() = runTest(testDispatcher) {
-        responses += summary
+    fun `a workspace that can't be created leaves the proposal with the error`() = runTest(testDispatcher) {
+        responses += proposal
         createResult = ResultData.Error()
         val viewModel = started()
         viewModel.answer("Work")
@@ -166,14 +178,14 @@ class WorkspaceAssistantViewModelTest {
         viewModel.create("Acme")
         advanceUntilIdle()
 
-        val result = assertIs<WorkspaceAssistantUiState.Summary>(viewModel.state.value)
+        val result = assertIs<WorkspaceAssistantUiState.Proposal>(viewModel.state.value)
         assertEquals(true, result.createFailed)
         assertNull(viewModel.exit.value)
     }
 
     @Test
     fun `starting over clears the interview`() = runTest(testDispatcher) {
-        responses += summary
+        responses += proposal
         val viewModel = started()
         viewModel.answer("Work")
         advanceUntilIdle()

@@ -613,7 +613,9 @@
   <string name="wa_describe_placeholder">あなたの言葉で教えてください</string>
   <string name="wa_send">送信</string>
   <string name="wa_thinking">考え中…</string>
-  <string name="wa_summary_title">理解した内容はこちらです</string>
+  <string name="wa_proposal_title">作成するワークスペースはこちらです</string>
+  <string name="wa_proposal_hint">あとからいつでも名前の変更、移動、削除ができます。</string>
+  <string name="wa_tutorials_desc">Writeopia の使い方</string>
   <string name="wa_workspace_name">ワークスペース名</string>
   <string name="wa_create_workspace">ワークスペースを作成</string>
   <string name="wa_name_rules">3〜30文字で入力してください。</string>

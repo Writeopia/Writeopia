@@ -1,6 +1,7 @@
 package io.writeopia.api.workspaceassistant
 
 import io.writeopia.app.dto.ai.WorkspaceInterviewResponse
+import io.writeopia.app.dto.ai.WorkspaceStructure
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -8,17 +9,21 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Reads what the model answered into the next step of the interview: a question with 2 to 4
- * options, or the summary. Null when the answer can't be used (not JSON, no question, a question
- * when the interview must conclude, fewer than 2 options).
+ * options, or the workspace it proposes (folders and template documents, cleaned up by
+ * [WorkspaceStructureRules]). Null when the answer can't be used (not JSON, no question, a
+ * question when the interview must conclude, fewer than 2 options, an empty workspace).
  */
 object WorkspaceInterviewParser {
 
     const val MIN_OPTIONS = 2
     const val MAX_OPTIONS = 4
-    private const val MAX_LEARNED = 5
     private const val MAX_NAME_LENGTH = 30
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        explicitNulls = false
+    }
 
     /** Options the app already offers as its own free-text option, which the model may add anyway. */
     private val freeTextHints = listOf(
@@ -44,7 +49,7 @@ object WorkspaceInterviewParser {
         } ?: return null
 
         return when (element.string("type")) {
-            "summary" -> summary(element)
+            "workspace" -> workspace(element)
             "question" -> if (mustConclude) null else question(element)
             else -> null
         }
@@ -62,12 +67,17 @@ object WorkspaceInterviewParser {
         return WorkspaceInterviewResponse(question = question, options = options)
     }
 
-    private fun summary(element: JsonObject): WorkspaceInterviewResponse? {
-        val summary = element.string("summary")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val learned = element.strings("learned").map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_LEARNED)
+    private fun workspace(element: JsonObject): WorkspaceInterviewResponse? {
+        val structure = try {
+            json.decodeFromJsonElement(WorkspaceStructure.serializer(), element)
+        } catch (e: Exception) {
+            null
+        }?.let(WorkspaceStructureRules::sanitize) ?: return null
+        if (WorkspaceStructureRules.isEmpty(structure)) return null
+
         val name = element.string("workspaceName")?.trim()?.take(MAX_NAME_LENGTH)?.trim()?.takeIf { it.isNotEmpty() }
 
-        return WorkspaceInterviewResponse(summary = summary, learned = learned, workspaceName = name)
+        return WorkspaceInterviewResponse(structure = structure, workspaceName = name)
     }
 
     private fun isFreeText(option: String): Boolean {

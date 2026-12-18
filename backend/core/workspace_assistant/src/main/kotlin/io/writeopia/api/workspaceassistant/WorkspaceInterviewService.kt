@@ -66,12 +66,15 @@ class WorkspaceInterviewService(
         private const val MAX_LANGUAGES = 5
         private val NO_USAGE = TokenUsage(0, 0, 0)
 
-        /** JSON answers, little thinking, and a short timeout: the person waits between questions. */
+        /**
+         * JSON answers, little thinking, and a timeout under the gateway's 60 s: the person waits
+         * between questions. The output limit leaves room for the workspace and its templates.
+         */
         val OPTIONS = GenerationOptions(
             json = true,
             thinkingBudget = 512,
-            maxOutputTokens = 2_048,
-            timeoutMs = 30_000,
+            maxOutputTokens = 8_192,
+            timeoutMs = 45_000,
         )
     }
 }

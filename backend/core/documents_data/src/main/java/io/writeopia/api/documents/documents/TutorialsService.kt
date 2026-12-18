@@ -4,6 +4,7 @@ package io.writeopia.api.documents.documents
 
 import io.writeopia.api.documents.documents.repository.saveDocument
 import io.writeopia.sdk.models.document.Document
+import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.serialization.data.DocumentApi
 import io.writeopia.sdk.serialization.extensions.toModel
@@ -24,12 +25,14 @@ object TutorialsService {
      * @param userId The user ID
      * @param workspaceId The workspace ID
      * @param writeopiaDb The database instance
+     * @param parentId The folder the tutorials go in: the top of the workspace by default
      * @return true if tutorials were created, false if they already existed
      */
     fun initializeTutorialsForUser(
         userId: String,
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend,
+        parentId: String = Folder.ROOT_PATH,
     ): Boolean {
         // Check if tutorials have already been created for this user/workspace
         val existingStatus = writeopiaDb.workspaceTutorialStatusQueries
@@ -53,6 +56,7 @@ object TutorialsService {
             .forEach { document ->
                 val documentWithWorkspace = document.copy(
                     workspaceId = workspaceId,
+                    parentId = parentId,
                     createdAt = now,
                     lastUpdatedAt = now,
                     lastSyncedAt = now

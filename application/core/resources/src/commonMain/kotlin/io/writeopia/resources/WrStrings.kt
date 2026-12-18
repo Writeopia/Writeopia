@@ -27,7 +27,9 @@ import writeopia.application.core.resources.generated.resources.wa_option_descri
 import writeopia.application.core.resources.generated.resources.wa_describe_placeholder
 import writeopia.application.core.resources.generated.resources.wa_send
 import writeopia.application.core.resources.generated.resources.wa_thinking
-import writeopia.application.core.resources.generated.resources.wa_summary_title
+import writeopia.application.core.resources.generated.resources.wa_proposal_title
+import writeopia.application.core.resources.generated.resources.wa_proposal_hint
+import writeopia.application.core.resources.generated.resources.wa_tutorials_desc
 import writeopia.application.core.resources.generated.resources.wa_workspace_name
 import writeopia.application.core.resources.generated.resources.wa_create_workspace
 import writeopia.application.core.resources.generated.resources.wa_name_rules
@@ -2390,7 +2392,13 @@ object WrStrings {
     fun waThinking() = stringResource(Res.string.wa_thinking)
 
     @Composable
-    fun waSummaryTitle() = stringResource(Res.string.wa_summary_title)
+    fun waProposalTitle() = stringResource(Res.string.wa_proposal_title)
+
+    @Composable
+    fun waProposalHint() = stringResource(Res.string.wa_proposal_hint)
+
+    @Composable
+    fun waTutorialsDesc() = stringResource(Res.string.wa_tutorials_desc)
 
     @Composable
     fun waWorkspaceName() = stringResource(Res.string.wa_workspace_name)

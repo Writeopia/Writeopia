@@ -37,13 +37,13 @@ class WorkspaceInterviewServiceTest {
         val prompts = mutableListOf<String>()
         val service = serviceAnswering(
             "not json",
-            """{"type":"summary","summary":"You work in sales.","learned":["Sales"],"workspaceName":"Sales"}""",
+            """{"type":"workspace","workspaceName":"Sales","folders":[{"name":"Clients"}]}""",
             prompts = prompts
         )
 
         val (response, usage) = service.next(WorkspaceInterviewRequest(listOf(firstAnswer)))
 
-        assertEquals("You work in sales.", response.summary)
+        assertEquals("Clients", response.structure?.folders?.single()?.name)
         assertEquals(2, prompts.size)
         assertTrue(prompts[1].contains("could not be read"))
         assertEquals(30, usage.totalTokens)
@@ -60,19 +60,19 @@ class WorkspaceInterviewServiceTest {
     }
 
     @Test
-    fun afterSixAnswersOnlyTheSummaryIsAccepted() = runTest {
+    fun afterSixAnswersOnlyTheWorkspaceIsAccepted() = runTest {
         val prompts = mutableListOf<String>()
         val service = serviceAnswering(
             """{"type":"question","question":"More?","options":["A","B"]}""",
-            """{"type":"summary","summary":"Done.","learned":[],"workspaceName":"Mine"}""",
+            """{"type":"workspace","workspaceName":"Mine","folders":[{"name":"Notes"}]}""",
             prompts = prompts
         )
         val answers = List(6) { InterviewAnswer("Q$it", "A$it") }
 
         val (response, _) = service.next(WorkspaceInterviewRequest(answers))
 
-        assertEquals("Done.", response.summary)
-        assertTrue(prompts[0].contains("conclude now"))
+        assertEquals("Mine", response.workspaceName)
+        assertTrue(prompts[0].contains("propose the workspace now"))
         assertFalse(prompts[0].contains("\"type\": \"question\""))
     }
 

@@ -18,7 +18,7 @@ class WorkspaceInterviewPromptTest {
         assertTrue(prompt.contains("Answer: Diary"))
         assertTrue(prompt.contains("\"pt-BR\""))
         assertTrue(prompt.contains("\"type\": \"question\""))
-        assertFalse(prompt.contains("conclude now"))
+        assertFalse(prompt.contains("propose the workspace now"))
     }
 
     @Test
@@ -28,6 +28,8 @@ class WorkspaceInterviewPromptTest {
 
         assertFalse(WorkspaceInterviewPrompt.mustConclude(five))
         assertTrue(WorkspaceInterviewPrompt.mustConclude(six))
-        assertTrue(WorkspaceInterviewPrompt.build(six, emptyList()).contains("conclude now"))
+        val prompt = WorkspaceInterviewPrompt.build(six, emptyList())
+        assertTrue(prompt.contains("propose the workspace now"))
+        assertFalse(prompt.contains("\"type\": \"question\""))
     }
 }

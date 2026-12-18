@@ -15,7 +15,7 @@ class WorkspaceInterviewParserTest {
 
         assertEquals("Who will use it?", response?.question)
         assertEquals(listOf("Just me", "My team"), response?.options)
-        assertNull(response?.summary)
+        assertNull(response?.structure)
     }
 
     @Test
@@ -59,24 +59,37 @@ class WorkspaceInterviewParserTest {
     }
 
     @Test
-    fun aSummaryInCodeFences() {
+    fun aWorkspaceInCodeFences() {
         val response = WorkspaceInterviewParser.parse(
             "```json\n" +
-                """{"type":"summary","summary":"You will plan trips.","learned":["Trips"," ",""],"workspaceName":"Travel plans and journeys of the family"}""" +
+                """{"type":"workspace","workspaceName":"Travel plans and journeys of the family",""" +
+                """"folders":[{"name":"Trips","folders":[{"name":"2027"}],"documents":[{"title":"Packing list",""" +
+                """"blocks":[{"type":"check","text":"Passport"},{"type":"weird","text":"Notes"}]}]},""" +
+                """{"name":"Tutorials"}],"documents":[]}""" +
                 "\n```",
             mustConclude = true
         )
 
-        assertEquals("You will plan trips.", response?.summary)
-        assertEquals(listOf("Trips"), response?.learned)
+        val structure = response?.structure
         assertEquals("Travel plans and journeys of t", response?.workspaceName)
+        assertEquals(listOf("Trips"), structure?.folders?.map { it.name })
+        assertEquals("2027", structure?.folders?.single()?.folders?.single()?.name)
+        val blocks = structure?.folders?.single()?.documents?.single()?.blocks
+        assertEquals(listOf("check", "text"), blocks?.map { it.type })
         assertNull(response?.question)
+    }
+
+    @Test
+    fun anEmptyWorkspaceIsRefused() {
+        assertNull(
+            WorkspaceInterviewParser.parse("""{"type":"workspace","folders":[{"name":" "}]}""", mustConclude = true)
+        )
     }
 
     @Test
     fun notJsonIsRefused() {
         assertNull(WorkspaceInterviewParser.parse("Sure! What do you use it for?", mustConclude = false))
-        assertNull(WorkspaceInterviewParser.parse("""{"type":"summary"}""", mustConclude = false))
+        assertNull(WorkspaceInterviewParser.parse("""{"type":"workspace","folders":"none"}""", mustConclude = false))
         assertNull(WorkspaceInterviewParser.parse(null, mustConclude = false))
     }
 }

@@ -9,8 +9,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import io.writeopia.app.dto.ai.FolderTemplate
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.WorkspaceInterviewResponse
+import io.writeopia.app.dto.ai.WorkspaceStructure
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -49,5 +51,23 @@ class KtorWorkspaceInterviewApiTest {
             .next(listOf(InterviewAnswer("Q", "A")), emptyList())
 
         assertEquals("Monthly quota exceeded", assertIs<ResultData.Error<*>>(result).exception?.message)
+    }
+
+    @Test
+    fun theWorkspaceIsCreatedWithItsStructure() = runTest {
+        val result = api(HttpStatusCode.Created, """{"workspaceId":"ws-1"}""")
+            .create("Acme", WorkspaceStructure(folders = listOf(FolderTemplate("Clients"))))
+
+        assertEquals("ws-1", assertIs<ResultData.Complete<String>>(result).data)
+        assertTrue(sentBody.contains("\"name\":\"Acme\""))
+        assertTrue(sentBody.contains("\"Clients\""))
+    }
+
+    @Test
+    fun aRefusedWorkspaceIsAnError() = runTest {
+        val result = api(HttpStatusCode.BadRequest, """{"error":"The name must have 3 to 30 characters"}""")
+            .create("ab", WorkspaceStructure())
+
+        assertEquals("The name must have 3 to 30 characters", assertIs<ResultData.Error<*>>(result).exception?.message)
     }
 }

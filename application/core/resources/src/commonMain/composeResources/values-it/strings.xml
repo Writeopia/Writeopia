@@ -614,7 +614,9 @@
   <string name="wa_describe_placeholder">Raccontalo con parole tue</string>
   <string name="wa_send">Invia</string>
   <string name="wa_thinking">Sto pensando…</string>
-  <string name="wa_summary_title">Ecco cosa ho capito</string>
+  <string name="wa_proposal_title">Ecco lo spazio di lavoro che creerei</string>
+  <string name="wa_proposal_hint">Potrai rinominare, spostare o eliminare tutto in seguito.</string>
+  <string name="wa_tutorials_desc">Come usare Writeopia</string>
   <string name="wa_workspace_name">Nome dello spazio di lavoro</string>
   <string name="wa_create_workspace">Crea spazio di lavoro</string>
   <string name="wa_name_rules">Usa da 3 a 30 caratteri.</string>

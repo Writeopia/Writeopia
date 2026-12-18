@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +69,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import io.writeopia.app.dto.ai.FolderTemplate
+import io.writeopia.app.dto.ai.WorkspaceStructure
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
@@ -132,7 +135,7 @@ fun WorkspaceAssistantScreen(
 
             WorkspaceAssistantUiState.Failed -> Failed(onRetry = viewModel::retry, onSkip = viewModel::skip)
 
-            is WorkspaceAssistantUiState.Summary -> Summary(
+            is WorkspaceAssistantUiState.Proposal -> Proposal(
                 state = current,
                 onCreate = viewModel::create,
                 onStartOver = viewModel::startOver,
@@ -466,8 +469,8 @@ private fun Failed(onRetry: () -> Unit, onSkip: () -> Unit) {
 }
 
 @Composable
-private fun Summary(
-    state: WorkspaceAssistantUiState.Summary,
+private fun Proposal(
+    state: WorkspaceAssistantUiState.Proposal,
     onCreate: (String) -> Unit,
     onStartOver: () -> Unit,
 ) {
@@ -485,32 +488,12 @@ private fun Summary(
         }
     }
 
-    TypedText(WrStrings.waSummaryTitle(), WrTypography.headingLarge, onDone = { typed = true })
+    TypedText(WrStrings.waProposalTitle(), WrTypography.headingLarge, onDone = { typed = true })
 
     Revealed(typed) {
-        Text(state.summary, style = WrTypography.bodyLarge, color = colors.textPrimary)
+        Text(WrStrings.waProposalHint(), style = WrTypography.bodyMedium, color = colors.textSecondary)
 
-        if (state.learned.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.bgSubtle, RoundedCornerShape(WrRadii.lg))
-                    .padding(WrSpacing.s200),
-                verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
-            ) {
-                state.learned.forEach { point ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
-                        Icon(
-                            WrIcons.check,
-                            contentDescription = null,
-                            tint = colors.ai,
-                            modifier = Modifier.padding(top = 2.dp).size(WrSizes.iconSm)
-                        )
-                        Text(point, style = WrTypography.bodyMedium, color = colors.textSecondary)
-                    }
-                }
-            }
-        }
+        StructurePreview(state.structure)
 
         WrField(label = WrStrings.waWorkspaceName()) {
             WrTextField(
@@ -538,4 +521,69 @@ private fun Summary(
         )
         WrTextLink(WrStrings.waStartOver(), onClick = onStartOver, style = WrTypography.labelSmall, enabled = !state.creating)
     }
+}
+
+/**
+ * The workspace about to be made, as it will look in the side menu: the folders the AI proposed,
+ * the templates inside them, and the Tutorials folder the backend adds.
+ */
+@Composable
+private fun StructurePreview(structure: WorkspaceStructure) {
+    val colors = WriteopiaTheme.palette
+    val rows = remember(structure) { previewRows(structure) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.bgSubtle, RoundedCornerShape(WrRadii.lg))
+            .padding(vertical = WrSpacing.s150, horizontal = WrSpacing.s200)
+            .testTag("WorkspaceAssistant.structure"),
+        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
+    ) {
+        rows.forEach { row ->
+            PreviewRow(icon = if (row.folder) WrIcons.folder else WrIcons.file, title = row.title, depth = row.depth)
+        }
+        PreviewRow(
+            icon = WrIcons.folder,
+            title = TUTORIALS_FOLDER,
+            depth = 0,
+            detail = WrStrings.waTutorialsDesc(),
+        )
+    }
+}
+
+@Composable
+private fun PreviewRow(icon: ImageVector, title: String, depth: Int, detail: String? = null) {
+    val colors = WriteopiaTheme.palette
+    Row(
+        modifier = Modifier.padding(start = WrSpacing.s300 * depth),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(WrSizes.iconSm))
+        Text(title, style = WrTypography.labelMedium, color = colors.textPrimary)
+        if (detail != null) {
+            Text(detail, style = WrTypography.bodySmall, color = colors.textTertiary)
+        }
+    }
+}
+
+/** The name the backend gives the folder of tutorials (WorkspaceStructureRules.TUTORIALS_FOLDER). */
+private const val TUTORIALS_FOLDER = "Tutorials"
+
+private data class PreviewItem(val title: String, val depth: Int, val folder: Boolean)
+
+/** The tree flattened in the order of a side menu: each folder, then its folders, then its documents. */
+private fun previewRows(structure: WorkspaceStructure): List<PreviewItem> {
+    val rows = mutableListOf<PreviewItem>()
+
+    fun add(folder: FolderTemplate, depth: Int) {
+        rows += PreviewItem(folder.name, depth, folder = true)
+        folder.folders.forEach { add(it, depth + 1) }
+        folder.documents.forEach { rows += PreviewItem(it.title, depth + 1, folder = false) }
+    }
+
+    structure.folders.forEach { add(it, 0) }
+    structure.documents.forEach { rows += PreviewItem(it.title, 0, folder = false) }
+    return rows
 }
