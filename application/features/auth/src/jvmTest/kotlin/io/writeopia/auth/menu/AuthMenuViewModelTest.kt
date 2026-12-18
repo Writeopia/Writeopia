@@ -14,6 +14,7 @@ import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.auth.google.GoogleCredential
 import io.writeopia.core.configuration.repository.ConfigurationRepository
 import io.writeopia.core.folders.repository.folder.NotesUseCase
+import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleSignUpRequiredResponse
@@ -255,14 +256,6 @@ class AuthMenuViewModelTest {
         coVerify { authRepository.savePendingConfirmationEmail("realemail@example.com") }
     }
 
-    private fun viewModel() = AuthMenuViewModel(
-        authRepository = authRepository,
-        authApi = authApi,
-        configRepository = configRepository,
-        notesUseCase = notesUseCase,
-        localAiRepository = localAiRepository
-    )
-
     private val googleUser = WriteopiaUserApi(id = "google-user", name = "Ana", email = "ana@example.com")
 
     @Test
@@ -446,5 +439,65 @@ class AuthMenuViewModelTest {
         assertEquals(GoogleSignUpError.USERNAME_TAKEN, signUp.error)
         assertFalse(signUp.inProgress)
         coVerify(exactly = 0) { authRepository.saveUser(any(), any()) }
+    }
+
+    private fun viewModel() = AuthMenuViewModel(
+        authRepository = authRepository,
+        authApi = authApi,
+        configRepository = configRepository,
+        notesUseCase = notesUseCase,
+        localAiRepository = localAiRepository
+    )
+
+    @Test
+    fun `the space choice forgets a private space chosen before`() = runTest(testDispatcher) {
+        coEvery { authRepository.getUser() } returns WriteopiaUser.disconnectedUser()
+
+        viewModel().forgetPrivateSpaceChoice()
+        advanceUntilIdle()
+
+        coVerify { authRepository.unselectAllUsers() }
+        coVerify { authRepository.unselectAllWorkspaces() }
+    }
+
+    @Test
+    fun `the space choice leaves an online account as it is`() = runTest(testDispatcher) {
+        coEvery { authRepository.getUser() } returns WriteopiaUser(id = "user-123", email = "a@b.c", name = "Ana")
+
+        viewModel().forgetPrivateSpaceChoice()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { authRepository.unselectAllUsers() }
+        coVerify(exactly = 0) { authRepository.unselectAllWorkspaces() }
+    }
+
+    @Test
+    fun `choosing the private space right away is not undone by the forgetting`() = runTest(testDispatcher) {
+        coEvery { authRepository.getUser() } returns WriteopiaUser.disconnectedUser()
+        val calls = mutableListOf<String>()
+        coEvery { authRepository.unselectAllWorkspaces() } answers { calls += "unselect" }
+        coEvery { authRepository.useOffline() } answers { calls += "useOffline" }
+        coEvery { configRepository.hasFirstConfiguration(any()) } returns true
+
+        val viewModel = viewModel()
+        viewModel.forgetPrivateSpaceChoice()
+        viewModel.useOffline {}
+        advanceUntilIdle()
+
+        assertEquals(listOf("unselect", "useOffline"), calls)
+    }
+
+    @Test
+    fun `the open space waits for the forgetting of the private space`() = runTest(testDispatcher) {
+        coEvery { authRepository.getUser() } returns WriteopiaUser.disconnectedUser()
+        val calls = mutableListOf<String>()
+        coEvery { authRepository.unselectAllWorkspaces() } answers { calls += "unselect" }
+
+        val viewModel = viewModel()
+        viewModel.forgetPrivateSpaceChoice()
+        viewModel.afterForgettingSpaceChoice { calls += "toLogin" }
+        advanceUntilIdle()
+
+        assertEquals(listOf("unselect", "toLogin"), calls)
     }
 }

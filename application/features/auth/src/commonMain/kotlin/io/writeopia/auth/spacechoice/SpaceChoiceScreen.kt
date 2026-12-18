@@ -3,222 +3,179 @@ package io.writeopia.auth.spacechoice
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
+import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.designsystem.feedback.WrPill
+import io.writeopia.designsystem.feedback.WrPillKind
+import io.writeopia.designsystem.icons.WrBrandMark
+import io.writeopia.auth.ui.OnboardingCompactWidth
+import io.writeopia.designsystem.layout.WrSystemBars
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
+import kotlinx.coroutines.delay
 import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
 
 const val PRIVATE_SPACE_CARD_TAG = "privateSpaceCard"
+const val OPEN_SPACE_CARD_TAG = "openSpaceCard"
 
 private val OFFLINE_MODELS = listOf("llama3", "mistral", "deepseek-r1")
 private val ONLINE_MODELS = listOf("claude", "gemini", "gpt")
-private val PAGE_PADDING = 24.dp
-private val CARDS_SPACING = 16.dp
+private val MAX_CONTENT_WIDTH = 1024.dp
+private const val LANTERN_MILLIS = 350
+private const val LEAVE_GRACE_MILLIS = 200L
 
-/** How much of the light above the window reaches the screen at rest. */
-private const val LIGHT_AT_REST = 0.35f
-private const val DARK_ROOM_ALPHA = 0.55f
-private val LIGHT_RADIUS = 900.dp
+private enum class HoveredSpace { NONE, PRIVATE, OPEN }
 
+/**
+ * The first screen: the private space (offline, no account) or the open space (signed in,
+ * synced), like the native apps' `SpaceChoiceView`. Hovering the private space turns the room
+ * dark, holding a card on a touch screen previews it the same way, and a lantern above the
+ * window follows the pointer.
+ */
 @Composable
 fun SpaceChoiceScreen(
     modifier: Modifier = Modifier,
     onOfflineSelected: () -> Unit,
     onOnlineSelected: () -> Unit,
 ) {
-    var isPrivateHovered by remember { mutableStateOf(false) }
-    var isOpenHovered by remember { mutableStateOf(false) }
+    var hovered by remember { mutableStateOf(HoveredSpace.NONE) }
+    var pointerX by remember { mutableStateOf<Float?>(null) }
+    val cardCenters = remember { mutableStateMapOf<HoveredSpace, Float>() }
 
-    val screenBackground = WriteopiaTheme.colorScheme.globalBackground
-    // A light hangs above the window: only its glow reaches the screen. Dimmed at rest, brighter
-    // over the open space, and off while the private space darkens the room.
-    val lightIntensity by animateFloatAsState(
-        targetValue = when {
-            isPrivateHovered -> 0f
-            isOpenHovered -> 1f
-            else -> LIGHT_AT_REST
-        },
-        animationSpec = tween(durationMillis = 300)
-    )
-    val darkness by animateFloatAsState(
-        targetValue = if (isPrivateHovered) DARK_ROOM_ALPHA else 0f,
-        animationSpec = tween(durationMillis = 300)
-    )
-    val lightRadius = with(LocalDensity.current) { LIGHT_RADIUS.toPx() }
+    val baseDark = WriteopiaTheme.palette.isDark
+    // Hovering the private space turns the room dark.
+    val dark = baseDark || hovered == HoveredSpace.PRIVATE
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(screenBackground)
-            .drawBehind {
-                if (darkness > 0f) {
-                    drawRect(Color.Black.copy(alpha = darkness))
-                }
-                if (lightIntensity > 0f) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.55f * lightIntensity),
-                                Color.White.copy(alpha = 0.18f * lightIntensity),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width / 2f, -0.35f * size.height),
-                            radius = lightRadius
-                        )
-                    )
-                }
-            }
-    ) {
-        val isWide = maxWidth > maxHeight
-        val density = LocalDensity.current
-        var headerHeight by remember { mutableStateOf(0.dp) }
+    WrSystemBars(darkBackground = dark)
 
+    WriteopiaTheme(darkTheme = dark) {
         BoxWithConstraints(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .widthIn(max = 1000.dp)
+            modifier = modifier
                 .fillMaxSize()
-                .padding(WindowInsets.systemBars.asPaddingValues())
-        ) {
-            // The page scrolls, so the cards can't just fill the height: they get at least the
-            // height left under the header and grow past it when their content needs more.
-            val cardsMinHeight = (maxHeight - PAGE_PADDING * 2 - headerHeight).coerceAtLeast(0.dp)
+                .background(WriteopiaTheme.palette.bgApp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            when (event.type) {
+                                PointerEventType.Move, PointerEventType.Enter ->
+                                    pointerX = event.changes.firstOrNull()?.position?.x
 
+                                PointerEventType.Exit -> pointerX = null
+                            }
+                        }
+                    }
+                }
+                .lantern(
+                    hovered = hovered,
+                    // A touch has no pointer: the lantern swings over the card held.
+                    pointerX = pointerX ?: cardCenters[hovered],
+                    baseDark = baseDark
+                )
+        ) {
+            val isCompact = maxWidth < OnboardingCompactWidth
+            val sideBySide = !isCompact && maxWidth > maxHeight
+
+            val viewportHeight = maxHeight
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(PAGE_PADDING),
+                    // At least the window's height, so the content sits in its middle and
+                    // scrolls only when it is taller.
+                    .heightIn(min = viewportHeight)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(
+                        horizontal = if (isCompact) (WrSpacing.s200 + WrSpacing.s50) else WrSpacing.s600,
+                        vertical = if (isCompact) WrSpacing.s300 else WrSpacing.s600
+                    ),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Column(
-                    modifier = Modifier.onSizeChanged { size ->
-                        headerHeight = with(density) { size.height.toDp() }
-                    }
+                    modifier = Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) WrSpacing.s300 else WrSpacing.s500)
                 ) {
-                    Text(
-                        text = WrStrings.chooseYourSpace().uppercase(),
-                        color = WriteopiaTheme.colorScheme.textLighter,
-                        style = MaterialTheme.typography.labelMedium,
-                        letterSpacing = 2.sp,
-                        fontWeight = FontWeight.Bold
+                    Header(large = !isCompact)
+
+                    val density = if (isCompact) SpaceCardDensity.ROW else SpaceCardDensity.REGULAR
+                    val cards = SpaceCards(
+                        hovered = hovered,
+                        density = density,
+                        onHover = { space, on ->
+                            hovered = if (on) {
+                                space
+                            } else if (hovered == space) {
+                                HoveredSpace.NONE
+                            } else {
+                                hovered
+                            }
+                        },
+                        onPositioned = { space, centerX -> cardCenters[space] = centerX },
+                        onOfflineSelected = onOfflineSelected,
+                        onOnlineSelected = onOnlineSelected,
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = WrStrings.whereWritingToday(),
-                        color = WriteopiaTheme.colorScheme.textLight,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(32.dp))
-                }
-
-                if (isWide) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = cardsMinHeight)
-                            .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(CARDS_SPACING)
-                    ) {
-                        SpaceCard(
-                            modifier = Modifier.weight(1f).fillMaxHeight().testTag(PRIVATE_SPACE_CARD_TAG),
-                            label = WrStrings.privateSpaceLabel(),
-                            title = WrStrings.privateSpaceTitle(),
-                            description = WrStrings.privateSpaceDescription(),
-                            chips = OFFLINE_MODELS,
-                            onHoveredChange = { isPrivateHovered = it },
-                            onClick = onOfflineSelected
-                        )
-
-                        SpaceCard(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            label = WrStrings.openSpaceLabel(),
-                            title = WrStrings.openSpaceTitle(),
-                            description = WrStrings.openSpaceDescription(),
-                            chips = ONLINE_MODELS,
-                            onHoveredChange = { isOpenHovered = it },
-                            onClick = onOnlineSelected
-                        )
-                    }
-                } else {
-                    val cardMinHeight = ((cardsMinHeight - CARDS_SPACING) / 2).coerceAtLeast(0.dp)
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(CARDS_SPACING)
-                    ) {
-                        SpaceCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = cardMinHeight)
-                                .testTag(PRIVATE_SPACE_CARD_TAG),
-                            label = WrStrings.privateSpaceLabel(),
-                            title = WrStrings.privateSpaceTitle(),
-                            description = WrStrings.privateSpaceDescription(),
-                            chips = OFFLINE_MODELS,
-                            onHoveredChange = { isPrivateHovered = it },
-                            onClick = onOfflineSelected
-                        )
-
-                        SpaceCard(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = cardMinHeight),
-                            label = WrStrings.openSpaceLabel(),
-                            title = WrStrings.openSpaceTitle(),
-                            description = WrStrings.openSpaceDescription(),
-                            chips = ONLINE_MODELS,
-                            onHoveredChange = { isOpenHovered = it },
-                            onClick = onOnlineSelected
-                        )
+                    if (sideBySide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s300)
+                        ) {
+                            cards.private(Modifier.weight(1f).fillMaxHeight())
+                            cards.open(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(
+                                if (isCompact) WrSpacing.s150 else WrSpacing.s300
+                            )
+                        ) {
+                            cards.private(Modifier.fillMaxWidth())
+                            cards.open(Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
@@ -227,112 +184,210 @@ fun SpaceChoiceScreen(
 }
 
 @Composable
-private fun SpaceCard(
-    modifier: Modifier = Modifier,
-    label: String,
-    title: String,
-    description: String,
-    chips: List<String>,
-    onHoveredChange: (Boolean) -> Unit = {},
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val shape = MaterialTheme.shapes.large
-    val accentColor = MaterialTheme.colorScheme.primary
-
-    LaunchedEffect(isHovered) {
-        onHoveredChange(isHovered)
-    }
-
-    val borderColor = if (isHovered) {
-        accentColor
+private fun Header(large: Boolean) {
+    val subtitle = if (LocalPlatform.current == PlatformType.DESKTOP) {
+        WrStrings.obSpaceSubtitleDesktop()
     } else {
-        WriteopiaTheme.colorScheme.dividerColor
+        WrStrings.obSpaceSubtitleMobile()
     }
 
-    val titleScale by animateFloatAsState(
-        targetValue = if (isHovered) 1.06f else 1f,
-        animationSpec = tween(durationMillis = 200)
+    Column(verticalArrangement = Arrangement.spacedBy((WrSpacing.s200 + WrSpacing.s50))) {
+        WrBrandMark()
+        WrTitleBlock(
+            title = WrStrings.whereWritingToday(),
+            eyebrow = WrStrings.chooseYourSpace(),
+            subtitle = subtitle,
+            titleStyle = if (large) WrTypography.displayLarge else WrTypography.headingXl
+        )
+    }
+}
+
+/** The two cards, built once and placed by the layout of the screen. */
+private class SpaceCardSlots(
+    val private: @Composable (Modifier) -> Unit,
+    val open: @Composable (Modifier) -> Unit,
+)
+
+@Composable
+private fun SpaceCards(
+    hovered: HoveredSpace,
+    density: SpaceCardDensity,
+    onHover: (HoveredSpace, Boolean) -> Unit,
+    onPositioned: (HoveredSpace, Float) -> Unit,
+    onOfflineSelected: () -> Unit,
+    onOnlineSelected: () -> Unit,
+): SpaceCardSlots {
+    val desktop = LocalPlatform.current == PlatformType.DESKTOP
+    val regular = density == SpaceCardDensity.REGULAR
+
+    return SpaceCardSlots(
+        private = { modifier ->
+            SpaceCard(
+                eyebrow = WrStrings.obPrivateSpace(),
+                title = WrStrings.obPrivateTitle(),
+                description = if (desktop) WrStrings.obPrivateDescDesktop() else WrStrings.obPrivateDescMobile(),
+                icon = WrIcons.lock,
+                accent = false,
+                status = { WrPill(WrStrings.obOffline(), WrPillKind.NEUTRAL) },
+                actionTitle = WrStrings.obEnterPrivateSpace(),
+                footnote = WrStrings.obNoAccountNeeded(),
+                highlighted = hovered == HoveredSpace.PRIVATE,
+                dimmed = hovered == HoveredSpace.OPEN,
+                onClick = onOfflineSelected,
+                models = if (desktop && regular) OFFLINE_MODELS else emptyList(),
+                modelsTitle = WrStrings.obAiModels(),
+                benefits = if (desktop && regular) {
+                    listOf(
+                        WrStrings.obPrivateBenefitOffline(),
+                        WrStrings.obPrivateBenefitFiles(),
+                        WrStrings.obPrivateBenefitAi()
+                    )
+                } else {
+                    emptyList()
+                },
+                density = density,
+                onHoverChange = { onHover(HoveredSpace.PRIVATE, it) },
+                modifier = modifier
+                    .testTag(PRIVATE_SPACE_CARD_TAG)
+                    .onGloballyPositioned { onPositioned(HoveredSpace.PRIVATE, it.boundsInRoot().center.x) }
+            )
+        },
+        open = { modifier ->
+            SpaceCard(
+                eyebrow = WrStrings.obOpenSpace(),
+                title = WrStrings.obOpenTitle(),
+                description = if (desktop) WrStrings.obOpenDescDesktop() else WrStrings.obOpenDescMobile(),
+                icon = WrIcons.cloud,
+                accent = true,
+                status = { WrPill(WrStrings.obConnected(), WrPillKind.SUCCESS) },
+                actionTitle = WrStrings.obEnterOpenSpace(),
+                footnote = WrStrings.obSignInOrCreate(),
+                highlighted = hovered == HoveredSpace.OPEN,
+                dimmed = hovered == HoveredSpace.PRIVATE,
+                onClick = onOnlineSelected,
+                models = if (desktop && regular) ONLINE_MODELS else emptyList(),
+                modelsTitle = WrStrings.obAiModels(),
+                benefits = if (desktop && regular) {
+                    listOf(
+                        WrStrings.obOpenBenefitSync(),
+                        WrStrings.obOpenBenefitTeams(),
+                        WrStrings.obOpenBenefitPublish()
+                    )
+                } else {
+                    emptyList()
+                },
+                density = density,
+                onHoverChange = { onHover(HoveredSpace.OPEN, it) },
+                modifier = modifier
+                    .testTag(OPEN_SPACE_CARD_TAG)
+                    .onGloballyPositioned { onPositioned(HoveredSpace.OPEN, it.boundsInRoot().center.x) }
+            )
+        },
     )
+}
 
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(WriteopiaTheme.colorScheme.cardBg, shape)
-            .border(1.dp, borderColor, shape)
-            .hoverable(interactionSource)
-            .clickable(onClick = onClick)
-            .padding(24.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .height(8.dp)
-                    .width(8.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
+@Composable
+private fun animatedLantern(hovered: HoveredSpace, pointerX: Float?, baseDark: Boolean): LanternState {
+    // Crossing the gap between the cards hovers neither for a moment: the light keeps the last
+    // card's look for a short while instead of dipping back to rest on the way.
+    var shown by remember { mutableStateOf(hovered) }
+    LaunchedEffect(hovered) {
+        if (hovered == HoveredSpace.NONE) delay(LEAVE_GRACE_MILLIS)
+        shown = hovered
+    }
+    val spec = tween<Float>(LANTERN_MILLIS)
+    val intensity by animateFloatAsState(
+        when (shown) {
+            HoveredSpace.NONE -> 0.7f
+            HoveredSpace.OPEN -> 1f
+            HoveredSpace.PRIVATE -> 0.16f
+        },
+        spec
+    )
+    val widthFraction by animateFloatAsState(
+        when (shown) {
+            HoveredSpace.NONE -> 1.2f
+            HoveredSpace.OPEN -> 0.9f
+            HoveredSpace.PRIVATE -> 0.45f
+        },
+        spec
+    )
+    val heightFraction by animateFloatAsState(
+        when (shown) {
+            HoveredSpace.NONE -> 1.3f
+            HoveredSpace.OPEN -> 1.6f
+            HoveredSpace.PRIVATE -> 1.4f
+        },
+        spec
+    )
+    val shade by animateFloatAsState(
+        when {
+            shown == HoveredSpace.PRIVATE -> 0.45f
+            baseDark -> 0.3f
+            shown == HoveredSpace.OPEN -> 0.16f
+            else -> 0.09f
+        },
+        spec
+    )
+    // The light stays on the pointer itself, with no delay; only going from the middle to the
+    // pointer and back is animated.
+    val following = shown != HoveredSpace.NONE && pointerX != null
+    val follow by animateFloatAsState(if (following) 1f else 0f, tween(LANTERN_MILLIS))
+    val lastPointer = remember { mutableStateOf<Float?>(null) }
+    if (pointerX != null) lastPointer.value = pointerX
+
+    return LanternState(intensity, widthFraction, heightFraction, shade, lastPointer.value, follow)
+}
+
+private class LanternState(
+    val intensity: Float,
+    val widthFraction: Float,
+    val heightFraction: Float,
+    val shade: Float,
+    val pointerX: Float?,
+    /** 0: the light hangs in the middle; 1: it is right over the pointer. */
+    val follow: Float,
+)
+
+/**
+ * A lantern hanging above the window: only its glow reaches the screen, brightest at the top
+ * and fading down, with the bottom of the room in shade. Dimmed in the middle at rest; over the
+ * open space it brightens and follows the pointer; over the private space only a faint, narrow
+ * beam is left, "nothing ever leaves the room".
+ */
+private fun Modifier.lantern(hovered: HoveredSpace, pointerX: Float?, baseDark: Boolean): Modifier =
+    composed {
+        val state = animatedLantern(hovered, pointerX, baseDark)
+        val glow = if (WriteopiaTheme.palette.isDark) Color(0xFFD9D9D9) else Color.White
+
+        drawBehind {
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0f), Color.Black.copy(alpha = state.shade))
+                )
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
+            val beam = Size(size.width * state.widthFraction, size.height * state.heightFraction)
+            val middle = size.width / 2f
+            val pointer = state.pointerX?.coerceIn(0f, size.width) ?: middle
+            val centerX = middle + (pointer - middle) * state.follow
+            val radius = beam.width / 2f
 
-            Text(
-                text = label.uppercase(),
-                color = accentColor,
-                style = MaterialTheme.typography.labelMedium,
-                letterSpacing = 1.5.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = title,
-            color = WriteopiaTheme.colorScheme.textLight,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            // Grows from its left edge, so the text doesn't shift.
-            modifier = Modifier.graphicsLayer {
-                scaleX = titleScale
-                scaleY = titleScale
-                transformOrigin = TransformOrigin(0f, 0.5f)
-            }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = description,
-            color = WriteopiaTheme.colorScheme.textLighter,
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            chips.forEach { chip ->
-                Text(
-                    text = chip,
-                    color = WriteopiaTheme.colorScheme.textLighter,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .border(1.dp, WriteopiaTheme.colorScheme.dividerColor, MaterialTheme.shapes.small)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+            // An ellipse: a circle gradient stretched to the beam's height, centred on the top edge.
+            scale(scaleX = 1f, scaleY = beam.height / beam.width, pivot = Offset(centerX, 0f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            glow.copy(alpha = 0.95f * state.intensity),
+                            glow.copy(alpha = 0.4f * state.intensity),
+                            glow.copy(alpha = 0f)
+                        ),
+                        center = Offset(centerX, 0f),
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = Offset(centerX, 0f)
                 )
             }
         }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Text(
-                text = WrStrings.enterArrow(),
-                color = accentColor,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-        }
     }
-}

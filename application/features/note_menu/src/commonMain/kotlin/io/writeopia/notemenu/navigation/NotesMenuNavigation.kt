@@ -192,17 +192,20 @@ private fun ClearSelectionOnEnter(chooseNoteViewModel: ChooseNoteViewModel) {
     }
 }
 
-fun NavController.navigateToNotes(navigation: NotesNavigation) {
-    when (navigation) {
-        is NotesNavigation.Folder, is NotesNavigation.Tag -> {
-            navigate(
-                "${Destinations.CHOOSE_NOTE.id}/${navigation.navigationType.type}/${navigation.id}",
-            )
-        }
+/** [clearStack] removes every screen below, so back from the notes leaves the app. */
+fun NavController.navigateToNotes(navigation: NotesNavigation, clearStack: Boolean = false) {
+    val route = when (navigation) {
+        is NotesNavigation.Folder, is NotesNavigation.Tag ->
+            "${Destinations.CHOOSE_NOTE.id}/${navigation.navigationType.type}/${navigation.id}"
 
-        NotesNavigation.Favorites, NotesNavigation.Root -> navigate(
-            "${Destinations.CHOOSE_NOTE.id}/${navigation.navigationType.type}/path",
-        )
+        NotesNavigation.Favorites, NotesNavigation.Root ->
+            "${Destinations.CHOOSE_NOTE.id}/${navigation.navigationType.type}/path"
+    }
+
+    navigate(route) {
+        if (clearStack) {
+            popUpTo(graph.id) { inclusive = true }
+        }
     }
 }
 

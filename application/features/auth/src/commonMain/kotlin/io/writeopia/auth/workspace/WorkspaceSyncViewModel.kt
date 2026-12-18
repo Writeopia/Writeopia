@@ -37,6 +37,10 @@ class WorkspaceSyncViewModel(
     private val _state = MutableStateFlow(WorkspaceSyncState.SYNCING)
     val state: StateFlow<WorkspaceSyncState> = _state.asStateFlow()
 
+    /** The workspace being synced, for the subtitle; null until read. */
+    private val _workspaceName = MutableStateFlow<String?>(null)
+    val workspaceName: StateFlow<String?> = _workspaceName.asStateFlow()
+
     private var syncJob: Job? = null
 
     /**
@@ -63,6 +67,7 @@ class WorkspaceSyncViewModel(
 
     private suspend fun sync(): WorkspaceSyncState {
         val workspace = authRepository.getWorkspace()
+        _workspaceName.value = workspace?.name?.takeIf { it.isNotBlank() }
 
         if (workspace == null || !syncsWithCloud(workspace)) return WorkspaceSyncState.DONE
 

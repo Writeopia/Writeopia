@@ -55,7 +55,9 @@ fun AppMobile(
             startScreen(navController, colorThemeState)
 
             authNavigation(navController, colorThemeState) {
-                navController.navigateToNotes(NotesNavigation.Root)
+                // The onboarding is over: back from the documents leaves the app instead of
+                // going back to the space choice or the setup.
+                navController.navigateToNotes(NotesNavigation.Root, clearStack = true)
             }
 
             composable(route = Destinations.ACCOUNT_DELETION_STARTED.id) {

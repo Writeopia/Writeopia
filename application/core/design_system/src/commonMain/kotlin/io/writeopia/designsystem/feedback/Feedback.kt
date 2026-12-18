@@ -27,14 +27,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
 
 enum class WrPillKind { SUCCESS, WARNING, INFO, DANGER, ACCENT, AI, NEUTRAL }
 
 /** `Pill`: a status with a dot. */
 @Composable
 fun WrPill(text: String, kind: WrPillKind, modifier: Modifier = Modifier, showsDot: Boolean = true) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     val (foreground, background) = when (kind) {
         WrPillKind.SUCCESS -> colors.success to colors.successSubtle
         WrPillKind.WARNING -> colors.warning to colors.warningSubtle
@@ -48,20 +51,20 @@ fun WrPill(text: String, kind: WrPillKind, modifier: Modifier = Modifier, showsD
     Row(
         modifier = modifier
             .background(background, CircleShape)
-            .padding(horizontal = WrTheme.space.s100, vertical = 2.dp),
+            .padding(horizontal = WrSpacing.s100, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s50)
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s50)
     ) {
         if (showsDot) {
             Box(Modifier.size(6.dp).background(foreground, CircleShape))
         }
-        Text(text = text, style = WrTheme.type.labelSmall, color = foreground, maxLines = 1)
+        Text(text = text, style = WrTypography.labelSmall, color = foreground, maxLines = 1)
     }
 }
 
 /** `Spinner`. */
 @Composable
-fun WrSpinner(modifier: Modifier = Modifier, size: Dp = 16.dp, color: Color = WrTheme.colors.accent) {
+fun WrSpinner(modifier: Modifier = Modifier, size: Dp = 16.dp, color: Color = WriteopiaTheme.palette.accent) {
     CircularProgressIndicator(
         modifier = modifier.size(size),
         color = color,
@@ -76,7 +79,7 @@ fun WrSpinner(modifier: Modifier = Modifier, size: Dp = 16.dp, color: Color = Wr
  */
 @Composable
 fun WrProgressBar(value: Float?, modifier: Modifier = Modifier, indeterminate: Boolean = false) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     val barModifier = modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
 
     if (indeterminate || value == null) {
@@ -107,13 +110,13 @@ fun WrStatusBanner(text: String, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(WrTheme.colors.bgSubtle, RoundedCornerShape(WrTheme.radius.lg))
-            .padding(horizontal = WrTheme.space.s200, vertical = WrTheme.space.s150),
+            .background(WriteopiaTheme.palette.bgSubtle, RoundedCornerShape(WrRadii.lg))
+            .padding(horizontal = WrSpacing.s200, vertical = WrSpacing.s150),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
         WrSpinner()
-        Text(text = text, style = WrTheme.type.labelMedium, color = WrTheme.colors.textSecondary)
+        Text(text = text, style = WrTypography.labelMedium, color = WriteopiaTheme.palette.textSecondary)
     }
 }
 
@@ -123,8 +126,8 @@ fun WrErrorText(text: String?, modifier: Modifier = Modifier) {
     if (text != null) {
         Text(
             text = text,
-            style = WrTheme.type.bodySmall,
-            color = WrTheme.colors.danger,
+            style = WrTypography.bodySmall,
+            color = WriteopiaTheme.palette.danger,
             modifier = modifier.fillMaxWidth()
         )
     }
@@ -136,10 +139,10 @@ fun WrCheckItem(text: String, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
-        Icon(WrIcons.check, contentDescription = null, tint = WrTheme.colors.accent, modifier = Modifier.size(14.dp))
-        Text(text = text, style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+        Icon(WrIcons.check, contentDescription = null, tint = WriteopiaTheme.palette.accent, modifier = Modifier.size(14.dp))
+        Text(text = text, style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textSecondary)
     }
 }
 
@@ -148,11 +151,11 @@ fun WrCheckItem(text: String, modifier: Modifier = Modifier) {
 fun WrChip(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = WrTheme.type.code,
-        color = WrTheme.colors.textSecondary,
+        style = WrTypography.code,
+        color = WriteopiaTheme.palette.textSecondary,
         maxLines = 1,
         modifier = modifier
-            .background(WrTheme.colors.bgHover, CircleShape)
-            .padding(horizontal = 10.dp, vertical = WrTheme.space.s50)
+            .background(WriteopiaTheme.palette.bgHover, CircleShape)
+            .padding(horizontal = 10.dp, vertical = WrSpacing.s50)
     )
 }

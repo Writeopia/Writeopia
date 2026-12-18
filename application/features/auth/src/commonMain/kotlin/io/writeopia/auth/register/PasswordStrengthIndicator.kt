@@ -1,159 +1,98 @@
 package io.writeopia.auth.register
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import io.writeopia.auth.utils.PasswordStrength
 import io.writeopia.auth.utils.PasswordValidationResult
+import io.writeopia.auth.utils.PasswordValidator
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.resources.WrStrings
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrSizes
 
+/** Three bars for the strength of a new password and the two rules it must meet. */
 @Composable
-fun PasswordStrengthIndicator(
-    validationResult: PasswordValidationResult,
-    password: String,
-    modifier: Modifier = Modifier
-) {
-    if (password.isEmpty()) {
-        return
+fun PasswordStrengthIndicator(validationResult: PasswordValidationResult, modifier: Modifier = Modifier) {
+    val colors = WriteopiaTheme.palette
+    val strengthColor = when (validationResult.strength) {
+        PasswordStrength.NONE, PasswordStrength.WEAK -> colors.danger
+        PasswordStrength.MEDIUM -> colors.warning
+        PasswordStrength.STRONG -> colors.success
+    }
+    val filled = when (validationResult.strength) {
+        PasswordStrength.NONE -> 0
+        PasswordStrength.WEAK -> 1
+        PasswordStrength.MEDIUM -> 2
+        PasswordStrength.STRONG -> 3
     }
 
-    val strength = validationResult.strength
-    val segmentShape = RoundedCornerShape(4.dp)
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-    ) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+        // The bars only show colors: screen readers hear the strength, told again as it changes.
+        val strengthLabel = when (validationResult.strength) {
+            PasswordStrength.NONE -> null
+            PasswordStrength.WEAK -> WrStrings.passwordWeak()
+            PasswordStrength.MEDIUM -> WrStrings.passwordMedium()
+            PasswordStrength.STRONG -> WrStrings.passwordStrong()
+        }
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.semantics {
+                if (strengthLabel != null) {
+                    contentDescription = strengthLabel
+                    liveRegion = LiveRegionMode.Polite
+                }
+            },
+            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s50)
         ) {
-            StrengthSegment(
-                filled = strength.ordinal >= PasswordStrength.WEAK.ordinal,
-                color = getColorForStrength(strength),
-                modifier = Modifier.weight(1f),
-                shape = segmentShape
-            )
-            StrengthSegment(
-                filled = strength.ordinal >= PasswordStrength.MEDIUM.ordinal,
-                color = getColorForStrength(strength),
-                modifier = Modifier.weight(1f),
-                shape = segmentShape
-            )
-            StrengthSegment(
-                filled = strength.ordinal >= PasswordStrength.STRONG.ordinal,
-                color = getColorForStrength(strength),
-                modifier = Modifier.weight(1f),
-                shape = segmentShape
-            )
+            repeat(3) { index ->
+                val color by animateColorAsState(if (index < filled) strengthColor else colors.borderSubtle)
+                Box(Modifier.weight(1f).height(WrSpacing.s50).background(color, CircleShape))
+            }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = getStrengthLabel(strength),
-            style = MaterialTheme.typography.bodySmall,
-            color = getColorForStrength(strength),
-            modifier = Modifier.align(Alignment.Start)
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Password requirements
-        PasswordRequirement(
-            text = WrStrings.passwordReqMinLength(),
-            isMet = validationResult.hasMinLength
-        )
-        PasswordRequirement(
-            text = WrStrings.passwordReqSpecialChar(),
-            isMet = validationResult.hasSpecialChar
-        )
+        Requirement(WrStrings.obAtLeastCharacters(PasswordValidator.MIN_LENGTH), validationResult.hasMinLength)
+        Requirement(WrStrings.obOneSpecialCharacter(), validationResult.hasSpecialChar)
     }
 }
 
 @Composable
-private fun PasswordRequirement(
-    text: String,
-    isMet: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val color = if (isMet) Color(0xFF43A047) else Color.Gray
-
+private fun Requirement(text: String, met: Boolean) {
+    val colors = WriteopiaTheme.palette
+    // Read as a checked or unchecked item, in the words of the screen reader.
     Row(
-        modifier = modifier.padding(vertical = 2.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            toggleableState = if (met) ToggleableState.On else ToggleableState.Off
+        },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
         Icon(
-            imageVector = if (isMet) WrIcons.check else WrIcons.close,
+            imageVector = if (met) WrIcons.circleCheck else WrIcons.circle,
             contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(14.dp)
+            tint = if (met) colors.success else colors.iconTertiary,
+            modifier = Modifier.size(WrSizes.iconSm)
         )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = color
-        )
+        Text(text, style = WrTypography.bodySmall, color = if (met) colors.textPrimary else colors.textTertiary)
     }
 }
-
-@Composable
-private fun StrengthSegment(
-    filled: Boolean,
-    color: Color,
-    modifier: Modifier = Modifier,
-    shape: RoundedCornerShape
-) {
-    val animatedColor by animateColorAsState(
-        targetValue = if (filled) color else Color.Gray.copy(alpha = 0.3f),
-        animationSpec = tween(durationMillis = 300)
-    )
-
-    Box(
-        modifier = modifier
-            .height(4.dp)
-            .clip(shape)
-            .background(animatedColor)
-    )
-}
-
-@Composable
-private fun getColorForStrength(strength: PasswordStrength): Color =
-    when (strength) {
-        PasswordStrength.NONE -> Color(0xFFE53935) // Red for NONE too when typing
-        PasswordStrength.WEAK -> Color(0xFFE53935) // Red
-        PasswordStrength.MEDIUM -> Color(0xFFFB8C00) // Orange
-        PasswordStrength.STRONG -> Color(0xFF43A047) // Green
-    }
-
-@Composable
-private fun getStrengthLabel(strength: PasswordStrength): String =
-    when (strength) {
-        PasswordStrength.NONE -> WrStrings.passwordWeak()
-        PasswordStrength.WEAK -> WrStrings.passwordWeak()
-        PasswordStrength.MEDIUM -> WrStrings.passwordMedium()
-        PasswordStrength.STRONG -> WrStrings.passwordStrong()
-    }

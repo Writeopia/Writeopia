@@ -14,7 +14,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.writeopia.designsystem.WrTheme
+import io.writeopia.theme.WriteopiaTheme
 
 /**
  * `Brand/Mark`: the four dots of the Writeopia logo, from the Figma vector (86.8 box). The two
@@ -22,7 +22,7 @@ import io.writeopia.designsystem.WrTheme
  */
 @Composable
 fun WrBrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
-    val ink = WrTheme.colors.brandInk
+    val ink = WriteopiaTheme.palette.brandInk
 
     Canvas(modifier = modifier.size(size).semantics { contentDescription = "Writeopia" }) {
         val factor = this.size.width / BRAND_BOX
