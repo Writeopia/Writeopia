@@ -66,13 +66,23 @@ fun LocalFolderSetupScreen(
                 FolderPicker(workplacePath, selectWorkplacePath)
             }
 
-            WrButton(
-                text = WrStrings.obStartWriting(),
-                onClick = onContinueClick,
-                kind = WrButtonKind.PRIMARY,
-                fillsWidth = true,
-                modifier = Modifier.testTag("Setup.folder.continue")
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+                WrButton(
+                    text = WrStrings.obStartWriting(),
+                    onClick = onContinueClick,
+                    kind = WrButtonKind.PRIMARY,
+                    fillsWidth = true,
+                    modifier = Modifier.testTag("Setup.folder.continue")
+                )
+                // Goes on without picking a folder now: it can be chosen later in Settings.
+                WrButton(
+                    text = WrStrings.obSkipSetUpLater(),
+                    onClick = onContinueClick,
+                    kind = WrButtonKind.GHOST,
+                    fillsWidth = true,
+                    modifier = Modifier.testTag("Setup.folder.skip")
+                )
+            }
         }
     }
 }

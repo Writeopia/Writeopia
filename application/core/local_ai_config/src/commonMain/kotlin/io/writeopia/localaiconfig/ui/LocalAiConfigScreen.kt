@@ -333,7 +333,11 @@ fun DownloadModels(
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text = WrStrings.suggestions(), style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = WrStrings.suggestions(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onBackground
+        )
 
         Spacer(modifier = Modifier.width(6.dp))
 
@@ -417,7 +421,8 @@ fun DownloadModels(
 
             Text(
                 "${WrStrings.errorModelDownload()} ${downloadState.exception?.message}",
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
             )
         }
 
@@ -430,11 +435,13 @@ fun DownloadModels(
                 Text(
                     download.title,
                     modifier = Modifier.weight(1F),
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     download.info,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
 

@@ -179,5 +179,27 @@ fun WrBackButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
+/**
+ * The way back written out, like the Apple apps: a quiet ghost button with an arrow and where
+ * it goes ("Back", "Choose space"). For pointer screens; touch screens use [WrBackButton].
+ */
+@Composable
+fun WrBackLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    WrButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        kind = WrButtonKind.GHOST,
+        size = WrButtonSize.MEDIUM,
+        leading = {
+            Icon(
+                imageVector = WrIcons.arrowLeft,
+                contentDescription = null,
+                modifier = Modifier.size(WrSizes.iconSm)
+            )
+        }
+    )
+}
+
 /** How far the arrow of [WrBackButton] sits inside its target, to line it up with the content. */
 val WrBackButtonInset = (WrSizes.touchTarget - WrSizes.iconMd) / 2

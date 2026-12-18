@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.writeopia.designsystem.buttons.WrBackButton
 import io.writeopia.designsystem.buttons.WrBackButtonInset
+import io.writeopia.designsystem.buttons.WrBackLink
+import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.designsystem.cards.WrCard
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.designsystem.WrSpacing
@@ -69,13 +72,7 @@ internal fun OnboardingScreen(
                     .padding(horizontal = WrSpacing.s200 + WrSpacing.s50, vertical = WrSpacing.s300)
             ) {
                 if (back != null) {
-                    WrBackButton(
-                        back.title,
-                        back.onClick,
-                        // The arrow itself lines up with the content's edge.
-                        modifier = Modifier.offset(x = -WrBackButtonInset, y = -WrBackButtonInset)
-                            .padding(bottom = WrSpacing.s100)
-                    )
+                    BackButton(back, modifier = Modifier.padding(bottom = WrSpacing.s100))
                 }
                 content()
                 if (footer != null) {
@@ -105,11 +102,7 @@ internal fun OnboardingScreen(
                 ) {
                     // The way back keeps the window's top corner, like the design.
                     if (back != null) {
-                        WrBackButton(
-                            back.title,
-                            back.onClick,
-                            modifier = Modifier.align(Alignment.TopStart).offset(x = -WrBackButtonInset, y = -WrBackButtonInset)
-                        )
+                        BackButton(back, modifier = Modifier.align(Alignment.TopStart))
                     }
 
                     WrCard(
@@ -134,5 +127,23 @@ internal fun OnboardingScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * The desktop writes the way back out ("Back", "Choose space"), like the Mac app; touch screens
+ * show the arrow alone, its label read by screen readers.
+ */
+@Composable
+private fun BackButton(back: OnboardingBack, modifier: Modifier) {
+    if (LocalPlatform.current == PlatformType.DESKTOP) {
+        WrBackLink(back.title, back.onClick, modifier = modifier)
+    } else {
+        // The arrow itself lines up with the content's edge.
+        WrBackButton(
+            back.title,
+            back.onClick,
+            modifier = modifier.offset(x = -WrBackButtonInset, y = -WrBackButtonInset)
+        )
     }
 }
