@@ -140,56 +140,7 @@ fun LocalAiConfigScreen(
         }
 
         AnimatedVisibility(visible = manualConfigExpanded) {
-            Column {
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(WrStrings.url(), style = MaterialTheme.typography.bodyMedium, color = titleColor)
-
-                Spacer(modifier = Modifier.height(SPACE_AFTER_SUB_TITLE.dp))
-
-                val localAiUrl by controller.localAiUrl.collectAsState()
-
-                BasicTextField(
-                    modifier = Modifier.border(
-                        1.dp,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        MaterialTheme.shapes.medium
-                    ).padding(10.dp)
-                        .fillMaxWidth(),
-                    value = localAiUrl,
-                    onValueChange = controller::changeLocalAiUrl,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.onBackground
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground)
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Text(
-                    WrStrings.availableModels(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = titleColor
-                )
-
-                SelectModels(
-                    controller.modelsForUrl,
-                    controller.localAiSelectedModelState,
-                    controller::selectLocalAiModel,
-                    controller::retryModels,
-                    controller::deleteModel
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Text(
-                    WrStrings.downloadModels(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = titleColor
-                )
-
-                DownloadModels(controller.downloadModelState, controller::modelToDownload)
-            }
+            LocalAiManualConfiguration(controller = controller)
         }
     }
 
@@ -201,6 +152,66 @@ fun LocalAiConfigScreen(
         },
         onRetry = controller::openWizard
     )
+}
+
+/**
+ * The URL of the local AI, its models and the downloads, set by hand: the part of
+ * [LocalAiConfigScreen] behind "Manual configuration", also shown by the first-run setup.
+ */
+@Composable
+fun LocalAiManualConfiguration(controller: LocalAiConfigController, modifier: Modifier = Modifier) {
+    val titleColor = MaterialTheme.colorScheme.onBackground
+
+    Column(modifier = modifier) {
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(WrStrings.url(), style = MaterialTheme.typography.bodyMedium, color = titleColor)
+
+        Spacer(modifier = Modifier.height(SPACE_AFTER_SUB_TITLE.dp))
+
+        val localAiUrl by controller.localAiUrl.collectAsState()
+
+        BasicTextField(
+            modifier = Modifier.border(
+                1.dp,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                MaterialTheme.shapes.medium
+            ).padding(10.dp)
+                .fillMaxWidth(),
+            value = localAiUrl,
+            onValueChange = controller::changeLocalAiUrl,
+            textStyle = MaterialTheme.typography.bodySmall.copy(
+                color = MaterialTheme.colorScheme.onBackground
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground)
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            WrStrings.availableModels(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = titleColor
+        )
+
+        SelectModels(
+            controller.modelsForUrl,
+            controller.localAiSelectedModelState,
+            controller::selectLocalAiModel,
+            controller::retryModels,
+            controller::deleteModel
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            WrStrings.downloadModels(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = titleColor
+        )
+
+        DownloadModels(controller.downloadModelState, controller::modelToDownload)
+    }
 }
 
 @Composable

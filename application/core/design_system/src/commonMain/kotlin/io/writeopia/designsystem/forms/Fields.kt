@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -59,26 +59,24 @@ fun WrField(
     field: @Composable () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // The label alone sets the height of its row. A link at its end keeps its 48 dp touch
+        // target, drawn over the space around the row instead of making the row taller.
+        Box(modifier = Modifier.fillMaxWidth()) {
             // The field carries the label itself (it stays once the placeholder is gone), so
             // the visible one is not read twice.
             Text(
                 text = label,
-                style = WrTheme.type.labelSmall,
+                style = WrTheme.type.labelLarge,
                 color = WrTheme.colors.textSecondary,
                 modifier = Modifier.clearAndSetSemantics {}
             )
-            Spacer(Modifier.weight(1f))
-            // A link here keeps its 48 dp touch target, overflowing the 20 dp label row
-            // instead of pushing the field down.
-            Row(
-                modifier = Modifier.wrapContentHeight(unbounded = true),
-                verticalAlignment = Alignment.CenterVertically,
-                content = trailing
-            )
+            Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                Row(
+                    modifier = Modifier.wrapContentHeight(unbounded = true),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = trailing
+                )
+            }
         }
         CompositionLocalProvider(LocalWrFieldLabel provides label, content = field)
     }
@@ -104,6 +102,7 @@ fun WrTextField(
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: (() -> Unit)? = null,
     textStyle: TextStyle = WrTheme.type.bodyLarge,
+    leadingIcon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = WrTheme.colors
@@ -150,6 +149,14 @@ fun WrTextField(
                     .padding(start = WrTheme.space.s150, end = if (isPassword || trailing != null) 0.dp else WrTheme.space.s150),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = colors.iconTertiary,
+                        modifier = Modifier.padding(end = WrTheme.space.s100).size(WrTheme.size.iconSm)
+                    )
+                }
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(text = placeholder, style = textStyle, color = colors.textTertiary, maxLines = 1)

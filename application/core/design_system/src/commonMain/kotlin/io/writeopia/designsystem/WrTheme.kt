@@ -128,6 +128,7 @@ object WrSpacing {
     val s500: Dp = WrSpace.s500.dp
     val s600: Dp = WrSpace.s600.dp
     val s800: Dp = WrSpace.s800.dp
+    val s1000: Dp = WrSpace.s1000.dp
 }
 
 /** The `radius` scale, in dp. */
@@ -144,6 +145,10 @@ object WrSizes {
     val controlMd: Dp = WrSize.controlMd.dp
     val controlLg: Dp = WrSize.controlLg.dp
     val controlXl: Dp = WrSize.controlXl.dp
+    val iconSm: Dp = WrSize.iconSm.dp
+    val iconMd: Dp = WrSize.iconMd.dp
+    val dialogSm: Dp = WrSize.dialogSm.dp
+    val dialogMd: Dp = WrSize.dialogMd.dp
 
     /** The width of a form step's card on a large screen (sign in, sign up). */
     val formWidth: Dp = 440.dp
@@ -169,7 +174,25 @@ object WrTheme {
 /** Draws [content] with the colors of [darkTheme]. */
 @Composable
 fun WrTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    val colors = if (darkTheme) WrThemeColors.dark else WrThemeColors.light
+    WrTheme(colors = if (darkTheme) WrThemeColors.dark else WrThemeColors.light, content = content)
+}
+
+/**
+ * Draws [content] with colors [darkFraction] of the way from light (0) to dark (1), for a theme
+ * that changes while the screen shows: animate the fraction and the screen fades between them.
+ */
+@Composable
+fun WrTheme(darkFraction: Float, content: @Composable () -> Unit) {
+    val colors = when {
+        darkFraction <= 0f -> WrThemeColors.light
+        darkFraction >= 1f -> WrThemeColors.dark
+        else -> WrThemeColors(WrColors.light.lerp(WrColors.dark, darkFraction), isDark = darkFraction >= 0.5f)
+    }
+    WrTheme(colors = colors, content = content)
+}
+
+@Composable
+private fun WrTheme(colors: WrThemeColors, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalWrThemeColors provides colors,
         LocalTextSelectionColors provides TextSelectionColors(

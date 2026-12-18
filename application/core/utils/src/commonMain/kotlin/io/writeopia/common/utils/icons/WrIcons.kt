@@ -1,6 +1,15 @@
 package io.writeopia.common.utils.icons
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.writeopia.common.utils.icons.all.ArrowLeft
+import io.writeopia.common.utils.icons.all.AtSign
+import io.writeopia.common.utils.icons.all.Circle
+import io.writeopia.common.utils.icons.all.CircleCheck
+import io.writeopia.common.utils.icons.all.Cloud
+import io.writeopia.common.utils.icons.all.Hash
+import io.writeopia.common.utils.icons.all.Info
+import io.writeopia.common.utils.icons.all.Mail
+import io.writeopia.common.utils.icons.all.TriangleAlert
 import io.writeopia.common.utils.icons.all.ALargeSmall
 import io.writeopia.common.utils.icons.all.ArrowDownAZ
 import io.writeopia.common.utils.icons.all.ArrowDownUp
@@ -283,4 +292,24 @@ object WrIcons {
         )
 
     fun fromName(name: String): ImageVector? = allIcons[name]
+
+    // The onboarding screens, like the SF Symbols of the native apps.
+
+    val mail: ImageVector get() = Mail
+
+    val atSign: ImageVector get() = AtSign
+
+    val hash: ImageVector get() = Hash
+
+    val cloud: ImageVector get() = Cloud
+
+    val info: ImageVector get() = Info
+
+    val warning: ImageVector get() = TriangleAlert
+
+    val circleCheck: ImageVector get() = CircleCheck
+
+    val circle: ImageVector get() = Circle
+
+    val arrowLeft: ImageVector get() = ArrowLeft
 }

@@ -40,6 +40,7 @@ import io.writeopia.auth.register.RegisterScreen
 import io.writeopia.auth.spacechoice.LocalAiSetupScreen
 import io.writeopia.auth.spacechoice.LocalFolderSetupScreen
 import io.writeopia.auth.spacechoice.SpaceChoiceScreen
+import io.writeopia.auth.ui.OnboardingTheme
 import io.writeopia.auth.workspace.ChooseWorkspace
 import io.writeopia.auth.workspace.WorkspaceSyncScreen
 import io.writeopia.auth.workspace.WorkspaceSyncState
@@ -154,9 +155,8 @@ fun NavGraphBuilder.authNavigation(
             emailConfirmViewModel.loadPendingEmail()
         }
 
-        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+        OnboardingTheme(colorTheme) {
             EmailConfirmationScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                 emailState = emailConfirmViewModel.email,
                 codeState = emailConfirmViewModel.code,
                 confirmState = emailConfirmViewModel.confirmState,
@@ -185,11 +185,8 @@ fun NavGraphBuilder.authNavigation(
         // composable leaves composition, which would push a duplicate back stack entry.
         var offlineSelectionInProgress by remember { mutableStateOf(false) }
 
-        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+        OnboardingTheme(colorTheme) {
             SpaceChoiceScreen(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(WriteopiaTheme.colorScheme.globalBackground),
                 onOfflineSelected = {
                     if (!offlineSelectionInProgress) {
                         offlineSelectionInProgress = true
@@ -197,8 +194,10 @@ fun NavGraphBuilder.authNavigation(
                         // On desktop, offer local AI setup right away instead of leaving it
                         // buried in Settings - mobile/web keep going straight to the app.
                         if (platform == PlatformType.DESKTOP) {
+                            // The private space is chosen from here on: the setup replaces the
+                            // space choice, so there is no way back to it.
                             authMenuViewModel.useOffline {
-                                navController.navigate(Destinations.LOCAL_AI_SETUP.id)
+                                navController.navigateAndResetStack(Destinations.LOCAL_AI_SETUP.id)
                             }
                         } else {
                             authMenuViewModel.useOffline(toAppNavigation)
@@ -219,9 +218,8 @@ fun NavGraphBuilder.authNavigation(
         val colorTheme by colorThemeOption.collectAsState()
         var leaving by remember { mutableStateOf(false) }
 
-        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+        OnboardingTheme(colorTheme) {
             PaywallScreen(
-                modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                 stateFlow = paywallViewModel.state,
                 isWeb = isWeb,
                 onPremium = navController::navigateToWorkspaceChoice,
@@ -256,7 +254,7 @@ fun NavGraphBuilder.authNavigation(
         }
         val localAiConfigController = localAiConfigInjector.provideLocalAiConfigController()
 
-        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+        OnboardingTheme(colorTheme) {
             LocalAiSetupScreen(
                 controller = localAiConfigController,
                 onContinueClick = {
@@ -271,11 +269,12 @@ fun NavGraphBuilder.authNavigation(
         val colorTheme by colorThemeOption.collectAsState()
         val localFolderSetupViewModel = authInjection.provideLocalFolderSetupViewModel()
 
-        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+        OnboardingTheme(colorTheme) {
             LocalFolderSetupScreen(
                 workplacePathState = localFolderSetupViewModel.workspaceLocalPath,
                 selectWorkplacePath = localFolderSetupViewModel::changeWorkspaceLocalPath,
-                onContinueClick = toAppNavigation
+                onContinueClick = toAppNavigation,
+                onBack = navController::navigateUp
             )
         }
     }
@@ -289,9 +288,8 @@ fun NavGraphBuilder.authNavigation(
             val colorTheme by colorThemeOption.collectAsState()
             val emailConfirmationRequired by authMenuViewModel.emailConfirmationRequired.collectAsState()
 
-            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            OnboardingTheme(colorTheme) {
                 AuthMenuScreen(
-                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                     emailState = authMenuViewModel.email,
                     passwordState = authMenuViewModel.password,
                     loginState = authMenuViewModel.loginState,
@@ -342,18 +340,18 @@ fun NavGraphBuilder.authNavigation(
             val canGoBack =
                 navController.previousBackStackEntry?.destination?.route == Destinations.MAIN_APP.id
 
+            val colorTheme by colorThemeOption.collectAsState()
+
             LaunchedEffect(Unit) {
                 workspacesViewModel.loadWorkspaces()
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(WriteopiaTheme.colorScheme.globalBackground)
-            ) {
+            OnboardingTheme(colorTheme) {
                 ChooseWorkspace(
                     workspacesState = workspacesViewModel.workspacesState,
                     createWorkspaceState = workspacesViewModel.createWorkspaceState,
+                    userEmailState = workspacesViewModel.userEmail,
+                    lastUsedWorkspaceIdState = workspacesViewModel.lastUsedWorkspaceId,
                     onWorkspaceSelected = { workspace ->
                         workspacesViewModel.chooseWorkspace(
                             workspace.copy(selected = true),
@@ -368,7 +366,19 @@ fun NavGraphBuilder.authNavigation(
                     onResetCreateWorkspaceState = workspacesViewModel::resetCreateWorkspaceState,
                     retry = workspacesViewModel::loadWorkspaces,
                     onBackClick = { navController.navigateUp() },
-                    canGoBack
+                    onSignOut = {
+                        workspacesViewModel.signOut {
+                            // Like the paywall's sign out: back to choosing a space; the web,
+                            // which has no offline space, to the login.
+                            val destination = if (isWeb) {
+                                Destinations.AUTH_MENU_INNER_NAVIGATION.id
+                            } else {
+                                Destinations.WORKSPACE_TYPE_CHOICE.id
+                            }
+                            navController.navigateAndResetStack(destination)
+                        }
+                    },
+                    canGoBack = canGoBack
                 )
             }
         }
@@ -396,12 +406,11 @@ fun NavGraphBuilder.authNavigation(
                 if (state == WorkspaceSyncState.DONE) leave()
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(WriteopiaTheme.colorScheme.globalBackground)
-            ) {
-                WorkspaceSyncScreen(state = state, onContinue = leave)
+            val workspaceName by syncViewModel.workspaceName.collectAsState()
+            val colorTheme by colorThemeOption.collectAsState()
+
+            OnboardingTheme(colorTheme) {
+                WorkspaceSyncScreen(state = state, workspaceName = workspaceName, onContinue = leave)
             }
         }
 
@@ -411,9 +420,8 @@ fun NavGraphBuilder.authNavigation(
             val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
             val colorTheme by colorThemeOption.collectAsState()
 
-            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            OnboardingTheme(colorTheme) {
                 RegisterEmailScreen(
-                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                     emailState = emailViewModel.email,
                     sendCodeState = emailViewModel.sendCodeState,
                     canSendCodeState = emailViewModel.canSendCode,
@@ -432,9 +440,8 @@ fun NavGraphBuilder.authNavigation(
             val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
             val colorTheme by colorThemeOption.collectAsState()
 
-            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            OnboardingTheme(colorTheme) {
                 EmailConfirmationScreen(
-                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                     emailState = emailViewModel.email,
                     codeState = emailViewModel.code,
                     confirmState = emailViewModel.confirmState,
@@ -448,9 +455,11 @@ fun NavGraphBuilder.authNavigation(
                     },
                     onResend = emailViewModel::onResend,
                     navigateBack = navController::navigateUp,
-                    title = { WrStrings.verifyYourEmail() },
-                    subtitle = { email -> WrStrings.weSentVerificationCodeTo(email) },
-                    confirmLabel = { WrStrings.verify() },
+                    title = { WrStrings.obVerifyYourEmail() },
+                    subtitle = { email -> WrStrings.obRegisterCodeSubtitle(email) },
+                    confirmLabel = { WrStrings.obVerifyCode() },
+                    codeLabel = { WrStrings.obCode() },
+                    backLabel = { WrStrings.obBack() },
                 )
             }
         }
@@ -467,9 +476,8 @@ fun NavGraphBuilder.authNavigation(
                 )
             }
 
-            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            OnboardingTheme(colorTheme) {
                 RegisterScreen(
-                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                     nameState = registerViewModel.name,
                     usernameState = registerViewModel.username,
                     companyState = registerViewModel.company,
@@ -501,9 +509,8 @@ fun NavGraphBuilder.authNavigation(
             val forgotPasswordViewModel = authInjection.provideForgotPasswordViewModel()
             val colorTheme by colorThemeOption.collectAsState()
 
-            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            OnboardingTheme(colorTheme) {
                 ForgotPasswordEmailScreen(
-                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                     emailState = forgotPasswordViewModel.email,
                     sendCodeState = forgotPasswordViewModel.sendCodeState,
                     emailChanged = forgotPasswordViewModel::emailChanged,
@@ -525,9 +532,8 @@ fun NavGraphBuilder.authNavigation(
                 forgotPasswordViewModel.loadForgotPasswordData()
             }
 
-            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            OnboardingTheme(colorTheme) {
                 ForgotPasswordCodeScreen(
-                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
                     emailState = forgotPasswordViewModel.email,
                     codeState = forgotPasswordViewModel.code,
                     verifyCodeState = forgotPasswordViewModel.verifyCodeState,
@@ -553,20 +559,19 @@ fun NavGraphBuilder.authNavigation(
                 forgotPasswordViewModel.loadForgotPasswordData()
             }
 
-            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+            OnboardingTheme(colorTheme) {
                 ForgotPasswordNewPasswordScreen(
-                    modifier = Modifier.background(WriteopiaTheme.colorScheme.globalBackground),
+                    emailState = forgotPasswordViewModel.email,
                     passwordState = forgotPasswordViewModel.password,
                     repeatPasswordState = forgotPasswordViewModel.repeatPassword,
                     resetPasswordState = forgotPasswordViewModel.resetPasswordState,
                     passwordChanged = forgotPasswordViewModel::passwordChanged,
                     repeatPasswordChanged = forgotPasswordViewModel::repeatPasswordChanged,
-                    onResetPassword = {
-                        forgotPasswordViewModel.onResetPassword {
-                            // Navigate back to auth menu after successful password reset
-                            navController.navigate(Destinations.AUTH_MENU.id) {
-                                popUpTo(Destinations.AUTH_MENU_INNER_NAVIGATION.id) { inclusive = false }
-                            }
+                    // The screen says the password changed; "Sign in" goes back to the login.
+                    onResetPassword = { forgotPasswordViewModel.onResetPassword {} },
+                    onSignIn = {
+                        navController.navigate(Destinations.AUTH_MENU.id) {
+                            popUpTo(Destinations.AUTH_MENU_INNER_NAVIGATION.id) { inclusive = false }
                         }
                     },
                     navigateBack = navController::navigateUp

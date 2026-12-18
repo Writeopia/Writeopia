@@ -1,103 +1,115 @@
 package io.writeopia.auth.spacechoice
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import io.writeopia.commonui.buttons.CommonButton
-import io.writeopia.commonui.workplace.WorkspacePathSelector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.common.utils.file.directoryChooserSave
+import io.writeopia.designsystem.WrTheme
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.layout.WrBack
+import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
-import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Shown after [LocalAiSetupScreen] (desktop only), so the user can pick the folder in the computer
- * where the private workspace is kept, instead of finding the option in Settings later.
+ * Second setup step of the private space (desktop): the folder of the computer where the
+ * workspace is kept, like the native apps' `LocalFolderSetupView`.
  */
 @Composable
 fun LocalFolderSetupScreen(
     workplacePathState: StateFlow<String>,
     selectWorkplacePath: (String) -> Unit,
     onContinueClick: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val workplacePath by workplacePathState.collectAsState()
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(WriteopiaTheme.colorScheme.globalBackground)
-            .padding(WindowInsets.systemBars.asPaddingValues())
+    WrOnboardingScreen(
+        modifier = modifier,
+        width = WrTheme.size.dialogMd,
+        back = WrBack(WrStrings.obBack(), onBack),
     ) {
-        // Centered in the window; scrolls once the content is taller than it.
-        Column(
+        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
+            WrTitleBlock(
+                title = WrStrings.localFolderSetupTitle(),
+                eyebrow = WrStrings.obSetupStep2(),
+                subtitle = WrStrings.obFolderSubtitle()
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+                Text(WrStrings.obFolder(), style = WrTheme.type.labelSmall, color = WrTheme.colors.textSecondary)
+                FolderPicker(workplacePath, selectWorkplacePath)
+            }
+
+            WrButton(
+                text = WrStrings.obStartWriting(),
+                onClick = onContinueClick,
+                kind = WrButtonKind.PRIMARY,
+                fillsWidth = true,
+                modifier = Modifier.testTag("Setup.folder.continue")
+            )
+        }
+    }
+}
+
+/** The whole field is the way to change the folder: the full path and "Choose…" at its end. */
+@Composable
+private fun FolderPicker(path: String, selectPath: (String) -> Unit) {
+    val pickerTitle = WrStrings.localFolderSetupTitle()
+    val shape = RoundedCornerShape(WrTheme.radius.md)
+
+    Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+        Row(
             modifier = Modifier
-                .align(Alignment.Center)
-                .widthIn(max = 700.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+                .heightIn(min = WrTheme.size.controlLg)
+                .clip(shape)
+                .background(WrTheme.colors.bgHover, shape)
+                .clickable(role = Role.Button) {
+                    // Straight to the system's folder picker; nothing changes when it is cancelled.
+                    directoryChooserSave(pickerTitle)?.let(selectPath)
+                }
+                .padding(horizontal = WrTheme.space.s150, vertical = WrTheme.space.s100)
+                .testTag("Setup.folder.choose"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
         ) {
-            Text(
-                text = WrStrings.localFolderSetupTitle(),
-                color = WriteopiaTheme.colorScheme.textLight,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold
+            Icon(
+                WrIcons.folder,
+                contentDescription = null,
+                tint = WrTheme.colors.iconSecondary,
+                modifier = Modifier.size(WrTheme.size.iconSm)
             )
+            Text(path, style = WrTheme.type.bodyMedium, color = WrTheme.colors.textPrimary, modifier = Modifier.weight(1f))
+            Text(WrStrings.obChooseEllipsis(), style = WrTheme.type.labelMedium, color = WrTheme.colors.accent)
+        }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = WrStrings.localFolderSetupDescription(),
-                color = WriteopiaTheme.colorScheme.textLighter,
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Text(
-                text = WrStrings.localFolder(),
-                color = WriteopiaTheme.colorScheme.textLight,
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            WorkspacePathSelector(
-                workplacePath = workplacePath,
-                selectWorkplacePath = selectWorkplacePath
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            CommonButton(
-                text = WrStrings.continueToApp(),
-                modifier = Modifier.fillMaxWidth(),
-                clickListener = onContinueClick
-            )
+        if (path.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+                Icon(WrIcons.check, contentDescription = null, tint = WrTheme.colors.success, modifier = Modifier.size(WrTheme.size.iconSm))
+                Text(WrStrings.obReadyToUse(), style = WrTheme.type.bodySmall, color = WrTheme.colors.textTertiary)
+            }
         }
     }
 }

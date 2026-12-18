@@ -1,25 +1,36 @@
 package io.writeopia.auth.menu
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.window.Dialog
 import io.writeopia.auth.register.TermsAgreement
+import io.writeopia.auth.ui.FieldHint
+import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.designsystem.WrTheme
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.buttons.WrButtonKind
+import io.writeopia.designsystem.cards.wrElevation
+import io.writeopia.designsystem.feedback.WrErrorText
+import io.writeopia.designsystem.forms.WrField
+import io.writeopia.designsystem.forms.WrTextField
+import io.writeopia.designsystem.icons.WrBrandMark
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 
-/**
- * The first sign-in of a Google account: the username of the new account (Google's suggestion
- * to start with) and the agreement to the Terms and Privacy Policy.
- */
+/** The first sign in of a Google account: the username and the Terms, like the native apps' sheet. */
 @Composable
 internal fun GoogleSignUpDialog(
     state: GoogleSignUpState,
@@ -29,63 +40,83 @@ internal fun GoogleSignUpDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = { if (!state.inProgress) onDismiss() },
-        title = { Text(WrStrings.googleSignUpTitle()) },
-        text = {
-            Column {
+    Dialog(onDismissRequest = { if (!state.inProgress) onDismiss() }) {
+        val shape = RoundedCornerShape(WrTheme.radius.xl)
+
+        Column(
+            modifier = Modifier
+                .widthIn(max = WrTheme.size.dialogMd)
+                .fillMaxWidth()
+                .wrElevation(shape, raised = false)
+                .background(WrTheme.colors.bgRaised, shape)
+                .verticalScroll(rememberScrollState())
+                .padding(WrTheme.space.s300),
+            verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)
+        ) {
+            WrBrandMark(modifier = Modifier.padding(bottom = WrTheme.space.s50))
+
+            Column(
+                modifier = Modifier.padding(bottom = WrTheme.space.s100),
+                verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+            ) {
+                WrTitleBlock(
+                    title = WrStrings.googleSignUpTitle(),
+                    eyebrow = WrStrings.obOpenSpace(),
+                    eyebrowColor = WrTheme.colors.accent
+                )
                 Text(
                     WrStrings.googleSignUpMessage(state.email),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = WrTheme.type.bodyMedium,
+                    color = WrTheme.colors.textSecondary
                 )
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = state.username,
-                    onValueChange = onUsernameChanged,
-                    label = { Text(WrStrings.username()) },
-                    singleLine = true,
-                    isError = state.error == GoogleSignUpError.USERNAME_TAKEN,
-                    supportingText = if (state.error == GoogleSignUpError.USERNAME_TAKEN) {
-                        { Text(WrStrings.usernameTaken()) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("GoogleSignUp.username"),
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                TermsAgreement(
-                    accepted = state.termsAccepted,
-                    onAcceptedChanged = onTermsAcceptedChanged,
-                    onOpenLegalDocument = onOpenLegalDocument,
-                )
-
-                if (state.error == GoogleSignUpError.FAILED) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        WrStrings.registrationFailed(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+            WrField(label = WrStrings.username()) {
+                Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
+                    WrTextField(
+                        value = state.username,
+                        onValueChange = onUsernameChanged,
+                        placeholder = WrStrings.username(),
+                        leadingIcon = WrIcons.atSign,
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Done,
+                        isError = state.error == GoogleSignUpError.USERNAME_TAKEN,
+                        modifier = Modifier.testTag("GoogleSignUp.username"),
                     )
+                    FieldHint(if (state.error == GoogleSignUpError.USERNAME_TAKEN) WrStrings.obUsernameTaken() else null)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = state.canCreate,
-                modifier = Modifier.testTag("GoogleSignUp.create"),
+
+            TermsAgreement(
+                accepted = state.termsAccepted,
+                enabled = !state.inProgress,
+                onAcceptedChanged = onTermsAcceptedChanged,
+                onOpenLegalDocument = onOpenLegalDocument,
+            )
+
+            WrErrorText(if (state.error == GoogleSignUpError.FAILED) WrStrings.registrationFailed() else null)
+
+            Column(
+                modifier = Modifier.padding(top = WrTheme.space.s100),
+                verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
             ) {
-                Text(WrStrings.createAccount())
+                WrButton(
+                    text = WrStrings.createAccount(),
+                    onClick = onConfirm,
+                    kind = WrButtonKind.PRIMARY,
+                    fillsWidth = true,
+                    enabled = state.canCreate || state.inProgress,
+                    isLoading = state.inProgress,
+                    modifier = Modifier.testTag("GoogleSignUp.create"),
+                )
+                WrButton(
+                    text = WrStrings.cancel(),
+                    onClick = onDismiss,
+                    kind = WrButtonKind.GHOST,
+                    fillsWidth = true,
+                    enabled = !state.inProgress,
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !state.inProgress) {
-                Text(WrStrings.cancel())
-            }
-        },
-    )
+        }
+    }
 }

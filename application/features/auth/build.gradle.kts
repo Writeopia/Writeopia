@@ -64,6 +64,7 @@ kotlin {
                 implementation(project(":application:core:billing"))
                 implementation(project(":application:core:persistence_bridge"))
                 implementation(project(":application:core:theme"))
+                implementation(project(":application:core:design_system"))
                 implementation(project(":application:core:resources"))
                 implementation(project(":application:core:common_ui"))
                 implementation(project(":application:core:documents"))

@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -24,8 +26,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.designsystem.WrSizes
 import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.feedback.WrSpinner
 
@@ -141,3 +147,34 @@ fun WrTextLink(
         )
     }
 }
+
+/**
+ * The way back at the top of an onboarding step: an arrow alone, in a touch-sized round target.
+ * [text] says where it goes, read by screen readers.
+ */
+@Composable
+fun WrBackButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(WrTheme.size.touchTarget)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick
+            )
+            .semantics { contentDescription = text },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = WrIcons.arrowLeft,
+            contentDescription = null,
+            tint = WrTheme.colors.iconPrimary,
+            modifier = Modifier.size(WrTheme.size.iconMd)
+        )
+    }
+}
+
+/** How far the arrow of [WrBackButton] sits inside its target, to line it up with the content. */
+val WrBackButtonInset = (WrSizes.touchTarget - WrSizes.iconMd) / 2

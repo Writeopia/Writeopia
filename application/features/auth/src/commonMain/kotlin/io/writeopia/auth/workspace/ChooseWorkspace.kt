@@ -1,62 +1,69 @@
 package io.writeopia.auth.workspace
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import io.writeopia.auth.utils.arrowPadding
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
-import io.writeopia.common.utils.icons.PlatformIcons
-import io.writeopia.commonui.buttons.CommonButton
+import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.designsystem.WrTheme
+import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.cards.WrWorkspaceRow
+import io.writeopia.designsystem.feedback.WrEmptyState
+import io.writeopia.designsystem.feedback.WrErrorText
+import io.writeopia.designsystem.feedback.WrPill
+import io.writeopia.designsystem.feedback.WrPillKind
+import io.writeopia.designsystem.feedback.WrStatusBanner
+import io.writeopia.designsystem.layout.WrBack
+import io.writeopia.designsystem.layout.WrDivider
+import io.writeopia.designsystem.layout.WrOnboardingScreen
+import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
-import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * "Choose a workspace": the workspaces of the account signed in, the one used last marked, and a
+ * new one. The way out signs out, or goes back when the choice was opened from the settings.
+ */
 @Composable
-fun BoxScope.ChooseWorkspace(
+fun ChooseWorkspace(
     workspacesState: StateFlow<ResultData<List<Workspace>>>,
     createWorkspaceState: StateFlow<ResultData<Unit>>,
+    userEmailState: StateFlow<String?>,
+    lastUsedWorkspaceIdState: StateFlow<String?>,
     onWorkspaceSelected: (Workspace) -> Unit,
     onCreateWorkspace: (String) -> Unit,
     onResetCreateWorkspaceState: () -> Unit,
     retry: () -> Unit,
     onBackClick: () -> Unit,
-    canGoBack: Boolean
+    onSignOut: () -> Unit,
+    canGoBack: Boolean,
+    modifier: Modifier = Modifier,
 ) {
+    val workspacesResult by workspacesState.collectAsState()
+    val userEmail by userEmailState.collectAsState()
+    val lastUsedId by lastUsedWorkspaceIdState.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var confirmsSignOut by remember { mutableStateOf(false) }
+    val platform = LocalPlatform.current
 
     if (showCreateDialog) {
         CreateWorkspaceDialog(
@@ -68,129 +75,106 @@ fun BoxScope.ChooseWorkspace(
             }
         )
     }
-    if (canGoBack && LocalPlatform.current != PlatformType.WEB) {
-        Icon(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .arrowPadding()
-                .clip(CircleShape)
-                .clickable { onBackClick() }
-                .padding(6.dp),
-            imageVector = PlatformIcons.backArrowMobile,
-            contentDescription = "Arrow back",
-            tint = MaterialTheme.colorScheme.onBackground
+
+    // Signing out leaves the open space, and the way out is only an arrow: ask first.
+    if (confirmsSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmsSignOut = false },
+            title = { Text(WrStrings.obSignOutQuestion()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmsSignOut = false
+                    onSignOut()
+                }) {
+                    Text(WrStrings.obSignOut(), color = WrTheme.colors.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmsSignOut = false }) { Text(WrStrings.cancel()) }
+            }
         )
     }
 
-    Column(
-        modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        BasicText(
-            text = WrStrings.chooseWorkspace(),
-            style = MaterialTheme.typography.displayMedium.copy(
-                MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center
-            ),
-        )
+    val back = when {
+        platform == PlatformType.WEB && canGoBack -> null
+        canGoBack -> WrBack(WrStrings.obBack(), onBackClick)
+        else -> WrBack(WrStrings.obSignOut()) { confirmsSignOut = true }
+    }
 
-        Spacer(modifier = Modifier.height(16.dp))
+    WrOnboardingScreen(modifier = modifier, width = 520.dp, back = back) {
+        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
+            WrTitleBlock(
+                title = WrStrings.obChooseAWorkspace(),
+                eyebrow = WrStrings.obOpenSpace(),
+                subtitle = userEmail?.let { WrStrings.obSignedInAs(it) } ?: WrStrings.obPickWorkspace()
+            )
 
-        val workspacesResult = workspacesState.collectAsState().value
-
-        when (workspacesResult) {
-            is ResultData.Complete -> {
-                val workspaces = workspacesResult.data
-
-                LazyColumn(
-                    modifier = Modifier.width(400.dp).defaultMinSize(minHeight = 100.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    item {
-                        CommonButton(
-                            text = WrStrings.createWorkspace(),
-                            clickListener = { showCreateDialog = true }
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
+            // 16 dp from the list to "New workspace", 24 above it.
+            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
+                when (val result = workspacesResult) {
+                    is ResultData.Complete -> {
+                        val workspaces = result.data
+                        if (workspaces.isEmpty()) {
+                            WrEmptyState(
+                                icon = WrIcons.group,
+                                title = WrStrings.obNoTeamYet(),
+                                description = WrStrings.obNoTeamYetDesc()
+                            )
+                        } else {
+                            WorkspaceList(workspaces, lastUsedId, onWorkspaceSelected)
+                        }
                     }
 
-                    items(workspaces) { workspace ->
-                        val documentText = if (workspace.documentCount == 1) {
-                            "1 document"
-                        } else {
-                            "${workspace.documentCount} documents"
+                    is ResultData.Error -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s150)) {
+                            WrErrorText(WrStrings.errorLoadingWorkspaces())
+                            WrButton(WrStrings.obTryAgain(), onClick = retry)
                         }
-                        WorkspaceItem(
-                            modifier = Modifier.fillMaxWidth(),
-                            name = workspace.name,
-                            documentCount = documentText,
-                            onClick = {
-                                onWorkspaceSelected(workspace)
-                            }
-                        )
+                    }
+
+                    is ResultData.Idle, is ResultData.InProgress, is ResultData.Loading -> {
+                        WrStatusBanner(WrStrings.obLoadingWorkspaces())
                     }
                 }
-            }
 
-            is ResultData.Error -> {
-                BasicText(
-                    text = WrStrings.errorLoadingWorkspaces(),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        MaterialTheme.colorScheme.onBackground
-                    ),
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                WrButton(
+                    text = WrStrings.obNewWorkspace(),
+                    onClick = { showCreateDialog = true },
+                    fillsWidth = true,
+                    modifier = Modifier.testTag("Workspace.new"),
+                    leading = {
+                        Icon(WrIcons.add, contentDescription = null, modifier = Modifier.size(WrTheme.size.iconSm))
+                    }
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                CommonButton(text = WrStrings.retry(), clickListener = retry)
-            }
-
-            is ResultData.Idle, is ResultData.InProgress, is ResultData.Loading -> {
-                CircularProgressIndicator()
             }
         }
     }
 }
 
 @Composable
-private fun WorkspaceItem(
-    modifier: Modifier = Modifier,
-    name: String,
-    documentCount: String,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-
-    val backgroundColor = if (isHovered) {
-        WriteopiaTheme.colorScheme.highlight
-    } else {
-        WriteopiaTheme.colorScheme.defaultButton
-    }
-
-    val shape = MaterialTheme.shapes.medium
-
+private fun WorkspaceList(workspaces: List<Workspace>, lastUsedId: String?, onSelected: (Workspace) -> Unit) {
+    val shape = RoundedCornerShape(WrTheme.radius.lg)
     Column(
-        modifier = modifier
+        modifier = Modifier
             .clip(shape)
-            .hoverable(interactionSource)
-            .background(backgroundColor, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .border(1.dp, WrTheme.colors.borderDefault, shape)
     ) {
-        Text(
-            text = name,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = documentCount,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-        )
+        workspaces.forEachIndexed { index, workspace ->
+            if (index > 0) WrDivider()
+            WrWorkspaceRow(
+                name = workspace.name,
+                meta = WrStrings.obWorkspaceMeta(
+                    workspace.role.lowercase().replaceFirstChar { it.uppercase() },
+                    workspace.documentCount
+                ),
+                onClick = { onSelected(workspace) },
+                badge = if (workspace.id == lastUsedId) {
+                    { WrPill(WrStrings.obLastUsed(), WrPillKind.NEUTRAL) }
+                } else {
+                    null
+                },
+                modifier = Modifier.testTag("Workspace.${workspace.name}")
+            )
+        }
     }
 }

@@ -13,6 +13,119 @@ import writeopia.application.core.resources.generated.resources.claude_code_comm
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
+import writeopia.application.core.resources.generated.resources.ob_space_subtitle_desktop
+import writeopia.application.core.resources.generated.resources.ob_space_subtitle_mobile
+import writeopia.application.core.resources.generated.resources.ob_private_space
+import writeopia.application.core.resources.generated.resources.ob_open_space
+import writeopia.application.core.resources.generated.resources.ob_private_title
+import writeopia.application.core.resources.generated.resources.ob_open_title
+import writeopia.application.core.resources.generated.resources.ob_private_desc_desktop
+import writeopia.application.core.resources.generated.resources.ob_private_desc_mobile
+import writeopia.application.core.resources.generated.resources.ob_open_desc_desktop
+import writeopia.application.core.resources.generated.resources.ob_open_desc_mobile
+import writeopia.application.core.resources.generated.resources.ob_offline
+import writeopia.application.core.resources.generated.resources.ob_connected
+import writeopia.application.core.resources.generated.resources.ob_ai_models
+import writeopia.application.core.resources.generated.resources.ob_private_benefit_offline
+import writeopia.application.core.resources.generated.resources.ob_private_benefit_files
+import writeopia.application.core.resources.generated.resources.ob_private_benefit_ai
+import writeopia.application.core.resources.generated.resources.ob_open_benefit_sync
+import writeopia.application.core.resources.generated.resources.ob_open_benefit_teams
+import writeopia.application.core.resources.generated.resources.ob_open_benefit_publish
+import writeopia.application.core.resources.generated.resources.ob_enter_private_space
+import writeopia.application.core.resources.generated.resources.ob_enter_open_space
+import writeopia.application.core.resources.generated.resources.ob_no_account_needed
+import writeopia.application.core.resources.generated.resources.ob_sign_in_or_create
+import writeopia.application.core.resources.generated.resources.ob_choose_space
+import writeopia.application.core.resources.generated.resources.ob_back
+import writeopia.application.core.resources.generated.resources.ob_welcome_back
+import writeopia.application.core.resources.generated.resources.ob_sign_in_subtitle
+import writeopia.application.core.resources.generated.resources.ob_or
+import writeopia.application.core.resources.generated.resources.ob_continue_in_browser
+import writeopia.application.core.resources.generated.resources.ob_continue_in_browser_desc
+import writeopia.application.core.resources.generated.resources.ob_waiting_for_google
+import writeopia.application.core.resources.generated.resources.ob_open_browser_again
+import writeopia.application.core.resources.generated.resources.ob_register_email_subtitle
+import writeopia.application.core.resources.generated.resources.ob_send_code
+import writeopia.application.core.resources.generated.resources.ob_verify_your_email
+import writeopia.application.core.resources.generated.resources.ob_register_code_subtitle
+import writeopia.application.core.resources.generated.resources.ob_code
+import writeopia.application.core.resources.generated.resources.ob_verify_code
+import writeopia.application.core.resources.generated.resources.ob_register_details_subtitle
+import writeopia.application.core.resources.generated.resources.ob_team_workspace_name
+import writeopia.application.core.resources.generated.resources.ob_username_rules
+import writeopia.application.core.resources.generated.resources.ob_username_taken
+import writeopia.application.core.resources.generated.resources.ob_workspace_name_rules
+import writeopia.application.core.resources.generated.resources.ob_at_least_characters
+import writeopia.application.core.resources.generated.resources.ob_one_special_character
+import writeopia.application.core.resources.generated.resources.ob_confirm_your_email
+import writeopia.application.core.resources.generated.resources.ob_confirm_email_subtitle
+import writeopia.application.core.resources.generated.resources.ob_back_to_sign_in
+import writeopia.application.core.resources.generated.resources.ob_confirmation_code
+import writeopia.application.core.resources.generated.resources.ob_new_code_sent
+import writeopia.application.core.resources.generated.resources.ob_resend_code
+import writeopia.application.core.resources.generated.resources.ob_resend_code_in
+import writeopia.application.core.resources.generated.resources.ob_reset_password_subtitle
+import writeopia.application.core.resources.generated.resources.ob_check_your_inbox
+import writeopia.application.core.resources.generated.resources.ob_reset_code_subtitle
+import writeopia.application.core.resources.generated.resources.ob_choose_new_password
+import writeopia.application.core.resources.generated.resources.ob_for_email
+import writeopia.application.core.resources.generated.resources.ob_passwords_dont_match
+import writeopia.application.core.resources.generated.resources.ob_reset_password
+import writeopia.application.core.resources.generated.resources.ob_password_changed
+import writeopia.application.core.resources.generated.resources.ob_password_changed_subtitle
+import writeopia.application.core.resources.generated.resources.ob_paywall_title
+import writeopia.application.core.resources.generated.resources.ob_paywall_subtitle
+import writeopia.application.core.resources.generated.resources.ob_per_month
+import writeopia.application.core.resources.generated.resources.ob_checking_subscription
+import writeopia.application.core.resources.generated.resources.ob_couldnt_check_subscription
+import writeopia.application.core.resources.generated.resources.ob_try_again
+import writeopia.application.core.resources.generated.resources.ob_no_subscription_yet
+import writeopia.application.core.resources.generated.resources.ob_check_again
+import writeopia.application.core.resources.generated.resources.ob_sign_out
+import writeopia.application.core.resources.generated.resources.ob_choose_a_workspace
+import writeopia.application.core.resources.generated.resources.ob_signed_in_as
+import writeopia.application.core.resources.generated.resources.ob_pick_workspace
+import writeopia.application.core.resources.generated.resources.ob_new_workspace
+import writeopia.application.core.resources.generated.resources.ob_loading_workspaces
+import writeopia.application.core.resources.generated.resources.ob_no_team_yet
+import writeopia.application.core.resources.generated.resources.ob_no_team_yet_desc
+import writeopia.application.core.resources.generated.resources.ob_workspace_meta
+import writeopia.application.core.resources.generated.resources.ob_last_used
+import writeopia.application.core.resources.generated.resources.ob_sign_out_question
+import writeopia.application.core.resources.generated.resources.ob_new_workspace_message
+import writeopia.application.core.resources.generated.resources.ob_could_not_create_workspace
+import writeopia.application.core.resources.generated.resources.ob_workspace_name_length
+import writeopia.application.core.resources.generated.resources.ob_sync_subtitle_named_desktop
+import writeopia.application.core.resources.generated.resources.ob_sync_subtitle_named_mobile
+import writeopia.application.core.resources.generated.resources.ob_sync_subtitle
+import writeopia.application.core.resources.generated.resources.ob_bringing_documents
+import writeopia.application.core.resources.generated.resources.ob_sync_failed_title
+import writeopia.application.core.resources.generated.resources.ob_sync_failed_desc
+import writeopia.application.core.resources.generated.resources.ob_setup_step_1
+import writeopia.application.core.resources.generated.resources.ob_setup_step_2
+import writeopia.application.core.resources.generated.resources.ob_set_up_ai
+import writeopia.application.core.resources.generated.resources.ob_set_up_ai_subtitle
+import writeopia.application.core.resources.generated.resources.ob_local_ai
+import writeopia.application.core.resources.generated.resources.ob_local_ai_desc
+import writeopia.application.core.resources.generated.resources.ob_configure
+import writeopia.application.core.resources.generated.resources.ob_detecting
+import writeopia.application.core.resources.generated.resources.ob_downloading
+import writeopia.application.core.resources.generated.resources.ob_ready
+import writeopia.application.core.resources.generated.resources.ob_not_configured
+import writeopia.application.core.resources.generated.resources.ob_looking_for_local_ai
+import writeopia.application.core.resources.generated.resources.ob_preparing_download
+import writeopia.application.core.resources.generated.resources.ob_downloading_model
+import writeopia.application.core.resources.generated.resources.ob_download_in_background
+import writeopia.application.core.resources.generated.resources.ob_download_error
+import writeopia.application.core.resources.generated.resources.ob_manual_configuration
+import writeopia.application.core.resources.generated.resources.ob_skip_set_up_later
+import writeopia.application.core.resources.generated.resources.ob_continue
+import writeopia.application.core.resources.generated.resources.ob_folder_subtitle
+import writeopia.application.core.resources.generated.resources.ob_folder
+import writeopia.application.core.resources.generated.resources.ob_choose_ellipsis
+import writeopia.application.core.resources.generated.resources.ob_ready_to_use
+import writeopia.application.core.resources.generated.resources.ob_start_writing
 import writeopia.application.core.resources.generated.resources.subscription_title
 import writeopia.application.core.resources.generated.resources.subscription_renews_on
 import writeopia.application.core.resources.generated.resources.subscription_ends_on
@@ -1873,4 +1986,345 @@ object WrStrings {
 
     @Composable
     fun subscriptionLoadFailed() = stringResource(Res.string.subscription_load_failed)
+
+    // Onboarding, as the native apps.
+
+    @Composable
+    fun obSpaceSubtitleDesktop() = stringResource(Res.string.ob_space_subtitle_desktop)
+
+    @Composable
+    fun obSpaceSubtitleMobile() = stringResource(Res.string.ob_space_subtitle_mobile)
+
+    @Composable
+    fun obPrivateSpace() = stringResource(Res.string.ob_private_space)
+
+    @Composable
+    fun obOpenSpace() = stringResource(Res.string.ob_open_space)
+
+    @Composable
+    fun obPrivateTitle() = stringResource(Res.string.ob_private_title)
+
+    @Composable
+    fun obOpenTitle() = stringResource(Res.string.ob_open_title)
+
+    @Composable
+    fun obPrivateDescDesktop() = stringResource(Res.string.ob_private_desc_desktop)
+
+    @Composable
+    fun obPrivateDescMobile() = stringResource(Res.string.ob_private_desc_mobile)
+
+    @Composable
+    fun obOpenDescDesktop() = stringResource(Res.string.ob_open_desc_desktop)
+
+    @Composable
+    fun obOpenDescMobile() = stringResource(Res.string.ob_open_desc_mobile)
+
+    @Composable
+    fun obOffline() = stringResource(Res.string.ob_offline)
+
+    @Composable
+    fun obConnected() = stringResource(Res.string.ob_connected)
+
+    @Composable
+    fun obAiModels() = stringResource(Res.string.ob_ai_models)
+
+    @Composable
+    fun obPrivateBenefitOffline() = stringResource(Res.string.ob_private_benefit_offline)
+
+    @Composable
+    fun obPrivateBenefitFiles() = stringResource(Res.string.ob_private_benefit_files)
+
+    @Composable
+    fun obPrivateBenefitAi() = stringResource(Res.string.ob_private_benefit_ai)
+
+    @Composable
+    fun obOpenBenefitSync() = stringResource(Res.string.ob_open_benefit_sync)
+
+    @Composable
+    fun obOpenBenefitTeams() = stringResource(Res.string.ob_open_benefit_teams)
+
+    @Composable
+    fun obOpenBenefitPublish() = stringResource(Res.string.ob_open_benefit_publish)
+
+    @Composable
+    fun obEnterPrivateSpace() = stringResource(Res.string.ob_enter_private_space)
+
+    @Composable
+    fun obEnterOpenSpace() = stringResource(Res.string.ob_enter_open_space)
+
+    @Composable
+    fun obNoAccountNeeded() = stringResource(Res.string.ob_no_account_needed)
+
+    @Composable
+    fun obSignInOrCreate() = stringResource(Res.string.ob_sign_in_or_create)
+
+    @Composable
+    fun obChooseSpace() = stringResource(Res.string.ob_choose_space)
+
+    @Composable
+    fun obBack() = stringResource(Res.string.ob_back)
+
+    @Composable
+    fun obWelcomeBack() = stringResource(Res.string.ob_welcome_back)
+
+    @Composable
+    fun obSignInSubtitle() = stringResource(Res.string.ob_sign_in_subtitle)
+
+    @Composable
+    fun obOr() = stringResource(Res.string.ob_or)
+
+    @Composable
+    fun obContinueInBrowser() = stringResource(Res.string.ob_continue_in_browser)
+
+    @Composable
+    fun obContinueInBrowserDesc() = stringResource(Res.string.ob_continue_in_browser_desc)
+
+    @Composable
+    fun obWaitingForGoogle() = stringResource(Res.string.ob_waiting_for_google)
+
+    @Composable
+    fun obOpenBrowserAgain() = stringResource(Res.string.ob_open_browser_again)
+
+    @Composable
+    fun obRegisterEmailSubtitle() = stringResource(Res.string.ob_register_email_subtitle)
+
+    @Composable
+    fun obSendCode() = stringResource(Res.string.ob_send_code)
+
+    @Composable
+    fun obVerifyYourEmail() = stringResource(Res.string.ob_verify_your_email)
+
+    @Composable
+    fun obRegisterCodeSubtitle(value: String) = stringResource(Res.string.ob_register_code_subtitle, value)
+
+    @Composable
+    fun obCode() = stringResource(Res.string.ob_code)
+
+    @Composable
+    fun obVerifyCode() = stringResource(Res.string.ob_verify_code)
+
+    @Composable
+    fun obRegisterDetailsSubtitle(value: String) = stringResource(Res.string.ob_register_details_subtitle, value)
+
+    @Composable
+    fun obTeamWorkspaceName() = stringResource(Res.string.ob_team_workspace_name)
+
+    @Composable
+    fun obUsernameRules() = stringResource(Res.string.ob_username_rules)
+
+    @Composable
+    fun obUsernameTaken() = stringResource(Res.string.ob_username_taken)
+
+    @Composable
+    fun obWorkspaceNameRules() = stringResource(Res.string.ob_workspace_name_rules)
+
+    @Composable
+    fun obAtLeastCharacters(value: Int) = stringResource(Res.string.ob_at_least_characters, value)
+
+    @Composable
+    fun obOneSpecialCharacter() = stringResource(Res.string.ob_one_special_character)
+
+    @Composable
+    fun obConfirmYourEmail() = stringResource(Res.string.ob_confirm_your_email)
+
+    @Composable
+    fun obConfirmEmailSubtitle(value: String) = stringResource(Res.string.ob_confirm_email_subtitle, value)
+
+    @Composable
+    fun obBackToSignIn() = stringResource(Res.string.ob_back_to_sign_in)
+
+    @Composable
+    fun obConfirmationCode() = stringResource(Res.string.ob_confirmation_code)
+
+    @Composable
+    fun obNewCodeSent(value: String) = stringResource(Res.string.ob_new_code_sent, value)
+
+    @Composable
+    fun obResendCode() = stringResource(Res.string.ob_resend_code)
+
+    @Composable
+    fun obResendCodeIn(value: Int) = stringResource(Res.string.ob_resend_code_in, value)
+
+    @Composable
+    fun obResetPasswordSubtitle() = stringResource(Res.string.ob_reset_password_subtitle)
+
+    @Composable
+    fun obCheckYourInbox() = stringResource(Res.string.ob_check_your_inbox)
+
+    @Composable
+    fun obResetCodeSubtitle(value: String) = stringResource(Res.string.ob_reset_code_subtitle, value)
+
+    @Composable
+    fun obChooseNewPassword() = stringResource(Res.string.ob_choose_new_password)
+
+    @Composable
+    fun obForEmail(value: String) = stringResource(Res.string.ob_for_email, value)
+
+    @Composable
+    fun obPasswordsDontMatch() = stringResource(Res.string.ob_passwords_dont_match)
+
+    @Composable
+    fun obResetPassword() = stringResource(Res.string.ob_reset_password)
+
+    @Composable
+    fun obPasswordChanged() = stringResource(Res.string.ob_password_changed)
+
+    @Composable
+    fun obPasswordChangedSubtitle() = stringResource(Res.string.ob_password_changed_subtitle)
+
+    @Composable
+    fun obPaywallTitle() = stringResource(Res.string.ob_paywall_title)
+
+    @Composable
+    fun obPaywallSubtitle() = stringResource(Res.string.ob_paywall_subtitle)
+
+    @Composable
+    fun obPerMonth(value: String) = stringResource(Res.string.ob_per_month, value)
+
+    @Composable
+    fun obCheckingSubscription() = stringResource(Res.string.ob_checking_subscription)
+
+    @Composable
+    fun obCouldntCheckSubscription() = stringResource(Res.string.ob_couldnt_check_subscription)
+
+    @Composable
+    fun obTryAgain() = stringResource(Res.string.ob_try_again)
+
+    @Composable
+    fun obNoSubscriptionYet() = stringResource(Res.string.ob_no_subscription_yet)
+
+    @Composable
+    fun obCheckAgain() = stringResource(Res.string.ob_check_again)
+
+    @Composable
+    fun obSignOut() = stringResource(Res.string.ob_sign_out)
+
+    @Composable
+    fun obChooseAWorkspace() = stringResource(Res.string.ob_choose_a_workspace)
+
+    @Composable
+    fun obSignedInAs(value: String) = stringResource(Res.string.ob_signed_in_as, value)
+
+    @Composable
+    fun obPickWorkspace() = stringResource(Res.string.ob_pick_workspace)
+
+    @Composable
+    fun obNewWorkspace() = stringResource(Res.string.ob_new_workspace)
+
+    @Composable
+    fun obLoadingWorkspaces() = stringResource(Res.string.ob_loading_workspaces)
+
+    @Composable
+    fun obNoTeamYet() = stringResource(Res.string.ob_no_team_yet)
+
+    @Composable
+    fun obNoTeamYetDesc() = stringResource(Res.string.ob_no_team_yet_desc)
+
+    @Composable
+    fun obWorkspaceMeta(value1: String, value2: Int) = stringResource(Res.string.ob_workspace_meta, value1, value2)
+
+    @Composable
+    fun obLastUsed() = stringResource(Res.string.ob_last_used)
+
+    @Composable
+    fun obSignOutQuestion() = stringResource(Res.string.ob_sign_out_question)
+
+    @Composable
+    fun obNewWorkspaceMessage() = stringResource(Res.string.ob_new_workspace_message)
+
+    @Composable
+    fun obCouldNotCreateWorkspace() = stringResource(Res.string.ob_could_not_create_workspace)
+
+    @Composable
+    fun obWorkspaceNameLength() = stringResource(Res.string.ob_workspace_name_length)
+
+    @Composable
+    fun obSyncSubtitleNamedDesktop(value: String) = stringResource(Res.string.ob_sync_subtitle_named_desktop, value)
+
+    @Composable
+    fun obSyncSubtitleNamedMobile(value: String) = stringResource(Res.string.ob_sync_subtitle_named_mobile, value)
+
+    @Composable
+    fun obSyncSubtitle() = stringResource(Res.string.ob_sync_subtitle)
+
+    @Composable
+    fun obBringingDocuments() = stringResource(Res.string.ob_bringing_documents)
+
+    @Composable
+    fun obSyncFailedTitle() = stringResource(Res.string.ob_sync_failed_title)
+
+    @Composable
+    fun obSyncFailedDesc() = stringResource(Res.string.ob_sync_failed_desc)
+
+    @Composable
+    fun obSetupStep1() = stringResource(Res.string.ob_setup_step_1)
+
+    @Composable
+    fun obSetupStep2() = stringResource(Res.string.ob_setup_step_2)
+
+    @Composable
+    fun obSetUpAi() = stringResource(Res.string.ob_set_up_ai)
+
+    @Composable
+    fun obSetUpAiSubtitle() = stringResource(Res.string.ob_set_up_ai_subtitle)
+
+    @Composable
+    fun obLocalAi() = stringResource(Res.string.ob_local_ai)
+
+    @Composable
+    fun obLocalAiDesc() = stringResource(Res.string.ob_local_ai_desc)
+
+    @Composable
+    fun obConfigure() = stringResource(Res.string.ob_configure)
+
+    @Composable
+    fun obDetecting() = stringResource(Res.string.ob_detecting)
+
+    @Composable
+    fun obDownloading() = stringResource(Res.string.ob_downloading)
+
+    @Composable
+    fun obReady() = stringResource(Res.string.ob_ready)
+
+    @Composable
+    fun obNotConfigured() = stringResource(Res.string.ob_not_configured)
+
+    @Composable
+    fun obLookingForLocalAi() = stringResource(Res.string.ob_looking_for_local_ai)
+
+    @Composable
+    fun obPreparingDownload() = stringResource(Res.string.ob_preparing_download)
+
+    @Composable
+    fun obDownloadingModel(value: String) = stringResource(Res.string.ob_downloading_model, value)
+
+    @Composable
+    fun obDownloadInBackground() = stringResource(Res.string.ob_download_in_background)
+
+    @Composable
+    fun obDownloadError(value: String) = stringResource(Res.string.ob_download_error, value)
+
+    @Composable
+    fun obManualConfiguration() = stringResource(Res.string.ob_manual_configuration)
+
+    @Composable
+    fun obSkipSetUpLater() = stringResource(Res.string.ob_skip_set_up_later)
+
+    @Composable
+    fun obContinue() = stringResource(Res.string.ob_continue)
+
+    @Composable
+    fun obFolderSubtitle() = stringResource(Res.string.ob_folder_subtitle)
+
+    @Composable
+    fun obFolder() = stringResource(Res.string.ob_folder)
+
+    @Composable
+    fun obChooseEllipsis() = stringResource(Res.string.ob_choose_ellipsis)
+
+    @Composable
+    fun obReadyToUse() = stringResource(Res.string.ob_ready_to_use)
+
+    @Composable
+    fun obStartWriting() = stringResource(Res.string.ob_start_writing)
 }
