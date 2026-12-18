@@ -600,4 +600,23 @@
   <string name="ob_choose_ellipsis">선택…</string>
   <string name="ob_ready_to_use">사용할 준비가 되었습니다.</string>
   <string name="ob_start_writing">글쓰기 시작</string>
+  <string name="wa_eyebrow">워크스페이스 도우미</string>
+  <string name="wa_greeting">안녕하세요, 워크스페이스를 만들어 볼까요</string>
+  <string name="wa_greeting_desc">어떻게 사용할지 이해하기 위해 몇 가지 간단한 질문을 드릴게요.</string>
+  <string name="wa_create">만들기</string>
+  <string name="wa_skip">건너뛰기</string>
+  <string name="wa_first_question">Writeopia를 어디에 사용하시나요?</string>
+  <string name="wa_option_work">업무. 회사를 위해</string>
+  <string name="wa_option_personal">일반 개인 용도</string>
+  <string name="wa_option_diary">일기</string>
+  <string name="wa_option_describe">직접 설명하고 싶어요</string>
+  <string name="wa_describe_placeholder">직접 말씀해 주세요</string>
+  <string name="wa_send">보내기</string>
+  <string name="wa_thinking">생각 중…</string>
+  <string name="wa_summary_title">이렇게 이해했어요</string>
+  <string name="wa_workspace_name">워크스페이스 이름</string>
+  <string name="wa_create_workspace">워크스페이스 만들기</string>
+  <string name="wa_name_rules">3~30자로 입력하세요.</string>
+  <string name="wa_error">도우미가 응답하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
+  <string name="wa_start_over">처음부터 다시</string>
 </resources>

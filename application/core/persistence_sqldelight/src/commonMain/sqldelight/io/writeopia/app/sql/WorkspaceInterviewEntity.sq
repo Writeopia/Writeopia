@@ -1,0 +1,20 @@
+-- The workspace interview of a user (the questions the AI asked when creating a workspace and
+-- the answers), as JSON, so it resumes where it was. One row per user.
+CREATE TABLE workspaceInterviewEntity (
+  user_id TEXT PRIMARY KEY,
+  state_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+selectByUser:
+SELECT state_json
+FROM workspaceInterviewEntity
+WHERE user_id = ?;
+
+insert:
+INSERT OR REPLACE INTO workspaceInterviewEntity(user_id, state_json, updated_at)
+VALUES (?, ?, ?);
+
+deleteByUser:
+DELETE FROM workspaceInterviewEntity
+WHERE user_id = ?;

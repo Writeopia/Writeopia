@@ -38,6 +38,7 @@ enum class Destinations(val id: String, val root: String) {
     PAYWALL("paywall", "Home"),
     CHOOSE_WORKSPACE("choose_workspace", "Home"),
     WORKSPACE_SYNC("workspace_sync", "Home"),
+    WORKSPACE_ASSISTANT("workspace_assistant", "Home"),
     WORKSPACE_TYPE_CHOICE("workspace_type_choice", "Home"),
     LOCAL_AI_SETUP("local_ai_setup", "Home"),
     LOCAL_FOLDER_SETUP("local_folder_setup", "Home"),

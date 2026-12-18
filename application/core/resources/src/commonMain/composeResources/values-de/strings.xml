@@ -601,4 +601,23 @@
   <string name="ob_choose_ellipsis">Auswählen…</string>
   <string name="ob_ready_to_use">Einsatzbereit.</string>
   <string name="ob_start_writing">Mit dem Schreiben beginnen</string>
+  <string name="wa_eyebrow">Arbeitsbereich-Assistent</string>
+  <string name="wa_greeting">Hallo, lass uns deinen Arbeitsbereich erstellen</string>
+  <string name="wa_greeting_desc">Ich stelle dir ein paar kurze Fragen, um zu verstehen, wie du ihn nutzen wirst.</string>
+  <string name="wa_create">Erstellen</string>
+  <string name="wa_skip">Überspringen</string>
+  <string name="wa_first_question">Wofür nutzt du Writeopia?</string>
+  <string name="wa_option_work">Arbeit. Für mein Unternehmen</string>
+  <string name="wa_option_personal">Allgemeine private Nutzung</string>
+  <string name="wa_option_diary">Tagebuch</string>
+  <string name="wa_option_describe">Ich möchte es beschreiben</string>
+  <string name="wa_describe_placeholder">Erzähl es mit deinen Worten</string>
+  <string name="wa_send">Senden</string>
+  <string name="wa_thinking">Denke nach…</string>
+  <string name="wa_summary_title">Das habe ich verstanden</string>
+  <string name="wa_workspace_name">Name des Arbeitsbereichs</string>
+  <string name="wa_create_workspace">Arbeitsbereich erstellen</string>
+  <string name="wa_name_rules">Verwende 3 bis 30 Zeichen.</string>
+  <string name="wa_error">Der Assistent konnte nicht antworten. Prüfe deine Verbindung und versuche es erneut.</string>
+  <string name="wa_start_over">Neu beginnen</string>
 </resources>

@@ -1,0 +1,136 @@
+package io.writeopia.workspaceassistant
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.runComposeUiTest
+import io.writeopia.app.dto.ai.InterviewAnswer
+import io.writeopia.app.dto.ai.WorkspaceInterviewResponse
+import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
+import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.theme.WriteopiaTheme
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class WorkspaceAssistantScreenTest {
+
+    private val sent = mutableListOf<List<InterviewAnswer>>()
+    private var exit: WorkspaceAssistantExit? = null
+
+    private fun viewModel(vararg responses: WorkspaceInterviewResponse): WorkspaceAssistantViewModel {
+        val queue = ArrayDeque(responses.toList())
+        return WorkspaceAssistantViewModel(
+            repository = WorkspaceInterviewRepository(InMemoryWorkspaceInterviewDao()),
+            api = { answers, _ ->
+                sent += answers
+                queue.removeFirstOrNull()?.let { ResultData.Complete(it) } ?: ResultData.Error()
+            },
+            userId = { "user" },
+            createWorkspace = { ResultData.Complete(Unit) },
+            languageTags = { listOf("en") },
+            now = { 0L },
+        )
+    }
+
+    private fun ComposeUiTest.show(viewModel: WorkspaceAssistantViewModel, platform: PlatformType = PlatformType.DESKTOP) {
+        setContent {
+            CompositionLocalProvider(LocalPlatform provides platform) {
+                WriteopiaTheme(darkTheme = false) {
+                    WorkspaceAssistantScreen(viewModel = viewModel, onClose = {}, onExit = { exit = it })
+                }
+            }
+        }
+    }
+
+    /** Past the typing of the assistant's line, which takes about 20 ms a character. */
+    private fun ComposeUiTest.settle() {
+        mainClock.advanceTimeBy(3_000)
+        waitForIdle()
+    }
+
+    /** Saves what is on screen when `-Dwr.screenshots=<dir>` is set, to look at by eye. */
+    private fun ComposeUiTest.screenshot(name: String) {
+        val dir = System.getProperty("wr.screenshots") ?: return
+        File(dir).mkdirs()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(dir, "$name.png"))
+    }
+
+    @Test
+    fun `the whole interview, from the greeting to the workspace`() = runComposeUiTest {
+        show(
+            viewModel(
+                WorkspaceInterviewResponse(question = "Who will use this workspace?", options = listOf("Just me", "My team")),
+                WorkspaceInterviewResponse(
+                    summary = "You will use this workspace to run your team's projects at work.",
+                    learned = listOf("Work, for your company", "Shared with your team", "Organized by project"),
+                    workspaceName = "Team projects"
+                )
+            )
+        )
+        settle()
+
+        onNodeWithText("Hi, let's create your workspace").assertIsDisplayed()
+        screenshot("1-welcome")
+        onNodeWithTag("WorkspaceAssistant.create").performClick()
+        settle()
+
+        onNodeWithText("What are you using Writeopia for?").assertIsDisplayed()
+        screenshot("2-first-question")
+        onNodeWithTag("WorkspaceAssistant.option.0").performClick()
+        settle()
+
+        onNodeWithText("Who will use this workspace?").assertIsDisplayed()
+        onNodeWithTag("WorkspaceAssistant.describe").performClick()
+        settle()
+        onNodeWithTag("WorkspaceAssistant.description").performTextInput("Me and two friends from school")
+        screenshot("3-free-text")
+        onNodeWithTag("WorkspaceAssistant.send").performClick()
+        settle()
+
+        onNodeWithText("Here's what I understood").assertIsDisplayed()
+        screenshot("4-summary")
+        assertEquals("Me and two friends from school", sent.last().last().answer)
+
+        onNodeWithTag("WorkspaceAssistant.createWorkspace").performClick()
+        waitForIdle()
+        assertEquals(WorkspaceAssistantExit.CREATED, exit)
+    }
+
+    @Test
+    fun `skipping leaves at once`() = runComposeUiTest {
+        show(viewModel(), PlatformType.MOBILE_PORTRAIT)
+        settle()
+
+        screenshot("5-welcome-mobile")
+        onNodeWithTag("WorkspaceAssistant.skip").performClick()
+        waitForIdle()
+
+        assertEquals(WorkspaceAssistantExit.SKIPPED, exit)
+    }
+
+    @Test
+    fun `a failure offers to try again`() = runComposeUiTest {
+        show(viewModel())
+        settle()
+
+        onNodeWithTag("WorkspaceAssistant.create").performClick()
+        settle()
+        onNodeWithTag("WorkspaceAssistant.option.2").performClick()
+        settle()
+
+        onNodeWithText("Try again").assertIsDisplayed()
+        screenshot("6-failed")
+    }
+}

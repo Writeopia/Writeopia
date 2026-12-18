@@ -601,4 +601,23 @@
   <string name="ob_choose_ellipsis">Kiezen…</string>
   <string name="ob_ready_to_use">Klaar voor gebruik.</string>
   <string name="ob_start_writing">Begin met schrijven</string>
+  <string name="wa_eyebrow">Werkruimte-assistent</string>
+  <string name="wa_greeting">Hoi, laten we je werkruimte maken</string>
+  <string name="wa_greeting_desc">Ik stel een paar korte vragen om te begrijpen hoe je hem gaat gebruiken.</string>
+  <string name="wa_create">Maken</string>
+  <string name="wa_skip">Overslaan</string>
+  <string name="wa_first_question">Waarvoor gebruik je Writeopia?</string>
+  <string name="wa_option_work">Werk. Voor mijn bedrijf</string>
+  <string name="wa_option_personal">Algemeen persoonlijk gebruik</string>
+  <string name="wa_option_diary">Dagboek</string>
+  <string name="wa_option_describe">Ik wil het zelf beschrijven</string>
+  <string name="wa_describe_placeholder">Vertel het in je eigen woorden</string>
+  <string name="wa_send">Versturen</string>
+  <string name="wa_thinking">Aan het denken…</string>
+  <string name="wa_summary_title">Dit heb ik begrepen</string>
+  <string name="wa_workspace_name">Naam van de werkruimte</string>
+  <string name="wa_create_workspace">Werkruimte maken</string>
+  <string name="wa_name_rules">Gebruik 3 tot 30 tekens.</string>
+  <string name="wa_error">De assistent kon niet antwoorden. Controleer je verbinding en probeer het opnieuw.</string>
+  <string name="wa_start_over">Opnieuw beginnen</string>
 </resources>

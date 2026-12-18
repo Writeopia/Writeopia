@@ -30,6 +30,7 @@ import io.writeopia.api.typesafe.service.CommandIntentService
 import io.writeopia.api.typesafe.service.FolderSuggestionsService
 import io.writeopia.api.typesafe.service.TagSuggestionsService
 import io.writeopia.api.typesafe.service.WritingSuggestionsService
+import io.writeopia.api.workspaceassistant.WorkspaceInterviewService
 import io.writeopia.buckets.GcpBucketEquationImageStorage
 import io.writeopia.buckets.GcpBucketHeaderImageStorage
 import io.writeopia.buckets.GcpBucketImageStorageService
@@ -108,6 +109,9 @@ fun Routing.aiRoute(
         debugMode,
         writeopiaDb
     )
+
+    // The interview of a person creating a workspace: Gemini asks until it can summarize it.
+    workspaceInterviewRoute(WorkspaceInterviewService(genAiService), debugMode, writeopiaDb)
 
     authenticate("auth-jwt", optional = debugMode) {
         get("/api/ai/status") {

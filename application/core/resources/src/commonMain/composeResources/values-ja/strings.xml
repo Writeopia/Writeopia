@@ -600,4 +600,23 @@
   <string name="ob_choose_ellipsis">選択…</string>
   <string name="ob_ready_to_use">使用できます。</string>
   <string name="ob_start_writing">書きはじめる</string>
+  <string name="wa_eyebrow">ワークスペースアシスタント</string>
+  <string name="wa_greeting">こんにちは、ワークスペースを作成しましょう</string>
+  <string name="wa_greeting_desc">使い方を理解するために、いくつか簡単な質問をします。</string>
+  <string name="wa_create">作成</string>
+  <string name="wa_skip">スキップ</string>
+  <string name="wa_first_question">Writeopia を何に使いますか？</string>
+  <string name="wa_option_work">仕事。自分の会社のため</string>
+  <string name="wa_option_personal">個人的な用途全般</string>
+  <string name="wa_option_diary">日記</string>
+  <string name="wa_option_describe">自分で説明したい</string>
+  <string name="wa_describe_placeholder">あなたの言葉で教えてください</string>
+  <string name="wa_send">送信</string>
+  <string name="wa_thinking">考え中…</string>
+  <string name="wa_summary_title">理解した内容はこちらです</string>
+  <string name="wa_workspace_name">ワークスペース名</string>
+  <string name="wa_create_workspace">ワークスペースを作成</string>
+  <string name="wa_name_rules">3〜30文字で入力してください。</string>
+  <string name="wa_error">アシスタントが応答できませんでした。接続を確認して、もう一度お試しください。</string>
+  <string name="wa_start_over">最初からやり直す</string>
 </resources>

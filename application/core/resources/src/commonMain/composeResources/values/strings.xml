@@ -601,4 +601,23 @@
   <string name="ob_choose_ellipsis">Choose…</string>
   <string name="ob_ready_to_use">Ready to use.</string>
   <string name="ob_start_writing">Start writing</string>
+  <string name="wa_eyebrow">Workspace assistant</string>
+  <string name="wa_greeting">Hi, let's create your workspace</string>
+  <string name="wa_greeting_desc">I'll ask a few quick questions to understand how you'll use it.</string>
+  <string name="wa_create">Create</string>
+  <string name="wa_skip">Skip</string>
+  <string name="wa_first_question">What are you using Writeopia for?</string>
+  <string name="wa_option_work">Work. For my company</string>
+  <string name="wa_option_personal">General personal use</string>
+  <string name="wa_option_diary">Diary</string>
+  <string name="wa_option_describe">I would like to describe it</string>
+  <string name="wa_describe_placeholder">Tell me in your own words</string>
+  <string name="wa_send">Send</string>
+  <string name="wa_thinking">Thinking…</string>
+  <string name="wa_summary_title">Here's what I understood</string>
+  <string name="wa_workspace_name">Workspace name</string>
+  <string name="wa_create_workspace">Create workspace</string>
+  <string name="wa_name_rules">Use 3 to 30 characters.</string>
+  <string name="wa_error">The assistant couldn't answer. Check your connection and try again.</string>
+  <string name="wa_start_over">Start over</string>
 </resources>

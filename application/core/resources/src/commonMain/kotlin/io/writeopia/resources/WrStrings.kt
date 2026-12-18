@@ -14,6 +14,25 @@ import writeopia.application.core.resources.generated.resources.claude_code_comm
 import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
+import writeopia.application.core.resources.generated.resources.wa_eyebrow
+import writeopia.application.core.resources.generated.resources.wa_greeting
+import writeopia.application.core.resources.generated.resources.wa_greeting_desc
+import writeopia.application.core.resources.generated.resources.wa_create
+import writeopia.application.core.resources.generated.resources.wa_skip
+import writeopia.application.core.resources.generated.resources.wa_first_question
+import writeopia.application.core.resources.generated.resources.wa_option_work
+import writeopia.application.core.resources.generated.resources.wa_option_personal
+import writeopia.application.core.resources.generated.resources.wa_option_diary
+import writeopia.application.core.resources.generated.resources.wa_option_describe
+import writeopia.application.core.resources.generated.resources.wa_describe_placeholder
+import writeopia.application.core.resources.generated.resources.wa_send
+import writeopia.application.core.resources.generated.resources.wa_thinking
+import writeopia.application.core.resources.generated.resources.wa_summary_title
+import writeopia.application.core.resources.generated.resources.wa_workspace_name
+import writeopia.application.core.resources.generated.resources.wa_create_workspace
+import writeopia.application.core.resources.generated.resources.wa_name_rules
+import writeopia.application.core.resources.generated.resources.wa_error
+import writeopia.application.core.resources.generated.resources.wa_start_over
 import writeopia.application.core.resources.generated.resources.ob_space_subtitle_desktop
 import writeopia.application.core.resources.generated.resources.ob_space_subtitle_mobile
 import writeopia.application.core.resources.generated.resources.ob_private_space
@@ -2330,4 +2349,61 @@ object WrStrings {
 
     @Composable
     fun obStartWriting() = stringResource(Res.string.ob_start_writing)
+
+    @Composable
+    fun waEyebrow() = stringResource(Res.string.wa_eyebrow)
+
+    @Composable
+    fun waGreeting() = stringResource(Res.string.wa_greeting)
+
+    @Composable
+    fun waGreetingDesc() = stringResource(Res.string.wa_greeting_desc)
+
+    @Composable
+    fun waCreate() = stringResource(Res.string.wa_create)
+
+    @Composable
+    fun waSkip() = stringResource(Res.string.wa_skip)
+
+    @Composable
+    fun waFirstQuestion() = stringResource(Res.string.wa_first_question)
+
+    @Composable
+    fun waOptionWork() = stringResource(Res.string.wa_option_work)
+
+    @Composable
+    fun waOptionPersonal() = stringResource(Res.string.wa_option_personal)
+
+    @Composable
+    fun waOptionDiary() = stringResource(Res.string.wa_option_diary)
+
+    @Composable
+    fun waOptionDescribe() = stringResource(Res.string.wa_option_describe)
+
+    @Composable
+    fun waDescribePlaceholder() = stringResource(Res.string.wa_describe_placeholder)
+
+    @Composable
+    fun waSend() = stringResource(Res.string.wa_send)
+
+    @Composable
+    fun waThinking() = stringResource(Res.string.wa_thinking)
+
+    @Composable
+    fun waSummaryTitle() = stringResource(Res.string.wa_summary_title)
+
+    @Composable
+    fun waWorkspaceName() = stringResource(Res.string.wa_workspace_name)
+
+    @Composable
+    fun waCreateWorkspace() = stringResource(Res.string.wa_create_workspace)
+
+    @Composable
+    fun waNameRules() = stringResource(Res.string.wa_name_rules)
+
+    @Composable
+    fun waError() = stringResource(Res.string.wa_error)
+
+    @Composable
+    fun waStartOver() = stringResource(Res.string.wa_start_over)
 }
