@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.Role
 import io.writeopia.common.utils.download.DownloadState
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.controller.LocalAiConfigController
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.buttons.WrButtonSize
@@ -39,6 +38,7 @@ import io.writeopia.designsystem.feedback.WrPillKind
 import io.writeopia.designsystem.feedback.WrProgressBar
 import io.writeopia.designsystem.feedback.WrSpinner
 import io.writeopia.designsystem.feedback.WrStatusBanner
+import io.writeopia.auth.ui.OnboardingBack
 import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.localaiconfig.ui.LocalAiManualConfiguration
@@ -46,16 +46,22 @@ import io.writeopia.model.LocalAiWizardState
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.ui.LocalAiWizardDialog
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /**
  * First setup step of the private space (desktop): the local AI, like the native apps'
- * `LocalAiSetupView`, with no way back: the private space is already chosen. Continue opens "Configure local AI" while there is no model yet; only Skip
+ * `LocalAiSetupView`. Back returns to the space choice, which forgets the private space. Continue opens "Configure local AI" while there is no model yet; only Skip
  * leaves the step without a working AI.
  */
 @Composable
 fun LocalAiSetupScreen(
     controller: LocalAiConfigController,
     onContinueClick: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val models by controller.modelsForUrl.collectAsState()
@@ -75,8 +81,9 @@ fun LocalAiSetupScreen(
 
     OnboardingScreen(
         modifier = modifier,
-        width = WrTheme.size.dialogMd,
-        footerSpacing = WrTheme.space.s300,
+        width = WrSizes.dialogMd,
+        back = OnboardingBack(WrStrings.obChooseSpace(), onBack),
+        footerSpacing = WrSpacing.s300,
         footer = {
             WrButton(
                 text = WrStrings.obContinue(),
@@ -102,14 +109,14 @@ fun LocalAiSetupScreen(
             )
         }
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s300)) {
             WrTitleBlock(
                 title = WrStrings.obSetUpAi(),
                 eyebrow = WrStrings.obSetupStep1(),
                 subtitle = WrStrings.obSetUpAiSubtitle()
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s150)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s150)) {
                 OptionCard(
                     title = WrStrings.obLocalAi(),
                     description = WrStrings.obLocalAiDesc(),
@@ -172,29 +179,29 @@ private fun DownloadProgress(download: ResultData<DownloadState>) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(WrTheme.colors.bgSubtle, RoundedCornerShape(WrTheme.radius.lg))
-                    .padding(WrTheme.space.s200),
-                verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+                    .background(WriteopiaTheme.palette.bgSubtle, RoundedCornerShape(WrRadii.lg))
+                    .padding(WrSpacing.s200),
+                verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
-                    WrSpinner(size = WrTheme.size.iconSm)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+                    WrSpinner(size = WrSizes.iconSm)
                     Text(
                         WrStrings.obDownloadingModel(progress.title),
-                        style = WrTheme.type.labelMedium,
-                        color = WrTheme.colors.textPrimary,
+                        style = WrTypography.labelMedium,
+                        color = WriteopiaTheme.palette.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(progress.info, style = WrTheme.type.bodySmall, color = WrTheme.colors.textTertiary)
+                    Text(progress.info, style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textTertiary)
                 }
                 WrProgressBar(value = progress.percentage)
-                Text(WrStrings.obDownloadInBackground(), style = WrTheme.type.bodySmall, color = WrTheme.colors.textTertiary)
+                Text(WrStrings.obDownloadInBackground(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textTertiary)
             }
         }
 
         is ResultData.Error -> Text(
             WrStrings.obDownloadError(download.exception?.message.orEmpty()),
-            style = WrTheme.type.bodySmall,
-            color = WrTheme.colors.danger
+            style = WrTypography.bodySmall,
+            color = WriteopiaTheme.palette.danger
         )
 
         is ResultData.Idle, is ResultData.Complete -> Unit
@@ -205,23 +212,23 @@ private fun DownloadProgress(download: ResultData<DownloadState>) {
 private fun ManualConfiguration(controller: LocalAiConfigController) {
     var expanded by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.padding(top = WrTheme.space.s50)) {
+    Column(modifier = Modifier.padding(top = WrSpacing.s50)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(WrTheme.radius.md))
+                .clip(RoundedCornerShape(WrRadii.md))
                 .clickable(role = Role.Button) { expanded = !expanded }
-                .padding(vertical = WrTheme.space.s100)
+                .padding(vertical = WrSpacing.s100)
                 .testTag("Setup.ai.manual"),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(WrStrings.obManualConfiguration(), style = WrTheme.type.labelMedium, color = WrTheme.colors.textSecondary)
+            Text(WrStrings.obManualConfiguration(), style = WrTypography.labelMedium, color = WriteopiaTheme.palette.textSecondary)
             Spacer(Modifier.weight(1f))
             Icon(
                 imageVector = if (expanded) WrIcons.smallArrowUp else WrIcons.smallArrowDown,
                 contentDescription = null,
-                tint = WrTheme.colors.iconSecondary,
-                modifier = Modifier.size(WrTheme.size.iconSm)
+                tint = WriteopiaTheme.palette.iconSecondary,
+                modifier = Modifier.size(WrSizes.iconSm)
             )
         }
 

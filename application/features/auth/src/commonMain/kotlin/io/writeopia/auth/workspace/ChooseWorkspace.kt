@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.auth.ui.WorkspaceRow
 import io.writeopia.designsystem.feedback.WrEmptyState
@@ -38,6 +37,10 @@ import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.flow.StateFlow
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /**
  * "Choose a workspace": the workspaces of the account signed in, the one used last marked, and a
@@ -86,7 +89,7 @@ fun ChooseWorkspace(
                     confirmsSignOut = false
                     onSignOut()
                 }) {
-                    Text(WrStrings.obSignOut(), color = WrTheme.colors.danger)
+                    Text(WrStrings.obSignOut(), color = WriteopiaTheme.palette.danger)
                 }
             },
             dismissButton = {
@@ -102,7 +105,7 @@ fun ChooseWorkspace(
     }
 
     OnboardingScreen(modifier = modifier, width = 520.dp, back = back) {
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s300)) {
             WrTitleBlock(
                 title = WrStrings.obChooseAWorkspace(),
                 eyebrow = WrStrings.obOpenSpace(),
@@ -110,7 +113,7 @@ fun ChooseWorkspace(
             )
 
             // 16 dp from the list to "New workspace", 24 above it.
-            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)) {
                 when (val result = workspacesResult) {
                     is ResultData.Complete -> {
                         val workspaces = result.data
@@ -126,7 +129,7 @@ fun ChooseWorkspace(
                     }
 
                     is ResultData.Error -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s150)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s150)) {
                             WrErrorText(WrStrings.errorLoadingWorkspaces())
                             WrButton(WrStrings.obTryAgain(), onClick = retry)
                         }
@@ -143,7 +146,7 @@ fun ChooseWorkspace(
                     fillsWidth = true,
                     modifier = Modifier.testTag("Workspace.new"),
                     leading = {
-                        Icon(WrIcons.add, contentDescription = null, modifier = Modifier.size(WrTheme.size.iconSm))
+                        Icon(WrIcons.add, contentDescription = null, modifier = Modifier.size(WrSizes.iconSm))
                     }
                 )
             }
@@ -153,11 +156,11 @@ fun ChooseWorkspace(
 
 @Composable
 private fun WorkspaceList(workspaces: List<Workspace>, lastUsedId: String?, onSelected: (Workspace) -> Unit) {
-    val shape = RoundedCornerShape(WrTheme.radius.lg)
+    val shape = RoundedCornerShape(WrRadii.lg)
     Column(
         modifier = Modifier
             .clip(shape)
-            .border(1.dp, WrTheme.colors.borderDefault, shape)
+            .border(1.dp, WriteopiaTheme.palette.borderDefault, shape)
     ) {
         workspaces.forEachIndexed { index, workspace ->
             if (index > 0) WrDivider()

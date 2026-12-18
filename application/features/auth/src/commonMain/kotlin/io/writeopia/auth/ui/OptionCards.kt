@@ -32,8 +32,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.forms.WrRadio
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 internal enum class OptionIconStyle { NEUTRAL, AI }
 
@@ -54,8 +58,8 @@ internal fun OptionCard(
     meta: String? = null,
     action: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val colors = WrTheme.colors
-    val shape = RoundedCornerShape(WrTheme.radius.lg)
+    val colors = WriteopiaTheme.palette
+    val shape = RoundedCornerShape(WrRadii.lg)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val border by animateColorAsState(
@@ -75,27 +79,27 @@ internal fun OptionCard(
             .background(background, shape)
             .border(if (selected) 1.5.dp else 1.dp, border, shape)
             .hoverable(interaction)
-            .padding(WrTheme.space.s200),
+            .padding(WrSpacing.s200),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s150)
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s150)
     ) {
         // The choice itself is the control, so the trailing action stays its own.
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(WrTheme.radius.md))
+                .clip(RoundedCornerShape(WrRadii.md))
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s150)
+            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s150)
         ) {
             WrRadio(selected = selected, modifier = Modifier.padding(top = 2.dp))
 
             Box(
                 modifier = Modifier
-                    .size(WrTheme.size.controlMd)
+                    .size(WrSizes.controlMd)
                     .background(
                         if (iconStyle == OptionIconStyle.AI) colors.aiSubtle else colors.bgHover,
-                        RoundedCornerShape(WrTheme.radius.md)
+                        RoundedCornerShape(WrRadii.md)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -103,25 +107,25 @@ internal fun OptionCard(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (iconStyle == OptionIconStyle.AI) colors.ai else colors.iconSecondary,
-                    modifier = Modifier.size(WrTheme.size.iconSm)
+                    modifier = Modifier.size(WrSizes.iconSm)
                 )
             }
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
-                Text(title, style = WrTheme.type.headingSmall, color = colors.textPrimary)
-                Text(description, style = WrTheme.type.bodySmall, color = colors.textSecondary)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
+                Text(title, style = WrTypography.headingSmall, color = colors.textPrimary)
+                Text(description, style = WrTypography.bodySmall, color = colors.textSecondary)
 
                 if (status != null || meta != null) {
                     Row(
-                        modifier = Modifier.padding(top = WrTheme.space.s50),
+                        modifier = Modifier.padding(top = WrSpacing.s50),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+                        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
                     ) {
                         status?.invoke()
                         if (meta != null) {
                             Text(
                                 meta,
-                                style = WrTheme.type.code,
+                                style = WrTypography.code,
                                 color = colors.textTertiary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -145,7 +149,7 @@ internal fun WorkspaceRow(
     modifier: Modifier = Modifier,
     badge: (@Composable () -> Unit)? = null,
 ) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
 
@@ -160,28 +164,28 @@ internal fun WorkspaceRow(
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(horizontal = WrTheme.space.s200, vertical = WrTheme.space.s150),
+            .padding(horizontal = WrSpacing.s200, vertical = WrSpacing.s150),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s150)
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s150)
     ) {
         Box(
             modifier = Modifier
-                .size(WrTheme.size.controlMd)
-                .background(colors.accent, RoundedCornerShape(WrTheme.radius.md)),
+                .size(WrSizes.controlMd)
+                .background(colors.accent, RoundedCornerShape(WrRadii.md)),
             contentAlignment = Alignment.Center
         ) {
-            Text(name.take(1).uppercase(), style = WrTheme.type.labelMedium, color = colors.textOnAccent)
+            Text(name.take(1).uppercase(), style = WrTypography.labelMedium, color = colors.textOnAccent)
         }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 name,
-                style = WrTheme.type.labelMedium,
+                style = WrTypography.labelMedium,
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(meta, style = WrTheme.type.bodySmall, color = colors.textTertiary, maxLines = 1)
+            Text(meta, style = WrTypography.bodySmall, color = colors.textTertiary, maxLines = 1)
         }
 
         badge?.invoke()
@@ -190,7 +194,7 @@ internal fun WorkspaceRow(
             imageVector = WrIcons.smallArrowRight,
             contentDescription = null,
             tint = colors.iconTertiary,
-            modifier = Modifier.size(WrTheme.size.iconSm)
+            modifier = Modifier.size(WrSizes.iconSm)
         )
     }
 }

@@ -19,6 +19,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -32,7 +35,6 @@ import io.writeopia.auth.ui.backUnlessWeb
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.buttons.WrTextLink
@@ -51,6 +53,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrSizes
 
 /**
  * "Welcome back": the sign in of the open space, like the native apps' `LoginView`. While the
@@ -188,15 +194,25 @@ private fun ColumnScope.LoginForm(
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
-        WrBrandMark(modifier = Modifier.padding(bottom = WrTheme.space.s50))
+    // Tab follows the form, not the layout: "Forgot password?" sits in the password's label
+    // row, above the field, so it would otherwise come between the email and the password.
+    val emailFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
+    val forgotFocus = remember { FocusRequester() }
+    val signInFocus = remember { FocusRequester() }
+    val registerFocus = remember { FocusRequester() }
+    // A disabled button can't take the focus: the link to sign up is always there.
+    val signInFocusable = canLogIn || signingIn
+
+    Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)) {
+        WrBrandMark(modifier = Modifier.padding(bottom = WrSpacing.s50))
 
         WrTitleBlock(
             title = WrStrings.obWelcomeBack(),
             eyebrow = WrStrings.obOpenSpace(),
             subtitle = WrStrings.obSignInSubtitle(),
-            eyebrowColor = WrTheme.colors.accent,
-            modifier = Modifier.padding(bottom = WrTheme.space.s100)
+            eyebrowColor = WriteopiaTheme.palette.accent,
+            modifier = Modifier.padding(bottom = WrSpacing.s100)
         )
 
         WrField(label = WrStrings.emailOrUsername()) {
@@ -207,7 +223,10 @@ private fun ColumnScope.LoginForm(
                 leadingIcon = WrIcons.mail,
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
-                modifier = Modifier.testTag("AuthMenu.email")
+                modifier = Modifier
+                    .focusRequester(emailFocus)
+                    .focusProperties { next = passwordFocus }
+                    .testTag("AuthMenu.email")
             )
         }
 
@@ -217,8 +236,14 @@ private fun ColumnScope.LoginForm(
                 WrTextLink(
                     WrStrings.forgotPassword(),
                     onClick = navigateToForgotPassword,
-                    style = WrTheme.type.labelSmall,
-                    modifier = Modifier.testTag("AuthMenu.forgotPassword")
+                    style = WrTypography.labelSmall,
+                    modifier = Modifier
+                        .focusRequester(forgotFocus)
+                        .focusProperties {
+                            previous = passwordFocus
+                            next = if (signInFocusable) signInFocus else registerFocus
+                        }
+                        .testTag("AuthMenu.forgotPassword")
                 )
             }
         ) {
@@ -230,7 +255,13 @@ private fun ColumnScope.LoginForm(
                 isPassword = true,
                 imeAction = ImeAction.Go,
                 onImeAction = onLogIn,
-                modifier = Modifier.testTag("AuthMenu.password")
+                modifier = Modifier
+                    .focusRequester(passwordFocus)
+                    .focusProperties {
+                        previous = emailFocus
+                        next = forgotFocus
+                    }
+                    .testTag("AuthMenu.password")
             )
         }
 
@@ -243,26 +274,29 @@ private fun ColumnScope.LoginForm(
             fillsWidth = true,
             enabled = canLogIn || signingIn,
             isLoading = signingIn,
-            modifier = Modifier.testTag("AuthMenu.signIn")
+            modifier = Modifier
+                .focusRequester(signInFocus)
+                .focusProperties { previous = forgotFocus }
+                .testTag("AuthMenu.signIn")
         )
 
         if (googleAvailable) {
-            WrLabeledDivider(WrStrings.obOr(), modifier = Modifier.padding(vertical = WrTheme.space.s50))
+            WrLabeledDivider(WrStrings.obOr(), modifier = Modifier.padding(vertical = WrSpacing.s50))
 
             GoogleSignInButton(inProgress = googleBusy, enabled = googleEnabled, onClick = onGoogle)
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = WrTheme.space.s100),
+            modifier = Modifier.fillMaxWidth().padding(top = WrSpacing.s100),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(WrStrings.newToWriteopia(), style = WrTheme.type.bodySmall, color = WrTheme.colors.textTertiary)
+            Text(WrStrings.newToWriteopia(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textTertiary)
             WrTextLink(
                 WrStrings.createAnAccount(),
                 onClick = navigateToRegister,
-                style = WrTheme.type.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.testTag("AuthMenu.register")
+                style = WrTypography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.focusRequester(registerFocus).testTag("AuthMenu.register")
             )
         }
     }
@@ -271,20 +305,20 @@ private fun ColumnScope.LoginForm(
 /** "Continue in your browser": shown on the desktop while Google's page is open, in place of the form. */
 @Composable
 private fun GoogleWaiting(onOpenAgain: () -> Unit, onCancel: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200 + WrTheme.space.s50)) {
+    Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s300)) {
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s200 + WrSpacing.s50)) {
             WrBrandMark()
             WrTitleBlock(
                 title = WrStrings.obContinueInBrowser(),
                 eyebrow = WrStrings.obOpenSpace(),
                 subtitle = WrStrings.obContinueInBrowserDesc(),
-                eyebrowColor = WrTheme.colors.accent
+                eyebrowColor = WriteopiaTheme.palette.accent
             )
         }
 
         WrStatusBanner(WrStrings.obWaitingForGoogle(), modifier = Modifier.testTag("AuthMenu.googleWaiting"))
 
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
             WrButton(WrStrings.obOpenBrowserAgain(), onClick = onOpenAgain, fillsWidth = true)
             WrButton(WrStrings.cancel(), onClick = onCancel, kind = WrButtonKind.GHOST, fillsWidth = true)
         }
@@ -307,7 +341,7 @@ private fun GoogleSignInButton(inProgress: Boolean, enabled: Boolean, onClick: (
             if (inProgress) {
                 WrSpinner()
             } else {
-                Image(imageVector = GoogleLogo, contentDescription = null, modifier = Modifier.size(WrTheme.size.iconSm))
+                Image(imageVector = GoogleLogo, contentDescription = null, modifier = Modifier.size(WrSizes.iconSm))
             }
         }
     )

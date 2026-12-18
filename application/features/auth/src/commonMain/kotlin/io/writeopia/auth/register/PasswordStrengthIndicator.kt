@@ -20,13 +20,16 @@ import io.writeopia.auth.utils.PasswordStrength
 import io.writeopia.auth.utils.PasswordValidationResult
 import io.writeopia.auth.utils.PasswordValidator
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.resources.WrStrings
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrSizes
 
 /** Three bars for the strength of a new password and the two rules it must meet. */
 @Composable
 fun PasswordStrengthIndicator(validationResult: PasswordValidationResult, modifier: Modifier = Modifier) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     val strengthColor = when (validationResult.strength) {
         PasswordStrength.NONE, PasswordStrength.WEAK -> colors.danger
         PasswordStrength.MEDIUM -> colors.warning
@@ -39,11 +42,11 @@ fun PasswordStrengthIndicator(validationResult: PasswordValidationResult, modifi
         PasswordStrength.STRONG -> 3
     }
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
             repeat(3) { index ->
                 val color by animateColorAsState(if (index < filled) strengthColor else colors.borderSubtle)
-                Box(Modifier.weight(1f).height(WrTheme.space.s50).background(color, CircleShape))
+                Box(Modifier.weight(1f).height(WrSpacing.s50).background(color, CircleShape))
             }
         }
 
@@ -54,14 +57,14 @@ fun PasswordStrengthIndicator(validationResult: PasswordValidationResult, modifi
 
 @Composable
 private fun Requirement(text: String, met: Boolean) {
-    val colors = WrTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+    val colors = WriteopiaTheme.palette
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
         Icon(
             imageVector = if (met) WrIcons.circleCheck else WrIcons.circle,
             contentDescription = null,
             tint = if (met) colors.success else colors.iconTertiary,
-            modifier = Modifier.size(WrTheme.size.iconSm)
+            modifier = Modifier.size(WrSizes.iconSm)
         )
-        Text(text, style = WrTheme.type.bodySmall, color = if (met) colors.textPrimary else colors.textTertiary)
+        Text(text, style = WrTypography.bodySmall, color = if (met) colors.textPrimary else colors.textTertiary)
     }
 }

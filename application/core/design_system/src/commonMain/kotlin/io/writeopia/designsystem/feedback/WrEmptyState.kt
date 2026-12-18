@@ -18,7 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
-import io.writeopia.designsystem.WrTheme
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** `EmptyState`: an icon in a tile, a title, a description and optional actions, centered. */
 @Composable
@@ -29,29 +33,29 @@ fun WrEmptyState(
     description: String? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     Column(
-        modifier = modifier.fillMaxWidth().padding(vertical = WrTheme.space.s600),
+        modifier = modifier.fillMaxWidth().padding(vertical = WrSpacing.s600),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
         Box(
             modifier = Modifier
-                .padding(bottom = WrTheme.space.s100)
-                .size(WrTheme.size.controlXl)
-                .background(colors.bgHover, RoundedCornerShape(WrTheme.radius.lg)),
+                .padding(bottom = WrSpacing.s100)
+                .size(WrSizes.controlXl)
+                .background(colors.bgHover, RoundedCornerShape(WrRadii.lg)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(WrTheme.size.iconMd))
+            Icon(icon, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(WrSizes.iconMd))
         }
-        Text(title, style = WrTheme.type.headingSmall, color = colors.textPrimary, textAlign = TextAlign.Center)
+        Text(title, style = WrTypography.headingSmall, color = colors.textPrimary, textAlign = TextAlign.Center)
         if (description != null) {
-            Text(description, style = WrTheme.type.bodySmall, color = colors.textSecondary, textAlign = TextAlign.Center)
+            Text(description, style = WrTypography.bodySmall, color = colors.textSecondary, textAlign = TextAlign.Center)
         }
         if (actions != null) {
             Row(
-                modifier = Modifier.padding(top = WrTheme.space.s100),
-                horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100),
+                modifier = Modifier.padding(top = WrSpacing.s100),
+                horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100),
                 content = actions
             )
         }

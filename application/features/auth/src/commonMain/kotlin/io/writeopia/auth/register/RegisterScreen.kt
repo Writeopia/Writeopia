@@ -24,7 +24,6 @@ import io.writeopia.auth.ui.AuthStepScreen
 import io.writeopia.auth.ui.FieldHint
 import io.writeopia.auth.ui.backUnlessWeb
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.feedback.WrErrorText
@@ -36,6 +35,9 @@ import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.auth.utils.PasswordValidationResult
 import kotlinx.coroutines.flow.StateFlow
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
 
 /**
  * Sign up, step 3: the account details for the email verified before. The account comes with
@@ -125,7 +127,7 @@ fun RegisterScreen(
         }
 
         WrField(label = WrStrings.username()) {
-            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
                 WrTextField(
                     value = username,
                     onValueChange = usernameChanged,
@@ -134,7 +136,7 @@ fun RegisterScreen(
                     keyboardType = KeyboardType.Email,
                     isError = usernameAvailability == UsernameAvailability.TAKEN,
                     trailing = if (usernameAvailability == UsernameAvailability.CHECKING) {
-                        { WrSpinner(modifier = Modifier.padding(end = WrTheme.space.s150)) }
+                        { WrSpinner(modifier = Modifier.padding(end = WrSpacing.s150)) }
                     } else {
                         null
                     },
@@ -145,7 +147,7 @@ fun RegisterScreen(
         }
 
         WrField(label = WrStrings.obTeamWorkspaceName()) {
-            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
                 WrTextField(
                     value = company,
                     onValueChange = companyChanged,
@@ -158,7 +160,7 @@ fun RegisterScreen(
         }
 
         WrField(label = WrStrings.password()) {
-            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
                 WrTextField(
                     value = password,
                     onValueChange = passwordChanged,
@@ -193,7 +195,7 @@ internal fun TermsAgreement(
     onOpenLegalDocument: (type: String) -> Unit,
     enabled: Boolean = true,
 ) {
-    val linkStyle = TextLinkStyles(SpanStyle(color = WrTheme.colors.textLink))
+    val linkStyle = TextLinkStyles(SpanStyle(color = WriteopiaTheme.palette.textLink))
     val prefix = WrStrings.termsAgreePrefix()
     val terms = WrStrings.termsOfService()
     val and = WrStrings.termsAgreeAnd()
@@ -212,7 +214,7 @@ internal fun TermsAgreement(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = WrTheme.space.s50),
+        modifier = Modifier.fillMaxWidth().padding(top = WrSpacing.s50),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // The 48 dp target reaches past the 18 dp box: pulled back so the box lines up.
@@ -220,8 +222,8 @@ internal fun TermsAgreement(
             checked = accepted,
             onCheckedChange = onAcceptedChanged,
             enabled = enabled,
-            modifier = Modifier.padding(end = WrTheme.space.s50).testTag("Register.terms")
+            modifier = Modifier.padding(end = WrSpacing.s50).testTag("Register.terms")
         )
-        Text(text = text, style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+        Text(text = text, style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textSecondary)
     }
 }

@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.feedback.WrPill
 import io.writeopia.designsystem.feedback.WrPillKind
 import io.writeopia.designsystem.icons.WrBrandMark
@@ -54,6 +53,9 @@ import io.writeopia.designsystem.layout.WrSystemBars
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import kotlinx.coroutines.delay
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
 
 const val PRIVATE_SPACE_CARD_TAG = "privateSpaceCard"
 const val OPEN_SPACE_CARD_TAG = "openSpaceCard"
@@ -61,7 +63,7 @@ const val OPEN_SPACE_CARD_TAG = "openSpaceCard"
 private val OFFLINE_MODELS = listOf("llama3", "mistral", "deepseek-r1")
 private val ONLINE_MODELS = listOf("claude", "gemini", "gpt")
 private val MAX_CONTENT_WIDTH = 1024.dp
-private const val THEME_FADE_MILLIS = 350
+private const val LANTERN_MILLIS = 350
 private const val LEAVE_GRACE_MILLIS = 200L
 
 private enum class HoveredSpace { NONE, PRIVATE, OPEN }
@@ -82,19 +84,17 @@ fun SpaceChoiceScreen(
     var pointerX by remember { mutableStateOf<Float?>(null) }
     val cardCenters = remember { mutableStateMapOf<HoveredSpace, Float>() }
 
-    val baseDark = WrTheme.colors.isDark
-    val darkFraction by animateFloatAsState(
-        targetValue = if (baseDark || hovered == HoveredSpace.PRIVATE) 1f else 0f,
-        animationSpec = tween(THEME_FADE_MILLIS)
-    )
+    val baseDark = WriteopiaTheme.palette.isDark
+    // Hovering the private space turns the room dark.
+    val dark = baseDark || hovered == HoveredSpace.PRIVATE
 
-    WrSystemBars(darkBackground = darkFraction >= 0.5f)
+    WrSystemBars(darkBackground = dark)
 
-    WrTheme(darkFraction = darkFraction) {
+    WriteopiaTheme(darkTheme = dark) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
-                .background(WrTheme.colors.bgApp)
+                .background(WriteopiaTheme.palette.bgApp)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -128,15 +128,15 @@ fun SpaceChoiceScreen(
                     .heightIn(min = viewportHeight)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(
-                        horizontal = if (isCompact) (WrTheme.space.s200 + WrTheme.space.s50) else WrTheme.space.s600,
-                        vertical = if (isCompact) WrTheme.space.s300 else WrTheme.space.s600
+                        horizontal = if (isCompact) (WrSpacing.s200 + WrSpacing.s50) else WrSpacing.s600,
+                        vertical = if (isCompact) WrSpacing.s300 else WrSpacing.s600
                     ),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Column(
                     modifier = Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(if (isCompact) WrTheme.space.s300 else WrTheme.space.s500)
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) WrSpacing.s300 else WrSpacing.s500)
                 ) {
                     Header(large = !isCompact)
 
@@ -161,7 +161,7 @@ fun SpaceChoiceScreen(
                     if (sideBySide) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s300)
+                            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s300)
                         ) {
                             cards.private(Modifier.weight(1f).fillMaxHeight())
                             cards.open(Modifier.weight(1f).fillMaxHeight())
@@ -170,7 +170,7 @@ fun SpaceChoiceScreen(
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(
-                                if (isCompact) WrTheme.space.s150 else WrTheme.space.s300
+                                if (isCompact) WrSpacing.s150 else WrSpacing.s300
                             )
                         ) {
                             cards.private(Modifier.fillMaxWidth())
@@ -191,13 +191,13 @@ private fun Header(large: Boolean) {
         WrStrings.obSpaceSubtitleMobile()
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy((WrTheme.space.s200 + WrTheme.space.s50))) {
+    Column(verticalArrangement = Arrangement.spacedBy((WrSpacing.s200 + WrSpacing.s50))) {
         WrBrandMark()
         WrTitleBlock(
             title = WrStrings.whereWritingToday(),
             eyebrow = WrStrings.chooseYourSpace(),
             subtitle = subtitle,
-            titleStyle = if (large) WrTheme.type.displayLarge else WrTheme.type.headingXl
+            titleStyle = if (large) WrTypography.displayLarge else WrTypography.headingXl
         )
     }
 }
@@ -295,7 +295,7 @@ private fun animatedLantern(hovered: HoveredSpace, pointerX: Float?, baseDark: B
         if (hovered == HoveredSpace.NONE) delay(LEAVE_GRACE_MILLIS)
         shown = hovered
     }
-    val spec = tween<Float>(THEME_FADE_MILLIS)
+    val spec = tween<Float>(LANTERN_MILLIS)
     val intensity by animateFloatAsState(
         when (shown) {
             HoveredSpace.NONE -> 0.7f
@@ -332,7 +332,7 @@ private fun animatedLantern(hovered: HoveredSpace, pointerX: Float?, baseDark: B
     // The light stays on the pointer itself, with no delay; only going from the middle to the
     // pointer and back is animated.
     val following = shown != HoveredSpace.NONE && pointerX != null
-    val follow by animateFloatAsState(if (following) 1f else 0f, tween(THEME_FADE_MILLIS))
+    val follow by animateFloatAsState(if (following) 1f else 0f, tween(LANTERN_MILLIS))
     val lastPointer = remember { mutableStateOf<Float?>(null) }
     if (pointerX != null) lastPointer.value = pointerX
 
@@ -358,7 +358,7 @@ private class LanternState(
 private fun Modifier.lantern(hovered: HoveredSpace, pointerX: Float?, baseDark: Boolean): Modifier =
     composed {
         val state = animatedLantern(hovered, pointerX, baseDark)
-        val glow = if (WrTheme.colors.isDark) Color(0xFFD9D9D9) else Color.White
+        val glow = if (WriteopiaTheme.palette.isDark) Color(0xFFD9D9D9) else Color.White
 
         drawBehind {
             drawRect(

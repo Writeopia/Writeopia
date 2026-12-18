@@ -12,29 +12,17 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrTextLink
 import io.writeopia.designsystem.icons.WrBrandMark
 import io.writeopia.designsystem.typography.WrTitleBlock
-import io.writeopia.model.ColorThemeOption
-import io.writeopia.model.isDarkTheme
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrSizes
 
 /** The width of a form step's card on a large screen (sign in, sign up). */
-internal val FormWidth = WrTheme.size.formWidth
-
-/**
- * The themes of an onboarding screen: the design system's [WrTheme] for what it draws, and
- * the app's theme around it for the Material dialogs it opens.
- */
-@Composable
-internal fun OnboardingTheme(colorTheme: ColorThemeOption?, content: @Composable () -> Unit) {
-    val dark = colorTheme.isDarkTheme()
-    WriteopiaTheme(darkTheme = dark) {
-        WrTheme(darkTheme = dark, content = content)
-    }
-}
+internal val FormWidth = WrSizes.formWidth
 
 /**
  * A way back, except on the web: the browser's own back button is the way there, as before.
@@ -59,16 +47,16 @@ internal fun AuthStepScreen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     OnboardingScreen(modifier = modifier, width = FormWidth, back = back, footer = footer) {
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
-            WrBrandMark(modifier = Modifier.padding(bottom = WrTheme.space.s50))
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)) {
+            WrBrandMark(modifier = Modifier.padding(bottom = WrSpacing.s50))
 
             Column(
-                modifier = Modifier.padding(bottom = WrTheme.space.s100),
-                verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+                modifier = Modifier.padding(bottom = WrSpacing.s100),
+                verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
             ) {
-                WrTitleBlock(title = title, eyebrow = eyebrow, eyebrowColor = WrTheme.colors.accent)
+                WrTitleBlock(title = title, eyebrow = eyebrow, eyebrowColor = WriteopiaTheme.palette.accent)
                 if (subtitle != null) {
-                    Text(subtitle, style = WrTheme.type.bodyMedium, color = WrTheme.colors.textSecondary)
+                    Text(subtitle, style = WrTypography.bodyMedium, color = WriteopiaTheme.palette.textSecondary)
                 }
             }
 
@@ -83,12 +71,12 @@ internal fun ResendCode(cooldownSeconds: Int, onResend: () -> Unit, enabled: Boo
     if (cooldownSeconds > 0) {
         Text(
             WrStrings.obResendCodeIn(cooldownSeconds),
-            style = WrTheme.type.labelSmall,
-            color = WrTheme.colors.textSecondary,
+            style = WrTypography.labelSmall,
+            color = WriteopiaTheme.palette.textSecondary,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
     } else {
-        WrTextLink(WrStrings.obResendCode(), onClick = onResend, style = WrTheme.type.labelSmall, enabled = enabled)
+        WrTextLink(WrStrings.obResendCode(), onClick = onResend, style = WrTypography.labelSmall, enabled = enabled)
     }
 }
 
@@ -96,7 +84,7 @@ internal fun ResendCode(cooldownSeconds: Int, onResend: () -> Unit, enabled: Boo
 @Composable
 internal fun FieldHint(text: String?) {
     if (text != null) {
-        Text(text, style = WrTheme.type.bodySmall, color = WrTheme.colors.warning)
+        Text(text, style = WrTypography.bodySmall, color = WriteopiaTheme.palette.warning)
     }
 }
 
@@ -104,6 +92,6 @@ internal fun FieldHint(text: String?) {
 @Composable
 internal fun InfoText(text: String?) {
     if (text != null) {
-        Text(text, style = WrTheme.type.bodySmall, color = WrTheme.colors.textTertiary)
+        Text(text, style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textTertiary)
     }
 }

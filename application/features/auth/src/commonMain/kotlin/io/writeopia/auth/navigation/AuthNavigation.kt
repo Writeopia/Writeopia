@@ -40,7 +40,6 @@ import io.writeopia.auth.register.RegisterScreen
 import io.writeopia.auth.spacechoice.LocalAiSetupScreen
 import io.writeopia.auth.spacechoice.LocalFolderSetupScreen
 import io.writeopia.auth.spacechoice.SpaceChoiceScreen
-import io.writeopia.auth.ui.OnboardingTheme
 import io.writeopia.auth.workspace.ChooseWorkspace
 import io.writeopia.auth.workspace.WorkspaceSyncScreen
 import io.writeopia.auth.workspace.WorkspaceSyncState
@@ -155,7 +154,7 @@ fun NavGraphBuilder.authNavigation(
             emailConfirmViewModel.loadPendingEmail()
         }
 
-        OnboardingTheme(colorTheme) {
+        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             EmailConfirmationScreen(
                 emailState = emailConfirmViewModel.email,
                 codeState = emailConfirmViewModel.code,
@@ -185,7 +184,13 @@ fun NavGraphBuilder.authNavigation(
         // composable leaves composition, which would push a duplicate back stack entry.
         var offlineSelectionInProgress by remember { mutableStateOf(false) }
 
-        OnboardingTheme(colorTheme) {
+        // Being here means no space is chosen: a private space chosen before ("Switch space", back
+        // from its setup) must not open at the next launch.
+        LaunchedEffect(Unit) {
+            authMenuViewModel.forgetPrivateSpaceChoice()
+        }
+
+        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             SpaceChoiceScreen(
                 onOfflineSelected = {
                     if (!offlineSelectionInProgress) {
@@ -218,7 +223,7 @@ fun NavGraphBuilder.authNavigation(
         val colorTheme by colorThemeOption.collectAsState()
         var leaving by remember { mutableStateOf(false) }
 
-        OnboardingTheme(colorTheme) {
+        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             PaywallScreen(
                 stateFlow = paywallViewModel.state,
                 isWeb = isWeb,
@@ -254,11 +259,16 @@ fun NavGraphBuilder.authNavigation(
         }
         val localAiConfigController = localAiConfigInjector.provideLocalAiConfigController()
 
-        OnboardingTheme(colorTheme) {
+        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             LocalAiSetupScreen(
                 controller = localAiConfigController,
                 onContinueClick = {
                     navController.navigate(Destinations.LOCAL_FOLDER_SETUP.id)
+                },
+                // Back to choosing a space, which forgets the private space chosen: the space
+                // choice was taken off the stack when the setup opened.
+                onBack = {
+                    navController.navigateAndResetStack(Destinations.WORKSPACE_TYPE_CHOICE.id)
                 }
             )
         }
@@ -269,7 +279,7 @@ fun NavGraphBuilder.authNavigation(
         val colorTheme by colorThemeOption.collectAsState()
         val localFolderSetupViewModel = authInjection.provideLocalFolderSetupViewModel()
 
-        OnboardingTheme(colorTheme) {
+        WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             LocalFolderSetupScreen(
                 workplacePathState = localFolderSetupViewModel.workspaceLocalPath,
                 selectWorkplacePath = localFolderSetupViewModel::changeWorkspaceLocalPath,
@@ -288,7 +298,7 @@ fun NavGraphBuilder.authNavigation(
             val colorTheme by colorThemeOption.collectAsState()
             val emailConfirmationRequired by authMenuViewModel.emailConfirmationRequired.collectAsState()
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 AuthMenuScreen(
                     emailState = authMenuViewModel.email,
                     passwordState = authMenuViewModel.password,
@@ -346,7 +356,7 @@ fun NavGraphBuilder.authNavigation(
                 workspacesViewModel.loadWorkspaces()
             }
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 ChooseWorkspace(
                     workspacesState = workspacesViewModel.workspacesState,
                     createWorkspaceState = workspacesViewModel.createWorkspaceState,
@@ -409,7 +419,7 @@ fun NavGraphBuilder.authNavigation(
             val workspaceName by syncViewModel.workspaceName.collectAsState()
             val colorTheme by colorThemeOption.collectAsState()
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 WorkspaceSyncScreen(state = state, workspaceName = workspaceName, onContinue = leave)
             }
         }
@@ -420,7 +430,7 @@ fun NavGraphBuilder.authNavigation(
             val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
             val colorTheme by colorThemeOption.collectAsState()
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 RegisterEmailScreen(
                     emailState = emailViewModel.email,
                     sendCodeState = emailViewModel.sendCodeState,
@@ -440,7 +450,7 @@ fun NavGraphBuilder.authNavigation(
             val emailViewModel = registrationEmailViewModel(navController, backStackEntry, authInjection)
             val colorTheme by colorThemeOption.collectAsState()
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 EmailConfirmationScreen(
                     emailState = emailViewModel.email,
                     codeState = emailViewModel.code,
@@ -476,7 +486,7 @@ fun NavGraphBuilder.authNavigation(
                 )
             }
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 RegisterScreen(
                     nameState = registerViewModel.name,
                     usernameState = registerViewModel.username,
@@ -509,7 +519,7 @@ fun NavGraphBuilder.authNavigation(
             val forgotPasswordViewModel = authInjection.provideForgotPasswordViewModel()
             val colorTheme by colorThemeOption.collectAsState()
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 ForgotPasswordEmailScreen(
                     emailState = forgotPasswordViewModel.email,
                     sendCodeState = forgotPasswordViewModel.sendCodeState,
@@ -532,7 +542,7 @@ fun NavGraphBuilder.authNavigation(
                 forgotPasswordViewModel.loadForgotPasswordData()
             }
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 ForgotPasswordCodeScreen(
                     emailState = forgotPasswordViewModel.email,
                     codeState = forgotPasswordViewModel.code,
@@ -559,7 +569,7 @@ fun NavGraphBuilder.authNavigation(
                 forgotPasswordViewModel.loadForgotPasswordData()
             }
 
-            OnboardingTheme(colorTheme) {
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 ForgotPasswordNewPasswordScreen(
                     emailState = forgotPasswordViewModel.email,
                     passwordState = forgotPasswordViewModel.password,

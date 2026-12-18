@@ -14,7 +14,6 @@ import io.writeopia.auth.ui.backUnlessWeb
 import io.writeopia.auth.utils.PasswordStrength
 import io.writeopia.auth.utils.PasswordValidator
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.feedback.WrErrorText
@@ -23,6 +22,8 @@ import io.writeopia.designsystem.forms.WrTextField
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.flow.StateFlow
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrSizes
 
 /**
  * Password recovery, step 3: the new password. Once changed, the screen says so in its own
@@ -82,8 +83,8 @@ fun ForgotPasswordNewPasswordScreen(
             Icon(
                 imageVector = WrIcons.circleCheck,
                 contentDescription = WrStrings.obPasswordChanged(),
-                tint = WrTheme.colors.success,
-                modifier = Modifier.size(WrTheme.size.controlLg).testTag("Forgot.done")
+                tint = WriteopiaTheme.palette.success,
+                modifier = Modifier.size(WrSizes.controlLg).testTag("Forgot.done")
             )
         } else {
             WrField(label = WrStrings.newPassword()) {

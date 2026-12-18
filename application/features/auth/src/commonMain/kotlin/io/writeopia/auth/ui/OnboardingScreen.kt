@@ -23,10 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrBackButton
 import io.writeopia.designsystem.buttons.WrBackButtonInset
 import io.writeopia.designsystem.cards.WrCard
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrSpacing
 
 /** The way back of an onboarding step: its title ("Choose space", "Back") and what it does. */
 internal class OnboardingBack(val title: String, val onClick: () -> Unit)
@@ -48,11 +49,11 @@ internal fun OnboardingScreen(
     modifier: Modifier = Modifier,
     width: Dp = 520.dp,
     back: OnboardingBack? = null,
-    footerSpacing: Dp = WrTheme.space.s200,
+    footerSpacing: Dp = WrSpacing.s200,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val compact = maxWidth < OnboardingCompactWidth
@@ -65,7 +66,7 @@ internal fun OnboardingScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = WrTheme.space.s200 + WrTheme.space.s50, vertical = WrTheme.space.s300)
+                    .padding(horizontal = WrSpacing.s200 + WrSpacing.s50, vertical = WrSpacing.s300)
             ) {
                 if (back != null) {
                     WrBackButton(
@@ -73,14 +74,14 @@ internal fun OnboardingScreen(
                         back.onClick,
                         // The arrow itself lines up with the content's edge.
                         modifier = Modifier.offset(x = -WrBackButtonInset, y = -WrBackButtonInset)
-                            .padding(bottom = WrTheme.space.s100)
+                            .padding(bottom = WrSpacing.s100)
                     )
                 }
                 content()
                 if (footer != null) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = footerSpacing + WrTheme.space.s100),
-                        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100),
+                        modifier = Modifier.fillMaxWidth().padding(top = footerSpacing + WrSpacing.s100),
+                        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100),
                         content = footer
                     )
                 }
@@ -100,7 +101,7 @@ internal fun OnboardingScreen(
                         .fillMaxWidth()
                         .heightIn(min = windowHeight)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(WrTheme.space.s300)
+                        .padding(WrSpacing.s300)
                 ) {
                     // The way back keeps the window's top corner, like the design.
                     if (back != null) {
@@ -114,7 +115,7 @@ internal fun OnboardingScreen(
                     WrCard(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(vertical = if (back != null) WrTheme.space.s600 else WrTheme.space.s300)
+                            .padding(vertical = if (back != null) WrSpacing.s600 else WrSpacing.s300)
                             .widthIn(max = width)
                     ) {
                         if (footer != null) {
@@ -122,7 +123,7 @@ internal fun OnboardingScreen(
                                 Column(content = content)
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100),
+                                    verticalArrangement = Arrangement.spacedBy(WrSpacing.s100),
                                     content = footer
                                 )
                             }

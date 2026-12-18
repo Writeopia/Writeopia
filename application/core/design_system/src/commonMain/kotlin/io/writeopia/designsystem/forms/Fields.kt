@@ -47,8 +47,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.resources.WrStrings
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** A label above a field, with an optional link at its end. */
 @Composable
@@ -58,7 +62,7 @@ fun WrField(
     trailing: @Composable RowScope.() -> Unit = {},
     field: @Composable () -> Unit,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
         // The label alone sets the height of its row. A link at its end keeps its 48 dp touch
         // target, drawn over the space around the row instead of making the row taller.
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -66,8 +70,8 @@ fun WrField(
             // the visible one is not read twice.
             Text(
                 text = label,
-                style = WrTheme.type.labelLarge,
-                color = WrTheme.colors.textSecondary,
+                style = WrTypography.labelLarge,
+                color = WriteopiaTheme.palette.textSecondary,
                 modifier = Modifier.clearAndSetSemantics {}
             )
             Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
@@ -101,16 +105,16 @@ fun WrTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: (() -> Unit)? = null,
-    textStyle: TextStyle = WrTheme.type.bodyLarge,
+    textStyle: TextStyle = WrTypography.bodyLarge,
     leadingIcon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     val fieldLabel = LocalWrFieldLabel.current
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
     var revealed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(WrTheme.radius.md)
+    val shape = RoundedCornerShape(WrRadii.md)
     val borderColor by animateColorAsState(
         when {
             isError -> colors.danger
@@ -143,10 +147,10 @@ fun WrTextField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = WrTheme.size.touchTarget)
+                    .heightIn(min = WrSizes.touchTarget)
                     .background(colors.bgRaised, shape)
                     .border(if (isFocused || isError) 1.5.dp else 1.dp, borderColor, shape)
-                    .padding(start = WrTheme.space.s150, end = if (isPassword || trailing != null) 0.dp else WrTheme.space.s150),
+                    .padding(start = WrSpacing.s150, end = if (isPassword || trailing != null) 0.dp else WrSpacing.s150),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (leadingIcon != null) {
@@ -154,7 +158,7 @@ fun WrTextField(
                         imageVector = leadingIcon,
                         contentDescription = null,
                         tint = colors.iconTertiary,
-                        modifier = Modifier.padding(end = WrTheme.space.s100).size(WrTheme.size.iconSm)
+                        modifier = Modifier.padding(end = WrSpacing.s100).size(WrSizes.iconSm)
                     )
                 }
                 Box(Modifier.weight(1f)) {
@@ -167,7 +171,7 @@ fun WrTextField(
                 if (isPassword) {
                     Box(
                         modifier = Modifier
-                            .size(WrTheme.size.touchTarget)
+                            .size(WrSizes.touchTarget)
                             .clip(CircleShape)
                             .clickable(enabled = enabled, role = Role.Button) { revealed = !revealed },
                         contentAlignment = Alignment.Center

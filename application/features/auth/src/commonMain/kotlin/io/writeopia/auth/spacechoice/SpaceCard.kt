@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.cards.wrElevation
@@ -56,6 +55,11 @@ import io.writeopia.designsystem.typography.WrTitleBlock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** How much of a [SpaceCard] is drawn, so both spaces fit on one screen whatever its size. */
 internal enum class SpaceCardDensity {
@@ -98,8 +102,8 @@ internal fun SpaceCard(
     density: SpaceCardDensity = SpaceCardDensity.REGULAR,
     onHoverChange: (Boolean) -> Unit = {},
 ) {
-    val colors = WrTheme.colors
-    val shape = RoundedCornerShape(WrTheme.radius.xl)
+    val colors = WriteopiaTheme.palette
+    val shape = RoundedCornerShape(WrRadii.xl)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val currentOnHover by rememberUpdatedState(onHoverChange)
@@ -152,8 +156,8 @@ internal fun SpaceCard(
             }
             .padding(
                 when (density) {
-                    SpaceCardDensity.REGULAR -> WrTheme.space.s400
-                    else -> WrTheme.space.s300
+                    SpaceCardDensity.REGULAR -> WrSpacing.s400
+                    else -> WrSpacing.s300
                 }
             )
     ) {
@@ -180,7 +184,7 @@ internal fun SpaceCard(
 }
 
 @Composable
-private fun eyebrowColor(accent: Boolean) = if (accent) WrTheme.colors.accent else WrTheme.colors.textTertiary
+private fun eyebrowColor(accent: Boolean) = if (accent) WriteopiaTheme.palette.accent else WriteopiaTheme.palette.textTertiary
 
 /** The phone's card: one row, read at a glance, both spaces on the first screen. */
 @Composable
@@ -194,30 +198,30 @@ private fun RowContent(
     footnote: String,
     highlighted: Boolean,
 ) {
-    val colors = WrTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
+    val colors = WriteopiaTheme.palette
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s200)) {
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s200)) {
                 WrIconTile(icon = icon, accent = accent)
-                Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
-                    Text(eyebrow.uppercase(), style = WrTheme.type.overline, color = eyebrowColor(accent))
-                    Text(title, style = WrTheme.type.headingSmall, color = colors.textPrimary)
+                Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
+                    Text(eyebrow.uppercase(), style = WrTypography.overline, color = eyebrowColor(accent))
+                    Text(title, style = WrTypography.headingSmall, color = colors.textPrimary)
                 }
             }
             Text(
                 description,
-                style = WrTheme.type.bodySmall,
+                style = WrTypography.bodySmall,
                 color = colors.textSecondary,
-                modifier = Modifier.padding(top = WrTheme.space.s200)
+                modifier = Modifier.padding(top = WrSpacing.s200)
             )
             FlowRow(
-                modifier = Modifier.padding(top = WrTheme.space.s200),
-                horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100),
-                verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50),
+                modifier = Modifier.padding(top = WrSpacing.s200),
+                horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100),
+                verticalArrangement = Arrangement.spacedBy(WrSpacing.s50),
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 status()
-                Text(footnote, style = WrTheme.type.bodySmall, color = colors.textTertiary)
+                Text(footnote, style = WrTypography.bodySmall, color = colors.textTertiary)
             }
         }
 
@@ -225,7 +229,7 @@ private fun RowContent(
             imageVector = WrIcons.smallArrowRight,
             contentDescription = null,
             tint = if (highlighted) colors.accent else colors.iconSecondary,
-            modifier = Modifier.size(WrTheme.size.iconMd)
+            modifier = Modifier.size(WrSizes.iconMd)
         )
     }
 }
@@ -246,7 +250,7 @@ private fun ColumnScope.StackedContent(
     benefits: List<String>,
     compact: Boolean,
 ) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
 
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         WrIconTile(icon = icon, accent = accent)
@@ -259,28 +263,28 @@ private fun ColumnScope.StackedContent(
         eyebrow = eyebrow,
         subtitle = description,
         eyebrowColor = eyebrowColor(accent),
-        titleStyle = if (compact) WrTheme.type.headingMedium else WrTheme.type.headingLarge,
-        modifier = Modifier.padding(top = if (compact) WrTheme.space.s200 else WrTheme.space.s300)
+        titleStyle = if (compact) WrTypography.headingMedium else WrTypography.headingLarge,
+        modifier = Modifier.padding(top = if (compact) WrSpacing.s200 else WrSpacing.s300)
     )
 
     if (!compact && models.isNotEmpty()) {
         Text(
             modelsTitle.uppercase(),
-            style = WrTheme.type.overline,
+            style = WrTypography.overline,
             color = colors.textTertiary,
-            modifier = Modifier.padding(top = WrTheme.space.s300)
+            modifier = Modifier.padding(top = WrSpacing.s300)
         )
         FlowRow(
-            modifier = Modifier.padding(top = WrTheme.space.s100),
-            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100),
-            verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+            modifier = Modifier.padding(top = WrSpacing.s100),
+            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100),
+            verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
         ) {
             models.forEach { WrChip(it) }
         }
     }
 
     if (!compact && benefits.isNotEmpty()) {
-        WrDivider(Modifier.padding(vertical = WrTheme.space.s300))
+        WrDivider(Modifier.padding(vertical = WrSpacing.s300))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             benefits.forEach { WrCheckItem(it) }
         }
@@ -288,7 +292,7 @@ private fun ColumnScope.StackedContent(
 
     // Cards side by side share a height: the actions line up at the bottom.
     Spacer(Modifier.weight(1f))
-    Spacer(Modifier.height(if (compact) WrTheme.space.s300 else WrTheme.space.s400))
+    Spacer(Modifier.height(if (compact) WrSpacing.s300 else WrSpacing.s400))
 
     // Only drawn: the whole card is the action.
     WrButton(
@@ -300,9 +304,9 @@ private fun ColumnScope.StackedContent(
 
     Text(
         footnote,
-        style = WrTheme.type.bodySmall,
+        style = WrTypography.bodySmall,
         color = colors.textTertiary,
         textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = WrTheme.space.s100)
+        modifier = Modifier.fillMaxWidth().padding(top = WrSpacing.s100)
     )
 }

@@ -126,8 +126,26 @@ class AuthMenuViewModel(
         emit(status)
     }
 
+    private var forgetSpaceJob: Job? = null
+
+    /**
+     * Forgets that the private space was chosen, so the next launch opens the space choice again:
+     * called when the space choice shows ("Switch space", back from the setup). An online
+     * account is left as it is: it only reaches this screen once signed out.
+     */
+    fun forgetPrivateSpaceChoice() {
+        forgetSpaceJob = viewModelScope.launch {
+            if (authRepository.getUser().id == WriteopiaUser.DISCONNECTED) {
+                authRepository.unselectAllUsers()
+                authRepository.unselectAllWorkspaces()
+            }
+        }
+    }
+
     fun useOffline(sideEffect: () -> Unit) {
         viewModelScope.launch {
+            // Choosing right away must not be undone by the forgetting still running.
+            forgetSpaceJob?.join()
             authRepository.useOffline()
 
             val userId = WriteopiaUser.disconnectedUser().id

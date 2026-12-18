@@ -28,7 +28,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.writeopia.billing.store.StoreBilling
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.buttons.WrTextLink
@@ -39,6 +38,11 @@ import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import kotlinx.coroutines.flow.StateFlow
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** The download page of the desktop and mobile apps. */
 const val APPS_DOWNLOAD_URL = "https://writeopia.io/download"
@@ -97,15 +101,15 @@ fun PaywallScreen(
 @Composable
 private fun PaywallChecking(modifier: Modifier) {
     Box(
-        modifier = modifier.fillMaxSize().background(WrTheme.colors.bgApp).testTag("Paywall.checking"),
+        modifier = modifier.fillMaxSize().background(WriteopiaTheme.palette.bgApp).testTag("Paywall.checking"),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)
+            verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)
         ) {
             WrBrandMark()
-            Box(Modifier.width(WrTheme.size.dialogSm)) {
+            Box(Modifier.width(WrSizes.dialogSm)) {
                 WrStatusBanner(WrStrings.obCheckingSubscription())
             }
         }
@@ -128,7 +132,7 @@ private fun PaywallContent(
     OnboardingScreen(
         modifier = modifier,
         width = PaywallWidth,
-        footerSpacing = WrTheme.space.s300,
+        footerSpacing = WrSpacing.s300,
         footer = {
             if (sells) {
                 WrButton(
@@ -143,8 +147,8 @@ private fun PaywallContent(
                 // The price, the period and how to cancel must be clear before buying (Play asks it).
                 Text(
                     if (state.canSubscribe) WrStrings.paywallStoreTerms() else WrStrings.paywallStripeTerms(),
-                    style = WrTheme.type.bodyXsmall,
-                    color = WrTheme.colors.textTertiary,
+                    style = WrTypography.bodyXsmall,
+                    color = WriteopiaTheme.palette.textTertiary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -169,9 +173,9 @@ private fun PaywallContent(
             )
         }
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
-            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)) {
-                WrBrandMark(modifier = Modifier.padding(bottom = WrTheme.space.s50))
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s300)) {
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)) {
+                WrBrandMark(modifier = Modifier.padding(bottom = WrSpacing.s50))
                 PaywallHeader(state.monthlyPrice)
             }
 
@@ -188,18 +192,18 @@ private fun PaywallContent(
 
 @Composable
 private fun PaywallHeader(monthlyPrice: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s150)) {
+    Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s150)) {
         WrTitleBlock(
             title = WrStrings.obPaywallTitle(),
             eyebrow = WrStrings.obOpenSpace(),
             subtitle = WrStrings.obPaywallSubtitle(),
-            eyebrowColor = WrTheme.colors.accent
+            eyebrowColor = WriteopiaTheme.palette.accent
         )
         if (monthlyPrice != null) {
             Text(
                 WrStrings.obPerMonth(monthlyPrice),
-                style = WrTheme.type.headingMedium,
-                color = WrTheme.colors.accent,
+                style = WrTypography.headingMedium,
+                color = WriteopiaTheme.palette.accent,
                 modifier = Modifier.testTag("Paywall.price")
             )
         }
@@ -211,7 +215,7 @@ private fun PaywallHeader(monthlyPrice: String?) {
 private fun Benefits() {
     Column(
         modifier = Modifier.fillMaxWidth().testTag("Paywall.benefits"),
-        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)
+        verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)
     ) {
         Benefit(WrIcons.sync, WrStrings.paywallBenefitSync(), WrStrings.paywallBenefitSyncDesc())
         Benefit(WrIcons.ai, WrStrings.paywallBenefitAi(), WrStrings.paywallBenefitAiDesc())
@@ -225,20 +229,20 @@ private fun Benefit(icon: ImageVector, title: String, description: String) {
     Row(
         modifier = Modifier.semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s150)
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s150)
     ) {
         Box(
             modifier = Modifier
-                .size(WrTheme.size.controlMd)
-                .background(WrTheme.colors.accentSubtle, RoundedCornerShape(WrTheme.radius.md)),
+                .size(WrSizes.controlMd)
+                .background(WriteopiaTheme.palette.accentSubtle, RoundedCornerShape(WrRadii.md)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = WrTheme.colors.accent, modifier = Modifier.size(WrTheme.size.iconSm))
+            Icon(icon, contentDescription = null, tint = WriteopiaTheme.palette.accent, modifier = Modifier.size(WrSizes.iconSm))
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
-            Text(title, style = WrTheme.type.labelLarge, color = WrTheme.colors.textPrimary)
-            Text(description, style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
+            Text(title, style = WrTypography.labelLarge, color = WriteopiaTheme.palette.textPrimary)
+            Text(description, style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textSecondary)
         }
     }
 }
@@ -266,13 +270,13 @@ private fun PaywallMessages(state: PaywallState, onCheckAgain: () -> Unit) {
 
     when {
         state.failed -> MessageBox(MessageTone.DANGER, testTag = "Paywall.error") {
-            Text(WrStrings.obCouldntCheckSubscription(), style = WrTheme.type.labelMedium, color = WrTheme.colors.danger)
-            Text(WrStrings.paywallError(), style = WrTheme.type.bodySmall, color = WrTheme.colors.danger)
-            WrTextLink(WrStrings.obTryAgain(), onClick = onCheckAgain, style = WrTheme.type.labelSmall)
+            Text(WrStrings.obCouldntCheckSubscription(), style = WrTypography.labelMedium, color = WriteopiaTheme.palette.danger)
+            Text(WrStrings.paywallError(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.danger)
+            WrTextLink(WrStrings.obTryAgain(), onClick = onCheckAgain, style = WrTypography.labelSmall)
         }
 
         state.signOutFailed -> MessageBox(MessageTone.DANGER) {
-            Text(WrStrings.unknownError(), style = WrTheme.type.bodySmall, color = WrTheme.colors.danger)
+            Text(WrStrings.unknownError(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.danger)
         }
 
         purchaseMessage != null -> MessageBox(if (purchaseFailed) MessageTone.DANGER else MessageTone.INFO) {
@@ -295,31 +299,31 @@ private fun PaywallMessages(state: PaywallState, onCheckAgain: () -> Unit) {
 
 @Composable
 private fun MessageText(text: String, danger: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100), verticalAlignment = Alignment.Top) {
+    Row(horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100), verticalAlignment = Alignment.Top) {
         Icon(
             imageVector = if (danger) WrIcons.warning else WrIcons.info,
             contentDescription = null,
-            tint = if (danger) WrTheme.colors.danger else WrTheme.colors.textSecondary,
-            modifier = Modifier.size(WrTheme.size.iconSm)
+            tint = if (danger) WriteopiaTheme.palette.danger else WriteopiaTheme.palette.textSecondary,
+            modifier = Modifier.size(WrSizes.iconSm)
         )
         Text(
             text,
-            style = WrTheme.type.bodySmall,
-            color = if (danger) WrTheme.colors.danger else WrTheme.colors.textSecondary
+            style = WrTypography.bodySmall,
+            color = if (danger) WriteopiaTheme.palette.danger else WriteopiaTheme.palette.textSecondary
         )
     }
 }
 
 @Composable
 private fun MessageBox(tone: MessageTone, testTag: String? = null, content: @Composable () -> Unit) {
-    val background: Color = if (tone == MessageTone.DANGER) WrTheme.colors.dangerSubtle else WrTheme.colors.infoSubtle
+    val background: Color = if (tone == MessageTone.DANGER) WriteopiaTheme.palette.dangerSubtle else WriteopiaTheme.palette.infoSubtle
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .background(background, RoundedCornerShape(WrTheme.radius.lg))
-            .padding(WrTheme.space.s200),
-        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+            .background(background, RoundedCornerShape(WrRadii.lg))
+            .padding(WrSpacing.s200),
+        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
         content()
     }
@@ -333,17 +337,17 @@ private fun NativeAppsAlternative() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(WrTheme.colors.bgSubtle, RoundedCornerShape(WrTheme.radius.lg))
-            .padding(WrTheme.space.s200),
-        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+            .background(WriteopiaTheme.palette.bgSubtle, RoundedCornerShape(WrRadii.lg))
+            .padding(WrSpacing.s200),
+        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
-        Text(WrStrings.paywallFreeTitle(), style = WrTheme.type.labelLarge, color = WrTheme.colors.textPrimary)
-        Text(WrStrings.paywallFreeWeb(), style = WrTheme.type.bodySmall, color = WrTheme.colors.textSecondary)
+        Text(WrStrings.paywallFreeTitle(), style = WrTypography.labelLarge, color = WriteopiaTheme.palette.textPrimary)
+        Text(WrStrings.paywallFreeWeb(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textSecondary)
         WrButton(
             text = WrStrings.paywallDownloadApps(),
             onClick = { uriHandler.openUri(APPS_DOWNLOAD_URL) },
             fillsWidth = true,
-            modifier = Modifier.padding(top = WrTheme.space.s50)
+            modifier = Modifier.padding(top = WrSpacing.s50)
         )
     }
 }

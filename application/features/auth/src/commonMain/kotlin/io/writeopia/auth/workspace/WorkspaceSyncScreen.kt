@@ -17,7 +17,6 @@ import io.writeopia.auth.ui.FormWidth
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.feedback.WrProgressBar
@@ -25,6 +24,11 @@ import io.writeopia.designsystem.icons.WrBrandMark
 import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /**
  * Brings the workspace just chosen to this device before the documents are shown; the person
@@ -41,13 +45,13 @@ fun WorkspaceSyncScreen(
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)
+            verticalArrangement = Arrangement.spacedBy(WrSpacing.s300)
         ) {
             when (state) {
                 WorkspaceSyncState.SYNCING, WorkspaceSyncState.DONE -> {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200 + WrTheme.space.s50)
+                        verticalArrangement = Arrangement.spacedBy(WrSpacing.s200 + WrSpacing.s50)
                     ) {
                         WrBrandMark()
                         WrTitleBlock(
@@ -59,14 +63,14 @@ fun WorkspaceSyncScreen(
 
                     Column(
                         modifier = Modifier.testTag("WorkspaceSync.progress"),
-                        verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+                        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
                     ) {
                         // The sync doesn't say how far it is: the bar keeps moving.
                         WrProgressBar(value = null, indeterminate = true)
                         Text(
                             WrStrings.obBringingDocuments(),
-                            style = WrTheme.type.bodySmall,
-                            color = WrTheme.colors.textSecondary,
+                            style = WrTypography.bodySmall,
+                            color = WriteopiaTheme.palette.textSecondary,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -83,15 +87,15 @@ fun WorkspaceSyncScreen(
                 WorkspaceSyncState.FAILED -> {
                     Box(
                         modifier = Modifier
-                            .size(WrTheme.size.controlXl)
-                            .background(WrTheme.colors.warningSubtle, RoundedCornerShape(WrTheme.radius.lg)),
+                            .size(WrSizes.controlXl)
+                            .background(WriteopiaTheme.palette.warningSubtle, RoundedCornerShape(WrRadii.lg)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             WrIcons.warning,
                             contentDescription = null,
-                            tint = WrTheme.colors.warning,
-                            modifier = Modifier.size(WrTheme.size.iconMd)
+                            tint = WriteopiaTheme.palette.warning,
+                            modifier = Modifier.size(WrSizes.iconMd)
                         )
                     }
 

@@ -21,7 +21,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.window.Dialog
 import io.writeopia.auth.register.RegisterViewModel
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.buttons.WrButtonSize
@@ -33,6 +32,11 @@ import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.flow.StateFlow
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** "New workspace": the name of a team workspace to create, 3 to 30 characters. */
 @Composable
@@ -61,21 +65,21 @@ fun CreateWorkspaceDialog(
     }
 
     Dialog(onDismissRequest = { if (!isLoading) onDismiss() }) {
-        val shape = RoundedCornerShape(WrTheme.radius.xl)
+        val shape = RoundedCornerShape(WrRadii.xl)
 
         Column(
             modifier = modifier
-                .widthIn(max = WrTheme.size.dialogSm)
+                .widthIn(max = WrSizes.dialogSm)
                 .fillMaxWidth()
                 .wrElevation(shape, raised = false)
-                .background(WrTheme.colors.bgRaised, shape)
-                .padding(WrTheme.space.s300),
-            verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)
+                .background(WriteopiaTheme.palette.bgRaised, shape)
+                .padding(WrSpacing.s300),
+            verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)
         ) {
             WrTitleBlock(
                 title = WrStrings.obNewWorkspace(),
                 subtitle = WrStrings.obNewWorkspaceMessage(),
-                titleStyle = WrTheme.type.headingMedium
+                titleStyle = WrTypography.headingMedium
             )
 
             WrField(label = WrStrings.name()) {
@@ -103,8 +107,8 @@ fun CreateWorkspaceDialog(
             )
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = WrTheme.space.s100),
-                horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100, androidx.compose.ui.Alignment.End)
+                modifier = Modifier.fillMaxWidth().padding(top = WrSpacing.s100),
+                horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100, androidx.compose.ui.Alignment.End)
             ) {
                 WrButton(
                     text = WrStrings.cancel(),

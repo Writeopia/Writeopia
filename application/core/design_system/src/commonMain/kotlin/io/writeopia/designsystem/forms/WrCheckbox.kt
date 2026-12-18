@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** `Checkbox`: an 18 dp box in a touch-sized target, the accent when on. */
 @Composable
@@ -30,14 +32,14 @@ fun WrCheckbox(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val colors = WrTheme.colors
-    val shape = RoundedCornerShape(WrTheme.radius.sm)
+    val colors = WriteopiaTheme.palette
+    val shape = RoundedCornerShape(WrRadii.sm)
     val fill by animateColorAsState(if (checked) colors.accent else colors.bgRaised, tween(120))
     val border by animateColorAsState(if (checked) colors.accent else colors.borderStrong, tween(120))
 
     Box(
         modifier = modifier
-            .size(WrTheme.size.touchTarget)
+            .size(WrSizes.touchTarget)
             .clip(CircleShape)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
             .alpha(if (enabled) 1f else 0.4f),
@@ -60,7 +62,7 @@ fun WrCheckbox(
 /** `Radio`: a 16 dp ring, thick in the accent when on. Only drawn: the row around it is the control. */
 @Composable
 fun WrRadio(selected: Boolean, modifier: Modifier = Modifier) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     Box(
         modifier = modifier
             .size(16.dp)

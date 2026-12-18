@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.common.utils.file.directoryChooserSave
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.auth.ui.OnboardingBack
@@ -30,6 +29,11 @@ import io.writeopia.auth.ui.OnboardingScreen
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
 import kotlinx.coroutines.flow.StateFlow
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /**
  * Second setup step of the private space (desktop): the folder of the computer where the
@@ -47,18 +51,18 @@ fun LocalFolderSetupScreen(
 
     OnboardingScreen(
         modifier = modifier,
-        width = WrTheme.size.dialogMd,
+        width = WrSizes.dialogMd,
         back = OnboardingBack(WrStrings.obBack(), onBack),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s300)) {
+        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s300)) {
             WrTitleBlock(
                 title = WrStrings.localFolderSetupTitle(),
                 eyebrow = WrStrings.obSetupStep2(),
                 subtitle = WrStrings.obFolderSubtitle()
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
-                Text(WrStrings.obFolder(), style = WrTheme.type.labelSmall, color = WrTheme.colors.textSecondary)
+            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+                Text(WrStrings.obFolder(), style = WrTypography.labelSmall, color = WriteopiaTheme.palette.textSecondary)
                 FolderPicker(workplacePath, selectWorkplacePath)
             }
 
@@ -77,38 +81,43 @@ fun LocalFolderSetupScreen(
 @Composable
 private fun FolderPicker(path: String, selectPath: (String) -> Unit) {
     val pickerTitle = WrStrings.localFolderSetupTitle()
-    val shape = RoundedCornerShape(WrTheme.radius.md)
+    val shape = RoundedCornerShape(WrRadii.md)
 
-    Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
+    Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = WrTheme.size.controlLg)
+                .heightIn(min = WrSizes.controlLg)
                 .clip(shape)
-                .background(WrTheme.colors.bgHover, shape)
+                .background(WriteopiaTheme.palette.bgHover, shape)
                 .clickable(role = Role.Button) {
                     // Straight to the system's folder picker; nothing changes when it is cancelled.
                     directoryChooserSave(pickerTitle)?.let(selectPath)
                 }
-                .padding(horizontal = WrTheme.space.s150, vertical = WrTheme.space.s100)
+                .padding(horizontal = WrSpacing.s150, vertical = WrSpacing.s100)
                 .testTag("Setup.folder.choose"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
         ) {
             Icon(
                 WrIcons.folder,
                 contentDescription = null,
-                tint = WrTheme.colors.iconSecondary,
-                modifier = Modifier.size(WrTheme.size.iconSm)
+                tint = WriteopiaTheme.palette.iconSecondary,
+                modifier = Modifier.size(WrSizes.iconSm)
             )
-            Text(path, style = WrTheme.type.bodyMedium, color = WrTheme.colors.textPrimary, modifier = Modifier.weight(1f))
-            Text(WrStrings.obChooseEllipsis(), style = WrTheme.type.labelMedium, color = WrTheme.colors.accent)
+            Text(path, style = WrTypography.bodyMedium, color = WriteopiaTheme.palette.textPrimary, modifier = Modifier.weight(1f))
+            Text(WrStrings.obChooseEllipsis(), style = WrTypography.labelMedium, color = WriteopiaTheme.palette.accent)
         }
 
         if (path.isNotBlank()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
-                Icon(WrIcons.check, contentDescription = null, tint = WrTheme.colors.success, modifier = Modifier.size(WrTheme.size.iconSm))
-                Text(WrStrings.obReadyToUse(), style = WrTheme.type.bodySmall, color = WrTheme.colors.textTertiary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+                Icon(
+                    WrIcons.check,
+                    contentDescription = null,
+                    tint = WriteopiaTheme.palette.success,
+                    modifier = Modifier.size(WrSizes.iconSm)
+                )
+                Text(WrStrings.obReadyToUse(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.textTertiary)
             }
         }
     }

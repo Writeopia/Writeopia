@@ -19,7 +19,6 @@ import androidx.compose.ui.window.Dialog
 import io.writeopia.auth.register.TermsAgreement
 import io.writeopia.auth.ui.FieldHint
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.cards.wrElevation
@@ -29,6 +28,11 @@ import io.writeopia.designsystem.forms.WrTextField
 import io.writeopia.designsystem.icons.WrBrandMark
 import io.writeopia.designsystem.typography.WrTitleBlock
 import io.writeopia.resources.WrStrings
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** The first sign in of a Google account: the username and the Terms, like the native apps' sheet. */
 @Composable
@@ -41,38 +45,38 @@ internal fun GoogleSignUpDialog(
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = { if (!state.inProgress) onDismiss() }) {
-        val shape = RoundedCornerShape(WrTheme.radius.xl)
+        val shape = RoundedCornerShape(WrRadii.xl)
 
         Column(
             modifier = Modifier
-                .widthIn(max = WrTheme.size.dialogMd)
+                .widthIn(max = WrSizes.dialogMd)
                 .fillMaxWidth()
                 .wrElevation(shape, raised = false)
-                .background(WrTheme.colors.bgRaised, shape)
+                .background(WriteopiaTheme.palette.bgRaised, shape)
                 .verticalScroll(rememberScrollState())
-                .padding(WrTheme.space.s300),
-            verticalArrangement = Arrangement.spacedBy(WrTheme.space.s200)
+                .padding(WrSpacing.s300),
+            verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)
         ) {
-            WrBrandMark(modifier = Modifier.padding(bottom = WrTheme.space.s50))
+            WrBrandMark(modifier = Modifier.padding(bottom = WrSpacing.s50))
 
             Column(
-                modifier = Modifier.padding(bottom = WrTheme.space.s100),
-                verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+                modifier = Modifier.padding(bottom = WrSpacing.s100),
+                verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
             ) {
                 WrTitleBlock(
                     title = WrStrings.googleSignUpTitle(),
                     eyebrow = WrStrings.obOpenSpace(),
-                    eyebrowColor = WrTheme.colors.accent
+                    eyebrowColor = WriteopiaTheme.palette.accent
                 )
                 Text(
                     WrStrings.googleSignUpMessage(state.email),
-                    style = WrTheme.type.bodyMedium,
-                    color = WrTheme.colors.textSecondary
+                    style = WrTypography.bodyMedium,
+                    color = WriteopiaTheme.palette.textSecondary
                 )
             }
 
             WrField(label = WrStrings.username()) {
-                Column(verticalArrangement = Arrangement.spacedBy(WrTheme.space.s50)) {
+                Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
                     WrTextField(
                         value = state.username,
                         onValueChange = onUsernameChanged,
@@ -97,8 +101,8 @@ internal fun GoogleSignUpDialog(
             WrErrorText(if (state.error == GoogleSignUpError.FAILED) WrStrings.registrationFailed() else null)
 
             Column(
-                modifier = Modifier.padding(top = WrTheme.space.s100),
-                verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+                modifier = Modifier.padding(top = WrSpacing.s100),
+                verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
             ) {
                 WrButton(
                     text = WrStrings.createAccount(),
