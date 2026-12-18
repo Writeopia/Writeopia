@@ -562,7 +562,10 @@
   <string name="ob_loading_workspaces">Loading your workspaces…</string>
   <string name="ob_no_team_yet">You\'re not in any team yet</string>
   <string name="ob_no_team_yet_desc">Create a workspace, or ask a teammate to invite you.</string>
-  <string name="ob_workspace_meta">%1$s · %2$d documents</string>
+  <plurals name="ob_workspace_meta">
+    <item quantity="one">%1$s · %2$d document</item>
+    <item quantity="other">%1$s · %2$d documents</item>
+  </plurals>
   <string name="ob_last_used">Last used</string>
   <string name="ob_sign_out_question">Sign out of Writeopia?</string>
   <string name="ob_new_workspace_message">Create a team workspace and invite people to it from Settings.</string>

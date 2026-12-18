@@ -32,6 +32,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -106,12 +113,17 @@ internal fun SpaceCard(
     val shape = RoundedCornerShape(WrRadii.xl)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    // A touch held on the card previews it like the pointer does; kept apart from the pointer's
+    // hover so releasing a mouse hold doesn't end the hover of a pointer still on the card.
+    var holdPreview by remember { mutableStateOf(false) }
     val currentOnHover by rememberUpdatedState(onHoverChange)
     val currentOnClick by rememberUpdatedState(onClick)
     var pressed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(hovered) { currentOnHover(hovered) }
+    // The keyboard's focus previews the card too, so Tab shows what each space looks like.
+    LaunchedEffect(hovered, holdPreview, focused) { currentOnHover(hovered || holdPreview || focused) }
 
     val border by animateColorAsState(if (highlighted) colors.accent else colors.borderDefault, tween(200))
     val alpha by animateFloatAsState(if (dimmed) 0.6f else 1f, tween(200))
@@ -125,6 +137,17 @@ internal fun SpaceCard(
             .background(colors.bgRaised, shape)
             .border(if (highlighted) 2.dp else 1.dp, border, shape)
             .hoverable(interaction)
+            // One action per card for the keyboard: Tab reaches it, Enter or Space enters.
+            .onKeyEvent { event ->
+                val activates = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
+                if (event.type == KeyEventType.KeyDown && activates) {
+                    currentOnClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusable(interactionSource = interaction)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -133,13 +156,13 @@ internal fun SpaceCard(
                         val hold: Job = scope.launch {
                             delay(HOLD_MILLIS)
                             previewing = true
-                            currentOnHover(true)
+                            holdPreview = true
                         }
                         val released = tryAwaitRelease()
                         hold.cancel()
                         pressed = false
                         if (previewing) {
-                            currentOnHover(false)
+                            holdPreview = false
                         } else if (released) {
                             currentOnClick()
                         }

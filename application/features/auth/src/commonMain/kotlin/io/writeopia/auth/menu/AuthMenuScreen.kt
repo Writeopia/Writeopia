@@ -335,7 +335,8 @@ private fun GoogleSignInButton(inProgress: Boolean, enabled: Boolean, onClick: (
         text = WrStrings.continueWithGoogle(),
         onClick = onClick,
         fillsWidth = true,
-        enabled = enabled || inProgress,
+        // Disabled while signing in, spinner included: a second click would start a second sign-in.
+        enabled = enabled,
         modifier = Modifier.testTag("AuthMenu.google"),
         leading = {
             if (inProgress) {

@@ -486,4 +486,18 @@ class AuthMenuViewModelTest {
 
         assertEquals(listOf("unselect", "useOffline"), calls)
     }
+
+    @Test
+    fun `the open space waits for the forgetting of the private space`() = runTest(testDispatcher) {
+        coEvery { authRepository.getUser() } returns WriteopiaUser.disconnectedUser()
+        val calls = mutableListOf<String>()
+        coEvery { authRepository.unselectAllWorkspaces() } answers { calls += "unselect" }
+
+        val viewModel = viewModel()
+        viewModel.forgetPrivateSpaceChoice()
+        viewModel.afterForgettingSpaceChoice { calls += "toLogin" }
+        advanceUntilIdle()
+
+        assertEquals(listOf("unselect", "toLogin"), calls)
+    }
 }

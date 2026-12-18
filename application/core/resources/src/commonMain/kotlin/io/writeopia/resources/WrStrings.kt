@@ -1,6 +1,7 @@
 package io.writeopia.resources
 
 import androidx.compose.runtime.Composable
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import writeopia.application.core.resources.generated.resources.claude_code_writing
 import writeopia.application.core.resources.generated.resources.claude_code_working
@@ -90,11 +91,11 @@ import writeopia.application.core.resources.generated.resources.ob_new_workspace
 import writeopia.application.core.resources.generated.resources.ob_loading_workspaces
 import writeopia.application.core.resources.generated.resources.ob_no_team_yet
 import writeopia.application.core.resources.generated.resources.ob_no_team_yet_desc
-import writeopia.application.core.resources.generated.resources.ob_workspace_meta
 import writeopia.application.core.resources.generated.resources.ob_last_used
 import writeopia.application.core.resources.generated.resources.ob_sign_out_question
 import writeopia.application.core.resources.generated.resources.ob_new_workspace_message
 import writeopia.application.core.resources.generated.resources.ob_could_not_create_workspace
+import writeopia.application.core.resources.generated.resources.ob_workspace_meta
 import writeopia.application.core.resources.generated.resources.ob_workspace_name_length
 import writeopia.application.core.resources.generated.resources.ob_sync_subtitle_named_desktop
 import writeopia.application.core.resources.generated.resources.ob_sync_subtitle_named_mobile
@@ -2220,8 +2221,10 @@ object WrStrings {
     @Composable
     fun obNoTeamYetDesc() = stringResource(Res.string.ob_no_team_yet_desc)
 
+    /** "Owner · 3 documents": the role and the count, in the plural the count needs. */
     @Composable
-    fun obWorkspaceMeta(value1: String, value2: Int) = stringResource(Res.string.ob_workspace_meta, value1, value2)
+    fun obWorkspaceMeta(role: String, documentCount: Int) =
+        pluralStringResource(Res.plurals.ob_workspace_meta, documentCount, role, documentCount)
 
     @Composable
     fun obLastUsed() = stringResource(Res.string.ob_last_used)

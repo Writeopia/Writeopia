@@ -168,6 +168,7 @@ fun RegisterScreen(
                     leadingIcon = WrIcons.lock,
                     isPassword = true,
                     imeAction = ImeAction.Done,
+                    onImeAction = { if (canRegister && !isLoading) onRegisterRequest() },
                     modifier = Modifier.testTag("Register.password")
                 )
                 PasswordStrengthIndicator(validationResult = passwordValidation)

@@ -3,6 +3,9 @@ package io.writeopia.auth.email
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -53,10 +56,17 @@ fun EmailConfirmationScreen(
     val isLoading = confirm is ResultData.Loading || confirm is ResultData.InProgress
     val canConfirm = code.length == CODE_LENGTH && !isLoading
 
-    val error = when {
-        confirm is ResultData.Error -> WrStrings.invalidCode()
-        resend is ResultData.Error -> WrStrings.verificationCodeFailed()
-        else -> null
+    // What the person did last speaks: a new code asked for after a wrong one replaces its error
+    // with the outcome of the resend, and checking a code again replaces the resend's.
+    var resentLast by remember { mutableStateOf(false) }
+    val error = if (resentLast) {
+        WrStrings.verificationCodeFailed().takeIf { resend is ResultData.Error }
+    } else {
+        WrStrings.invalidCode().takeIf { confirm is ResultData.Error }
+    }
+    val confirmCode = {
+        resentLast = false
+        onConfirm()
     }
 
     AuthStepScreen(
@@ -67,7 +77,7 @@ fun EmailConfirmationScreen(
         footer = {
             WrButton(
                 text = confirmLabel(),
-                onClick = onConfirm,
+                onClick = confirmCode,
                 kind = WrButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canConfirm || isLoading,
@@ -79,7 +89,14 @@ fun EmailConfirmationScreen(
         WrField(
             label = codeLabel(),
             trailing = {
-                ResendCode(cooldownSeconds = cooldown, onResend = onResend, enabled = resend !is ResultData.Loading)
+                ResendCode(
+                    cooldownSeconds = cooldown,
+                    onResend = {
+                        resentLast = true
+                        onResend()
+                    },
+                    enabled = resend !is ResultData.Loading
+                )
             }
         ) {
             WrTextField(
@@ -89,13 +106,13 @@ fun EmailConfirmationScreen(
                 leadingIcon = WrIcons.hash,
                 keyboardType = KeyboardType.NumberPassword,
                 imeAction = ImeAction.Done,
-                onImeAction = { if (canConfirm) onConfirm() },
+                onImeAction = { if (canConfirm) confirmCode() },
                 modifier = Modifier.testTag("EmailCode.code")
             )
         }
 
         WrErrorText(error)
 
-        InfoText(if (resend is ResultData.Complete && error == null) WrStrings.obNewCodeSent(email) else null)
+        InfoText(if (resentLast && resend is ResultData.Complete) WrStrings.obNewCodeSent(email) else null)
     }
 }

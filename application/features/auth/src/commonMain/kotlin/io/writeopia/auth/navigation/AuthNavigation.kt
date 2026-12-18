@@ -210,7 +210,9 @@ fun NavGraphBuilder.authNavigation(
                     }
                 },
                 onOnlineSelected = {
-                    navController.navigate(Destinations.AUTH_MENU_INNER_NAVIGATION.id)
+                    authMenuViewModel.afterForgettingSpaceChoice {
+                        navController.navigate(Destinations.AUTH_MENU_INNER_NAVIGATION.id) { launchSingleTop = true }
+                    }
                 }
             )
         }
@@ -263,7 +265,8 @@ fun NavGraphBuilder.authNavigation(
             LocalAiSetupScreen(
                 controller = localAiConfigController,
                 onContinueClick = {
-                    navController.navigate(Destinations.LOCAL_FOLDER_SETUP.id)
+                    // Once: Skip and the wizard's download callback can both get here.
+                    navController.navigate(Destinations.LOCAL_FOLDER_SETUP.id) { launchSingleTop = true }
                 },
                 // Back to choosing a space, which forgets the private space chosen: the space
                 // choice was taken off the stack when the setup opened.
@@ -282,6 +285,7 @@ fun NavGraphBuilder.authNavigation(
         WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
             LocalFolderSetupScreen(
                 workplacePathState = localFolderSetupViewModel.workspaceLocalPath,
+                savedPathState = localFolderSetupViewModel.savedLocalPath,
                 selectWorkplacePath = localFolderSetupViewModel::changeWorkspaceLocalPath,
                 onContinueClick = toAppNavigation,
                 onBack = navController::navigateUp
@@ -362,6 +366,7 @@ fun NavGraphBuilder.authNavigation(
                     createWorkspaceState = workspacesViewModel.createWorkspaceState,
                     userEmailState = workspacesViewModel.userEmail,
                     lastUsedWorkspaceIdState = workspacesViewModel.lastUsedWorkspaceId,
+                    signOutState = workspacesViewModel.signOutState,
                     onWorkspaceSelected = { workspace ->
                         workspacesViewModel.chooseWorkspace(
                             workspace.copy(selected = true),

@@ -42,12 +42,14 @@ import io.writeopia.designsystem.WrSizes
 @Composable
 fun LocalFolderSetupScreen(
     workplacePathState: StateFlow<String>,
+    savedPathState: StateFlow<String?>,
     selectWorkplacePath: (String) -> Unit,
     onContinueClick: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val workplacePath by workplacePathState.collectAsState()
+    val savedPath by savedPathState.collectAsState()
 
     OnboardingScreen(
         modifier = modifier,
@@ -63,7 +65,7 @@ fun LocalFolderSetupScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
                 Text(WrStrings.obFolder(), style = WrTypography.labelSmall, color = WriteopiaTheme.palette.textSecondary)
-                FolderPicker(workplacePath, selectWorkplacePath)
+                FolderPicker(workplacePath, saved = workplacePath.isNotBlank() && savedPath == workplacePath, selectWorkplacePath)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
@@ -89,7 +91,7 @@ fun LocalFolderSetupScreen(
 
 /** The whole field is the way to change the folder: the full path and "Choose…" at its end. */
 @Composable
-private fun FolderPicker(path: String, selectPath: (String) -> Unit) {
+private fun FolderPicker(path: String, saved: Boolean, selectPath: (String) -> Unit) {
     val pickerTitle = WrStrings.localFolderSetupTitle()
     val shape = RoundedCornerShape(WrRadii.md)
 
@@ -119,7 +121,8 @@ private fun FolderPicker(path: String, selectPath: (String) -> Unit) {
             Text(WrStrings.obChooseEllipsis(), style = WrTypography.labelMedium, color = WriteopiaTheme.palette.accent)
         }
 
-        if (path.isNotBlank()) {
+        // Only once the folder is kept in the configuration.
+        if (saved) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
                 Icon(
                     WrIcons.check,

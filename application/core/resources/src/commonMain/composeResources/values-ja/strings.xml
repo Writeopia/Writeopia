@@ -562,7 +562,9 @@
   <string name="ob_loading_workspaces">ワークスペースを読み込んでいます…</string>
   <string name="ob_no_team_yet">まだどのチームにも参加していません</string>
   <string name="ob_no_team_yet_desc">ワークスペースを作成するか、チームの誰かに招待を頼んでください。</string>
-  <string name="ob_workspace_meta">%1$s · ドキュメント%2$d件</string>
+  <plurals name="ob_workspace_meta">
+    <item quantity="other">%1$s · ドキュメント%2$d件</item>
+  </plurals>
   <string name="ob_last_used">前回使用</string>
   <string name="ob_sign_out_question">Writeopiaからサインアウトしますか？</string>
   <string name="ob_new_workspace_message">設定からチームワークスペースを作成して、メンバーを招待しましょう。</string>

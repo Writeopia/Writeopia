@@ -562,7 +562,10 @@
   <string name="ob_loading_workspaces">Je werkruimtes worden geladen…</string>
   <string name="ob_no_team_yet">Je zit nog in geen enkel team</string>
   <string name="ob_no_team_yet_desc">Maak een werkruimte, of vraag een teamgenoot om je uit te nodigen.</string>
-  <string name="ob_workspace_meta">%1$s · %2$d documenten</string>
+  <plurals name="ob_workspace_meta">
+    <item quantity="one">%1$s · %2$d document</item>
+    <item quantity="other">%1$s · %2$d documenten</item>
+  </plurals>
   <string name="ob_last_used">Laatst gebruikt</string>
   <string name="ob_sign_out_question">Uitloggen bij Writeopia?</string>
   <string name="ob_new_workspace_message">Maak een teamwerkruimte aan en nodig er mensen voor uit via Instellingen.</string>

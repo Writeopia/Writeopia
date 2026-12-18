@@ -16,6 +16,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import io.writeopia.auth.utils.PasswordStrength
 import io.writeopia.auth.utils.PasswordValidationResult
 import io.writeopia.auth.utils.PasswordValidator
@@ -43,7 +49,22 @@ fun PasswordStrengthIndicator(validationResult: PasswordValidationResult, modifi
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(WrSpacing.s50)) {
+        // The bars only show colors: screen readers hear the strength, told again as it changes.
+        val strengthLabel = when (validationResult.strength) {
+            PasswordStrength.NONE -> null
+            PasswordStrength.WEAK -> WrStrings.passwordWeak()
+            PasswordStrength.MEDIUM -> WrStrings.passwordMedium()
+            PasswordStrength.STRONG -> WrStrings.passwordStrong()
+        }
+        Row(
+            modifier = Modifier.semantics {
+                if (strengthLabel != null) {
+                    contentDescription = strengthLabel
+                    liveRegion = LiveRegionMode.Polite
+                }
+            },
+            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s50)
+        ) {
             repeat(3) { index ->
                 val color by animateColorAsState(if (index < filled) strengthColor else colors.borderSubtle)
                 Box(Modifier.weight(1f).height(WrSpacing.s50).background(color, CircleShape))
@@ -58,7 +79,14 @@ fun PasswordStrengthIndicator(validationResult: PasswordValidationResult, modifi
 @Composable
 private fun Requirement(text: String, met: Boolean) {
     val colors = WriteopiaTheme.palette
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+    // Read as a checked or unchecked item, in the words of the screen reader.
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            toggleableState = if (met) ToggleableState.On else ToggleableState.Off
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
+    ) {
         Icon(
             imageVector = if (met) WrIcons.circleCheck else WrIcons.circle,
             contentDescription = null,

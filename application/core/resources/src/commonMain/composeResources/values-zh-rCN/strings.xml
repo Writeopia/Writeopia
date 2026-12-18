@@ -521,7 +521,7 @@
   <string name="ob_send_code">发送验证码</string>
   <string name="ob_verify_your_email">验证你的邮箱</string>
   <string name="ob_register_code_subtitle">如果 %1$s 可用于注册，我们已向它发送了验证码。</string>
-  <string name="ob_code">代码</string>
+  <string name="ob_code">验证码</string>
   <string name="ob_verify_code">验证</string>
   <string name="ob_register_details_subtitle">你的 %1$s 账户自带一个团队工作区，你可以邀请他人加入。</string>
   <string name="ob_team_workspace_name">团队工作区名称</string>
@@ -562,7 +562,9 @@
   <string name="ob_loading_workspaces">正在载入你的工作区…</string>
   <string name="ob_no_team_yet">你还没有加入任何团队</string>
   <string name="ob_no_team_yet_desc">创建一个工作区，或请队友邀请你。</string>
-  <string name="ob_workspace_meta">%1$s · %2$d 篇文档</string>
+  <plurals name="ob_workspace_meta">
+    <item quantity="other">%1$s · %2$d 篇文档</item>
+  </plurals>
   <string name="ob_last_used">上次使用</string>
   <string name="ob_sign_out_question">要退出 Writeopia 登录吗？</string>
   <string name="ob_new_workspace_message">在“设置”中创建团队工作区并邀请他人加入。</string>

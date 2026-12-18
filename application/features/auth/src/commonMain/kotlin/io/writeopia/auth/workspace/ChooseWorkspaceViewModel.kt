@@ -16,6 +16,7 @@ import io.writeopia.sdk.serialization.data.DocumentApi
 import io.writeopia.sdk.serialization.extensions.toModel
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.tutorials.Tutorials
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -156,9 +157,19 @@ class ChooseWorkspaceViewModel(
         _signOutState.value = ResultData.Loading()
 
         viewModelScope.launch {
-            authRepository.unselectAllWorkspaces()
-            val result = authRepository.logout()
-            if (result is ResultData.Complete) {
+            // A failure must end as an error the screen shows, never stay loading (which refuses
+            // every later try).
+            val signedOut = try {
+                authRepository.unselectAllWorkspaces()
+                authRepository.logout() is ResultData.Complete
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("Could not sign out: ${e.message}")
+                false
+            }
+
+            if (signedOut) {
                 _signOutState.value = ResultData.Complete(Unit)
                 onSignedOut()
             } else {

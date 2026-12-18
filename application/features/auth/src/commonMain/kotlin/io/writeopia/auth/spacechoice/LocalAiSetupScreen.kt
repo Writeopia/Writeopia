@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import io.writeopia.common.utils.download.DownloadState
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.controller.LocalAiConfigController
+import io.writeopia.controller.NO_LOCAL_AI_MODELS
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.buttons.WrButtonSize
@@ -75,8 +76,10 @@ fun LocalAiSetupScreen(
 
     val detecting = wizard is LocalAiWizardState.DetectingProviders
     val downloading = download is ResultData.Loading || download is ResultData.InProgress
+    // "No models found" may be listed (and was saved as the choice by older versions): not a model.
     val configured = (models as? ResultData.Complete)?.data?.contains(selectedModel) == true &&
-        selectedModel.isNotBlank()
+        selectedModel.isNotBlank() &&
+        selectedModel != NO_LOCAL_AI_MODELS
     val loadingModels = models is ResultData.Loading
 
     OnboardingScreen(

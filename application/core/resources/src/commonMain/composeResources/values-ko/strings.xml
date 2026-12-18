@@ -562,7 +562,9 @@
   <string name="ob_loading_workspaces">워크스페이스를 불러오는 중…</string>
   <string name="ob_no_team_yet">아직 속한 팀이 없습니다</string>
   <string name="ob_no_team_yet_desc">워크스페이스를 만들거나 팀원에게 초대를 요청하세요.</string>
-  <string name="ob_workspace_meta">%1$s · 문서 %2$d개</string>
+  <plurals name="ob_workspace_meta">
+    <item quantity="other">%1$s · 문서 %2$d개</item>
+  </plurals>
   <string name="ob_last_used">최근 사용</string>
   <string name="ob_sign_out_question">Writeopia에서 로그아웃할까요?</string>
   <string name="ob_new_workspace_message">설정에서 팀 워크스페이스를 만들고 사람들을 초대하세요.</string>

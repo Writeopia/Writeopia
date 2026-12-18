@@ -5,7 +5,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import io.writeopia.theme.tokens.WrColorScheme
 import io.writeopia.theme.tokens.WrColors
 
@@ -78,11 +77,13 @@ class WriteopiaPalette internal constructor(
 
 internal fun writeopiaPalette(darkTheme: Boolean, bgApp: Color, accent: Color, onAccent: Color): WriteopiaPalette {
     val scheme = if (darkTheme) WrColors.dark else WrColors.light
-    // The text on the accent must stay readable once the accent was made darker or lighter.
-    val readableAccent = accentWithContrast(accent, Color(scheme.bgRaised), minContrast = 3F)
-    val textOnAccent = if (readableAccent == accent) {
+    // The accent drawn (made readable over the cards) is the one the text sits on: the theme's
+    // own text color stays when it reads well enough on it, else black or white, whichever reads
+    // better (white on a bright orange in dark mode would be about 2:1).
+    val drawnAccent = accentWithContrast(accent, Color(scheme.bgRaised), minContrast = 3F)
+    val textOnAccent = if (contrastRatio(onAccent, drawnAccent) >= MIN_TEXT_CONTRAST) {
         onAccent
-    } else if (readableAccent.luminance() > 0.5F) {
+    } else if (contrastRatio(Color.Black, drawnAccent) >= contrastRatio(Color.White, drawnAccent)) {
         Color.Black
     } else {
         Color.White
@@ -90,6 +91,9 @@ internal fun writeopiaPalette(darkTheme: Boolean, bgApp: Color, accent: Color, o
 
     return WriteopiaPalette(scheme, darkTheme, bgApp, accent, textOnAccent)
 }
+
+/** WCAG AA for the text of a button. */
+private const val MIN_TEXT_CONTRAST = 4.5F
 
 internal val LocalWriteopiaPalette = staticCompositionLocalOf {
     writeopiaPalette(darkTheme = false, bgApp = Color(WrColors.light.bgApp), accent = Color(WrColors.light.accent), onAccent = Color.White)

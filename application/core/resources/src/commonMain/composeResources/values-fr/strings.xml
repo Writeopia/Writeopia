@@ -562,7 +562,10 @@
   <string name="ob_loading_workspaces">Chargement de vos espaces de travail…</string>
   <string name="ob_no_team_yet">Vous ne faites encore partie d’aucune équipe</string>
   <string name="ob_no_team_yet_desc">Créez un espace de travail ou demandez à un collègue de vous inviter.</string>
-  <string name="ob_workspace_meta">%1$s · %2$d documents</string>
+  <plurals name="ob_workspace_meta">
+    <item quantity="one">%1$s · %2$d document</item>
+    <item quantity="other">%1$s · %2$d documents</item>
+  </plurals>
   <string name="ob_last_used">Utilisé récemment</string>
   <string name="ob_sign_out_question">Se déconnecter de Writeopia ?</string>
   <string name="ob_new_workspace_message">Créez un espace de travail d’équipe et invitez-y des personnes depuis les Réglages.</string>

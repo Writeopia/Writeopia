@@ -23,6 +23,8 @@ import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.buttons.WrButton
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.buttons.WrTextLink
 import io.writeopia.auth.ui.WorkspaceRow
 import io.writeopia.designsystem.feedback.WrEmptyState
 import io.writeopia.designsystem.feedback.WrErrorText
@@ -52,6 +54,7 @@ fun ChooseWorkspace(
     createWorkspaceState: StateFlow<ResultData<Unit>>,
     userEmailState: StateFlow<String?>,
     lastUsedWorkspaceIdState: StateFlow<String?>,
+    signOutState: StateFlow<ResultData<Unit>>,
     onWorkspaceSelected: (Workspace) -> Unit,
     onCreateWorkspace: (String) -> Unit,
     onResetCreateWorkspaceState: () -> Unit,
@@ -64,6 +67,8 @@ fun ChooseWorkspace(
     val workspacesResult by workspacesState.collectAsState()
     val userEmail by userEmailState.collectAsState()
     val lastUsedId by lastUsedWorkspaceIdState.collectAsState()
+    val signOut by signOutState.collectAsState()
+    val signingOut = signOut is ResultData.Loading
     var showCreateDialog by remember { mutableStateOf(false) }
     var confirmsSignOut by remember { mutableStateOf(false) }
     val platform = LocalPlatform.current
@@ -101,7 +106,7 @@ fun ChooseWorkspace(
     val back = when {
         platform == PlatformType.WEB && canGoBack -> null
         canGoBack -> OnboardingBack(WrStrings.obBack(), onBackClick)
-        else -> OnboardingBack(WrStrings.obSignOut()) { confirmsSignOut = true }
+        else -> OnboardingBack(WrStrings.obSignOut()) { if (!signingOut) confirmsSignOut = true }
     }
 
     OnboardingScreen(modifier = modifier, width = 520.dp, back = back) {
@@ -111,6 +116,17 @@ fun ChooseWorkspace(
                 eyebrow = WrStrings.obOpenSpace(),
                 subtitle = userEmail?.let { WrStrings.obSignedInAs(it) } ?: WrStrings.obPickWorkspace()
             )
+
+            // Still signed in: say so, with a way to try again.
+            if (signOut is ResultData.Error) {
+                Column(
+                    modifier = Modifier.testTag("Workspace.signOutFailed"),
+                    verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
+                ) {
+                    WrErrorText(WrStrings.unknownError())
+                    WrTextLink(WrStrings.obTryAgain(), onClick = onSignOut, style = WrTypography.labelSmall)
+                }
+            }
 
             // 16 dp from the list to "New workspace", 24 above it.
             Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s200)) {

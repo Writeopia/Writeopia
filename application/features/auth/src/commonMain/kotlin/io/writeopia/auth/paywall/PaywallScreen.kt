@@ -268,13 +268,9 @@ private fun PaywallMessages(state: PaywallState, onCheckAgain: () -> Unit) {
     val purchaseFailed = state.purchaseMessage == PurchaseMessage.FAILED ||
         state.purchaseMessage == PurchaseMessage.OTHER_ACCOUNT
 
+    // What happened last comes first: a purchase, a sign out or a checkout outcome over the
+    // error of an earlier check, which the state keeps until the next check.
     when {
-        state.failed -> MessageBox(MessageTone.DANGER, testTag = "Paywall.error") {
-            Text(WrStrings.obCouldntCheckSubscription(), style = WrTypography.labelMedium, color = WriteopiaTheme.palette.danger)
-            Text(WrStrings.paywallError(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.danger)
-            WrTextLink(WrStrings.obTryAgain(), onClick = onCheckAgain, style = WrTypography.labelSmall)
-        }
-
         state.signOutFailed -> MessageBox(MessageTone.DANGER) {
             Text(WrStrings.unknownError(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.danger)
         }
@@ -285,6 +281,12 @@ private fun PaywallMessages(state: PaywallState, onCheckAgain: () -> Unit) {
 
         state.checkoutFailed -> MessageBox(MessageTone.DANGER) {
             MessageText(WrStrings.paywallCheckoutFailed(), danger = true)
+        }
+
+        state.failed -> MessageBox(MessageTone.DANGER, testTag = "Paywall.error") {
+            Text(WrStrings.obCouldntCheckSubscription(), style = WrTypography.labelMedium, color = WriteopiaTheme.palette.danger)
+            Text(WrStrings.paywallError(), style = WrTypography.bodySmall, color = WriteopiaTheme.palette.danger)
+            WrTextLink(WrStrings.obTryAgain(), onClick = onCheckAgain, style = WrTypography.labelSmall)
         }
 
         state.stillNotPremium -> MessageBox(MessageTone.INFO, testTag = "Paywall.stillFree") {

@@ -142,6 +142,17 @@ class AuthMenuViewModel(
         }
     }
 
+    /**
+     * Runs [next] once the forgetting of [forgetPrivateSpaceChoice] is over. The open space waits
+     * for it: a sign-in saving its user while the forgetting runs would be unselected by it.
+     */
+    fun afterForgettingSpaceChoice(next: () -> Unit) {
+        viewModelScope.launch {
+            forgetSpaceJob?.join()
+            next()
+        }
+    }
+
     fun useOffline(sideEffect: () -> Unit) {
         viewModelScope.launch {
             // Choosing right away must not be undone by the forgetting still running.

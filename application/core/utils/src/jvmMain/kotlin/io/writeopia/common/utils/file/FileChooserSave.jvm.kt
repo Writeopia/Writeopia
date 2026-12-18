@@ -41,7 +41,8 @@ actual fun directoryChooserSave(title: String): String? {
         if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
     }
 
-    return folder?.absolutePath?.let { path ->
+    // Swing's chooser approves a typed name that is no folder: only an existing folder is an answer.
+    return folder?.takeIf { it.isDirectory }?.absolutePath?.let { path ->
         if (path.endsWith(File.separator)) path else path + File.separator
     }
 }

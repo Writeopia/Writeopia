@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
 import io.writeopia.ai.task.AiTaskManager
 import io.writeopia.ai.task.enqueueModelDownload
+import io.writeopia.controller.NO_LOCAL_AI_MODELS
 import io.writeopia.api.LocalAiAutoConfigApi
 import io.writeopia.common.utils.download.DownloadParser
 import io.writeopia.common.utils.download.DownloadState
@@ -16,6 +17,8 @@ import io.writeopia.responses.DownloadModelResponse
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -96,11 +99,16 @@ class LocalAiConfigKmpViewModel(
                     modelResponse.models
                         .map { it.model }
                         .takeIf { it.isNotEmpty() }
-                        ?: listOf("No models found")
+                        ?: listOf(NO_LOCAL_AI_MODELS)
                 }
             }
             .onEach { modelsResult ->
-                if (modelsResult is ResultData.Complete && modelsResult.data.size == 1) {
+                // The only model is chosen for the person; the "no models" message is not a model.
+                if (
+                    modelsResult is ResultData.Complete &&
+                    modelsResult.data.size == 1 &&
+                    modelsResult.data.first() != NO_LOCAL_AI_MODELS
+                ) {
                     selectLocalAiModel(modelsResult.data.first())
                 }
             }
@@ -127,32 +135,34 @@ class LocalAiConfigKmpViewModel(
         if (model.isEmpty()) return
 
         viewModelScope.launch(Dispatchers.Default) {
-            val url = localAiRepository.getConfiguredUrl(userId)?.trim()
+            val url = localAiRepository.getConfiguredUrl(userId)?.trim() ?: return@launch
 
-            if (url != null) {
-                localAiRepository.downloadModel(model, url)
-                    .collectLatest { result ->
-                        _downloadModelState.value = result
+            // An AI task, like the wizard's downloads: it keeps going (and shows its progress in
+            // the app) once this screen is gone, as the setup tells the person.
+            AiTaskManager.singleton().enqueueModelDownload(
+                localAiRepository = localAiRepository,
+                modelName = model,
+                providerUrl = url,
+            ) { result ->
+                _downloadModelState.value = result
 
-                        if (result is ResultData.Complete) {
-                            retryModels()
-                            onComplete()
-
-                            val modelsResult = localAiRepository.getModels(url)
-
-                            if (
-                                modelsResult is ResultData.Complete &&
-                                modelsResult.data.models.size == 1
-                            ) {
-                                localAiRepository.saveLocalAiSelectedModel(
-                                    userId,
-                                    modelsResult.data.models.first().model
-                                )
-                                localAiRepository.refreshConfiguration(userId)
-                            }
-                        }
-                    }
+                if (result is ResultData.Complete) {
+                    retryModels()
+                    onComplete()
+                    // The screen may be gone: the choice of the only model doesn't depend on it.
+                    afterDownloadScope.launch { selectOnlyModel(url) }
+                }
             }
+        }
+    }
+
+    /** With a single model installed, it is the one used. */
+    private suspend fun selectOnlyModel(url: String) {
+        val modelsResult = localAiRepository.getModels(url)
+
+        if (modelsResult is ResultData.Complete && modelsResult.data.models.size == 1) {
+            localAiRepository.saveLocalAiSelectedModel(userId, modelsResult.data.models.first().model)
+            localAiRepository.refreshConfiguration(userId)
         }
     }
 
@@ -304,3 +314,6 @@ class LocalAiConfigKmpViewModel(
         _wizardState.value = LocalAiWizardState.Closed
     }
 }
+
+/** Outlives the screens: finishes what a model download that ended in the background needs. */
+private val afterDownloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

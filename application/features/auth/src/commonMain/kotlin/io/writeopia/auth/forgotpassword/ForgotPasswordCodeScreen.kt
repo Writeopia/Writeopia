@@ -3,6 +3,9 @@ package io.writeopia.auth.forgotpassword
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -44,10 +47,17 @@ fun ForgotPasswordCodeScreen(
     val isLoading = verify is ResultData.Loading
     val canVerify = code.length == CODE_LENGTH && !isLoading
 
-    val error = when {
-        verify is ResultData.Error -> WrStrings.invalidCode()
-        sendCode is ResultData.Error -> WrStrings.verificationCodeFailed()
-        else -> null
+    // What the person did last speaks: a new code asked for after a wrong one replaces its error
+    // with the outcome of the resend, and checking a code again replaces the resend's.
+    var resentLast by remember { mutableStateOf(false) }
+    val error = if (resentLast) {
+        WrStrings.verificationCodeFailed().takeIf { sendCode is ResultData.Error }
+    } else {
+        WrStrings.invalidCode().takeIf { verify is ResultData.Error }
+    }
+    val verifyCode = {
+        resentLast = false
+        onVerifyCode()
     }
 
     AuthStepScreen(
@@ -58,7 +68,7 @@ fun ForgotPasswordCodeScreen(
         footer = {
             WrButton(
                 text = WrStrings.obVerifyCode(),
-                onClick = onVerifyCode,
+                onClick = verifyCode,
                 kind = WrButtonKind.PRIMARY,
                 fillsWidth = true,
                 enabled = canVerify || isLoading,
@@ -70,7 +80,14 @@ fun ForgotPasswordCodeScreen(
         WrField(
             label = WrStrings.obCode(),
             trailing = {
-                ResendCode(cooldownSeconds = cooldown, onResend = onResendCode, enabled = sendCode !is ResultData.Loading)
+                ResendCode(
+                    cooldownSeconds = cooldown,
+                    onResend = {
+                        resentLast = true
+                        onResendCode()
+                    },
+                    enabled = sendCode !is ResultData.Loading
+                )
             }
         ) {
             WrTextField(
@@ -80,7 +97,7 @@ fun ForgotPasswordCodeScreen(
                 leadingIcon = WrIcons.hash,
                 keyboardType = KeyboardType.NumberPassword,
                 imeAction = ImeAction.Done,
-                onImeAction = { if (canVerify) onVerifyCode() },
+                onImeAction = { if (canVerify) verifyCode() },
                 modifier = Modifier.testTag("Forgot.code")
             )
         }
