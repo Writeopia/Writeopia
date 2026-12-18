@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -13,10 +14,14 @@ import io.writeopia.sdk.network.oauth.TokenRefreshResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The app's client ([ApiInjectorDefaults.httpClient]) over a mock engine: which token each request
@@ -31,11 +36,15 @@ class ClientTokensTest {
         val refreshStarted = CompletableDeferred<Unit>()
         var reads = 0
 
+        /** Replaces the default refresh: what the app's TokenManager does with the client. */
+        var refresh: (suspend () -> TokenRefreshResult)? = null
+
         override suspend fun getIdToken(): String? = accessToken.also { reads++ }
 
         override suspend fun getRefreshToken(): String? = accessToken?.let { "refresh-$it" }
 
         override suspend fun refreshTokens(): TokenRefreshResult {
+            refresh?.let { return it() }
             refreshStarted.complete(Unit)
             return refreshed?.await() ?: TokenRefreshResult.Failure
         }
@@ -55,7 +64,10 @@ class ClientTokensTest {
             val authorization = request.headers[HttpHeaders.Authorization]
             sent += request.url.encodedPath to authorization
 
-            if (authorization?.removePrefix("Bearer ") in expired) {
+            if (request.url.encodedPath == "/api/auth/refresh") {
+                // The refresh token is refused: rotated already, expired or revoked.
+                respond("", HttpStatusCode.Unauthorized)
+            } else if (authorization?.removePrefix("Bearer ") in expired) {
                 respond("", HttpStatusCode.Unauthorized, headersOf(HttpHeaders.WWWAuthenticate, "Bearer"))
             } else {
                 respond("", HttpStatusCode.OK)
@@ -136,5 +148,35 @@ class ClientTokensTest {
         // The first account's request is not sent again with the second account's token.
         assertEquals(listOf("Bearer first"), sent.filter { it.first == "/refused" }.map { it.second })
         assertEquals(HttpStatusCode.Unauthorized, refused.status)
+    }
+
+    @Test
+    fun `a refused refresh ends the request instead of hanging it`() = runTest {
+        stored.accessToken = "first"
+        client.get("https://api.test/warm-up")
+        expired += "first"
+        // The refresh goes through the same client, like TokenManager's.
+        stored.refresh = {
+            val response = client.post("https://api.test/api/auth/refresh")
+            if (response.status == HttpStatusCode.OK) {
+                TokenRefreshResult.Success("first-renewed", "refresh-first-renewed")
+            } else {
+                TokenRefreshResult.Failure
+            }
+        }
+
+        // Before: the refresh's own 401 started a refresh inside the refresh, which waited on the
+        // lock the outer one held, and every request waited behind them for good.
+        // Real time: the mock engine answers on its own threads, which virtual time doesn't wait for.
+        val (refused, next) = withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5.seconds) {
+                client.get("https://api.test/refused") to client.get("https://api.test/next")
+            }
+        }
+
+        assertEquals(HttpStatusCode.Unauthorized, refused.status)
+        assertEquals(HttpStatusCode.Unauthorized, next.status)
+        // The refresh request carries no access token, and was sent once per refused request.
+        assertEquals(listOf<String?>(null, null), sent.filter { it.first == "/api/auth/refresh" }.map { it.second })
     }
 }

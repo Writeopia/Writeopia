@@ -69,10 +69,14 @@ CREATE TABLE refresh_token_entity (
   token_hash TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
-  revoked BOOLEAN NOT NULL DEFAULT FALSE
+  revoked BOOLEAN NOT NULL DEFAULT FALSE,
+  rotated_at BIGINT,
+  parent_id TEXT
 );
 
 CREATE INDEX idx_refresh_token_user_id ON refresh_token_entity(user_id);
+
+CREATE INDEX idx_refresh_token_parent_id ON refresh_token_entity(parent_id);
 
 -- Links a user to an identity at an external provider (currently only Google).
 CREATE TABLE external_identity (

@@ -20,6 +20,7 @@ import io.writeopia.model.ColorThemeOption
 import io.writeopia.navigation.MobileNavigationViewModel
 import io.writeopia.notemenu.di.NotesMenuInjection
 import io.writeopia.notemenu.navigation.navigateToNotes
+import io.writeopia.auth.navigation.ReturnToStartOnSessionExpiry
 import io.writeopia.viewmodel.UiConfigurationViewModel
 import kotlinx.coroutines.flow.StateFlow
 
@@ -36,6 +37,8 @@ fun AppMobile(
     onBackgroundColor: (Color) -> Unit = {},
 ) {
     val drawingInjection = DrawingInjection()
+
+    ReturnToStartOnSessionExpiry(navController)
 
     CompositionLocalProvider(LocalPlatform provides PlatformType.MOBILE_PORTRAIT) {
         PortraitMobile(

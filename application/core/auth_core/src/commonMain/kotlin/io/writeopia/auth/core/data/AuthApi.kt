@@ -1,6 +1,7 @@
 package io.writeopia.auth.core.data
 
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.request.delete
@@ -413,17 +414,24 @@ class AuthApi(
         ResultData.Error(e)
     }
 
+    /**
+     * Redeems [refreshToken] for a new pair. The backend rotates it: once this succeeds there,
+     * the token sent is used up, so the caller must not be cancelled between the call and
+     * storing the answer (see TokenManager). A refusal is [RefreshRejectedException].
+     */
     suspend fun refreshToken(refreshToken: String): ResultData<TokenRefreshResponse> = try {
         val response = client.post("$baseUrl/api/auth/refresh") {
             contentType(ContentType.Application.Json)
             setBody(RefreshTokenRequest(refreshToken))
         }
 
-        if (response.status.isSuccess()) {
-            ResultData.Complete(response.body<TokenRefreshResponse>())
-        } else {
-            ResultData.Error()
+        when {
+            response.status.isSuccess() -> ResultData.Complete(response.body<TokenRefreshResponse>())
+            response.status.isRefusal() -> ResultData.Error(RefreshRejectedException(response.status.value))
+            else -> ResultData.Error()
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         println("refreshToken error: ${e.message}")
         ResultData.Error(e)
@@ -436,11 +444,13 @@ class AuthApi(
     suspend fun refreshWeb(): ResultData<Unit> = try {
         val response = client.post("$baseUrl/api/auth/refresh/web")
 
-        if (response.status.isSuccess()) {
-            ResultData.Complete(Unit)
-        } else {
-            ResultData.Error()
+        when {
+            response.status.isSuccess() -> ResultData.Complete(Unit)
+            response.status.isRefusal() -> ResultData.Error(RefreshRejectedException(response.status.value))
+            else -> ResultData.Error()
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         println("refreshWeb error: ${e.message}")
         ResultData.Error(e)
@@ -462,3 +472,12 @@ class AuthApi(
         ResultData.Error(e)
     }
 }
+
+/**
+ * The backend refused the refresh token or session (401/403): revoked, expired or already used.
+ * Trying again can't help; the person must sign in again. Network errors and 5xx are not this.
+ */
+class RefreshRejectedException(val status: Int) : Exception("Refresh refused with $status")
+
+private fun HttpStatusCode.isRefusal(): Boolean =
+    this == HttpStatusCode.Unauthorized || this == HttpStatusCode.Forbidden

@@ -20,6 +20,7 @@ import androidx.navigation.bindToBrowserNavigation
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import io.writeopia.auth.navigation.ReturnToStartOnSessionExpiry
 import io.writeopia.account.ui.AccountDeletionStartedScreen
 import io.writeopia.auth.core.di.setupBearerTokenHandler
 import io.writeopia.auth.navigation.authNavigation
@@ -152,6 +153,8 @@ fun CreateAppInMemory() {
     val accentColorValue by accentColor.collectAsState()
 
     val navigationController = rememberNavController()
+
+    if (ALLOW_BACKEND) ReturnToStartOnSessionExpiry(navigationController)
 
     // Bind navigation to browser history for back/forward button support
     LaunchedEffect(navigationController) {

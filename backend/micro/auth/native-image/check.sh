@@ -258,8 +258,13 @@ post /api/auth/login "login" 200 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$
 TOKEN=$(json accessToken); REFRESH=$(json refreshToken); USER_ID=$(json id)
 USED_REFRESH=$REFRESH
 post /api/auth/refresh "refresh" 200 -d "{\"refreshToken\":\"$REFRESH\"}"
+CHILD_REFRESH=$(json refreshToken)
+# A used token whose new one the app never got (its answer lost) is redeemed again...
+post /api/auth/refresh "refresh with a used token, the new one unused" 200 -d "{\"refreshToken\":\"$USED_REFRESH\"}"
+post /api/auth/refresh "refresh with the new token" 200 -d "{\"refreshToken\":\"$CHILD_REFRESH\"}"
 TOKEN=$(json accessToken); REFRESH=$(json refreshToken)
-post /api/auth/refresh "refresh with a used token" 401 -d "{\"refreshToken\":\"$USED_REFRESH\"}"
+# ...but no longer once the app has used the new one: that is a replay.
+post /api/auth/refresh "refresh with a used token, the new one used" 401 -d "{\"refreshToken\":\"$USED_REFRESH\"}"
 AUTH="X-Forwarded-Authorization: Bearer $TOKEN"
 check "current user" 200 -H "$AUTH" $A/api/auth/user/current
 expect "the current user is the new one" "\"$EMAIL\""
