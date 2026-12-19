@@ -146,6 +146,12 @@
   <string name="danger_zone">危险区域</string>
   <string name="delete_account">删除账户</string>
   <string name="delete_account_failed">无法删除账户，请重试。</string>
+  <string name="delete_workspace">删除工作区</string>
+  <string name="delete_workspace_warning">“%1$s”中的所有文档、文件夹和演示文稿都将为所有成员删除。此操作无法撤销。</string>
+  <string name="workspace_name_to_confirm">输入工作区名称以确认</string>
+  <string name="delete_workspace_failed">无法删除工作区。请检查网络连接后重试。</string>
+  <string name="delete_workspace_not_admin">只有工作区管理员才能删除它。</string>
+  <string name="workspace_name_placeholder">工作区名称</string>
   <string name="are_you_sure">确定吗？</string>
   <string name="notes_will_be_deleted">你的所有笔记都将被删除。</string>
   <string name="email_to_confirm">输入你的邮箱以确认</string>

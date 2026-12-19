@@ -52,6 +52,8 @@ class PgVectorEmbeddingStoreTest {
     fun `documents and folders round trip and folders rank by distance`() {
         val (store, dataSource) = storeOrNull() ?: return
         val workspace = "ws-${System.nanoTime()}"
+        // Embeddings are written only for a live workspace.
+        sql(dataSource, "INSERT INTO workspace_entity (id, name) VALUES (?, 'Embeddings test')", workspace)
 
         try {
             val document = StoredDocumentEmbedding(
@@ -103,10 +105,27 @@ class PgVectorEmbeddingStoreTest {
             store.deleteFoldersByWorkspace(workspace)
             assertNull(store.document(document.documentId))
             assertEquals(emptyList(), store.rankFolders(workspace, vector(1f, 0f, 0f), "fake", 5))
+
+            // Once the workspace is being deleted, an embedding computed earlier writes nothing.
+            sql(dataSource, "UPDATE workspace_entity SET status = 'DELETION_PENDING' WHERE id = ?", workspace)
+            store.upsertDocument(document)
+            store.upsertFolder(folder("late", vector(1f, 0f, 0f)))
+            assertNull(store.document(document.documentId))
+            assertEquals(emptyList(), store.folders(listOf("$workspace-late")))
         } finally {
             store.deleteDocumentsByWorkspace(workspace)
             store.deleteFoldersByWorkspace(workspace)
+            sql(dataSource, "DELETE FROM workspace_entity WHERE id = ?", workspace)
             dataSource.close()
+        }
+    }
+
+    private fun sql(dataSource: HikariDataSource, statement: String, value: String) {
+        dataSource.connection.use { connection ->
+            connection.prepareStatement(statement).use { prepared ->
+                prepared.setString(1, value)
+                prepared.executeUpdate()
+            }
         }
     }
 }

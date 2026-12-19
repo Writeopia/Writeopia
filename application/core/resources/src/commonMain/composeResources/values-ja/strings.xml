@@ -146,6 +146,12 @@
   <string name="danger_zone">危険な操作</string>
   <string name="delete_account">アカウントを削除</string>
   <string name="delete_account_failed">アカウントを削除できませんでした。もう一度お試しください。</string>
+  <string name="delete_workspace">ワークスペースを削除</string>
+  <string name="delete_workspace_warning">「%1$s」のすべてのドキュメント、フォルダ、プレゼンテーションが、すべてのメンバーに対して削除されます。この操作は取り消せません。</string>
+  <string name="workspace_name_to_confirm">確認のためワークスペース名を入力してください</string>
+  <string name="delete_workspace_failed">ワークスペースを削除できませんでした。接続を確認して、もう一度お試しください。</string>
+  <string name="delete_workspace_not_admin">ワークスペースを削除できるのは管理者だけです。</string>
+  <string name="workspace_name_placeholder">ワークスペース名</string>
   <string name="are_you_sure">本当によろしいですか？</string>
   <string name="notes_will_be_deleted">すべてのノートが削除されます。</string>
   <string name="email_to_confirm">確認のためメールアドレスを入力してください</string>

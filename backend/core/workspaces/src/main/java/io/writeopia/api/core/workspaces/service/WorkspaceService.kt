@@ -20,10 +20,10 @@ import io.writeopia.api.core.workspaces.repository.getUserInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUsersInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUsersInWorkspacePaginated
 import io.writeopia.api.core.workspaces.repository.getWorkspaceById
+import io.writeopia.api.core.workspaces.repository.getWorkspaceStatus
 import io.writeopia.api.core.workspaces.repository.getWorkspacesByUserId
 import io.writeopia.api.core.workspaces.repository.insertUserInWorkspace
 import io.writeopia.api.core.workspaces.repository.insertWorkspace
-import io.writeopia.api.core.workspaces.repository.removeUserFromWorkspace
 import io.writeopia.connection.logger
 import io.writeopia.models.user.PaginatedWorkspaceUsers
 import io.writeopia.models.user.WorkspaceUser
@@ -269,9 +269,24 @@ object WorkspaceService {
         userId: String,
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend
-    ): Boolean {
-        writeopiaDb.removeUserFromWorkspace(workspaceId, userId)
-        return true
+    ): Boolean = removeUnlessDeleting(userId, workspaceId, writeopiaDb)
+
+    /**
+     * A workspace being deleted keeps its members: they are who can finish the deletion. The
+     * status is read with the workspace row locked, in the transaction of the removal, so a
+     * deletion starting at the same moment (an UPDATE of that row) waits for the removal to end
+     * instead of slipping in between the check and the delete.
+     */
+    private fun removeUnlessDeleting(
+        userId: String,
+        workspaceId: String,
+        writeopiaDb: WriteopiaDbBackend
+    ): Boolean = writeopiaDb.transactionWithResult {
+        writeopiaDb.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
+        if (writeopiaDb.getWorkspaceStatus(workspaceId) == DELETION_PENDING) return@transactionWithResult false
+
+        writeopiaDb.workspaceToUserQueries.removeUserFromWorkspace(workspaceId, userId)
+        true
     }
 
     suspend fun removeUserFromWorkspaceByEmail(
@@ -280,8 +295,7 @@ object WorkspaceService {
         writeopiaDb: WriteopiaDbBackend
     ): Boolean {
         val user = writeopiaDb.getUserByEmail(userEmail) ?: return false
-        writeopiaDb.removeUserFromWorkspace(workspaceId, user.id)
-        return true
+        return removeUnlessDeleting(user.id, workspaceId, writeopiaDb)
     }
 
     // Cloud Run Job configuration - read from environment variables
@@ -366,4 +380,6 @@ object WorkspaceService {
         }
     }
 
+
+    private const val DELETION_PENDING = "DELETION_PENDING"
 }
