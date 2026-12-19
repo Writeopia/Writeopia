@@ -52,6 +52,9 @@ import io.writeopia.model.isDarkTheme
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.workspaceassistant.WorkspaceAssistantExit
+import io.writeopia.workspaceassistant.WorkspaceAssistantInjector
+import io.writeopia.workspaceassistant.WorkspaceAssistantScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.ExperimentalTime
@@ -348,8 +351,13 @@ fun NavGraphBuilder.authNavigation(
             }
         }
 
-        composable(Destinations.CHOOSE_WORKSPACE.id) {
+        composable(Destinations.CHOOSE_WORKSPACE.id) { backStackEntry ->
             val workspacesViewModel = authInjection.provideChooseWorkspaceViewModel()
+            val platform = LocalPlatform.current
+            // The person skipped the workspace assistant: the name dialog opens on return.
+            val openCreateDialog by backStackEntry.savedStateHandle
+                .getStateFlow(OPEN_CREATE_WORKSPACE_KEY, false)
+                .collectAsState()
 
             val canGoBack =
                 navController.previousBackStackEntry?.destination?.route == Destinations.MAIN_APP.id
@@ -393,7 +401,52 @@ fun NavGraphBuilder.authNavigation(
                             navController.navigateAndResetStack(destination)
                         }
                     },
-                    canGoBack = canGoBack
+                    canGoBack = canGoBack,
+                    // Desktop and mobile ask the workspace assistant first; the web, which keeps
+                    // nothing on the device, the name dialog as before.
+                    onNewWorkspace = if (platform != PlatformType.WEB) {
+                        { navController.navigate(Destinations.WORKSPACE_ASSISTANT.id) { launchSingleTop = true } }
+                    } else {
+                        null
+                    },
+                    openCreateDialog = openCreateDialog,
+                    onCreateDialogOpened = { backStackEntry.savedStateHandle[OPEN_CREATE_WORKSPACE_KEY] = false },
+                )
+            }
+        }
+
+        // "New workspace" on desktop and mobile: the AI interviews the person about the
+        // workspace, then it is created as it proposed (or they skip to the name dialog).
+        composable(Destinations.WORKSPACE_ASSISTANT.id) { assistantEntry ->
+            val assistantViewModel = WorkspaceAssistantInjector.provideViewModel()
+            val colorTheme by colorThemeOption.collectAsState()
+            // Left once: the exit and a back press may come together. And only while the assistant
+            // is still on top, so a late exit never pops the screen under it.
+            var left by remember { mutableStateOf(false) }
+
+            fun isOnTop() = navController.currentBackStackEntry?.id == assistantEntry.id
+
+            WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
+                WorkspaceAssistantScreen(
+                    viewModel = assistantViewModel,
+                    onClose = {
+                        if (!left && isOnTop()) {
+                            left = true
+                            navController.popBackStack()
+                        }
+                    },
+                    onExit = { exit ->
+                        if (!left && isOnTop()) {
+                            left = true
+                            if (exit == WorkspaceAssistantExit.SKIPPED) {
+                                navController.previousBackStackEntry
+                                    ?.savedStateHandle
+                                    ?.set(OPEN_CREATE_WORKSPACE_KEY, true)
+                            }
+                            // Back on the list, which loads the workspaces again.
+                            navController.popBackStack()
+                        }
+                    }
                 )
             }
         }
@@ -595,6 +648,9 @@ fun NavGraphBuilder.authNavigation(
         }
     }
 }
+
+/** Set on the workspace list when the person skipped the workspace assistant. */
+private const val OPEN_CREATE_WORKSPACE_KEY = "openCreateWorkspace"
 
 fun NavController.navigateAuthRegister() {
     navigate(Destinations.AUTH_REGISTER_EMAIL.id)

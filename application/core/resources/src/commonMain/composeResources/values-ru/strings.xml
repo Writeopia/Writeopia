@@ -603,4 +603,27 @@
   <string name="ob_choose_ellipsis">Выбрать…</string>
   <string name="ob_ready_to_use">Готово к работе.</string>
   <string name="ob_start_writing">Начать писать</string>
+  <string name="wa_eyebrow">Помощник рабочего пространства</string>
+  <string name="wa_greeting">Привет, давайте создадим ваше рабочее пространство</string>
+  <string name="wa_greeting_desc">Я задам несколько коротких вопросов, чтобы понять, как вы будете им пользоваться.</string>
+  <string name="wa_create">Создать</string>
+  <string name="wa_skip">Пропустить</string>
+  <string name="wa_first_question">Для чего вы используете Writeopia?</string>
+  <string name="wa_option_work">Работа. Для моей компании</string>
+  <string name="wa_option_personal">Общее личное использование</string>
+  <string name="wa_option_diary">Дневник</string>
+  <string name="wa_option_describe">Хочу описать сам</string>
+  <string name="wa_describe_placeholder">Расскажите своими словами</string>
+  <string name="wa_send">Отправить</string>
+  <string name="wa_thinking">Думаю…</string>
+  <string name="wa_proposal_title">Вот рабочее пространство, которое я создам</string>
+  <string name="wa_proposal_hint">Позже всё можно переименовать, переместить или удалить.</string>
+  <string name="wa_tutorials_desc">Как пользоваться Writeopia</string>
+  <string name="wa_remove_folder">Удалить папку</string>
+  <string name="wa_remove_document">Удалить документ</string>
+  <string name="wa_workspace_name">Название рабочего пространства</string>
+  <string name="wa_create_workspace">Создать рабочее пространство</string>
+  <string name="wa_name_rules">Используйте от 3 до 30 символов.</string>
+  <string name="wa_error">Помощник не смог ответить. Проверьте подключение и попробуйте снова.</string>
+  <string name="wa_start_over">Начать заново</string>
 </resources>

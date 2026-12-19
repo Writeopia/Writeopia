@@ -55,6 +55,15 @@ suspend fun WriteopiaDbBackend.saveFolder(vararg folders: Folder): List<String> 
     return folders.filterNot { folder -> dao.insertFolder(folder) }.map { folder -> folder.id }
 }
 
+/**
+ * Inserts [folders] without suspending, so it can run inside a `transaction {}` with other
+ * writes. Folders with new ids only: tombstoned ones are skipped like in [saveFolder].
+ */
+fun WriteopiaDbBackend.insertNewFolders(vararg folders: Folder) {
+    val dao = getDocumentDaoFn()
+    folders.forEach { folder -> dao.insertFolder(folder) }
+}
+
 fun WriteopiaDbBackend.isFolderTombstoned(folderId: String): Boolean =
     getDocumentDaoFn().isFolderTombstoned(folderId)
 

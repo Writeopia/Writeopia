@@ -601,4 +601,27 @@
   <string name="ob_choose_ellipsis">Choisir…</string>
   <string name="ob_ready_to_use">Prêt à l’emploi.</string>
   <string name="ob_start_writing">Commencer à écrire</string>
+  <string name="wa_eyebrow">Assistant d'espace de travail</string>
+  <string name="wa_greeting">Bonjour, créons votre espace de travail</string>
+  <string name="wa_greeting_desc">Je vais poser quelques questions rapides pour comprendre comment vous l'utiliserez.</string>
+  <string name="wa_create">Créer</string>
+  <string name="wa_skip">Passer</string>
+  <string name="wa_first_question">Pour quoi utilisez-vous Writeopia ?</string>
+  <string name="wa_option_work">Le travail. Pour mon entreprise</string>
+  <string name="wa_option_personal">Usage personnel en général</string>
+  <string name="wa_option_diary">Journal intime</string>
+  <string name="wa_option_describe">Je préfère le décrire</string>
+  <string name="wa_describe_placeholder">Dites-le avec vos mots</string>
+  <string name="wa_send">Envoyer</string>
+  <string name="wa_thinking">Réflexion…</string>
+  <string name="wa_proposal_title">Voici l'espace de travail que je créerais</string>
+  <string name="wa_proposal_hint">Vous pourrez tout renommer, déplacer ou supprimer plus tard.</string>
+  <string name="wa_tutorials_desc">Comment utiliser Writeopia</string>
+  <string name="wa_remove_folder">Retirer le dossier</string>
+  <string name="wa_remove_document">Retirer le document</string>
+  <string name="wa_workspace_name">Nom de l'espace de travail</string>
+  <string name="wa_create_workspace">Créer l'espace de travail</string>
+  <string name="wa_name_rules">Utilisez de 3 à 30 caractères.</string>
+  <string name="wa_error">L'assistant n'a pas pu répondre. Vérifiez votre connexion et réessayez.</string>
+  <string name="wa_start_over">Recommencer</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,11 @@ fun ChooseWorkspace(
     onSignOut: () -> Unit,
     canGoBack: Boolean,
     modifier: Modifier = Modifier,
+    /** "New workspace" goes here (the workspace assistant) instead of the name dialog when set. */
+    onNewWorkspace: (() -> Unit)? = null,
+    /** Opens the name dialog right away (the person skipped the workspace assistant). */
+    openCreateDialog: Boolean = false,
+    onCreateDialogOpened: () -> Unit = {},
 ) {
     val workspacesResult by workspacesState.collectAsState()
     val userEmail by userEmailState.collectAsState()
@@ -72,6 +78,13 @@ fun ChooseWorkspace(
     var showCreateDialog by remember { mutableStateOf(false) }
     var confirmsSignOut by remember { mutableStateOf(false) }
     val platform = LocalPlatform.current
+
+    LaunchedEffect(openCreateDialog) {
+        if (openCreateDialog) {
+            showCreateDialog = true
+            onCreateDialogOpened()
+        }
+    }
 
     if (showCreateDialog) {
         CreateWorkspaceDialog(
@@ -158,7 +171,7 @@ fun ChooseWorkspace(
 
                 WrButton(
                     text = WrStrings.obNewWorkspace(),
-                    onClick = { showCreateDialog = true },
+                    onClick = { onNewWorkspace?.invoke() ?: run { showCreateDialog = true } },
                     fillsWidth = true,
                     modifier = Modifier.testTag("Workspace.new"),
                     leading = {
