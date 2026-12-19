@@ -115,13 +115,6 @@ fun Routing.googleAuthRoute(
             GoogleLoginResult.UsernameTaken ->
                 call.respond(HttpStatusCode.Conflict, "Username taken")
 
-            // Not 409, which the apps read as a taken username.
-            GoogleLoginResult.EmailNotLinkable ->
-                call.respond(
-                    HttpStatusCode.PreconditionFailed,
-                    "An account with this email already exists. Sign in with your password."
-                )
-
             is GoogleLoginResult.InvalidToken ->
                 call.respond(HttpStatusCode.Unauthorized, "Invalid Google token")
 

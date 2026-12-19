@@ -180,8 +180,6 @@ class GoogleLoginIntegrationTest {
 
     @Test
     fun `matching email links the google identity to the existing account`() = testApplication {
-        // A Workspace account of the email's own domain: Google vouches for the address.
-        verifier.identity = identity.copy(hostedDomain = "example.com")
         installApp()
         val client = defaultClient()
 
@@ -207,9 +205,7 @@ class GoogleLoginIntegrationTest {
     }
 
     @Test
-    fun `an email google is not authoritative for is never linked to an existing account`() = testApplication {
-        // A consumer Google account made with an example.com address: verified once, maybe not
-        // owned by the same person anymore.
+    fun `matching email links an active account too, with no confirmation`() = testApplication {
         installApp()
         val client = defaultClient()
 
@@ -221,11 +217,13 @@ class GoogleLoginIntegrationTest {
             salt = "salt",
             status = UserStatus.ACTIVE,
         )
+        val existing = db.getUserByEmail(testEmail)!!
 
         val response = client.googleLogin()
 
-        assertEquals(HttpStatusCode.PreconditionFailed, response.status)
-        assertNull(db.getUserIdByExternalIdentity(PROVIDER_GOOGLE, subject))
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(existing.id, response.body<AuthResponse>().writeopiaUser.id)
+        assertEquals(existing.id, db.getUserIdByExternalIdentity(PROVIDER_GOOGLE, subject))
     }
 
     @Test
