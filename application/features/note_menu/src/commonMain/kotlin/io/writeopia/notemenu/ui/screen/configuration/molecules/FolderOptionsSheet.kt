@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /**
- * Bottom sheet with the actions on one folder: editing, moving and deleting it. It's what the
+ * Bottom sheet with the actions on one folder: editing, moving, indexing and deleting it. It's what the
  * "more" button of a folder card opens on touch screens, the same actions the options sheet
  * offers inside the folder.
  */
@@ -30,6 +30,8 @@ internal fun FolderOptionsSheet(
     onMoveFolder: () -> Unit,
     onDeleteFolder: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Writes an index of the folder; null hides the action. */
+    onCreateIndex: (() -> Unit)? = null,
     sheetMaxWidth: Dp = 500.dp,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -56,6 +58,7 @@ internal fun FolderOptionsSheet(
                 onEditFolder = hideThen(onEditFolder),
                 onMoveFolder = hideThen(onMoveFolder),
                 onDeleteFolder = hideThen(onDeleteFolder),
+                onCreateIndex = onCreateIndex?.let(hideThen),
             )
 
             Spacer(modifier = Modifier.height(20.dp))

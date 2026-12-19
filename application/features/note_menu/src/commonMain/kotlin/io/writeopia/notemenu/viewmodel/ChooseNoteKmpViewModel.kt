@@ -117,6 +117,12 @@ internal class ChooseNoteKmpViewModel(
         aiClients = aiClients,
         documentToMarkdown = documentToMarkdown,
     ),
+    private val documentsIndexer: DocumentsIndexer = DocumentsIndexer(
+        notesUseCase = notesUseCase,
+        authRepository = authRepository,
+        documentsApi = documentsApi,
+        aiClients = aiClients,
+    ),
 ) : ChooseNoteViewModel, ViewModel(), FolderController by folderController {
 
     override val currentFolderId: String get() = notesNavigation.id
@@ -673,6 +679,64 @@ internal class ChooseNoteKmpViewModel(
                     workspaceId = workspaceId,
                     userId = userId
                 )
+            }
+        }
+    }
+
+    override val canCreateIndex: Boolean = true
+
+    override fun indexSelectedDocuments() {
+        if (!hasSelectedNotes.value) return
+
+        val selectedIds = selectedNotes.value.toList()
+        val documentCount = selectedIds.size
+        val targetFolderId = when (notesNavigation.navigationType) {
+            NotesNavigationType.FOLDER -> notesNavigation.id
+            else -> Folder.ROOT_PATH
+        }
+
+        hideAiOptions()
+        cancelEditMenu()
+        clearSelection()
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val workspaceId = getWorkspaceId()
+            val userId = getUserId()
+
+            AiTaskManager.singleton().enqueueTask(
+                id = GenerateId.generate(),
+                type = AiTaskType.INDEX,
+                description = "Indexing $documentCount document${if (documentCount > 1) "s" else ""}"
+            ) {
+                documentsIndexer.indexDocuments(
+                    documentIds = selectedIds,
+                    targetFolderId = targetFolderId,
+                    workspaceId = workspaceId,
+                    userId = userId
+                ).map { }
+            }
+        }
+    }
+
+    override fun indexFolder(folderId: String) {
+        cancelEditMenu()
+        stopEditingFolder()
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val workspaceId = getWorkspaceId()
+            val userId = getUserId()
+            val folderTitle = notesUseCase.getFolderById(folderId)?.title?.ifBlank { null }
+
+            AiTaskManager.singleton().enqueueTask(
+                id = GenerateId.generate(),
+                type = AiTaskType.INDEX,
+                description = folderTitle?.let { "Indexing \"$it\"" } ?: "Indexing the folder"
+            ) {
+                documentsIndexer.indexFolder(
+                    folderId = folderId,
+                    workspaceId = workspaceId,
+                    userId = userId
+                ).map { }
             }
         }
     }

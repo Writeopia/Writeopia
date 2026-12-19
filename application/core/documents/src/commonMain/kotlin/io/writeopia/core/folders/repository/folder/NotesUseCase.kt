@@ -144,6 +144,15 @@ class NotesUseCase internal constructor(
     ): List<Document> =
         ids.mapNotNull { id -> documentRepository.loadDocumentById(id, workspaceId) }
 
+    /** The documents right inside [folderId] (not those of its subfolders), with their content. */
+    suspend fun loadDocumentsInFolder(folderId: String, workspaceId: String): List<Document> {
+        val ids = documentRepository.loadDocumentsByParentId(folderId, workspaceId)
+            .filterNot { document -> document.deleted }
+            .map { document -> document.id }
+
+        return loadDocumentsByIds(ids, workspaceId)
+    }
+
     private suspend fun loadFoldersByIds(
         ids: Iterable<String>,
     ): List<Folder> =

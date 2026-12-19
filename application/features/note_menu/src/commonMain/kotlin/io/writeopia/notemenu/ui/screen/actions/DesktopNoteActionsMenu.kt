@@ -37,7 +37,9 @@ fun DesktopNoteActionsMenu(
     syncInProgressState: StateFlow<SyncState>,
     onSyncLocallySelected: () -> Unit,
     onWriteLocallySelected: () -> Unit,
-    onForceGraphSelected: () -> Unit
+    onForceGraphSelected: () -> Unit,
+    /** Writes an index of the folder shown; null where no folder is shown. */
+    createIndexClick: (() -> Unit)? = null,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         val showSyncLoading by syncInProgressState.collectAsState()
@@ -79,7 +81,8 @@ fun DesktopNoteActionsMenu(
             hideExtraOptionsRequest,
             exportAsMarkdownClick,
             exportAsTxtClick,
-            importClick
+            importClick,
+            createIndexClick,
         )
     }
 }
@@ -92,6 +95,7 @@ private fun MoreOptions(
     exportAsMarkdownClick: () -> Unit,
     exportAsTxtClick: () -> Unit,
     importClick: () -> Unit,
+    createIndexClick: (() -> Unit)?,
 ) {
     Box {
         Icon(
@@ -147,6 +151,22 @@ private fun MoreOptions(
                     Text(WrStrings.importFile(), color = MaterialTheme.colorScheme.onBackground)
                 }
             )
+
+            if (createIndexClick != null) {
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(
+                            imageVector = WrIcons.layoutList,
+                            contentDescription = "Create index",
+                            tint = iconTintColor
+                        )
+                    },
+                    onClick = createIndexClick,
+                    text = {
+                        Text("Create index", color = MaterialTheme.colorScheme.onBackground)
+                    }
+                )
+            }
         }
     }
 }

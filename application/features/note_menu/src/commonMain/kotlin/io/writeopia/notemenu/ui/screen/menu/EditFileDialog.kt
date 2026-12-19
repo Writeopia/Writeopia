@@ -43,7 +43,7 @@ import kotlin.time.ExperimentalTime
 
 /**
  * Edits the name, the icon and the color of the icon of a folder, in a dialog, for the desktop.
- * It can also delete it.
+ * It can also delete it, and with [onCreateIndex] write an index of its documents.
  */
 @Composable
 fun EditFileDialog(
@@ -53,6 +53,8 @@ fun EditFileDialog(
     deleteFolder: (String) -> Unit,
     modifier: Modifier = Modifier,
     colorSize: Dp = 12.dp,
+    /** Writes an index of the folder of the given id; null hides the action. */
+    onCreateIndex: ((String) -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         Card(modifier = modifier) {
@@ -62,6 +64,7 @@ fun EditFileDialog(
                 editFolder = editFolder,
                 deleteFolder = deleteFolder,
                 colorSize = colorSize,
+                onCreateIndex = onCreateIndex,
                 modifier = Modifier.padding(20.dp).width(400.dp),
             )
         }
@@ -110,6 +113,7 @@ private fun EditFolderContent(
     deleteFolder: (String) -> Unit,
     colorSize: Dp,
     modifier: Modifier = Modifier,
+    onCreateIndex: ((String) -> Unit)? = null,
 ) {
     Column(modifier = modifier) {
         var fileText by remember {
@@ -119,7 +123,30 @@ private fun EditFolderContent(
             mutableStateOf(folderEdit.icon)
         }
 
-        Text("Edit folder", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Edit folder", style = MaterialTheme.typography.titleMedium)
+
+            Spacer(modifier = Modifier.weight(1F))
+
+            if (onCreateIndex != null) {
+                TextButton(
+                    onClick = {
+                        onCreateIndex(folderEdit.id)
+                        onDismissRequest()
+                    }
+                ) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = WrIcons.layoutList,
+                        contentDescription = null,
+                    )
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Text("Create index")
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 

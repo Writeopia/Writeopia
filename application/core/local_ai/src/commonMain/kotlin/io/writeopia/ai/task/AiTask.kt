@@ -2,6 +2,9 @@ package io.writeopia.ai.task
 
 enum class AiTaskType {
     SUMMARIZATION,
+
+    /** An index of documents: a new document with a card for each one. */
+    INDEX,
     TEXT_GENERATION,
     PRESENTATION,
     MODEL_DOWNLOAD,

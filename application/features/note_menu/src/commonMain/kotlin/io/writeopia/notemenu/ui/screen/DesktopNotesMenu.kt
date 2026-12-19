@@ -192,6 +192,9 @@ fun DesktopNotesMenu(
 
             // Hide actions menu on web platform
             if (LocalPlatform.current != PlatformType.WEB) {
+                // Null at the root, the favorites and a tag: only a folder can be indexed.
+                val currentFolder by chooseNoteViewModel.currentFolder.collectAsState()
+
                 DesktopNoteActionsMenu(
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp),
                     showExtraOptions = chooseNoteViewModel.editState,
@@ -209,7 +212,11 @@ fun DesktopNotesMenu(
                     syncInProgressState = chooseNoteViewModel.syncInProgress,
                     onSyncLocallySelected = chooseNoteViewModel::onSyncLocallySelected,
                     onWriteLocallySelected = chooseNoteViewModel::onWriteLocallySelected,
-                    onForceGraphSelected = navigateToForceGraph
+                    onForceGraphSelected = navigateToForceGraph,
+                    // The folder shown can be indexed; the root and the favorites can't.
+                    createIndexClick = currentFolder
+                        ?.takeIf { chooseNoteViewModel.canCreateIndex }
+                        ?.let { folder -> { chooseNoteViewModel.indexFolder(folder.id) } },
                 )
             }
 
@@ -290,7 +297,9 @@ fun DesktopNotesMenu(
             if (showAiOptions) {
                 AiOptionsDialog(
                     onSummarize = chooseNoteViewModel::summarizeDocuments,
-                    onDismiss = chooseNoteViewModel::hideAiOptions
+                    onDismiss = chooseNoteViewModel::hideAiOptions,
+                    onIndex = chooseNoteViewModel::indexSelectedDocuments
+                        .takeIf { chooseNoteViewModel.canCreateIndex },
                 )
             }
 
@@ -310,7 +319,9 @@ fun DesktopNotesMenu(
                     folderEdit = folderEdit!!,
                     onDismissRequest = chooseNoteViewModel::stopEditingFolder,
                     deleteFolder = chooseNoteViewModel::deleteFolder,
-                    editFolder = chooseNoteViewModel::updateFolder
+                    editFolder = chooseNoteViewModel::updateFolder,
+                    onCreateIndex = chooseNoteViewModel::indexFolder
+                        .takeIf { chooseNoteViewModel.canCreateIndex },
                 )
             }
 

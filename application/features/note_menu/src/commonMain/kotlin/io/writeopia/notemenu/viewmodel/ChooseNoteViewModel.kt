@@ -140,6 +140,18 @@ interface ChooseNoteViewModel : FolderController {
 
     fun summarizeDocuments()
 
+    /**
+     * True where an index can be written: a new document with a card for each document of a
+     * folder or of the selection. Not on the web, which keeps no documents of its own.
+     */
+    val canCreateIndex: Boolean get() = false
+
+    /** Writes an index of the selected documents in the folder shown. */
+    fun indexSelectedDocuments() {}
+
+    /** Writes an index of the documents right inside [folderId], in that folder. */
+    fun indexFolder(folderId: String) {}
+
     fun showAiOptions()
 
     fun hideAiOptions()
