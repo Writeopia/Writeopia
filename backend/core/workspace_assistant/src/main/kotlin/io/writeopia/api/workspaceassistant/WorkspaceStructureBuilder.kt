@@ -86,11 +86,13 @@ object WorkspaceStructureBuilder {
     ): Document {
         val steps = listOf(StoryStep(id = newId(), localId = newId(), type = StoryTypes.TITLE.type, text = template.title)) +
             template.blocks.map { block -> step(block, newId) }
+        // Stamped, so the step sync (last_updated_at > ?) sends them like any other step.
+        val stamped = steps.map { it.copy(lastUpdatedAt = now.toEpochMilliseconds()) }
 
         return Document(
             id = newId(),
             title = template.title,
-            content = steps.mapIndexed { index, step -> Rank.at(index) to step }.toMap().toSortedMap(),
+            content = stamped.mapIndexed { index, step -> Rank.at(index) to step }.toMap().toSortedMap(),
             createdAt = now,
             lastUpdatedAt = now,
             lastSyncedAt = now,

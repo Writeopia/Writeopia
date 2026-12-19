@@ -5,7 +5,7 @@ package io.writeopia.api.workspaceassistant
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.TutorialsService
 import io.writeopia.api.documents.documents.repository.saveDocument
-import io.writeopia.api.documents.documents.repository.saveFolder
+import io.writeopia.api.documents.documents.repository.insertNewFolders
 import io.writeopia.app.dto.ai.WorkspaceStructure
 import io.writeopia.connection.logger
 import io.writeopia.sdk.models.id.GenerateId
@@ -17,33 +17,34 @@ import kotlin.time.ExperimentalTime
  * Creates the workspace the interview proposed: the workspace with its owner, the "Tutorials"
  * folder with the tutorials of Writeopia, then the folders and documents of [WorkspaceStructure]
  * (cleaned up by [WorkspaceStructureRules] again, since a client sent it back).
+ *
+ * All of it in one transaction: a failure leaves nothing behind, so trying again never leaves
+ * a half-made workspace (nor a Tutorials folder without its tutorials). [beforeCommit] lets
+ * tests fail it at the last moment.
  */
-class WorkspaceFromInterviewService(private val writeopiaDb: WriteopiaDbBackend) {
+class WorkspaceFromInterviewService(
+    private val writeopiaDb: WriteopiaDbBackend,
+    private val beforeCommit: (workspaceId: String) -> Unit = {},
+) {
 
     /** The id of the new workspace. */
-    suspend fun create(userId: String, name: String, structure: WorkspaceStructure): String {
+    fun create(userId: String, name: String, structure: WorkspaceStructure): String {
         val workspaceId = GenerateId.generate()
         val now = Clock.System.now()
-
-        WorkspaceService.createWorkspaceWithOwner(
-            workspaceId = workspaceId,
-            workspaceName = name,
-            userId = userId,
-            writeopiaDb = writeopiaDb,
-        )
-
         val tutorials = WorkspaceStructureBuilder.tutorialsFolder(workspaceId, now)
         val built = WorkspaceStructureBuilder.build(WorkspaceStructureRules.sanitize(structure), workspaceId, now)
 
-        writeopiaDb.saveFolder(tutorials, *built.folders.toTypedArray())
-        writeopiaDb.saveDocument(*built.documents.toTypedArray())
-
-        try {
+        writeopiaDb.transaction {
+            WorkspaceService.createWorkspaceWithOwner(
+                workspaceId = workspaceId,
+                workspaceName = name,
+                userId = userId,
+                writeopiaDb = writeopiaDb,
+            )
+            writeopiaDb.insertNewFolders(tutorials, *built.folders.toTypedArray())
+            writeopiaDb.saveDocument(*built.documents.toTypedArray())
             TutorialsService.initializeTutorialsForUser(userId, workspaceId, writeopiaDb, parentId = tutorials.id)
-        } catch (e: Exception) {
-            // The workspace and its folders are there; tutorials can be added later
-            // (POST /api/docs/workspace/{workspaceId}/tutorials/initialize).
-            logger.warn("Failed to initialize tutorials for workspace {}: {}", workspaceId, e.message)
+            beforeCommit(workspaceId)
         }
 
         logger.info(

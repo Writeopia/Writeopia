@@ -42,6 +42,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import io.writeopia.api.workspaceassistant.WorkspaceFromInterviewService
+import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
 class WorkspaceInterviewRoutingTest {
@@ -56,7 +59,7 @@ class WorkspaceInterviewRoutingTest {
     private var answer: AiGenerateResponse =
         AiGenerateResponse(response = """{"type":"question","question":"Who uses it?","options":["Me","My team"]}""")
 
-    private val service = WorkspaceInterviewService { _, _ -> answer to TokenUsage(100, 20, 120) }
+    private val service = WorkspaceInterviewService { _, _ -> answer to TokenUsage(100, 20, 150) }
 
     private val request = WorkspaceInterviewRequest(
         answers = listOf(InterviewAnswer("What are you using Writeopia for?", "Work. For my company")),
@@ -125,7 +128,8 @@ class WorkspaceInterviewRoutingTest {
         val body = json.decodeFromString<WorkspaceInterviewResponse>(response.bodyAsText())
         assertEquals("Who uses it?", body.question)
         assertEquals(listOf("Me", "My team"), body.options)
-        assertEquals(120, db.getAiUsageSummary(userId, 0, Long.MAX_VALUE).totalTokens)
+        // The provider's total, thinking tokens included, not input + output.
+        assertEquals(150, db.getAiUsageSummary(userId, 0, Long.MAX_VALUE).totalTokens)
     }
 
     @Test
@@ -183,6 +187,26 @@ class WorkspaceInterviewRoutingTest {
         assertEquals(listOf("Client brief"), brief.map { it.title })
         // Nothing lands at the top of the workspace but the folders.
         assertEquals(emptyList(), db.documentEntityQueries.selectByParentIdAndWorkspace("root", workspaceId).executeAsList())
+    }
+
+    @Test
+    fun `a creation that fails leaves nothing behind`() {
+        var failedId: String? = null
+        val creator = WorkspaceFromInterviewService(db, beforeCommit = { id ->
+            failedId = id
+            error("The database went away")
+        })
+        val structure = WorkspaceStructure(
+            folders = listOf(FolderTemplate("Clients", documents = listOf(DocumentTemplate("Brief")))),
+        )
+
+        assertFailsWith<IllegalStateException> { creator.create(freeUserId, "Company", structure) }
+
+        val workspaceId = assertNotNull(failedId)
+        assertNull(db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOneOrNull())
+        assertEquals(emptyList(), db.workspaceEntityQueries.getWorkspacesByUserId(freeUserId).executeAsList())
+        assertEquals(emptyList(), db.folderEntityQueries.selectByWorkspace(workspaceId).executeAsList())
+        assertNull(db.workspaceTutorialStatusQueries.getTutorialStatus(workspaceId, freeUserId).executeAsOneOrNull())
     }
 
     @Test

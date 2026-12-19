@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -326,7 +328,7 @@ private fun Asking(state: WorkspaceAssistantUiState.Asking, onAnswer: (String) -
         if (describing) {
             DescriptionField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = { description = it.take(WorkspaceAssistantViewModel.MAX_ANSWER_LENGTH) },
             )
             WrButton(
                 text = WrStrings.waSend(),
@@ -601,7 +603,10 @@ private fun PreviewRow(
     val colors = WriteopiaTheme.palette
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
-    val showRemove = onRemove != null && (hovered || alwaysShowRemove)
+    val removeInteraction = remember { MutableInteractionSource() }
+    val removeFocused by removeInteraction.collectIsFocusedAsState()
+    // Hidden until hovered, but always there to be reached with the keyboard: focus shows it.
+    val showRemove = hovered || removeFocused || alwaysShowRemove
 
     Row(
         modifier = Modifier
@@ -615,19 +620,37 @@ private fun PreviewRow(
         horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
         Icon(icon, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(WrSizes.iconSm))
-        Text(title, style = WrTypography.labelMedium, color = colors.textPrimary)
-        if (detail != null) {
-            Text(detail, style = WrTypography.bodySmall, color = colors.textTertiary)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
+        ) {
+            Text(
+                title,
+                style = WrTypography.labelMedium,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (detail != null) {
+                Text(detail, style = WrTypography.bodySmall, color = colors.textTertiary, maxLines = 1)
+            }
         }
-        Spacer(Modifier.weight(1f))
-        if (showRemove) {
+        if (onRemove != null) {
             Icon(
                 WrIcons.delete,
                 contentDescription = removeLabel,
                 tint = colors.iconSecondary,
                 modifier = Modifier
+                    .alpha(if (showRemove) 1f else 0f)
                     .clip(RoundedCornerShape(WrRadii.sm))
-                    .clickable(onClickLabel = removeLabel, role = Role.Button) { onRemove() }
+                    .clickable(
+                        interactionSource = removeInteraction,
+                        indication = LocalIndication.current,
+                        onClickLabel = removeLabel,
+                        role = Role.Button,
+                    ) { onRemove() }
                     .padding(WrSpacing.s50)
                     .size(WrSizes.iconSm)
                     .testTag(removeTag)

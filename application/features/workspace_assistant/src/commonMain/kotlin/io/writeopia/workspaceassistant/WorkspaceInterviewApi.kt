@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -42,7 +43,7 @@ class KtorWorkspaceInterviewApi(
             contentType(ContentType.Application.Json)
             setBody(WorkspaceInterviewRequest(answers, languages))
         }
-        val body = runCatching { response.body<WorkspaceInterviewResponse>() }.getOrNull()
+        val body = bodyOrNull<WorkspaceInterviewResponse>(response)
 
         if (response.status.isSuccess() && body != null && (body.question != null || body.structure != null)) {
             ResultData.Complete(body)
@@ -60,7 +61,7 @@ class KtorWorkspaceInterviewApi(
             contentType(ContentType.Application.Json)
             setBody(CreateWorkspaceFromInterviewRequest(name, structure))
         }
-        val body = runCatching { response.body<CreateWorkspaceFromInterviewResponse>() }.getOrNull()
+        val body = bodyOrNull<CreateWorkspaceFromInterviewResponse>(response)
         val workspaceId = body?.workspaceId
 
         if (response.status.isSuccess() && workspaceId != null) {
@@ -73,4 +74,13 @@ class KtorWorkspaceInterviewApi(
     } catch (e: Exception) {
         ResultData.Error(e)
     }
+}
+
+/** The body as [T], or null when it isn't one; a cancellation still cancels. */
+private suspend inline fun <reified T> bodyOrNull(response: HttpResponse): T? = try {
+    response.body<T>()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
 }

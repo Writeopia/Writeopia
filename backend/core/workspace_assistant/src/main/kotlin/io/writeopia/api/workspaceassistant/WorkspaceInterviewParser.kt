@@ -56,10 +56,13 @@ object WorkspaceInterviewParser {
     }
 
     private fun question(element: JsonObject): WorkspaceInterviewResponse? {
-        val question = element.string("question")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        // Questions and options go back in the next request, which refuses longer texts.
+        val question = element.string("question")?.trim()
+            ?.takeIf { it.isNotEmpty() && it.length <= WorkspaceInterviewPrompt.MAX_TEXT_LENGTH }
+            ?: return null
         val options = element.strings("options")
             .map { it.trim() }
-            .filter { it.isNotEmpty() && !isFreeText(it) }
+            .filter { it.isNotEmpty() && it.length <= WorkspaceInterviewPrompt.MAX_TEXT_LENGTH && !isFreeText(it) }
             .distinctBy { it.lowercase() }
             .take(MAX_OPTIONS)
         if (options.size < MIN_OPTIONS) return null

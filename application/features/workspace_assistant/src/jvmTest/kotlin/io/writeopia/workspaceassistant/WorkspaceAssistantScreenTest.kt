@@ -9,7 +9,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -121,11 +124,12 @@ class WorkspaceAssistantScreenTest {
         screenshot("4-proposal")
 
         // Removing a folder takes its subfolders and templates with it; Tutorials can't be removed.
-        onNodeWithTag("WorkspaceAssistant.remove.0").assertDoesNotExist()
+        // Hidden until hovered, but reachable with the keyboard: focus shows it too.
+        onNodeWithTag("WorkspaceAssistant.remove.1").performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithTag("WorkspaceAssistant.remove.1").assertIsFocused()
         onNodeWithText("Projects").performMouseInput { moveTo(center) }
         settle()
         screenshot("4b-hover")
-        onNodeWithTag("WorkspaceAssistant.remove.1").assertDoesNotExist()
         onNodeWithTag("WorkspaceAssistant.remove.0").performClick()
         settle()
         onNodeWithText("Project brief").assertDoesNotExist()

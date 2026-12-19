@@ -92,4 +92,17 @@ class WorkspaceInterviewParserTest {
         assertNull(WorkspaceInterviewParser.parse("""{"type":"workspace","folders":"none"}""", mustConclude = false))
         assertNull(WorkspaceInterviewParser.parse(null, mustConclude = false))
     }
+
+    @Test
+    fun tooLongAQuestionOrOptionIsRefused() {
+        val long = "a".repeat(WorkspaceInterviewPrompt.MAX_TEXT_LENGTH + 1)
+
+        assertNull(WorkspaceInterviewParser.parse("""{"type":"question","question":"$long","options":["A","B"]}""", false))
+        // An option too long is dropped, and two are still needed.
+        assertNull(WorkspaceInterviewParser.parse("""{"type":"question","question":"Q?","options":["A","$long"]}""", false))
+        assertEquals(
+            listOf("A", "B"),
+            WorkspaceInterviewParser.parse("""{"type":"question","question":"Q?","options":["A","$long","B"]}""", false)?.options
+        )
+    }
 }

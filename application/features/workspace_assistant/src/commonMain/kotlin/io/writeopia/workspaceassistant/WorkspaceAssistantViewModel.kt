@@ -104,7 +104,9 @@ class WorkspaceAssistantViewModel(
     fun answer(text: String) {
         val question = interview.pendingQuestion ?: return
         val answer = text.trim()
-        if (answer.isEmpty() || _state.value !is WorkspaceAssistantUiState.Asking) return
+        // Longer answers are refused by the backend: kept out so they can't block the interview.
+        if (answer.isEmpty() || answer.length > MAX_ANSWER_LENGTH) return
+        if (_state.value !is WorkspaceAssistantUiState.Asking) return
 
         update(
             interview.copy(
@@ -211,6 +213,9 @@ class WorkspaceAssistantViewModel(
     }
 
     companion object {
+        /** What the backend takes for one answer (WorkspaceInterviewPrompt.MAX_TEXT_LENGTH). */
+        const val MAX_ANSWER_LENGTH = 2_000
+
         const val MIN_NAME_LENGTH = 3
         const val MAX_NAME_LENGTH = 30
 

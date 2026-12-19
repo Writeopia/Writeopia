@@ -83,16 +83,14 @@ fun Routing.workspaceInterviewRoute(
 
             val (response, usage) = service.next(request)
 
-            if (usage.inputTokens > 0 || usage.outputTokens > 0) {
-                AiService.saveUsage(
-                    userId = effectiveUserId,
-                    endpointName = INTERVIEW_OPERATION,
-                    modelName = "gemini",
-                    inputTokens = usage.inputTokens,
-                    outputTokens = usage.outputTokens,
-                    writeopiaDb = writeopiaDb
-                )
-            }
+            // The provider's total, thinking tokens included.
+            AiService.saveUsage(
+                userId = effectiveUserId,
+                endpointName = INTERVIEW_OPERATION,
+                modelName = "gemini",
+                tokenUsage = usage,
+                writeopiaDb = writeopiaDb
+            )
 
             if (response.error != null) {
                 logger.warn("Workspace interview failed for user {}: {}", effectiveUserId, response.error)

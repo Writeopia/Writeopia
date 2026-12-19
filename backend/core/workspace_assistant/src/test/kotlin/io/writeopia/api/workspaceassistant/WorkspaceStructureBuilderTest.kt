@@ -69,5 +69,7 @@ class WorkspaceStructureBuilderTest {
         assertEquals(StoryTypes.UNORDERED_LIST_ITEM.type, steps[3].type)
         assertEquals(StoryTypes.CHECK_ITEM.type, steps[4].type)
         assertEquals(false, steps[4].checked)
+        // Stamped, so the step sync sends them.
+        assertTrue(steps.all { it.lastUpdatedAt == now.toEpochMilliseconds() })
     }
 }

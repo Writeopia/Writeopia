@@ -405,7 +405,7 @@ fun NavGraphBuilder.authNavigation(
                     // Desktop and mobile ask the workspace assistant first; the web, which keeps
                     // nothing on the device, the name dialog as before.
                     onNewWorkspace = if (platform != PlatformType.WEB) {
-                        { navController.navigate(Destinations.WORKSPACE_ASSISTANT.id) }
+                        { navController.navigate(Destinations.WORKSPACE_ASSISTANT.id) { launchSingleTop = true } }
                     } else {
                         null
                     },
@@ -416,24 +416,27 @@ fun NavGraphBuilder.authNavigation(
         }
 
         // "New workspace" on desktop and mobile: the AI interviews the person about the
-        // workspace, then it is created from the summary (or they skip to the name dialog).
-        composable(Destinations.WORKSPACE_ASSISTANT.id) {
+        // workspace, then it is created as it proposed (or they skip to the name dialog).
+        composable(Destinations.WORKSPACE_ASSISTANT.id) { assistantEntry ->
             val assistantViewModel = WorkspaceAssistantInjector.provideViewModel()
             val colorTheme by colorThemeOption.collectAsState()
-            // Left once: the exit and a back press may come together.
+            // Left once: the exit and a back press may come together. And only while the assistant
+            // is still on top, so a late exit never pops the screen under it.
             var left by remember { mutableStateOf(false) }
+
+            fun isOnTop() = navController.currentBackStackEntry?.id == assistantEntry.id
 
             WriteopiaTheme(darkTheme = colorTheme.isDarkTheme()) {
                 WorkspaceAssistantScreen(
                     viewModel = assistantViewModel,
                     onClose = {
-                        if (!left) {
+                        if (!left && isOnTop()) {
                             left = true
                             navController.popBackStack()
                         }
                     },
                     onExit = { exit ->
-                        if (!left) {
+                        if (!left && isOnTop()) {
                             left = true
                             if (exit == WorkspaceAssistantExit.SKIPPED) {
                                 navController.previousBackStackEntry
