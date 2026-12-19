@@ -3,11 +3,15 @@ package io.writeopia.api.geteway
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
+import io.writeopia.api.core.auth.service.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.AppleJwksTokenVerifier
+import io.writeopia.api.core.auth.service.AppleTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleHttpCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleJwksTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.AccountAllowlist
+import io.writeopia.api.core.auth.utils.AppleSignInEnv
 import io.writeopia.api.core.auth.utils.GoogleOAuthEnv
 import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.server.configureSerialization
@@ -40,6 +44,8 @@ fun Application.module(
     embeddingStore: EmbeddingStore? = null,
     googleTokenVerifier: GoogleTokenVerifier = GoogleJwksTokenVerifier(GoogleOAuthEnv.allowedClientIds()),
     googleCodeExchanger: GoogleCodeExchanger = GoogleHttpCodeExchanger(GoogleOAuthEnv.clientSecrets()),
+    appleTokenVerifier: AppleTokenVerifier = AppleJwksTokenVerifier(AppleSignInEnv.allowedClientIds()),
+    appleAuthorization: AppleAuthorizationClient = AppleSignInEnv.authorizationClient(),
     allowlist: AccountAllowlist = AccountAllowlist.fromEnv(stagingMode),
 ) {
     val db = writeopiaDb ?: configurePersistence()
@@ -56,6 +62,8 @@ fun Application.module(
         embeddingStore = embeddingStore,
         googleTokenVerifier = googleTokenVerifier,
         googleCodeExchanger = googleCodeExchanger,
+        appleTokenVerifier = appleTokenVerifier,
+        appleAuthorization = appleAuthorization,
         allowlist = allowlist,
     )
     configureSerialization()

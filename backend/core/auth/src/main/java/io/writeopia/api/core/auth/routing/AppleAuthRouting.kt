@@ -1,0 +1,108 @@
+package io.writeopia.api.core.auth.routing
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.plugins.ContentTransformationException
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Routing
+import io.ktor.server.routing.post
+import io.writeopia.api.core.auth.models.AppleLoginResult
+import io.writeopia.api.core.auth.models.toApi
+import io.writeopia.api.core.auth.service.AppleAuthService
+import io.writeopia.api.core.auth.service.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.AppleSignUpTokens
+import io.writeopia.api.core.auth.service.AppleTokenVerifier
+import io.writeopia.api.core.auth.utils.AccountAllowlist
+import io.writeopia.connection.logger
+import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
+import io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse
+import io.writeopia.sdk.serialization.data.auth.AuthResponse
+import io.writeopia.sql.WriteopiaDbBackend
+
+/**
+ * `POST /api/auth/login/apple`: Sign in with Apple from the native iOS/macOS app, answering like
+ * `/api/auth/login` (tokens in the body) and with the same statuses as the Google route: 403 for
+ * an account being deleted, 422 with an [AppleSignUpRequiredResponse] when there is no account
+ * yet, 409 for a taken username, 401 for a token that can't be used.
+ */
+fun Routing.appleAuthRoute(
+    writeopiaDb: WriteopiaDbBackend,
+    verifier: AppleTokenVerifier,
+    authorization: AppleAuthorizationClient,
+    provisionWorkspaceForNewUser: (
+        writeopiaDb: WriteopiaDbBackend,
+        workspaceId: String,
+        workspaceName: String,
+        userId: String
+    ) -> Unit,
+    onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> },
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
+    signUpTokens: AppleSignUpTokens = AppleSignUpTokens(),
+) {
+    post("/api/auth/login/apple") {
+        val request = try {
+            call.receive<AppleLoginRequest>()
+        } catch (e: ContentTransformationException) {
+            logger.warn("Apple login bad request: ${e.message}")
+            call.respond(HttpStatusCode.BadRequest, "Invalid request body")
+            return@post
+        }
+
+        val result = try {
+            AppleAuthService.login(
+                writeopiaDb,
+                request,
+                verifier,
+                authorization,
+                signUpTokens,
+                provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned,
+                allowlist,
+            )
+        } catch (e: Exception) {
+            logger.error("Apple login error: ${e.message}", e)
+            call.respond(HttpStatusCode.InternalServerError, "Apple login failed")
+            return@post
+        }
+
+        when (result) {
+            is AppleLoginResult.Success ->
+                call.respond(
+                    HttpStatusCode.OK,
+                    AuthResponse(
+                        accessToken = result.tokenPair.accessToken,
+                        refreshToken = result.tokenPair.refreshToken,
+                        writeopiaUser = result.user.toApi(),
+                        enabled = true
+                    )
+                )
+
+            AppleLoginResult.DeletionPending ->
+                call.respond(HttpStatusCode.Forbidden, "Account is being deleted")
+
+            is AppleLoginResult.SignUpRequired ->
+                call.respond(
+                    HttpStatusCode.UnprocessableEntity,
+                    AppleSignUpRequiredResponse(
+                        signUpToken = result.signUpToken,
+                        email = result.email,
+                        name = result.name,
+                        suggestedUsername = result.suggestedUsername,
+                    )
+                )
+
+            AppleLoginResult.UsernameTaken ->
+                call.respond(HttpStatusCode.Conflict, "Username taken")
+
+            is AppleLoginResult.InvalidToken ->
+                call.respond(HttpStatusCode.Unauthorized, "Invalid Apple sign-in")
+
+            is AppleLoginResult.BadRequest ->
+                call.respond(HttpStatusCode.BadRequest, result.reason)
+
+            // 401, not 403: the apps read a 403 here as account deletion.
+            AppleLoginResult.NotAllowed ->
+                call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+        }
+    }
+}

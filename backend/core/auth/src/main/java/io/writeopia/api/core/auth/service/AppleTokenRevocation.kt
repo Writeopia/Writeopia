@@ -1,0 +1,43 @@
+package io.writeopia.api.core.auth.service
+
+import io.writeopia.api.core.auth.models.AppleTokenException
+import io.writeopia.api.core.auth.repository.PROVIDER_APPLE
+import io.writeopia.api.core.auth.repository.getExternalIdentityRefreshTokens
+import io.writeopia.api.core.auth.repository.setExternalIdentityRefreshToken
+import io.writeopia.api.core.auth.utils.AppleSignInEnv
+import io.writeopia.connection.logger
+import io.writeopia.sql.WriteopiaDbBackend
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+
+/**
+ * Revokes the Apple tokens of an account being deleted, which the App Store requires of apps
+ * with Sign in with Apple. Best effort: a failure is logged and never holds the deletion back;
+ * the request to delete again (it is idempotent) tries once more, until the saga removes the row.
+ */
+object AppleTokenRevocation {
+    private const val TIMEOUT_MS = 10_000L
+
+    suspend fun revokeAll(writeopiaDb: WriteopiaDbBackend, userId: String, authorization: AppleAuthorizationClient) {
+        val tokens = writeopiaDb.getExternalIdentityRefreshTokens(userId, PROVIDER_APPLE)
+        if (tokens.isEmpty()) return
+        if (!authorization.isConfigured) {
+            logger.warn("Apple tokens of user $userId not revoked: no Sign in with Apple key")
+            return
+        }
+
+        for (token in tokens) {
+            try {
+                withTimeout(TIMEOUT_MS) {
+                    authorization.revoke(token.refreshToken, token.clientId ?: AppleSignInEnv.BUNDLE_ID)
+                }
+                writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, token.subject, null, null)
+                logger.info("Apple token of user $userId revoked")
+            } catch (e: AppleTokenException) {
+                logger.warn("Apple token of user $userId not revoked: ${e.message}")
+            } catch (e: TimeoutCancellationException) {
+                logger.warn("Apple token of user $userId not revoked: timed out")
+            }
+        }
+    }
+}

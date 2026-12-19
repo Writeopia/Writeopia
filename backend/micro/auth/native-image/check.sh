@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the auth service against a throwaway Postgres, a fake Mailgun and a fake Cloud Run
 # metadata server, and goes through every flow: sign-up with the emailed code, password and
-# cookie logins, token refresh, workspaces, password reset, Google sign-in, export and the
-# account-deletion saga. Then it starts the service once more on the Cloud SQL connector.
+# cookie logins, token refresh, workspaces, password reset, Google and Apple sign-in, export and
+# the account-deletion saga with the Apple token revoked. Then it starts the service once more on the Cloud SQL connector.
 #
 #   ./check.sh record          Runs build/libs/auth-all.jar on GraalVM's JVM with the tracing
 #                              agent, and writes what it records (reflection, JNI, resources)
@@ -11,8 +11,9 @@
 #   ./check.sh test <image>    Runs a built image (e.g. the native one) through the same checks.
 #
 # Needs Docker and, for record, ./gradlew :backend:micro:auth:buildFatJar first. Throwaway keys
-# only. Three calls leave the machine, to check the paths only Google can answer, each with
-# nothing a real account could use: Google sign-in fetches Google's public sign-in keys, the
+# only. Five calls leave the machine, to check the paths only Google and Apple can answer, each
+# with nothing a real account could use: Google and Apple sign-in fetch their public sign-in
+# keys, the Apple revocation sends a client secret signed by a key Apple doesn't know, the
 # export calls the Cloud Run Admin API and the connector the Cloud SQL Admin API, both with a
 # fake token, so Google refuses them.
 set -euo pipefail
@@ -79,6 +80,8 @@ EOF
 cd "$WORK"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.key 2>/dev/null
 openssl pkey -in jwt.key -pubout -out jwt.pub 2>/dev/null
+# A Sign in with Apple key is a PKCS#8 P-256 key, like this one.
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out apple.p8 2>/dev/null
 mkdir -p out agent-out && chmod a+rwx out agent-out
 
 # Fake Mailgun: stores each message's fields in out/mail-0001.txt, mail-0002.txt, ...
@@ -165,6 +168,14 @@ done
 docker exec "$DB" pg_isready -q -h 127.0.0.1 -U postgres -d writeopia \
   || { echo "FAIL  Postgres never got ready"; docker logs "$DB" 2>&1 | tail -20; exit 1; }
 
+# An account made with Sign in with Apple, with the refresh token its deletion revokes: only
+# Apple can make a real one.
+docker exec "$DB" psql -q -U postgres -d writeopia -c "
+  INSERT INTO user_entity (id, name, username, created_at, email, password, salt, status)
+  VALUES ('apple-check-user', 'Apple Check', 'applecheck', 0, 'apple@native-check.test', 'x', 'x', 'ACTIVE');
+  INSERT INTO external_identity (provider, subject, user_id, created_at, refresh_token, client_id)
+  VALUES ('APPLE', 'apple-check-sub', 'apple-check-user', 0, 'check-refresh-token', 'io.writeopia.WriteopiaNative');" >/dev/null
+
 curl_net() { docker run --rm --network "$NET" -v "$WORK:/h:ro" curlimages/curl -s --connect-timeout 2 --max-time 10 "$@"; }
 
 # Starts the service as the container $APP. $1: the agent option for record mode (empty for
@@ -173,6 +184,7 @@ start_app() {
   local agent=$1 jdbc=$2; shift 2
   local args=(--env-file "$WORK/app.env" -e "JDBC_URL=$jdbc"
     -e "JWT_PRIVATE_KEY=$(cat "$WORK/jwt.key")" -e "JWT_PUBLIC_KEY=$(cat "$WORK/jwt.pub")"
+    -e "APPLE_KEY_ID=CHECK12345" -e "APPLE_PRIVATE_KEY=$(cat "$WORK/apple.p8")"
     -v "$WORK:/h" "$@")
   if [ "$MODE" = record ]; then
     start_container auth-check-app "${args[@]}" -v "$AUTH_DIR/build/libs:/app:ro" \
@@ -294,6 +306,14 @@ check "export" 500 -X POST -H "$AUTH" "$A/api/workspace/$WORKSPACE/export"
 GTOKEN="$(printf '{"alg":"RS256","kid":"native-check","typ":"JWT"}' | base64 | tr -d '=\n' | tr '+/' '-_').$(printf '{"sub":"1","aud":"check-client.apps.googleusercontent.com"}' | base64 | tr -d '=\n' | tr '+/' '-_').c2ln"
 post /api/auth/login/google "Google sign-in, foreign token" 401 -d "{\"idToken\":\"$GTOKEN\"}"
 
+# Apple sign-in, the same way: a token signed by no Apple key.
+ATOKEN="$(printf '{"alg":"RS256","kid":"native-check","typ":"JWT"}' | base64 | tr -d '=\n' | tr '+/' '-_').$(printf '{"sub":"1","aud":"io.writeopia.WriteopiaNative"}' | base64 | tr -d '=\n' | tr '+/' '-_').c2ln"
+post /api/auth/login/apple "Apple sign-in, foreign token" 401 -d "{\"identityToken\":\"$ATOKEN\",\"nonce\":\"n\"}"
+# Deleting the Apple account signs a client secret with the key and asks Apple to revoke the
+# token; Apple refuses (the logs, below, tell). The gateway checked the bearer in production.
+APPLE_AUTH="X-Forwarded-Authorization: Bearer $(printf '{"alg":"none"}' | base64 | tr -d '=\n' | tr '+/' '-_').$(printf '{"userId":"apple-check-user"}' | base64 | tr -d '=\n' | tr '+/' '-_').c2ln"
+check "delete the Apple account" 202 -X DELETE -H "$APPLE_AUTH" $A/api/auth/account
+
 # Password change while signed in
 check "change password" 200 -X PUT -H "$AUTH" -H 'content-type: application/json' -d "{\"newPassword\":\"$PASSWORD2\"}" $A/api/auth/password/reset
 post /api/auth/login "login, changed password" 200 -d "{\"identifier\":\"$EMAIL\",\"password\":\"$PASSWORD2\"}"
@@ -339,6 +359,19 @@ if grep -q 'Google login rejected:.*No key found in .* with kid native-check' <<
 else
   echo "FAIL  Google sign-in: Google's keys were not fetched and read"
   grep 'Google login rejected' <<<"$logs" | head -3; status=1
+fi
+if grep -q 'Apple sign-in rejected:.*No key found in .* with kid native-check' <<<"$logs"; then
+  echo "ok    Apple sign-in: Apple's keys were fetched and read (none signed the token)"
+else
+  echo "FAIL  Apple sign-in: Apple's keys were not fetched and read"
+  grep 'Apple sign-in rejected' <<<"$logs" | head -3; status=1
+fi
+# "Apple revocation failed: <error>" is Apple's answer to the request with the signed secret.
+if grep -q 'Apple token of user apple-check-user not revoked: Apple revocation failed' <<<"$logs"; then
+  echo "ok    Apple revocation: the key was read, the secret signed and Apple answered"
+else
+  echo "FAIL  Apple revocation: no answer from Apple to a signed request"
+  grep -E 'Apple token|APPLE_PRIVATE_KEY' <<<"$logs" | head -3; status=1
 fi
 if [ -n "$(native_errors <<<"$logs")" ]; then
   echo "FAIL  missing in the image:"; native_errors <<<"$logs" | sort -u | head -10; status=1

@@ -4,11 +4,15 @@ import io.writeopia.api.core.server.logAtInfo
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
+import io.writeopia.api.core.auth.service.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.AppleJwksTokenVerifier
+import io.writeopia.api.core.auth.service.AppleTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleHttpCodeExchanger
 import io.writeopia.api.core.auth.service.GoogleJwksTokenVerifier
 import io.writeopia.api.core.auth.service.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.AccountAllowlist
+import io.writeopia.api.core.auth.utils.AppleSignInEnv
 import io.writeopia.api.core.auth.utils.GoogleOAuthEnv
 import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.server.configureSerialization
@@ -34,6 +38,8 @@ fun Application.module(
     adminKey: String? = System.getenv("ADMIN_KEY"),
     googleTokenVerifier: GoogleTokenVerifier = GoogleJwksTokenVerifier(GoogleOAuthEnv.allowedClientIds()),
     googleCodeExchanger: GoogleCodeExchanger = GoogleHttpCodeExchanger(GoogleOAuthEnv.clientSecrets()),
+    appleTokenVerifier: AppleTokenVerifier = AppleJwksTokenVerifier(AppleSignInEnv.allowedClientIds()),
+    appleAuthorization: AppleAuthorizationClient = AppleSignInEnv.authorizationClient(),
     allowlist: AccountAllowlist = AccountAllowlist.fromEnv(stagingMode),
 ) {
     logger.info("Auth microservice starting - debug: $debugMode, staging: $stagingMode")
@@ -41,6 +47,10 @@ fun Application.module(
     logger.info(
         "Google sign-in: ${GoogleOAuthEnv.allowedClientIds().size} allowed client id(s), " +
             "${GoogleOAuthEnv.clientSecrets().size} client secret(s) configured"
+    )
+    logger.info(
+        "Apple sign-in: ${AppleSignInEnv.allowedClientIds().size} allowed client id(s), " +
+            "revocation ${if (appleAuthorization.isConfigured) "configured" else "NOT configured (APPLE_KEY_ID, APPLE_PRIVATE_KEY)"}"
     )
     installCORS(stagingMode)
     installAuth()
@@ -50,6 +60,8 @@ fun Application.module(
         adminKey = adminKey,
         googleTokenVerifier = googleTokenVerifier,
         googleCodeExchanger = googleCodeExchanger,
+        appleTokenVerifier = appleTokenVerifier,
+        appleAuthorization = appleAuthorization,
         allowlist = allowlist,
     )
     configureSerialization()

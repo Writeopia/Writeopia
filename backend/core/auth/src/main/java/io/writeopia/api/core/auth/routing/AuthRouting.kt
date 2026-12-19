@@ -21,6 +21,9 @@ import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.deleteEmailVerification
 import io.writeopia.api.core.auth.service.AccountDeletionService
+import io.writeopia.api.core.auth.service.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.AppleTokenRevocation
+import io.writeopia.api.core.auth.service.NotConfiguredAppleAuthorization
 import io.writeopia.api.core.auth.service.AuthService
 import io.writeopia.api.core.auth.service.EmailVerificationService
 import io.writeopia.api.core.auth.service.RefreshTokenService
@@ -72,6 +75,7 @@ fun Routing.authRoute(
     ) -> Unit,
     onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> },
     allowlist: AccountAllowlist = AccountAllowlist.OPEN,
+    appleAuthorization: AppleAuthorizationClient = NotConfiguredAppleAuthorization,
 ) {
     post("/api/auth/login") {
         val credentials = call.receive<LoginRequest>()
@@ -317,6 +321,8 @@ fun Routing.authRoute(
         // already has a deletion in flight returns the existing one, not an error.
         val deletion = AccountDeletionService.requestDeletion(userId, writeopiaDb)
         if (deletion != null) {
+            // Sign in with Apple is undone with the account, as the App Store requires.
+            AppleTokenRevocation.revokeAll(writeopiaDb, userId, appleAuthorization)
             call.respond(HttpStatusCode.Accepted, DeleteAccountResponse(true))
         } else {
             call.respond(HttpStatusCode.NotFound, "User not found")

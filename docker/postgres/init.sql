@@ -78,12 +78,15 @@ CREATE INDEX idx_refresh_token_user_id ON refresh_token_entity(user_id);
 
 CREATE INDEX idx_refresh_token_parent_id ON refresh_token_entity(parent_id);
 
--- Links a user to an identity at an external provider (currently only Google).
+-- Links a user to an identity at an external provider (Google, Apple). refresh_token and
+-- client_id are kept only to revoke an Apple link when the account is deleted.
 CREATE TABLE external_identity (
   provider TEXT NOT NULL,
   subject TEXT NOT NULL,
   user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
   created_at BIGINT NOT NULL,
+  refresh_token TEXT,
+  client_id TEXT,
   PRIMARY KEY(provider, subject)
 );
 

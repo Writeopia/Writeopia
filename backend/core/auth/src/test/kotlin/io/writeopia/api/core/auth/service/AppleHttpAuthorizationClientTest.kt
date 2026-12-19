@@ -1,0 +1,129 @@
+package io.writeopia.api.core.auth.service
+
+import com.auth0.jwt.JWT
+import com.auth0.jwt.algorithms.Algorithm
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import io.ktor.http.parseUrlEncodedParameters
+import io.writeopia.api.core.auth.models.AppleTokenException
+import kotlinx.coroutines.runBlocking
+import java.security.KeyPairGenerator
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECGenParameterSpec
+import java.time.Instant
+import java.util.Base64
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class AppleHttpAuthorizationClientTest {
+
+    private val keyPair = KeyPairGenerator.getInstance("EC")
+        .apply { initialize(ECGenParameterSpec("secp256r1")) }
+        .generateKeyPair()
+    private val issuedAt = Instant.parse("2026-12-19T10:00:00Z")
+
+    private fun client(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
+        AppleHttpAuthorizationClient(
+            teamId = "TEAM123456",
+            keyId = "KEY1234567",
+            privateKey = keyPair.private as ECPrivateKey,
+            client = HttpClient(MockEngine(handler)),
+            baseUrl = "https://apple.example",
+            now = { issuedAt },
+        )
+
+    private suspend fun HttpRequestData.form() =
+        (body as OutgoingContent.ByteArrayContent).bytes().decodeToString().parseUrlEncodedParameters()
+
+    private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
+        respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+
+    @Test
+    fun `the client secret is an ES256 JWT of our team and key for the client`() {
+        val secret = client { json("{}") }.clientSecret("io.writeopia.WriteopiaNative")
+
+        val jwt = JWT.require(Algorithm.ECDSA256(keyPair.public as ECPublicKey, null))
+            .withIssuer("TEAM123456")
+            .withAudience("https://appleid.apple.com")
+            .withSubject("io.writeopia.WriteopiaNative")
+            .acceptExpiresAt(Long.MAX_VALUE / 1000) // Fixed clock in the past.
+            .build()
+            .verify(secret)
+        assertEquals("KEY1234567", jwt.keyId)
+        assertEquals("ES256", jwt.algorithm)
+        assertEquals(issuedAt, jwt.issuedAtAsInstant)
+        assertEquals(issuedAt.plusSeconds(300), jwt.expiresAtAsInstant)
+    }
+
+    @Test
+    fun `exchange posts the code and returns the refresh token`() = runBlocking {
+        var captured: HttpRequestData? = null
+        val client = client { request ->
+            captured = request
+            json("""{"access_token":"a","refresh_token":"r-123","id_token":"i","token_type":"Bearer"}""")
+        }
+
+        assertEquals("r-123", client.exchange("code-1", "io.writeopia.WriteopiaNative"))
+
+        val request = captured!!
+        assertEquals("https://apple.example/auth/token", request.url.toString())
+        val form = request.form()
+        assertEquals("io.writeopia.WriteopiaNative", form["client_id"])
+        assertEquals("code-1", form["code"])
+        assertEquals("authorization_code", form["grant_type"])
+        assertEquals("KEY1234567", JWT.decode(form["client_secret"]).keyId)
+    }
+
+    @Test
+    fun `revoke posts the refresh token`() = runBlocking {
+        var captured: HttpRequestData? = null
+        val client = client { request ->
+            captured = request
+            respond("", HttpStatusCode.OK)
+        }
+
+        client.revoke("r-123", "io.writeopia.WriteopiaNative")
+
+        val request = captured!!
+        assertEquals("https://apple.example/auth/revoke", request.url.toString())
+        val form = request.form()
+        assertEquals("r-123", form["token"])
+        assertEquals("refresh_token", form["token_type_hint"])
+        assertEquals("io.writeopia.WriteopiaNative", form["client_id"])
+    }
+
+    @Test
+    fun `an error answer fails with Apple's error code`() {
+        val client = client { json("""{"error":"invalid_grant"}""", HttpStatusCode.BadRequest) }
+
+        val error = assertFailsWith<AppleTokenException> { runBlocking { client.exchange("used", "client") } }
+        assertEquals("Apple code exchange failed: invalid_grant", error.message)
+        assertFailsWith<AppleTokenException> { runBlocking { client.revoke("r", "client") } }
+    }
+
+    @Test
+    fun `a token answer without a refresh token fails`() {
+        val client = client { json("""{"access_token":"a"}""") }
+
+        assertFailsWith<AppleTokenException> { runBlocking { client.exchange("code", "client") } }
+    }
+
+    @Test
+    fun `parses the PEM of a p8 key, with escaped newlines too`() {
+        val encoded = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(keyPair.private.encoded)
+        val pem = "-----BEGIN PRIVATE KEY-----\n$encoded\n-----END PRIVATE KEY-----\n"
+
+        assertEquals(keyPair.private, AppleHttpAuthorizationClient.parsePrivateKey(pem))
+        assertEquals(keyPair.private, AppleHttpAuthorizationClient.parsePrivateKey(pem.replace("\n", "\\n")))
+    }
+}
