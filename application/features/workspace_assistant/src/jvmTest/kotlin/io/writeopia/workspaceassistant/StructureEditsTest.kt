@@ -42,4 +42,25 @@ class StructureEditsTest {
         assertEquals(structure, structure.withoutFolder(listOf(1, 0)))
         assertEquals(structure, structure.withoutFolder(emptyList()))
     }
+
+    @Test
+    fun aDocumentInAFolderGoesAndTheFolderStays() {
+        val result = structure.withoutDocument(listOf(0), 0)
+
+        assertEquals(emptyList(), result.folders[0].documents)
+        assertEquals(listOf("Active", "Archive"), result.folders[0].folders.map { it.name })
+        assertEquals(listOf("Inbox"), result.documents.map { it.title })
+    }
+
+    @Test
+    fun aDocumentOutsideAnyFolderGoes() {
+        assertEquals(structure.copy(documents = emptyList()), structure.withoutDocument(emptyList(), 0))
+    }
+
+    @Test
+    fun aDocumentThatIsNotThereChangesNothing() {
+        assertEquals(structure, structure.withoutDocument(emptyList(), 3))
+        assertEquals(structure, structure.withoutDocument(listOf(1), 0))
+        assertEquals(structure, structure.withoutDocument(listOf(0, 4), 0))
+    }
 }

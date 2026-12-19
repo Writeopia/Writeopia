@@ -133,6 +133,15 @@ class WorkspaceAssistantScreenTest {
         onNodeWithText("Meetings").assertIsDisplayed()
         onNodeWithText("Tutorials").assertIsDisplayed()
         screenshot("5-folder-removed")
+
+        // A template goes on its own, leaving its folder.
+        onNodeWithText("Meeting notes").performMouseInput { moveTo(center) }
+        settle()
+        onNodeWithTag("WorkspaceAssistant.removeDocument.0.0").performClick()
+        settle()
+        onNodeWithText("Meeting notes").assertDoesNotExist()
+        onNodeWithText("Meetings").assertIsDisplayed()
+        screenshot("5b-document-removed")
         assertEquals("Me and two friends from school", sent.last().last().answer)
 
         onNodeWithTag("WorkspaceAssistant.createWorkspace").performClick()

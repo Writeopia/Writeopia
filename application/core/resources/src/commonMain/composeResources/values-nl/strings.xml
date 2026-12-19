@@ -618,6 +618,7 @@
   <string name="wa_proposal_hint">Je kunt alles later hernoemen, verplaatsen of verwijderen.</string>
   <string name="wa_tutorials_desc">Zo gebruik je Writeopia</string>
   <string name="wa_remove_folder">Map verwijderen</string>
+  <string name="wa_remove_document">Document verwijderen</string>
   <string name="wa_workspace_name">Naam van de werkruimte</string>
   <string name="wa_create_workspace">Werkruimte maken</string>
   <string name="wa_name_rules">Gebruik 3 tot 30 tekens.</string>

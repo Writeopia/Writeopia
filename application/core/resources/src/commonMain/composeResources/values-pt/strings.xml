@@ -618,6 +618,7 @@
   <string name="wa_proposal_hint">Você pode renomear, mover ou apagar qualquer parte depois.</string>
   <string name="wa_tutorials_desc">Como usar o Writeopia</string>
   <string name="wa_remove_folder">Remover pasta</string>
+  <string name="wa_remove_document">Remover documento</string>
   <string name="wa_workspace_name">Nome da área de trabalho</string>
   <string name="wa_create_workspace">Criar área de trabalho</string>
   <string name="wa_name_rules">Use de 3 a 30 caracteres.</string>

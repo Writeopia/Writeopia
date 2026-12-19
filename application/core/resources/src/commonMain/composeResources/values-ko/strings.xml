@@ -617,6 +617,7 @@
   <string name="wa_proposal_hint">나중에 언제든 이름을 바꾸거나 옮기거나 삭제할 수 있어요.</string>
   <string name="wa_tutorials_desc">Writeopia 사용법</string>
   <string name="wa_remove_folder">폴더 삭제</string>
+  <string name="wa_remove_document">문서 삭제</string>
   <string name="wa_workspace_name">워크스페이스 이름</string>
   <string name="wa_create_workspace">워크스페이스 만들기</string>
   <string name="wa_name_rules">3~30자로 입력하세요.</string>

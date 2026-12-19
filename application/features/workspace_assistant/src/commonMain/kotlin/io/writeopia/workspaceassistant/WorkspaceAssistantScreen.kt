@@ -141,6 +141,7 @@ fun WorkspaceAssistantScreen(
                 state = current,
                 onCreate = viewModel::create,
                 onRemoveFolder = viewModel::removeFolder,
+                onRemoveDocument = viewModel::removeDocument,
                 onStartOver = viewModel::startOver,
             )
         }
@@ -476,6 +477,7 @@ private fun Proposal(
     state: WorkspaceAssistantUiState.Proposal,
     onCreate: (String) -> Unit,
     onRemoveFolder: (List<Int>) -> Unit,
+    onRemoveDocument: (List<Int>, Int) -> Unit,
     onStartOver: () -> Unit,
 ) {
     val colors = WriteopiaTheme.palette
@@ -497,7 +499,11 @@ private fun Proposal(
     Revealed(typed) {
         Text(WrStrings.waProposalHint(), style = WrTypography.bodyMedium, color = colors.textSecondary)
 
-        StructurePreview(state.structure, onRemoveFolder = onRemoveFolder.takeUnless { state.creating })
+        StructurePreview(
+            state.structure,
+            onRemoveFolder = onRemoveFolder.takeUnless { state.creating },
+            onRemoveDocument = onRemoveDocument.takeUnless { state.creating },
+        )
 
         WrField(label = WrStrings.waWorkspaceName()) {
             WrTextField(
@@ -532,7 +538,11 @@ private fun Proposal(
  * the templates inside them, and the Tutorials folder the backend adds.
  */
 @Composable
-private fun StructurePreview(structure: WorkspaceStructure, onRemoveFolder: ((List<Int>) -> Unit)?) {
+private fun StructurePreview(
+    structure: WorkspaceStructure,
+    onRemoveFolder: ((List<Int>) -> Unit)?,
+    onRemoveDocument: ((List<Int>, Int) -> Unit)?,
+) {
     val colors = WriteopiaTheme.palette
     val rows = remember(structure) { previewRows(structure) }
     // Touch screens have no hover: there the trash is always shown.
@@ -546,18 +556,24 @@ private fun StructurePreview(structure: WorkspaceStructure, onRemoveFolder: ((Li
             .testTag("WorkspaceAssistant.structure"),
     ) {
         rows.forEach { row ->
-            key(row.path, row.folder, row.title) {
+            key(row.path, row.document, row.title) {
+                val document = row.document
+                val onRemove = when {
+                    document == null -> onRemoveFolder?.let { remove -> { remove(row.path) } }
+                    else -> onRemoveDocument?.let { remove -> { remove(row.path, document) } }
+                }
                 PreviewRow(
-                    icon = if (row.folder) WrIcons.folder else WrIcons.file,
+                    icon = if (document == null) WrIcons.folder else WrIcons.file,
                     title = row.title,
                     depth = row.depth,
-                    onRemove = if (row.folder && onRemoveFolder != null) {
-                        { onRemoveFolder(row.path) }
-                    } else {
-                        null
-                    },
+                    onRemove = onRemove,
+                    removeLabel = if (document == null) WrStrings.waRemoveFolder() else WrStrings.waRemoveDocument(),
                     alwaysShowRemove = alwaysShowRemove,
-                    removeTag = "WorkspaceAssistant.remove.${row.path.joinToString(".")}",
+                    removeTag = if (document == null) {
+                        "WorkspaceAssistant.remove.${row.path.joinToString(".")}"
+                    } else {
+                        "WorkspaceAssistant.removeDocument.${(row.path + document).joinToString(".")}"
+                    },
                 )
             }
         }
@@ -578,6 +594,7 @@ private fun PreviewRow(
     depth: Int,
     detail: String? = null,
     onRemove: (() -> Unit)? = null,
+    removeLabel: String = "",
     alwaysShowRemove: Boolean = false,
     removeTag: String = "",
 ) {
@@ -604,14 +621,13 @@ private fun PreviewRow(
         }
         Spacer(Modifier.weight(1f))
         if (showRemove) {
-            val remove = WrStrings.waRemoveFolder()
             Icon(
                 WrIcons.delete,
-                contentDescription = remove,
+                contentDescription = removeLabel,
                 tint = colors.iconSecondary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(WrRadii.sm))
-                    .clickable(onClickLabel = remove, role = Role.Button) { onRemove() }
+                    .clickable(onClickLabel = removeLabel, role = Role.Button) { onRemove() }
                     .padding(WrSpacing.s50)
                     .size(WrSizes.iconSm)
                     .testTag(removeTag)
@@ -623,8 +639,11 @@ private fun PreviewRow(
 /** The name the backend gives the folder of tutorials (WorkspaceStructureRules.TUTORIALS_FOLDER). */
 private const val TUTORIALS_FOLDER = "Tutorials"
 
-/** A line of the preview; [path] locates its folder (or the folder holding the document). */
-private data class PreviewItem(val title: String, val depth: Int, val folder: Boolean, val path: List<Int>)
+/**
+ * A line of the preview. [path] locates its folder, or for a document the folder holding it (empty
+ * outside any folder), [document] being then its index there; null for a folder.
+ */
+private data class PreviewItem(val title: String, val depth: Int, val path: List<Int>, val document: Int? = null)
 
 /** The tree flattened in the order of a side menu: each folder, then its folders, then its documents. */
 private fun previewRows(structure: WorkspaceStructure): List<PreviewItem> {
@@ -632,12 +651,12 @@ private fun previewRows(structure: WorkspaceStructure): List<PreviewItem> {
 
     fun add(folder: FolderTemplate, path: List<Int>) {
         val depth = path.size - 1
-        rows += PreviewItem(folder.name, depth, folder = true, path = path)
+        rows += PreviewItem(folder.name, depth, path = path)
         folder.folders.forEachIndexed { i, child -> add(child, path + i) }
-        folder.documents.forEach { rows += PreviewItem(it.title, depth + 1, folder = false, path = path) }
+        folder.documents.forEachIndexed { i, doc -> rows += PreviewItem(doc.title, depth + 1, path = path, document = i) }
     }
 
     structure.folders.forEachIndexed { i, folder -> add(folder, listOf(i)) }
-    structure.documents.forEach { rows += PreviewItem(it.title, 0, folder = false, path = emptyList()) }
+    structure.documents.forEachIndexed { i, doc -> rows += PreviewItem(doc.title, 0, path = emptyList(), document = i) }
     return rows
 }

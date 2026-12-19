@@ -618,6 +618,7 @@
   <string name="wa_proposal_hint">You can rename, move or delete any of it later.</string>
   <string name="wa_tutorials_desc">How to use Writeopia</string>
   <string name="wa_remove_folder">Remove folder</string>
+  <string name="wa_remove_document">Remove document</string>
   <string name="wa_workspace_name">Workspace name</string>
   <string name="wa_create_workspace">Create workspace</string>
   <string name="wa_name_rules">Use 3 to 30 characters.</string>

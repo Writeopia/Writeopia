@@ -1,5 +1,6 @@
 package io.writeopia.workspaceassistant
 
+import io.writeopia.app.dto.ai.DocumentTemplate
 import io.writeopia.app.dto.ai.FolderTemplate
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.WorkspaceInterviewResponse
@@ -92,6 +93,27 @@ class WorkspaceAssistantViewModelTest {
         viewModel.create("Acme")
         advanceUntilIdle()
         assertEquals(listOf("Meetings"), created.single().second.folders.map { it.name })
+    }
+
+    @Test
+    fun `a removed document leaves the proposal and is saved`() = runTest(testDispatcher) {
+        responses += ResultData.Complete(
+            WorkspaceInterviewResponse(
+                structure = WorkspaceStructure(
+                    folders = listOf(FolderTemplate("Clients", documents = listOf(DocumentTemplate("Brief")))),
+                ),
+                workspaceName = "Acme",
+            )
+        )
+        val viewModel = started()
+        viewModel.answer("Work")
+        advanceUntilIdle()
+
+        viewModel.removeDocument(listOf(0), 0)
+        advanceUntilIdle()
+        val expected = WorkspaceStructure(folders = listOf(FolderTemplate("Clients")))
+        assertEquals(expected, assertIs<WorkspaceAssistantUiState.Proposal>(viewModel.state.value).structure)
+        assertEquals(expected, repository.load(USER)?.structure)
     }
 
     @Test

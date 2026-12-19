@@ -120,10 +120,15 @@ class WorkspaceAssistantViewModel(
     }
 
     /** Takes the folder at [path] (see [withoutFolder]) out of the proposal, and saves it. */
-    fun removeFolder(path: List<Int>) {
+    fun removeFolder(path: List<Int>) = editProposal { it.withoutFolder(path) }
+
+    /** Takes the document at [index] of the folder at [folderPath] out of the proposal, and saves it. */
+    fun removeDocument(folderPath: List<Int>, index: Int) = editProposal { it.withoutDocument(folderPath, index) }
+
+    private fun editProposal(edit: (WorkspaceStructure) -> WorkspaceStructure) {
         val proposal = _state.value as? WorkspaceAssistantUiState.Proposal ?: return
         if (proposal.creating) return
-        val structure = proposal.structure.withoutFolder(path)
+        val structure = edit(proposal.structure)
         if (structure == proposal.structure) return
 
         update(interview.copy(structure = structure))

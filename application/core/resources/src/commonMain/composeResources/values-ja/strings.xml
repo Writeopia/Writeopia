@@ -617,6 +617,7 @@
   <string name="wa_proposal_hint">あとからいつでも名前の変更、移動、削除ができます。</string>
   <string name="wa_tutorials_desc">Writeopia の使い方</string>
   <string name="wa_remove_folder">フォルダを削除</string>
+  <string name="wa_remove_document">ドキュメントを削除</string>
   <string name="wa_workspace_name">ワークスペース名</string>
   <string name="wa_create_workspace">ワークスペースを作成</string>
   <string name="wa_name_rules">3〜30文字で入力してください。</string>

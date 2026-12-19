@@ -618,6 +618,7 @@
   <string name="wa_proposal_hint">Du kannst später alles umbenennen, verschieben oder löschen.</string>
   <string name="wa_tutorials_desc">So nutzt du Writeopia</string>
   <string name="wa_remove_folder">Ordner entfernen</string>
+  <string name="wa_remove_document">Dokument entfernen</string>
   <string name="wa_workspace_name">Name des Arbeitsbereichs</string>
   <string name="wa_create_workspace">Arbeitsbereich erstellen</string>
   <string name="wa_name_rules">Verwende 3 bis 30 Zeichen.</string>
