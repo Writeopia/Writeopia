@@ -13,9 +13,6 @@ import io.writeopia.api.core.auth.routing.adminUserFn
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.workspaces.models.AddUserResult
 import io.writeopia.api.core.workspaces.repository.changeWorkspaceName
-import io.writeopia.api.core.workspaces.repository.changeWorkspaceRoleForUser
-import io.writeopia.api.core.workspaces.repository.countAdminsInWorkspace
-import io.writeopia.api.core.workspaces.repository.getUserRoleInWorkspace
 import io.writeopia.api.core.workspaces.repository.listWorkspaces
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.core.workspaces.utils.runIfAdmin
@@ -27,7 +24,6 @@ import io.writeopia.app.mapping.toApi
 import io.writeopia.app.requests.AddUserToWorkspaceRequest
 import io.writeopia.app.requests.CreateWorkspaceRequest
 import io.writeopia.sdk.models.id.GenerateId
-import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.backend.models.ServerResponse
 import io.writeopia.sdk.serialization.data.toApi
 import io.writeopia.sdk.serialization.request.WorkspaceNameChangeRequest
@@ -322,30 +318,30 @@ fun Routing.workspaceRoute(
         }
         val (workspaceId, changeRoleUserId, newRole) = roleChange
 
-        runIfAdmin(userId, workspaceId, writeopiaDb, debugMode) {
-            // Check if this change would leave the workspace without admins
-            val currentRole = writeopiaDb.getUserRoleInWorkspace(workspaceId, changeRoleUserId)
-            val isCurrentlyAdmin = currentRole?.equals(Role.ADMIN.value, ignoreCase = true) == true
-            val isChangingToNonAdmin = !newRole.equals(Role.ADMIN.value, ignoreCase = true)
+        // The admin check, the admin count and the change in one locked transaction.
+        val result = WorkspaceService.changeMemberRole(
+            requesterId = userId,
+            userId = changeRoleUserId,
+            workspaceId = workspaceId,
+            newRole = newRole,
+            writeopiaDb = writeopiaDb,
+            debugMode = debugMode
+        )
 
-            if (isCurrentlyAdmin && isChangingToNonAdmin) {
-                val adminCount = writeopiaDb.countAdminsInWorkspace(workspaceId)
-                if (adminCount <= 1) {
-                    call.respond(
-                        status = HttpStatusCode.Conflict,
-                        ServerResponse("Cannot change role: workspace must have at least one admin")
-                    )
-                    return@runIfAdmin
-                }
-            }
+        when (result) {
+            WorkspaceService.ChangeRoleResult.Changed ->
+                call.respond(status = HttpStatusCode.OK, ServerResponse("Role changed"))
 
-            writeopiaDb.changeWorkspaceRoleForUser(
-                workspaceId = workspaceId,
-                userId = changeRoleUserId,
-                newRole = newRole
-            )
+            WorkspaceService.ChangeRoleResult.Forbidden -> call.respond(HttpStatusCode.Forbidden)
 
-            call.respond(status = HttpStatusCode.OK, ServerResponse("Role changed"))
+            WorkspaceService.ChangeRoleResult.NotMember ->
+                call.respond(HttpStatusCode.NotFound, ServerResponse("User is not a member of the workspace"))
+
+            WorkspaceService.ChangeRoleResult.LastAdmin ->
+                call.respond(
+                    status = HttpStatusCode.Conflict,
+                    ServerResponse("Cannot change role: workspace must have at least one admin")
+                )
         }
     }
 

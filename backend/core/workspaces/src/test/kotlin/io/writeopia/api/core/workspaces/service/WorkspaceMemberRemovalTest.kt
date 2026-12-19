@@ -3,10 +3,13 @@ package io.writeopia.api.core.workspaces.service
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.workspaces.configureTestPersistence
+import io.writeopia.api.core.workspaces.service.WorkspaceService.ChangeRoleResult
 import io.writeopia.api.core.workspaces.service.WorkspaceService.RemoveMemberResult
 import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.sql.WriteopiaDbBackend
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -107,5 +110,63 @@ class WorkspaceMemberRemovalTest {
         assertEquals(RemoveMemberResult.Forbidden, WorkspaceService.removeMember(adminId, editorId, workspaceId, db))
         assertEquals(RemoveMemberResult.Forbidden, WorkspaceService.removeMember(editorId, editorId, workspaceId, db))
         assertNotNull(role(editorId))
+    }
+
+    @Test
+    fun `an admin changes the role of a member`() {
+        assertEquals(
+            ChangeRoleResult.Changed,
+            WorkspaceService.changeMemberRole(adminId, editorId, workspaceId, Role.ADMIN.value, db)
+        )
+        assertEquals(Role.ADMIN.value, role(editorId))
+    }
+
+    @Test
+    fun `a member who is not an admin can't change roles`() {
+        assertEquals(
+            ChangeRoleResult.Forbidden,
+            WorkspaceService.changeMemberRole(editorId, editorId, workspaceId, Role.ADMIN.value, db)
+        )
+        assertEquals(Role.EDITOR.value, role(editorId))
+    }
+
+    @Test
+    fun `the last admin can't be demoted`() {
+        assertEquals(
+            ChangeRoleResult.LastAdmin,
+            WorkspaceService.changeMemberRole(adminId, adminId, workspaceId, Role.EDITOR.value, db)
+        )
+        assertEquals(Role.ADMIN.value, role(adminId))
+    }
+
+    @Test
+    fun `changing the role of someone who isn't a member is reported`() {
+        assertEquals(
+            ChangeRoleResult.NotMember,
+            WorkspaceService.changeMemberRole(adminId, outsiderId, workspaceId, Role.ADMIN.value, db)
+        )
+    }
+
+    @Test
+    fun `two admins demoting each other at once leave one admin`() {
+        db.workspaceToUserQueries.changeRole(Role.ADMIN.value, workspaceId, editorId)
+        val start = CountDownLatch(1)
+        val results = arrayOfNulls<ChangeRoleResult>(2)
+
+        val threads = listOf(adminId to editorId, editorId to adminId).mapIndexed { index, (requester, target) ->
+            thread {
+                start.await()
+                results[index] = WorkspaceService.changeMemberRole(requester, target, workspaceId, Role.EDITOR.value, db)
+            }
+        }
+        start.countDown()
+        threads.forEach { it.join() }
+
+        assertEquals(
+            setOf(ChangeRoleResult.Changed, ChangeRoleResult.Forbidden),
+            results.toSet(),
+            "the second one to run is no longer an admin"
+        )
+        assertEquals(1L, db.workspaceToUserQueries.countAdminsInWorkspace(workspaceId).executeAsOne())
     }
 }
