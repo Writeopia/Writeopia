@@ -79,6 +79,14 @@ UPDATE workspace_entity
 SET status = 'DELETION_PENDING'
 WHERE id = ? AND status != 'DELETION_PENDING';
 
+-- Locks the workspace row until the transaction ends: membership changes that must keep an
+-- admin (removing a member) take it first, so two of them can't both pass the admin count.
+lockWorkspace:
+SELECT id
+FROM workspace_entity
+WHERE id = ?
+FOR UPDATE;
+
 delete:
 DELETE FROM workspace_entity
 WHERE id = ?;
