@@ -95,6 +95,12 @@ object EndPoints {
     /** POST LaTeX; the backend renders it to a picture served by the CDN. */
     fun aiEquationRender() = "api/ai/equation/render"
 
+    /** POST the workspace interview so far; the cloud AI answers its next question or the summary. */
+    fun aiWorkspaceInterview() = "api/ai/workspace-interview/next"
+
+    /** POST a name and the structure the interview proposed; the backend creates the workspace with it. */
+    fun aiWorkspaceInterviewCreate() = "api/ai/workspace-interview/workspace"
+
     /** The header pictures of a workspace: GET lists them, POST adds an approved one. */
     fun workspaceHeaderImages(workspaceId: String = "{workspaceId}") = "api/ai/header-images/$workspaceId"
 

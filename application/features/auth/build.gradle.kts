@@ -71,6 +71,7 @@ kotlin {
                 implementation(project(":application:core:documents"))
                 implementation(project(":application:core:local_ai"))
                 implementation(project(":application:core:local_ai_config"))
+                implementation(project(":application:features:workspace_assistant"))
 
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":plugins:writeopia_serialization"))
