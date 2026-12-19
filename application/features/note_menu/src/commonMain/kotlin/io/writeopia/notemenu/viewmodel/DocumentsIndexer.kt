@@ -32,9 +32,9 @@ import kotlin.time.ExperimentalTime
  * `DOCUMENT_CARD` step, which opens it when clicked), like the index Claude Code writes with
  * `[title](writeopia://document/<id>)` lines.
  *
- * The AI the user selected (local or cloud, see [AiClients]) groups the documents into sections
- * and writes a short introduction; only the grouping comes from it, the cards are made here, so a
- * document can't be left out nor linked twice. When no AI answers, or its answer can't be read,
+ * The AI the user selected (local or cloud, see [AiClients]) groups the documents into sections,
+ * writes a short introduction and a short paragraph about each document, shown under its card;
+ * the cards are made here, so a document can't be left out nor linked twice. When no AI answers, or its answer can't be read,
  * the index is still written: one card per document, by title.
  */
 internal class DocumentsIndexer(
@@ -72,7 +72,8 @@ internal class DocumentsIndexer(
         workspaceId: String,
         userId: String,
     ): Result<Document> {
-        val entries = documents.map(IndexEntry::of)
+        val excerptLength = IndexEntry.excerptLength(documents.size)
+        val entries = documents.map { document -> IndexEntry.of(document, excerptLength) }
         if (entries.isEmpty()) return Result.failure(Exception("There are no documents to index"))
 
         val plan = askAi(entries, folderTitle, userId) ?: IndexPlan.plain(entries)
@@ -127,9 +128,17 @@ internal class DocumentsIndexer(
 internal data class IndexEntry(val id: String, val title: String, val excerpt: String) {
 
     companion object {
-        private const val EXCERPT_LENGTH = 300
+        private const val MAX_EXCERPT = 1_200
+        private const val MIN_EXCERPT = 200
 
-        fun of(document: Document): IndexEntry {
+        /** All the excerpts together stay near this size, so a big folder still fits a prompt. */
+        private const val PROMPT_BUDGET = 40_000
+
+        /** How much of each of [count] documents the AI reads to describe it. */
+        fun excerptLength(count: Int): Int =
+            (PROMPT_BUDGET / count.coerceAtLeast(1)).coerceIn(MIN_EXCERPT, MAX_EXCERPT)
+
+        fun of(document: Document, excerptLength: Int = MAX_EXCERPT): IndexEntry {
             val text = document.content.entries
                 .sortedBy { (position, _) -> position }
                 .map { (_, step) -> step }
@@ -140,7 +149,7 @@ internal data class IndexEntry(val id: String, val title: String, val excerpt: S
             return IndexEntry(
                 id = document.id,
                 title = document.title.trim().ifEmpty { "Untitled" },
-                excerpt = text.take(EXCERPT_LENGTH),
+                excerpt = text.take(excerptLength),
             )
         }
     }
@@ -152,6 +161,8 @@ internal data class IndexPlan(
     val intro: String?,
     /** The sections in order; a section without heading shows its cards alone. */
     val sections: List<Section>,
+    /** What the AI wrote about each document, shown under its card, by index into the entries. */
+    val descriptions: Map<Int, String> = emptyMap(),
 ) {
     /** [documents] are indexes into the list of entries. */
     data class Section(val heading: String?, val documents: List<Int>)
@@ -160,6 +171,7 @@ internal data class IndexPlan(
         private const val MAX_TITLE = 80
         private const val MAX_HEADING = 80
         private const val MAX_INTRO = 600
+        private const val MAX_DESCRIPTION = 400
         private const val OTHERS_HEADING = "Other documents"
 
         private val json = Json { isLenient = true }
@@ -191,12 +203,20 @@ internal data class IndexPlan(
                 .getOrNull() as? JsonObject ?: return null
 
             val placed = mutableSetOf<Int>()
+            val descriptions = mutableMapOf<Int, String>()
             val sections = (root["sections"] as? JsonArray).orEmpty().mapNotNull { element ->
                 val section = element as? JsonObject ?: return@mapNotNull null
-                val documents = (section["documents"] as? JsonArray).orEmpty()
-                    .mapNotNull { number -> number.asNumber() }
-                    .map { number -> number - 1 }
-                    .filter { i -> i in 0 until count && placed.add(i) }
+                // A document comes as {"number": 1, "description": "..."}, or as its number alone.
+                val documents = (section["documents"] as? JsonArray).orEmpty().mapNotNull { document ->
+                    val described = document as? JsonObject
+                    val number = (described?.get("number") ?: document).asNumber()
+                        ?: return@mapNotNull null
+                    val i = number - 1
+                    if (i !in 0 until count || !placed.add(i)) return@mapNotNull null
+
+                    described?.text("description", MAX_DESCRIPTION)?.let { text -> descriptions[i] = text }
+                    i
+                }
 
                 if (documents.isEmpty()) {
                     null
@@ -218,6 +238,7 @@ internal data class IndexPlan(
                 title = root.text("title", MAX_TITLE),
                 intro = root.text("intro", MAX_INTRO),
                 sections = allSections,
+                descriptions = descriptions,
             )
         }
 
@@ -245,14 +266,18 @@ internal object IndexPrompt {
         appendLine(
             "Group the documents into sections by topic, at most 8 sections, in a sensible " +
                 "reading order. Every document must appear in exactly one section. Give each " +
-                "section a short heading. Write a title for the index and an introduction of " +
-                "one or two sentences describing what these documents cover. Detect the language " +
-                "of the documents and write the title, the headings and the introduction in it."
+                "section a short heading. For every document, write a description of one or two " +
+                "sentences saying what it is about and what the reader finds in it, taken from " +
+                "its content and not only its title. Write a title for the index and an " +
+                "introduction of one or two sentences describing what the documents cover " +
+                "together. Detect the language of the documents and write the title, the " +
+                "headings, the descriptions and the introduction in it."
         )
         appendLine(
             "Answer only with JSON, no other text, in this form: " +
-                "{\"title\": \"...\", \"intro\": \"...\", " +
-                "\"sections\": [{\"heading\": \"...\", \"documents\": [1, 3]}]}. " +
+                "{\"title\": \"...\", \"intro\": \"...\", \"sections\": [{\"heading\": \"...\", " +
+                "\"documents\": [{\"number\": 1, \"description\": \"...\"}, " +
+                "{\"number\": 3, \"description\": \"...\"}]}]}. " +
                 "The documents are referred to by their numbers."
         )
         appendLine()
@@ -301,6 +326,10 @@ internal object IndexDocument {
                             documentLink = DocumentLink(entry.id, entry.title),
                         )
                     )
+
+                    plan.descriptions[i]?.let { description ->
+                        add(StoryStep(type = StoryTypes.TEXT.type, text = description))
+                    }
                 }
             }
         }

@@ -79,7 +79,11 @@ class DocumentsIndexerTest {
             """
             ```json
             {"title": "Recipes index", "intro": "Dishes.",
-             "sections": [{"heading": "Mains", "documents": [1, "3"]}, {"heading": "Desserts", "documents": [2]}]}
+             "sections": [
+               {"heading": "Mains", "documents": [
+                 {"number": 1, "description": "Fresh pasta with tomato."},
+                 {"number": "3", "description": "A winter soup."}]},
+               {"heading": "Desserts", "documents": [2]}]}
             ```
             """.trimIndent()
         coEvery { authRepository.isLoggedIn() } returns false
@@ -99,10 +103,17 @@ class DocumentsIndexerTest {
         assertEquals("Dishes.", steps[1].text)
         assertEquals("Mains", steps[2].text)
         assertTrue(steps[2].tags.any { it.tag == Tag.H2 })
-        assertEquals(listOf("a", "c"), steps.subList(3, 5).map { it.documentLink?.id })
-        assertEquals("Desserts", steps[5].text)
-        assertEquals("b", steps[6].documentLink?.id)
-        assertEquals("Cake", steps[6].text)
+        // Each card is followed by what the AI wrote about it, as a paragraph.
+        assertEquals("a", steps[3].documentLink?.id)
+        assertEquals(StoryTypes.TEXT.type, steps[4].type)
+        assertEquals("Fresh pasta with tomato.", steps[4].text)
+        assertEquals("c", steps[5].documentLink?.id)
+        assertEquals("A winter soup.", steps[6].text)
+        assertEquals("Desserts", steps[7].text)
+        // A document given by its number alone has its card and no paragraph.
+        assertEquals("b", steps[8].documentLink?.id)
+        assertEquals("Cake", steps[8].text)
+        assertEquals(9, steps.size)
         assertTrue(steps.filter { it.documentLink != null }.all { it.type == StoryTypes.DOCUMENT_CARD.type })
     }
 
