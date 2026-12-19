@@ -11,6 +11,11 @@ import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.getUserByUsernameOrEmail
 import io.writeopia.api.core.workspaces.models.AddUserResult
 import io.writeopia.api.core.workspaces.repository.countUsersInWorkspace
+import io.writeopia.api.core.workspaces.repository.isUserInWorkspace
+import io.writeopia.api.core.workspaces.repository.isUserAdminInWorkspace
+import io.writeopia.api.core.workspaces.repository.getUserRoleInWorkspace
+import io.writeopia.api.core.workspaces.repository.changeWorkspaceRoleForUser
+import io.writeopia.api.core.workspaces.repository.countAdminsInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUserInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUsersInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUsersInWorkspacePaginated
@@ -166,17 +171,99 @@ object WorkspaceService {
         }
     }
 
-    suspend fun removeUserFromWorkspaceSecure(
-        workspaceOwnerId: String,
+    sealed interface RemoveMemberResult {
+        data object Removed : RemoveMemberResult
+
+        /** The requester is neither an admin of the workspace nor removing themselves. */
+        data object Forbidden : RemoveMemberResult
+
+        /** The user to remove isn't a member of the workspace. */
+        data object NotMember : RemoveMemberResult
+
+        /** The user is the workspace's last admin: removing them would leave it without one. */
+        data object LastAdmin : RemoveMemberResult
+    }
+
+    /**
+     * Removes [userId] from [workspaceId] for [requesterId]: an admin may remove anyone, any
+     * member may remove themselves (leave). Never the last admin, and nothing in a workspace
+     * being deleted (its members are who can finish the deletion). Runs in one transaction with
+     * the workspace row locked, so two removals (or a removal and a demotion, see
+     * [changeMemberRole]) can't both pass the admin count.
+     */
+    fun removeMember(
+        requesterId: String,
         userId: String,
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend
-    ): Boolean {
-        val ownerWorkspaces = writeopiaDb.getWorkspacesByUserId(workspaceOwnerId)
-        if (!ownerWorkspaces.any { it.id == workspaceId }) return false
+    ): RemoveMemberResult =
+        writeopiaDb.transactionWithResult {
+            writeopiaDb.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
 
-        return removeUserFromWorkspace(userId, workspaceId, writeopiaDb)
+            // Both read only workspaces not being deleted.
+            val requesterIsAdmin = writeopiaDb.isUserAdminInWorkspace(requesterId, workspaceId)
+            val leaving = requesterId == userId && writeopiaDb.isUserInWorkspace(requesterId, workspaceId)
+            if (!requesterIsAdmin && !leaving) return@transactionWithResult RemoveMemberResult.Forbidden
+
+            val role = writeopiaDb.getUserRoleInWorkspace(workspaceId, userId)
+                ?: return@transactionWithResult RemoveMemberResult.NotMember
+
+            if (role.equals(Role.ADMIN.value, ignoreCase = true) &&
+                writeopiaDb.countAdminsInWorkspace(workspaceId) <= 1
+            ) {
+                return@transactionWithResult RemoveMemberResult.LastAdmin
+            }
+
+            writeopiaDb.workspaceToUserQueries.removeUserFromWorkspace(workspaceId, userId)
+            RemoveMemberResult.Removed
+        }
+
+    sealed interface ChangeRoleResult {
+        data object Changed : ChangeRoleResult
+
+        /** The requester isn't an admin of the workspace (or it is being deleted). */
+        data object Forbidden : ChangeRoleResult
+
+        /** The user isn't a member of the workspace. */
+        data object NotMember : ChangeRoleResult
+
+        /** The user is the workspace's last admin: demoting them would leave it without one. */
+        data object LastAdmin : ChangeRoleResult
     }
+
+    /**
+     * Gives [userId] the role [newRole] in [workspaceId], for [requesterId], who must be an admin.
+     * Never demotes the last admin. Locked like [removeMember] (same workspace row), so two admins
+     * demoting each other at the same moment can't both succeed, nor a demotion race a removal.
+     */
+    fun changeMemberRole(
+        requesterId: String,
+        userId: String,
+        workspaceId: String,
+        newRole: String,
+        writeopiaDb: WriteopiaDbBackend,
+        /** Skips the requester's admin check, like runIfAdmin does in debug mode. */
+        debugMode: Boolean = false
+    ): ChangeRoleResult =
+        writeopiaDb.transactionWithResult {
+            writeopiaDb.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
+
+            if (!debugMode && !writeopiaDb.isUserAdminInWorkspace(requesterId, workspaceId)) {
+                return@transactionWithResult ChangeRoleResult.Forbidden
+            }
+
+            val currentRole = writeopiaDb.getUserRoleInWorkspace(workspaceId, userId)
+                ?: return@transactionWithResult ChangeRoleResult.NotMember
+
+            val demoting = currentRole.equals(Role.ADMIN.value, ignoreCase = true) &&
+                !newRole.equals(Role.ADMIN.value, ignoreCase = true)
+            if (demoting && writeopiaDb.countAdminsInWorkspace(workspaceId) <= 1) {
+                return@transactionWithResult ChangeRoleResult.LastAdmin
+            }
+
+            writeopiaDb.changeWorkspaceRoleForUser(workspaceId = workspaceId, userId = userId, newRole = newRole)
+            ChangeRoleResult.Changed
+        }
 
     suspend fun removeUserFromWorkspace(
         userId: String,

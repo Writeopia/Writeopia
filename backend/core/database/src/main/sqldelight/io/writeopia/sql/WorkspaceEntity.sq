@@ -93,8 +93,9 @@ AND EXISTS (
   AND UPPER(workspace_to_user.role) = 'ADMIN'
 );
 
--- Locks the workspace row until the transaction ends: membership changes that must not
--- interleave with the start of a deletion (which updates the row) take it first.
+-- Locks the workspace row until the transaction ends: membership changes take it first, so two
+-- of them can't both pass the admin count, and a deletion starting (an UPDATE of the row) waits
+-- for them instead of slipping in between their check and their change.
 lockWorkspace:
 SELECT id
 FROM workspace_entity
