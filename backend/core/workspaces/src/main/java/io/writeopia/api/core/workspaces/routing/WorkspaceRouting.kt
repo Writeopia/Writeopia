@@ -360,19 +360,32 @@ fun Routing.workspaceRoute(
 
         if (workspaceId.isEmpty() || userToDelete.isEmpty()) {
             call.respond(HttpStatusCode.BadRequest, ServerResponse("Invalid request"))
+            return@delete
         }
 
-        val result = WorkspaceService.removeUserFromWorkspaceSecure(
-            workspaceOwnerId = userId,
+        // Only an admin removes others; any member may leave.
+        val result = WorkspaceService.removeMember(
+            requesterId = userId,
             userId = userToDelete,
             workspaceId = workspaceId,
             writeopiaDb = writeopiaDb
         )
 
-        if (result) {
-            call.respond(HttpStatusCode.OK, ServerResponse("User removed from workspace"))
-        } else {
-            call.respond(HttpStatusCode.NotFound, ServerResponse("User not removed"))
+        when (result) {
+            WorkspaceService.RemoveMemberResult.Removed ->
+                call.respond(HttpStatusCode.OK, ServerResponse("User removed from workspace"))
+
+            WorkspaceService.RemoveMemberResult.Forbidden ->
+                call.respond(HttpStatusCode.Forbidden, ServerResponse("Only an admin can remove members"))
+
+            WorkspaceService.RemoveMemberResult.NotMember ->
+                call.respond(HttpStatusCode.NotFound, ServerResponse("User not removed"))
+
+            WorkspaceService.RemoveMemberResult.LastAdmin ->
+                call.respond(
+                    HttpStatusCode.Conflict,
+                    ServerResponse("Cannot remove the user: workspace must have at least one admin")
+                )
         }
     }
 
