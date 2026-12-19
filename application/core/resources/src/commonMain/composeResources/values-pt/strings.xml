@@ -146,6 +146,11 @@
   <string name="danger_zone">Zona de perigo</string>
   <string name="delete_account">Deletar conta</string>
   <string name="delete_account_failed">Não foi possível deletar sua conta. Tente novamente.</string>
+  <string name="delete_workspace">Deletar workspace</string>
+  <string name="delete_workspace_warning">Todos os documentos, pastas e apresentações de “%1$s” serão deletados para todos os membros. Isso não pode ser desfeito.</string>
+  <string name="workspace_name_to_confirm">Digite o nome do workspace para confirmar</string>
+  <string name="delete_workspace_failed">Não foi possível deletar o workspace. Só um administrador do workspace pode deletá-lo.</string>
+  <string name="workspace_name_placeholder">Nome do workspace</string>
   <string name="are_you_sure">Tem certeza?</string>
   <string name="notes_will_be_deleted">Suas notas serão deletadas.</string>
   <string name="email_to_confirm">Escreva seu email para confirmar</string>

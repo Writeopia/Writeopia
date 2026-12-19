@@ -71,6 +71,7 @@ import io.writeopia.model.ColorThemeOption
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.theme.getDynamicAccentColors
@@ -97,6 +98,9 @@ fun SettingsDialog(
     workspaceToEdit: Flow<Workspace?>,
     logoutInProgress: StateFlow<Boolean>,
     deleteAccountInProgress: StateFlow<Boolean>,
+    currentWorkspace: StateFlow<Workspace?>,
+    deleteWorkspaceInProgress: StateFlow<Boolean>,
+    deleteWorkspaceFailed: StateFlow<Boolean>,
     onDismissRequest: () -> Unit,
     selectColorTheme: (ColorThemeOption) -> Unit,
     selectAccentColor: (AccentColor) -> Unit,
@@ -110,6 +114,7 @@ fun SettingsDialog(
     showDeleteConfirm: () -> Unit,
     dismissDeleteConfirm: () -> Unit,
     deleteAccount: () -> Unit,
+    deleteWorkspace: () -> Unit,
     addUserToTeam: (String) -> Unit,
     selectWorkspaceToManage: (String) -> Unit,
     usersInSelectedWorkspace: Flow<ResultData<List<String>>>,
@@ -146,6 +151,9 @@ fun SettingsDialog(
                         exportWorkspaceState = exportWorkspaceState,
                         logoutInProgress = logoutInProgress,
                         deleteAccountInProgress = deleteAccountInProgress,
+                        currentWorkspace = currentWorkspace,
+                        deleteWorkspaceInProgress = deleteWorkspaceInProgress,
+                        deleteWorkspaceFailed = deleteWorkspaceFailed,
                         signIn = signIn,
                         switchSpace = switchSpace,
                         changeWorkspace = changeWorkspace,
@@ -154,6 +162,7 @@ fun SettingsDialog(
                         dismissDeleteConfirm = dismissDeleteConfirm,
                         showDeleteConfirm = showDeleteConfirm,
                         deleteAccount = deleteAccount,
+                        deleteWorkspace = deleteWorkspace,
                         onExportWorkspace = onExportWorkspace,
                         onResetExportState = onResetExportState,
                     )
@@ -217,6 +226,9 @@ private fun AccountScreen(
     exportWorkspaceState: StateFlow<ResultData<Unit>>,
     logoutInProgress: StateFlow<Boolean>,
     deleteAccountInProgress: StateFlow<Boolean>,
+    currentWorkspace: StateFlow<Workspace?>,
+    deleteWorkspaceInProgress: StateFlow<Boolean>,
+    deleteWorkspaceFailed: StateFlow<Boolean>,
     signIn: () -> Unit,
     switchSpace: () -> Unit,
     changeWorkspace: () -> Unit,
@@ -225,6 +237,7 @@ private fun AccountScreen(
     dismissDeleteConfirm: () -> Unit,
     showDeleteConfirm: () -> Unit,
     deleteAccount: () -> Unit,
+    deleteWorkspace: () -> Unit,
     onExportWorkspace: (String) -> Unit,
     onResetExportState: () -> Unit,
 ) {
@@ -345,14 +358,43 @@ private fun AccountScreen(
             // Danger zone section
             Spacer(modifier = Modifier.height(SPACE_AFTER_TITLE.dp))
 
-            Text("Danger zone", style = titleStyle, color = titleColor)
+            Text(WrStrings.dangerZone(), style = titleStyle, color = titleColor)
 
             Spacer(modifier = Modifier.height(SPACE_AFTER_SUB_TITLE.dp))
 
             Column(modifier = Modifier.width(IntrinsicSize.Max)) {
                 val showDelete by showDeleteConfirmation.collectAsState()
+                val workspace by currentWorkspace.collectAsState()
+                var showDeleteWorkspace by remember { mutableStateOf(false) }
 
                 Spacer(modifier = Modifier.height(SPACE_AFTER_SUB_TITLE.dp))
+
+                // Only an admin can delete the workspace (the backend checks it too).
+                if (workspace?.role.equals(Role.ADMIN.value, ignoreCase = true)) {
+                    CommonButton(
+                        text = WrStrings.deleteWorkspace(),
+                        modifier = Modifier.fillMaxWidth(),
+                        defaultColor = Color.Red,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        clickListener = { showDeleteWorkspace = true }
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                val workspaceToDelete = workspace
+                if (showDeleteWorkspace && workspaceToDelete != null) {
+                    // Composed inside the settings dialog, so it opens above it.
+                    DeleteWorkspaceDialog(
+                        workspaceName = workspaceToDelete.name,
+                        inProgress = deleteWorkspaceInProgress,
+                        failed = deleteWorkspaceFailed,
+                        onConfirm = deleteWorkspace,
+                        onDismiss = { showDeleteWorkspace = false }
+                    )
+                }
 
                 CommonButton(
                     text = WrStrings.deleteAccount(),

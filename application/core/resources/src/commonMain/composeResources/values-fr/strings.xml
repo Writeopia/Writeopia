@@ -146,6 +146,11 @@
   <string name="danger_zone">Zone de danger</string>
   <string name="delete_account">Supprimer le compte</string>
   <string name="delete_account_failed">Impossible de supprimer votre compte. Veuillez réessayer.</string>
+  <string name="delete_workspace">Supprimer l'espace de travail</string>
+  <string name="delete_workspace_warning">Tous les documents, dossiers et présentations de « %1$s » seront supprimés pour tous ses membres. Cette action est irréversible.</string>
+  <string name="workspace_name_to_confirm">Saisissez le nom de l'espace de travail pour confirmer</string>
+  <string name="delete_workspace_failed">Impossible de supprimer l'espace de travail. Seul un administrateur de l'espace peut le supprimer.</string>
+  <string name="workspace_name_placeholder">Nom de l'espace de travail</string>
   <string name="are_you_sure">Voulez-vous vraiment continuer ?</string>
   <string name="notes_will_be_deleted">Toutes vos notes seront supprimées.</string>
   <string name="email_to_confirm">Saisissez votre e-mail pour confirmer</string>

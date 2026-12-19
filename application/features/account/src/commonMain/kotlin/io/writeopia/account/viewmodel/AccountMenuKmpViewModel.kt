@@ -58,6 +58,16 @@ internal class AccountMenuKmpViewModel(
     private val _deleteAccountFailed = MutableStateFlow(false)
     override val deleteAccountFailed: StateFlow<Boolean> = _deleteAccountFailed.asStateFlow()
 
+    private val _currentWorkspace = MutableStateFlow<Workspace?>(null)
+    override val currentWorkspace: StateFlow<Workspace?> = _currentWorkspace.asStateFlow()
+
+    private val _deleteWorkspaceInProgress = MutableStateFlow(false)
+    override val deleteWorkspaceInProgress: StateFlow<Boolean> =
+        _deleteWorkspaceInProgress.asStateFlow()
+
+    private val _deleteWorkspaceFailed = MutableStateFlow(false)
+    override val deleteWorkspaceFailed: StateFlow<Boolean> = _deleteWorkspaceFailed.asStateFlow()
+
     override val userEmail: StateFlow<String> by lazy {
         authRepository.listenForUser().map { it.email }
             .stateIn(viewModelScope, SharingStarted.Lazily, "")
@@ -66,6 +76,10 @@ internal class AccountMenuKmpViewModel(
     init {
         workspaceHandler.initScope(viewModelScope)
         workspaceHandler.loadAvailableWorkspaces()
+
+        viewModelScope.launch {
+            _currentWorkspace.value = authRepository.getWorkspace()
+        }
     }
 
     override fun createVersionEasterEgg(onCreated: (id: String, title: String) -> Unit) {
@@ -125,6 +139,39 @@ internal class AccountMenuKmpViewModel(
                 }
             } finally {
                 _deleteAccountInProgress.value = false
+            }
+        }
+    }
+
+    override fun deleteWorkspace(onSuccess: () -> Unit) {
+        // Taken before launching, so two quick taps can't start two requests.
+        if (!_deleteWorkspaceInProgress.compareAndSet(expect = false, update = true)) return
+
+        _deleteWorkspaceFailed.value = false
+
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val workspace = authRepository.getWorkspace()
+                if (workspace == null || workspace.id == Workspace.disconnectedWorkspace().id) {
+                    _deleteWorkspaceFailed.value = true
+                    return@launch
+                }
+
+                val result = workspaceHandler.deleteWorkspace(workspace.id)
+
+                if (result is ResultData.Complete) {
+                    // The workspace is gone: the app goes back to the choice of workspace.
+                    authRepository.unselectAllWorkspaces()
+                    _currentWorkspace.value = null
+
+                    withContext(Dispatchers.Main) {
+                        onSuccess()
+                    }
+                } else {
+                    _deleteWorkspaceFailed.value = true
+                }
+            } finally {
+                _deleteWorkspaceInProgress.value = false
             }
         }
     }

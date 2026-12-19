@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class WorkspaceApiTest {
 
@@ -42,5 +43,24 @@ class WorkspaceApiTest {
         assertEquals(ResultData.Complete(listOf("Alice")), workspaceApi.getUsersOfWorkspace("ws1").value)
 
         assertEquals(listOf("ws1", "ws2", "ws1"), requestedWorkspaces)
+    }
+
+    @Test
+    fun `deleting a workspace sends a DELETE for it and reports a refusal as an error`() = runTest {
+        val requests = mutableListOf<String>()
+        val mockEngine = MockEngine { request ->
+            requests += "${request.method.value} ${request.url.encodedPath}"
+            val status = if (request.url.encodedPath.endsWith("/ws1")) {
+                HttpStatusCode.NoContent
+            } else {
+                HttpStatusCode.Forbidden
+            }
+            respond(content = "", status = status)
+        }
+        val workspaceApi = WorkspaceApi(HttpClient(mockEngine), "https://api.example.com")
+
+        assertEquals(ResultData.Complete(Unit), workspaceApi.deleteWorkspace("ws1"))
+        assertTrue(workspaceApi.deleteWorkspace("ws2") is ResultData.Error)
+        assertEquals(listOf("DELETE /api/docs/workspace/ws1", "DELETE /api/docs/workspace/ws2"), requests)
     }
 }

@@ -65,6 +65,15 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     val deleteAccountInProgress: StateFlow<Boolean>
 
+    /** The workspace open in the app, the one the danger zone deletes. Null until read. */
+    val currentWorkspace: StateFlow<Workspace?>
+
+    /** True while the current workspace is being deleted on the backend. */
+    val deleteWorkspaceInProgress: StateFlow<Boolean>
+
+    /** True when the last workspace deletion failed. Cleared when a new attempt starts. */
+    val deleteWorkspaceFailed: StateFlow<Boolean>
+
     override val localAiSelectedModelState: StateFlow<String>
 
     override val localAiUrl: StateFlow<String>
@@ -133,6 +142,12 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
     fun toggleAutoSync(enabled: Boolean)
 
     fun deleteAccount(sideEffect: () -> Unit)
+
+    /**
+     * Deletes the current workspace with all its content, for every member, then leaves it.
+     * [sideEffect] runs only when it worked.
+     */
+    fun deleteWorkspace(sideEffect: () -> Unit)
 
     fun addUserToTeam(username: String)
 

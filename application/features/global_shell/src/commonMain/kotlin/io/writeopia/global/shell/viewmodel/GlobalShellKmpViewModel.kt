@@ -129,6 +129,19 @@ class GlobalShellKmpViewModel(
     override val deleteAccountInProgress: StateFlow<Boolean> =
         _deleteAccountInProgress.asStateFlow()
 
+    /** Read again each time the user signs in or out, and after a workspace is deleted. */
+    override val currentWorkspace: StateFlow<Workspace?> by lazy {
+        loginStateTrigger.map { authRepository.getWorkspace() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    private val _deleteWorkspaceInProgress = MutableStateFlow(false)
+    override val deleteWorkspaceInProgress: StateFlow<Boolean> =
+        _deleteWorkspaceInProgress.asStateFlow()
+
+    private val _deleteWorkspaceFailed = MutableStateFlow(false)
+    override val deleteWorkspaceFailed: StateFlow<Boolean> = _deleteWorkspaceFailed.asStateFlow()
+
     override val workspaceLocalPath: StateFlow<String> = workspaceHandler.workspaceLocalPath
 
     private val retryModels = MutableStateFlow(0)
@@ -841,6 +854,40 @@ class GlobalShellKmpViewModel(
                 }
             } finally {
                 _deleteAccountInProgress.value = false
+            }
+        }
+    }
+
+    override fun deleteWorkspace(sideEffect: () -> Unit) {
+        // Taken before launching, so two quick clicks can't start two requests.
+        if (!_deleteWorkspaceInProgress.compareAndSet(expect = false, update = true)) return
+
+        _deleteWorkspaceFailed.value = false
+
+        viewModelScope.launch {
+            try {
+                val workspace = authRepository.getWorkspace()
+                if (workspace == null || workspace.id == Workspace.disconnectedWorkspace().id) {
+                    _deleteWorkspaceFailed.value = true
+                    return@launch
+                }
+
+                val result = workspaceHandler.deleteWorkspace(workspace.id)
+
+                if (result is ResultData.Complete) {
+                    // The workspace is gone: the app goes back to the choice of workspace.
+                    authRepository.unselectAllWorkspaces()
+                    // Caches the folders of the workspace that is gone.
+                    FolderStateController.clearInstance()
+
+                    loginStateTrigger.value = GenerateId.generate()
+                    hideSettings()
+                    sideEffect()
+                } else {
+                    _deleteWorkspaceFailed.value = true
+                }
+            } finally {
+                _deleteWorkspaceInProgress.value = false
             }
         }
     }

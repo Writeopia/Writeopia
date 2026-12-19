@@ -38,6 +38,7 @@ import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.toBoolean
+import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +51,9 @@ fun SettingsAccountScreen(
     deleteAccountInProgress: StateFlow<Boolean>,
     deleteAccountFailed: StateFlow<Boolean>,
     userEmail: StateFlow<String>,
+    currentWorkspace: StateFlow<Workspace?>,
+    deleteWorkspaceInProgress: StateFlow<Boolean>,
+    deleteWorkspaceFailed: StateFlow<Boolean>,
     goToRegister: () -> Unit,
     switchSpace: () -> Unit,
     changeWorkspace: () -> Unit,
@@ -58,11 +62,14 @@ fun SettingsAccountScreen(
     resetPassword: () -> Unit,
     logout: () -> Unit,
     deleteAccount: () -> Unit,
+    deleteWorkspace: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteWorkspaceDialog by remember { mutableStateOf(false) }
+    val workspace by currentWorkspace.collectAsState()
 
     Column(
         modifier = modifier.fillMaxSize()
@@ -150,6 +157,18 @@ fun SettingsAccountScreen(
             )
 
             Spacer(modifier = Modifier.height(6.dp))
+
+            // Only an admin can delete the workspace (the backend checks it too).
+            if (workspace?.role.equals(Role.ADMIN.value, ignoreCase = true)) {
+                AccountMenuItem(
+                    title = WrStrings.deleteWorkspace(),
+                    icon = WrIcons.delete,
+                    onClick = { showDeleteWorkspaceDialog = true },
+                    destructive = true
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             AccountMenuItem(
                 title = WrStrings.deleteAccount(),
@@ -264,6 +283,17 @@ fun SettingsAccountScreen(
                     Text(text = WrStrings.cancel())
                 }
             }
+        )
+    }
+
+    val workspaceToDelete = workspace
+    if (showDeleteWorkspaceDialog && workspaceToDelete != null) {
+        DeleteWorkspaceDialog(
+            workspaceName = workspaceToDelete.name,
+            inProgress = deleteWorkspaceInProgress,
+            failed = deleteWorkspaceFailed,
+            onConfirm = deleteWorkspace,
+            onDismiss = { showDeleteWorkspaceDialog = false }
         )
     }
 

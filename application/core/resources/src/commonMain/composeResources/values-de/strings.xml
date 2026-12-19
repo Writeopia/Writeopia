@@ -146,6 +146,11 @@
   <string name="danger_zone">Gefahrenbereich</string>
   <string name="delete_account">Konto löschen</string>
   <string name="delete_account_failed">Dein Konto konnte nicht gelöscht werden. Bitte versuche es erneut.</string>
+  <string name="delete_workspace">Arbeitsbereich löschen</string>
+  <string name="delete_workspace_warning">Alle Dokumente, Ordner und Präsentationen von „%1$s“ werden für alle Mitglieder gelöscht. Das kann nicht rückgängig gemacht werden.</string>
+  <string name="workspace_name_to_confirm">Gib den Namen des Arbeitsbereichs zur Bestätigung ein</string>
+  <string name="delete_workspace_failed">Der Arbeitsbereich konnte nicht gelöscht werden. Nur ein Admin des Arbeitsbereichs kann ihn löschen.</string>
+  <string name="workspace_name_placeholder">Name des Arbeitsbereichs</string>
   <string name="are_you_sure">Bist du sicher?</string>
   <string name="notes_will_be_deleted">Alle deine Notizen werden gelöscht.</string>
   <string name="email_to_confirm">Gib zur Bestätigung deine E-Mail-Adresse ein</string>

@@ -287,4 +287,19 @@ class WorkspaceHandlerImpl(
         _userSearchQuery.value = ""
         _userSearchResults.value = ResultData.Idle()
     }
+
+    override suspend fun deleteWorkspace(workspaceId: String): ResultData<Unit> {
+        val result = workspaceApi.deleteWorkspace(workspaceId)
+
+        if (result is ResultData.Complete) {
+            val workspaces = _availableWorkspaces.value
+            if (workspaces is ResultData.Complete) {
+                _availableWorkspaces.value =
+                    ResultData.Complete(workspaces.data.filterNot { it.id == workspaceId })
+            }
+            if (_selectedWorkspaceId.value == workspaceId) _selectedWorkspaceId.value = null
+        }
+
+        return result
+    }
 }

@@ -12,10 +12,12 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.writeopia.api.core.auth.utils.requirePremiumUserId
+import io.writeopia.api.core.auth.utils.requireUserId
 import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.api.documents.documents.DocumentsService
 import io.writeopia.api.documents.documents.LinkCardDescription
 import io.writeopia.api.documents.documents.TutorialsService
+import io.writeopia.api.documents.documents.service.WorkspaceDeletionService
 import io.writeopia.api.documents.documents.repository.allDocumentTagsByWorkspaceId
 import io.writeopia.api.documents.documents.repository.allFoldersByWorkspaceId
 import io.writeopia.api.documents.documents.repository.getDocumentsByParentId
@@ -709,6 +711,31 @@ fun Routing.documentsRoute(
             } else {
                 call.respond(HttpStatusCode.BadRequest, "No image found in request")
             }
+        }
+    }
+
+    // Deletes the workspace with everything in it, for every member (the danger zone of the
+    // settings). Admins only; any signed-in user, premium or not, may delete what they own.
+    delete("/api/docs/workspace/{workspaceId}") {
+        val userId = call.requireUserId(debug) ?: return@delete
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        val result = WorkspaceDeletionService.deleteWorkspace(
+            userId = userId,
+            workspaceId = workspaceId,
+            writeopiaDb = writeopiaDb,
+            embeddingStore = embeddingService?.store,
+            webPresentationStorage = webPresentationStorage,
+        )
+
+        when (result) {
+            WorkspaceDeletionService.Result.Deleted -> {
+                logger.info("[WorkspaceDeletion] workspace $workspaceId deleted by user $userId")
+                call.respond(HttpStatusCode.NoContent)
+            }
+
+            WorkspaceDeletionService.Result.Forbidden ->
+                call.respond(HttpStatusCode.Forbidden, "Only an admin of the workspace can delete it.")
         }
     }
 
