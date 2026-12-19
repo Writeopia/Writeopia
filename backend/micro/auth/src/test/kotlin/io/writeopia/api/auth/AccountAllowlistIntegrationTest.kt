@@ -14,8 +14,8 @@ import io.writeopia.api.core.auth.repository.deleteUserByEmail
 import io.writeopia.api.core.auth.repository.PROVIDER_GOOGLE
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.insertExternalIdentity
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.sdk.serialization.data.auth.EmailResendRequest
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest

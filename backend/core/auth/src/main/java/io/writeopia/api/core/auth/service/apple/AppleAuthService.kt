@@ -1,4 +1,4 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.apple
 
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.models.AppleIdentity
@@ -18,6 +18,8 @@ import io.writeopia.api.core.auth.repository.setExternalIdentityRefreshToken
 import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.routing.validateUsername
 import io.writeopia.api.core.auth.service.RefreshTokenService.generateAndStoreTokens
+import io.writeopia.api.core.auth.service.external.ExternalAccounts
+import io.writeopia.api.core.auth.service.external.UsernameGenerator
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.isUniqueViolation
 import io.writeopia.connection.logger
@@ -178,7 +180,7 @@ object AppleAuthService {
                     ),
                     email = email,
                     name = name,
-                    suggestedUsername = GoogleUsernameGenerator.generate(usernameSource, writeopiaDb::usernameExists),
+                    suggestedUsername = UsernameGenerator.generate(usernameSource, writeopiaDb::usernameExists),
                 )
             }
         }

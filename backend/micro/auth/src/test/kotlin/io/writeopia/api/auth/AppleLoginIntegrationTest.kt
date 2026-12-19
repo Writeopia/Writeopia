@@ -24,9 +24,9 @@ import io.writeopia.api.core.auth.repository.getUserIdByExternalIdentity
 import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.auth.repository.legalAcceptancesOf
 import io.writeopia.api.core.auth.repository.setUserStatusPendingDeletion
-import io.writeopia.api.core.auth.service.AppleAuthService
-import io.writeopia.api.core.auth.service.AppleAuthorizationClient
-import io.writeopia.api.core.auth.service.AppleTokenVerifier
+import io.writeopia.api.core.auth.service.apple.AppleAuthService
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
 import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
 import io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.AuthResponse

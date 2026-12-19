@@ -1,4 +1,4 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.apple
 
 import io.writeopia.api.core.auth.models.AppleTokenException
 import io.writeopia.api.core.auth.repository.PROVIDER_APPLE

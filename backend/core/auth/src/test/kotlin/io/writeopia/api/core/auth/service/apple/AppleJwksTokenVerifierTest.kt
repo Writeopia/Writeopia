@@ -1,4 +1,4 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.apple
 
 import com.auth0.jwk.Jwk
 import com.auth0.jwk.JwkProvider

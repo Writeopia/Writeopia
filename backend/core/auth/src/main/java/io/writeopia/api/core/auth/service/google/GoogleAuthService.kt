@@ -1,4 +1,4 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.google
 
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.models.GoogleIdentity
@@ -16,6 +16,8 @@ import io.writeopia.api.core.auth.repository.insertExternalIdentity
 import io.writeopia.api.core.auth.routing.validateUsername
 import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.service.RefreshTokenService.generateAndStoreTokens
+import io.writeopia.api.core.auth.service.external.ExternalAccounts
+import io.writeopia.api.core.auth.service.external.UsernameGenerator
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.isUniqueViolation
 import io.writeopia.connection.logger
@@ -111,7 +113,7 @@ object GoogleAuthService {
                         idToken = idToken,
                         email = email,
                         name = name,
-                        suggestedUsername = GoogleUsernameGenerator.generate(email, writeopiaDb::usernameExists),
+                        suggestedUsername = UsernameGenerator.generate(email, writeopiaDb::usernameExists),
                     )
 
                 if (request.acceptedLegalVersion != LegalDocuments.VERSION) {

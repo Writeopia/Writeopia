@@ -1,8 +1,8 @@
 package io.writeopia.api.core.auth.utils
 
-import io.writeopia.api.core.auth.service.AppleAuthorizationClient
-import io.writeopia.api.core.auth.service.AppleHttpAuthorizationClient
-import io.writeopia.api.core.auth.service.NotConfiguredAppleAuthorization
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleHttpAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.NotConfiguredAppleAuthorization
 import io.writeopia.connection.logger
 
 /**

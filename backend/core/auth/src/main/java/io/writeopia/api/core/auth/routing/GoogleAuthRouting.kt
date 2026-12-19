@@ -9,9 +9,9 @@ import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.models.GoogleLoginResult
 import io.writeopia.api.core.auth.models.toApi
-import io.writeopia.api.core.auth.service.GoogleAuthService
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleAuthService
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AuthResponse

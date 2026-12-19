@@ -8,10 +8,10 @@ import io.ktor.server.routing.Routing
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.models.AppleLoginResult
 import io.writeopia.api.core.auth.models.toApi
-import io.writeopia.api.core.auth.service.AppleAuthService
-import io.writeopia.api.core.auth.service.AppleAuthorizationClient
-import io.writeopia.api.core.auth.service.AppleSignUpTokens
-import io.writeopia.api.core.auth.service.AppleTokenVerifier
+import io.writeopia.api.core.auth.service.apple.AppleAuthService
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleSignUpTokens
+import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest

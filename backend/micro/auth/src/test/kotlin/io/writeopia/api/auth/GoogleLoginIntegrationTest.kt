@@ -20,8 +20,8 @@ import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.auth.repository.legalAcceptancesOf
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.repository.setUserStatusPendingDeletion
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.sdk.serialization.data.WorkspaceApi
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest

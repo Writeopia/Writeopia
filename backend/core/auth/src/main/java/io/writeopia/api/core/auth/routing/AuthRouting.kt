@@ -21,9 +21,9 @@ import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.deleteEmailVerification
 import io.writeopia.api.core.auth.service.AccountDeletionService
-import io.writeopia.api.core.auth.service.AppleAuthorizationClient
-import io.writeopia.api.core.auth.service.AppleTokenRevocation
-import io.writeopia.api.core.auth.service.NotConfiguredAppleAuthorization
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleTokenRevocation
+import io.writeopia.api.core.auth.service.apple.NotConfiguredAppleAuthorization
 import io.writeopia.api.core.auth.service.AuthService
 import io.writeopia.api.core.auth.service.EmailVerificationService
 import io.writeopia.api.core.auth.service.RefreshTokenService
