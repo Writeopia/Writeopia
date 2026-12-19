@@ -133,6 +133,19 @@ class WorkspaceDeletionServiceTest {
         assertNotNull(db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOneOrNull())
     }
 
+    @Test
+    fun `the embeddings cleanup finds no tables and the deletion still completes`() = runTest {
+        // The test database has no pgvector tables: the store looks for them at the deletion.
+        val cleanup = io.writeopia.api.embeddings.EmbeddingsSetup.cleanupStore(
+            io.writeopia.databse.HikariCp.driver(debugMode = true)
+        )
+
+        val result = WorkspaceDeletionService.deleteWorkspace(adminId, workspaceId, db, cleanup, null)
+
+        assertEquals(WorkspaceDeletionService.Result.Deleted, result)
+        assertNull(db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOneOrNull())
+    }
+
     private fun insertDocument(id: String, workspace: String) {
         db.documentEntityQueries.insert(
             id = id,

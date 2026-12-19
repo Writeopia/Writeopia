@@ -219,4 +219,16 @@ class AccountDeletionWorkspaceServiceTest {
             db.webPresentationEntityQueries.deleteByWorkspaceId(soleAdminWorkspaceId)
         }
     }
+
+    @Test
+    fun `leaving a workspace that is being deleted finishes its deletion instead`() = runTest {
+        // An admin of the shared workspace started deleting it, and it stopped half way.
+        db.workspaceEntityQueries.setStatusDeletionPending(sharedWorkspaceId)
+
+        AccountDeletionWorkspaceService.handleAccountDeletionRequested(userId, db, false, { _, _, _, _ -> })
+
+        assertNull(db.workspaceEntityQueries.getWorkspaceById(sharedWorkspaceId).executeAsOneOrNull())
+        assertNull(db.workspaceToUserQueries.getUserRoleInWorkspace(sharedWorkspaceId, otherAdminId).executeAsOneOrNull())
+        assertTrue(db.getAccountDeletionWorkspaceRows(userId).first { it.workspaceId == sharedWorkspaceId }.completed)
+    }
 }

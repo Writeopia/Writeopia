@@ -93,6 +93,14 @@ AND EXISTS (
   AND UPPER(workspace_to_user.role) = 'ADMIN'
 );
 
+-- Locks the workspace row until the transaction ends: membership changes that must not
+-- interleave with the start of a deletion (which updates the row) take it first.
+lockWorkspace:
+SELECT id
+FROM workspace_entity
+WHERE id = ?
+FOR UPDATE;
+
 delete:
 DELETE FROM workspace_entity
 WHERE id = ?;

@@ -324,6 +324,35 @@ class WorkspaceHandlerImplTest {
         assertEquals(ResultData.Complete(listOf(kept)), workspaces)
     }
 
+    @Test
+    fun `a deletion whose answer was lost counts as done once the workspace is gone from the list`() = runBlocking {
+        val kept = Workspace.disconnectedWorkspace().copy(id = "kept", name = "Kept")
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { deleteWorkspace("deleted") } returns ResultData.Error(
+                io.writeopia.auth.core.exceptions.NotWorkspaceAdminException()
+            )
+            coEvery { getAvailableWorkspaces() } returns ResultData.Complete(listOf(kept))
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        handler.initScope(CoroutineScope(Dispatchers.Default + Job()).also { testScope = it })
+
+        assertEquals(ResultData.Complete(Unit), handler.deleteWorkspace("deleted"))
+    }
+
+    @Test
+    fun `a refusal for a workspace still listed stays an error`() = runBlocking {
+        val stillThere = Workspace.disconnectedWorkspace().copy(id = "ws", name = "Team")
+        val refusal = ResultData.Error<Unit>(io.writeopia.auth.core.exceptions.NotWorkspaceAdminException())
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { deleteWorkspace("ws") } returns refusal
+            coEvery { getAvailableWorkspaces() } returns ResultData.Complete(listOf(stillThere))
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        handler.initScope(CoroutineScope(Dispatchers.Default + Job()).also { testScope = it })
+
+        assertEquals(refusal, handler.deleteWorkspace("ws"))
+    }
+
     private fun createHandler(
         configFileWatcher: ConfigFileWatcher = FakeConfigFileWatcher(),
         workspaceConfigRepository: WorkspaceConfigRepository? = null,

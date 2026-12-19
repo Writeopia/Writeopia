@@ -80,12 +80,13 @@ class PgVectorEmbeddingStore(
             null,
             "INSERT INTO document_embedding " +
                 "(document_id, workspace_id, model, embedding, source_title, source_text, embedded_at, checked_at) " +
-                "VALUES (?, ?, ?, ?::vector, ?, ?, ?, ?) " +
+                "SELECT ?, ?, ?, ?::vector, ?, ?, ?, ? " +
+                LIVE_WORKSPACE +
                 "ON CONFLICT (document_id) DO UPDATE SET " +
                 "workspace_id = EXCLUDED.workspace_id, model = EXCLUDED.model, embedding = EXCLUDED.embedding, " +
                 "source_title = EXCLUDED.source_title, source_text = EXCLUDED.source_text, " +
                 "embedded_at = EXCLUDED.embedded_at, checked_at = EXCLUDED.checked_at",
-            8
+            9
         ) {
             bindString(0, embedding.documentId)
             bindString(1, embedding.workspaceId)
@@ -95,6 +96,7 @@ class PgVectorEmbeddingStore(
             bindString(5, embedding.sourceText)
             bindLong(6, embedding.embeddedAt)
             bindLong(7, embedding.checkedAt)
+            bindString(8, embedding.workspaceId)
         }.value
     }
 
@@ -152,12 +154,13 @@ class PgVectorEmbeddingStore(
             null,
             "INSERT INTO folder_embedding " +
                 "(folder_id, workspace_id, model, embedding, kind, document_count, source_title, updated_at) " +
-                "VALUES (?, ?, ?, ?::vector, ?, ?, ?, ?) " +
+                "SELECT ?, ?, ?, ?::vector, ?, ?, ?, ? " +
+                LIVE_WORKSPACE +
                 "ON CONFLICT (folder_id) DO UPDATE SET " +
                 "workspace_id = EXCLUDED.workspace_id, model = EXCLUDED.model, embedding = EXCLUDED.embedding, " +
                 "kind = EXCLUDED.kind, document_count = EXCLUDED.document_count, " +
                 "source_title = EXCLUDED.source_title, updated_at = EXCLUDED.updated_at",
-            8
+            9
         ) {
             bindString(0, embedding.folderId)
             bindString(1, embedding.workspaceId)
@@ -167,6 +170,7 @@ class PgVectorEmbeddingStore(
             bindLong(5, embedding.documentCount.toLong())
             bindString(6, embedding.sourceTitle)
             bindLong(7, embedding.updatedAt)
+            bindString(8, embedding.workspaceId)
         }.value
     }
 
@@ -242,6 +246,16 @@ class PgVectorEmbeddingStore(
         const val DEFAULT_DIMENSION = 768
 
         /** The schema, one statement per element. Kept in sync with init.sql and the production script. */
+        /**
+         * Writes an embedding only while its workspace is live, holding a share lock on the
+         * workspace row until the write commits. A deletion marks the workspace pending first
+         * (an UPDATE, which waits for that lock), so a write either commits before the mark and
+         * is swept by the teardown, or starts after it and writes nothing: an embedding computed
+         * for a request admitted before the deletion can't land after it.
+         */
+        private const val LIVE_WORKSPACE =
+            "FROM workspace_entity WHERE workspace_entity.id = ? AND workspace_entity.status = 'ACTIVE' FOR SHARE "
+
         fun ddl(dimension: Int = DEFAULT_DIMENSION): List<String> = listOf(
             "CREATE EXTENSION IF NOT EXISTS vector",
             """

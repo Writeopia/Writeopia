@@ -6,6 +6,7 @@ import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.AccountDeletionTopics
 import io.writeopia.api.core.workspaces.repository.countAdminsInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUserRoleInWorkspace
+import io.writeopia.api.core.workspaces.repository.getWorkspaceStatus
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.repository.AccountDeletionWorkspaceAction
 import io.writeopia.api.documents.documents.repository.AccountDeletionWorkspaceRow
@@ -39,6 +40,8 @@ import kotlin.time.ExperimentalTime
  * a fake without touching real Pub/Sub.
  */
 object AccountDeletionWorkspaceService {
+
+    private const val DELETION_PENDING = "DELETION_PENDING"
 
     suspend fun handleAccountDeletionRequested(
         userId: String,
@@ -126,13 +129,37 @@ object AccountDeletionWorkspaceService {
             }
 
             AccountDeletionWorkspaceAction.REMOVE_MEMBERSHIP -> {
-                writeopiaDb.transaction {
+                // Leaving a workspace that is being deleted could take away the last member able
+                // to finish that deletion, so the deletion is finished here instead. The status is
+                // read with the workspace row locked, so a deletion can't start in between.
+                val left = writeopiaDb.transactionWithResult {
+                    writeopiaDb.workspaceEntityQueries.lockWorkspace(row.workspaceId).executeAsOneOrNull()
+                    if (writeopiaDb.getWorkspaceStatus(row.workspaceId) == DELETION_PENDING) {
+                        return@transactionWithResult false
+                    }
+
                     writeopiaDb.removeUserFromWorkspaceContents(row.userId, row.workspaceId)
                     writeopiaDb.markAccountDeletionWorkspaceCompleted(
                         row.userId,
                         row.workspaceId,
                         Clock.System.now().toEpochMilliseconds(),
                     )
+                    true
+                }
+
+                if (!left) {
+                    WorkspaceDeletionService.tearDown(
+                        row.workspaceId,
+                        writeopiaDb,
+                        embeddingStore,
+                        webPresentationStorage,
+                    ) {
+                        writeopiaDb.markAccountDeletionWorkspaceCompleted(
+                            row.userId,
+                            row.workspaceId,
+                            Clock.System.now().toEpochMilliseconds(),
+                        )
+                    }
                 }
             }
 
