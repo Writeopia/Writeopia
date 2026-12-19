@@ -37,14 +37,16 @@ import java.security.MessageDigest
  * Resolution order:
  * 1. An `external_identity` row for Apple's subject id: the normal repeat sign-in.
  * 2. A user with the same email: the Apple ID is linked to that account for good, and an account
- *    still waiting for email confirmation is activated. A relay address never matches one.
+ *    still waiting for email confirmation is activated. A relay address is unique to one Apple ID
+ *    and forwards only to its owner, so an account registered with it is theirs too.
  * 3. Otherwise there is no account yet: the answer is [AppleLoginResult.SignUpRequired] with a
  *    sign-up token ([AppleSignUpTokens]). Sent back with a username and the current legal
  *    version, it creates an active account with a default workspace, in one transaction.
  *
  * The one-time authorization code is exchanged for Apple's refresh token whenever the identity
- * has none stored yet, so the link can be revoked when the account is deleted. A failed exchange
- * refuses a new account (it could never be revoked) but not the sign-in of an existing one.
+ * has none stored yet, so the link can be revoked when the account is deleted. Its grant must be
+ * of the same Apple ID as the identity token. A failed exchange refuses a new account (it could
+ * never be revoked) but not the sign-in of an existing one.
  */
 object AppleAuthService {
 
@@ -85,6 +87,9 @@ object AppleAuthService {
                 } catch (e: AppleTokenException) {
                     logger.info("Apple sign-in rejected: ${e.message}")
                     return AppleLoginResult.InvalidToken(e.message ?: "Invalid Apple identity token")
+                }
+                if (identity.email != null && !identity.emailVerified) {
+                    return AppleLoginResult.InvalidToken("Apple account email is not verified")
                 }
                 if (identity.email != null && !allowlist.allows(identity.email)) return AppleLoginResult.NotAllowed
 
@@ -135,14 +140,24 @@ object AppleAuthService {
             Existing.DeletionPending -> return AppleLoginResult.DeletionPending
 
             is Existing.Found -> {
+                val userId = existing.user.id
                 if (code != null && authorization.isConfigured &&
                     !writeopiaDb.hasExternalIdentityRefreshToken(PROVIDER_APPLE, identity.subject)
                 ) {
-                    try {
-                        val refreshToken = authorization.exchange(code, identity.audience)
-                        writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, identity.subject, refreshToken, identity.audience)
+                    val refreshToken = try {
+                        exchange(authorization, code, identity)
                     } catch (e: AppleTokenException) {
-                        logger.warn("Apple refresh token not stored for user ${existing.user.id}: ${e.message}")
+                        logger.warn("Apple refresh token not stored for user $userId: ${e.message}")
+                        null
+                    }
+                    if (refreshToken != null) {
+                        // The account may have been put up for deletion during the exchange, whose
+                        // revocation then didn't see this token: revoke it here instead.
+                        if (writeopiaDb.getUserById(userId)?.status == UserStatus.DELETION_PENDING) {
+                            AppleTokenRevocation.revoke(writeopiaDb, userId, identity.subject, refreshToken, identity.audience, authorization)
+                            return AppleLoginResult.DeletionPending
+                        }
+                        writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, identity.subject, refreshToken, identity.audience)
                     }
                 }
                 return issueTokens(writeopiaDb, existing.user, created = false, allowlist)
@@ -156,7 +171,7 @@ object AppleAuthService {
                     !authorization.isConfigured -> null
                     code == null -> return AppleLoginResult.BadRequest("authorizationCode is required")
                     else -> try {
-                        authorization.exchange(code, identity.audience)
+                        exchange(authorization, code, identity)
                     } catch (e: AppleTokenException) {
                         return AppleLoginResult.InvalidToken(e.message ?: "Apple authorization failed")
                     }
@@ -247,13 +262,26 @@ object AppleAuthService {
         created: Boolean,
         allowlist: AccountAllowlist,
     ): AppleLoginResult {
+        // Read again right before the session is made: a deletion requested since the account was
+        // found (during the code exchange) answers 403, as it would have before.
+        val current = writeopiaDb.getUserById(user.id) ?: user
+        if (current.status == UserStatus.DELETION_PENDING) return AppleLoginResult.DeletionPending
         // The account found by the Apple link may have another email than Apple's claim: the
         // stored one decides, as it does on refresh.
-        if (!allowlist.allows(user.email)) {
+        if (!allowlist.allows(current.email)) {
             logger.info("Apple login refused, account ${user.id} not on the allowlist")
             return AppleLoginResult.NotAllowed
         }
-        return AppleLoginResult.Success(user, writeopiaDb.generateAndStoreTokens(user.id), created)
+        return AppleLoginResult.Success(current, writeopiaDb.generateAndStoreTokens(current.id), created)
+    }
+
+    /** Exchanges [code], and refuses a grant of another Apple ID than the identity token's. */
+    private suspend fun exchange(authorization: AppleAuthorizationClient, code: String, identity: AppleIdentity): String {
+        val grant = authorization.exchange(code, identity.audience)
+        if (grant.subject != identity.subject) {
+            throw AppleTokenException("The authorization code belongs to another Apple ID")
+        }
+        return grant.refreshToken
     }
 
     private sealed interface Existing {

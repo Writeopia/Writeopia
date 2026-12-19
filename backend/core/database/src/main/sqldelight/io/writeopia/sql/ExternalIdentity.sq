@@ -29,6 +29,11 @@ UPDATE external_identity
 SET refresh_token = ?, client_id = ?
 WHERE provider = ? AND subject = ?;
 
+clearRefreshToken:
+UPDATE external_identity
+SET refresh_token = NULL, client_id = NULL
+WHERE provider = ? AND subject = ? AND refresh_token = ?;
+
 hasRefreshToken:
 SELECT refresh_token IS NOT NULL
 FROM external_identity

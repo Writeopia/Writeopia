@@ -3,7 +3,7 @@ package io.writeopia.api.core.auth.service.apple
 import io.writeopia.api.core.auth.models.AppleTokenException
 import io.writeopia.api.core.auth.repository.PROVIDER_APPLE
 import io.writeopia.api.core.auth.repository.getExternalIdentityRefreshTokens
-import io.writeopia.api.core.auth.repository.setExternalIdentityRefreshToken
+import io.writeopia.api.core.auth.repository.clearExternalIdentityRefreshToken
 import io.writeopia.api.core.auth.utils.AppleSignInEnv
 import io.writeopia.connection.logger
 import io.writeopia.sql.WriteopiaDbBackend
@@ -27,17 +27,27 @@ object AppleTokenRevocation {
         }
 
         for (token in tokens) {
-            try {
-                withTimeout(TIMEOUT_MS) {
-                    authorization.revoke(token.refreshToken, token.clientId ?: AppleSignInEnv.BUNDLE_ID)
-                }
-                writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, token.subject, null, null)
-                logger.info("Apple token of user $userId revoked")
-            } catch (e: AppleTokenException) {
-                logger.warn("Apple token of user $userId not revoked: ${e.message}")
-            } catch (e: TimeoutCancellationException) {
-                logger.warn("Apple token of user $userId not revoked: timed out")
-            }
+            revoke(writeopiaDb, userId, token.subject, token.refreshToken, token.clientId ?: AppleSignInEnv.BUNDLE_ID, authorization)
+        }
+    }
+
+    /** Revokes one token, then clears it where it is stored, unless a newer one replaced it. */
+    suspend fun revoke(
+        writeopiaDb: WriteopiaDbBackend,
+        userId: String,
+        subject: String,
+        refreshToken: String,
+        clientId: String,
+        authorization: AppleAuthorizationClient,
+    ) {
+        try {
+            withTimeout(TIMEOUT_MS) { authorization.revoke(refreshToken, clientId) }
+            writeopiaDb.clearExternalIdentityRefreshToken(PROVIDER_APPLE, subject, refreshToken)
+            logger.info("Apple token of user $userId revoked")
+        } catch (e: AppleTokenException) {
+            logger.warn("Apple token of user $userId not revoked: ${e.message}")
+        } catch (e: TimeoutCancellationException) {
+            logger.warn("Apple token of user $userId not revoked: timed out")
         }
     }
 }

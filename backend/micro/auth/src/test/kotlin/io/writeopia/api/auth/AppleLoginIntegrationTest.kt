@@ -23,9 +23,12 @@ import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.getUserIdByExternalIdentity
 import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.auth.repository.legalAcceptancesOf
+import io.writeopia.api.core.auth.repository.setExternalIdentityRefreshToken
 import io.writeopia.api.core.auth.repository.setUserStatusPendingDeletion
 import io.writeopia.api.core.auth.service.apple.AppleAuthService
 import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleGrant
+import io.writeopia.api.core.auth.service.apple.AppleTokenRevocation
 import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
 import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
 import io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse
@@ -49,6 +52,7 @@ class AppleLoginIntegrationTest {
     private val identity = AppleIdentity(
         subject = subject,
         email = testEmail.uppercase(),
+        emailVerified = true,
         isPrivateEmail = false,
         audience = "io.writeopia.WriteopiaNative",
         nonce = AppleAuthService.sha256Hex(nonce),
@@ -59,18 +63,23 @@ class AppleLoginIntegrationTest {
             identity ?: throw AppleTokenException("invalid for test")
     }
 
-    private class FakeAuthorization(
+    private inner class FakeAuthorization(
         override val isConfigured: Boolean = true,
         var failExchange: Boolean = false,
         var failRevoke: Boolean = false,
+        /** Whose grant Apple answers with: the identity token's, unless a test changes it. */
+        var grantSubject: String = subject,
+        /** Runs while the exchange is in flight. */
+        var duringExchange: suspend () -> Unit = {},
     ) : AppleAuthorizationClient {
         val exchanged = mutableListOf<Pair<String, String>>()
         val revoked = mutableListOf<Pair<String, String>>()
 
-        override suspend fun exchange(code: String, clientId: String): String {
+        override suspend fun exchange(code: String, clientId: String): AppleGrant {
             if (failExchange) throw AppleTokenException("invalid_grant")
+            duringExchange()
             exchanged += code to clientId
-            return "apple-refresh-$code"
+            return AppleGrant("apple-refresh-$code", grantSubject)
         }
 
         override suspend fun revoke(refreshToken: String, clientId: String) {
@@ -352,5 +361,83 @@ class AppleLoginIntegrationTest {
         assertEquals(HttpStatusCode.Accepted, response.status)
         assertEquals(UserStatus.DELETION_PENDING, db.getUserByEmail(testEmail)?.status)
         assertEquals(1, db.getExternalIdentityRefreshTokens(auth.writeopiaUser.id, PROVIDER_APPLE).size)
+    }
+
+    @Test
+    fun `an email Apple did not verify is refused`() = testApplication {
+        verifier.identity = identity.copy(emailVerified = false)
+        installApp()
+
+        assertEquals(HttpStatusCode.Unauthorized, defaultClient().appleLogin().status)
+        assertTrue(authorization.exchanged.isEmpty())
+    }
+
+    @Test
+    fun `a code of another Apple ID makes no account`() = testApplication {
+        authorization = FakeAuthorization(grantSubject = "someone-else")
+        installApp()
+
+        assertEquals(HttpStatusCode.Unauthorized, defaultClient().appleLogin().status)
+        assertNull(db.getUserByEmail(testEmail))
+    }
+
+    @Test
+    fun `a code of another Apple ID signs in an existing account but stores nothing`() = testApplication {
+        authorization = FakeAuthorization(isConfigured = true)
+        installApp()
+        db.insertUser(
+            name = "Existing User",
+            username = "existing_user",
+            email = testEmail,
+            password = "hash",
+            salt = "salt",
+            status = UserStatus.ACTIVE,
+        )
+        val existing = assertNotNull(db.getUserByEmail(testEmail))
+        authorization.grantSubject = "someone-else"
+
+        val response = defaultClient().appleLogin()
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(db.getExternalIdentityRefreshTokens(existing.id, PROVIDER_APPLE).isEmpty())
+    }
+
+    @Test
+    fun `a deletion requested during the exchange answers 403 and revokes the new token`() = testApplication {
+        installApp()
+        db.insertUser(
+            name = "Existing User",
+            username = "existing_user",
+            email = testEmail,
+            password = "hash",
+            salt = "salt",
+            status = UserStatus.ACTIVE,
+        )
+        val existing = assertNotNull(db.getUserByEmail(testEmail))
+        authorization.duringExchange = { db.setUserStatusPendingDeletion(existing.id) }
+
+        val response = defaultClient().appleLogin()
+
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals(listOf("apple-refresh-code-1" to "io.writeopia.WriteopiaNative"), authorization.revoked)
+        assertTrue(db.getExternalIdentityRefreshTokens(existing.id, PROVIDER_APPLE).isEmpty())
+    }
+
+    @Test
+    fun `revoking an old token keeps a newer one stored since`() = testApplication {
+        installApp()
+        val auth = defaultClient().signUp().body<AuthResponse>()
+        db.setExternalIdentityRefreshToken(PROVIDER_APPLE, subject, "newer-token", "io.writeopia.WriteopiaNative")
+
+        AppleTokenRevocation.revoke(
+            db,
+            auth.writeopiaUser.id,
+            subject,
+            "apple-refresh-code-1",
+            "io.writeopia.WriteopiaNative",
+            authorization,
+        )
+
+        assertEquals("newer-token", db.getExternalIdentityRefreshTokens(auth.writeopiaUser.id, PROVIDER_APPLE).single().refreshToken)
     }
 }

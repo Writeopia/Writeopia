@@ -59,6 +59,7 @@ class AppleJwksTokenVerifierTest {
         val identity = verifier.verify(
             token {
                 withClaim("email", "x7k2@privaterelay.appleid.com")
+                withClaim("email_verified", "true")
                 // Apple sends this boolean as a string.
                 withClaim("is_private_email", "true")
                 withClaim("nonce", "abc123")
@@ -67,6 +68,7 @@ class AppleJwksTokenVerifierTest {
 
         assertEquals("001234.sub", identity.subject)
         assertEquals("x7k2@privaterelay.appleid.com", identity.email)
+        assertTrue(identity.emailVerified)
         assertTrue(identity.isPrivateEmail)
         assertEquals("io.writeopia.WriteopiaNative", identity.audience)
         assertEquals("abc123", identity.nonce)
@@ -78,6 +80,7 @@ class AppleJwksTokenVerifierTest {
 
         assertNull(identity.email)
         assertNull(identity.nonce)
+        assertFalse(identity.emailVerified)
         assertFalse(identity.isPrivateEmail)
     }
 

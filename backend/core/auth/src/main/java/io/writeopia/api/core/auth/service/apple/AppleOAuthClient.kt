@@ -67,6 +67,7 @@ class AppleJwksTokenVerifier(
             AppleIdentity(
                 subject = subject,
                 email = jwt.getClaim("email").asString()?.trim()?.takeIf { it.isNotEmpty() },
+                emailVerified = jwt.getClaim("email_verified").asLenientBoolean(),
                 isPrivateEmail = jwt.getClaim("is_private_email").asLenientBoolean(),
                 audience = jwt.audience.firstOrNull() ?: "",
                 nonce = jwt.getClaim("nonce").asString()?.takeIf { it.isNotBlank() },
@@ -91,17 +92,23 @@ interface AppleAuthorizationClient {
     /** False when no key is configured: codes are then not exchanged and nothing can be revoked. */
     val isConfigured: Boolean
 
-    /** @return Apple's refresh token for this authorization. @throws AppleTokenException on any failure. */
-    suspend fun exchange(code: String, clientId: String): String
+    /** @return Apple's refresh token for this authorization and whose it is. @throws AppleTokenException on any failure. */
+    suspend fun exchange(code: String, clientId: String): AppleGrant
 
     /** @throws AppleTokenException when Apple does not confirm the revocation. */
     suspend fun revoke(refreshToken: String, clientId: String)
 }
 
+/**
+ * What a code exchange gives: Apple's refresh token, and the subject of the ID token Apple sent
+ * with it, so the token is only ever stored for the Apple ID it belongs to.
+ */
+data class AppleGrant(val refreshToken: String, val subject: String)
+
 object NotConfiguredAppleAuthorization : AppleAuthorizationClient {
     override val isConfigured = false
 
-    override suspend fun exchange(code: String, clientId: String): String =
+    override suspend fun exchange(code: String, clientId: String): AppleGrant =
         throw AppleTokenException("Sign in with Apple key is not configured")
 
     override suspend fun revoke(refreshToken: String, clientId: String) =
@@ -124,7 +131,7 @@ class AppleHttpAuthorizationClient(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun exchange(code: String, clientId: String): String {
+    override suspend fun exchange(code: String, clientId: String): AppleGrant {
         val body = post(
             "/auth/token",
             Parameters.build {
@@ -136,10 +143,24 @@ class AppleHttpAuthorizationClient(
             "code exchange",
         )
 
-        return runCatching {
-            json.parseToJsonElement(body).jsonObject["refresh_token"]?.jsonPrimitive?.content
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: throw AppleTokenException("Apple token response has no refresh_token")
+        val response = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+        fun field(name: String) = response?.get(name)?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+
+        val refreshToken = field("refresh_token") ?: throw AppleTokenException("Apple token response has no refresh_token")
+        val idToken = field("id_token") ?: throw AppleTokenException("Apple token response has no id_token")
+        // Straight from Apple over TLS, in answer to our signed request: its claims are read, not
+        // verified again (OpenID Connect Core 3.1.3.7).
+        val claims = try {
+            JWT.decode(idToken)
+        } catch (e: Exception) {
+            throw AppleTokenException("Apple token response has an unreadable id_token", e)
+        }
+        if (claims.issuer != APPLE_ISSUER || clientId !in claims.audience.orEmpty()) {
+            throw AppleTokenException("Apple token response is for another issuer or client")
+        }
+        val subject = claims.subject?.takeIf { it.isNotBlank() }
+            ?: throw AppleTokenException("Apple token response has no subject")
+        return AppleGrant(refreshToken, subject)
     }
 
     override suspend fun revoke(refreshToken: String, clientId: String) {

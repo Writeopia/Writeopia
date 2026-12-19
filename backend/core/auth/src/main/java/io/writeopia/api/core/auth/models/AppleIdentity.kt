@@ -8,6 +8,8 @@ data class AppleIdentity(
     val subject: String,
     /** The Apple ID's email, or the private relay address the user chose; Apple verified either. */
     val email: String?,
+    /** The `email_verified` claim: Apple vouches for [email]. Apple sets it on every token with an email. */
+    val emailVerified: Boolean,
     /** True for an `@privaterelay.appleid.com` address that forwards to the real one. */
     val isPrivateEmail: Boolean,
     /** The `aud` claim: the client (bundle id) the token was minted for. */

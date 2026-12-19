@@ -65,15 +65,26 @@ class AppleHttpAuthorizationClientTest {
         assertEquals(issuedAt.plusSeconds(300), jwt.expiresAtAsInstant)
     }
 
+    /** An ID token as Apple sends it with the refresh token; the client reads it, not verifies it. */
+    private fun idToken(
+        subject: String? = "001234.sub",
+        audience: String = "io.writeopia.WriteopiaNative",
+        issuer: String = "https://appleid.apple.com",
+    ) = JWT.create().withIssuer(issuer).withAudience(audience).apply { if (subject != null) withSubject(subject) }
+        .sign(Algorithm.HMAC256("unchecked"))
+
+    private fun tokenResponse(idToken: String? = idToken()) =
+        """{"access_token":"a","refresh_token":"r-123",${idToken?.let { "\"id_token\":\"$it\"," } ?: ""}"token_type":"Bearer"}"""
+
     @Test
-    fun `exchange posts the code and returns the refresh token`() = runBlocking {
+    fun `exchange posts the code and returns the refresh token with its subject`() = runBlocking {
         var captured: HttpRequestData? = null
         val client = client { request ->
             captured = request
-            json("""{"access_token":"a","refresh_token":"r-123","id_token":"i","token_type":"Bearer"}""")
+            json(tokenResponse())
         }
 
-        assertEquals("r-123", client.exchange("code-1", "io.writeopia.WriteopiaNative"))
+        assertEquals(AppleGrant("r-123", "001234.sub"), client.exchange("code-1", "io.writeopia.WriteopiaNative"))
 
         val request = captured!!
         assertEquals("https://apple.example/auth/token", request.url.toString())
@@ -116,6 +127,22 @@ class AppleHttpAuthorizationClientTest {
         val client = client { json("""{"access_token":"a"}""") }
 
         assertFailsWith<AppleTokenException> { runBlocking { client.exchange("code", "client") } }
+    }
+
+    @Test
+    fun `a token answer without a usable id token fails`() {
+        listOf(
+            tokenResponse(idToken = null),
+            tokenResponse(idToken = "not-a-jwt"),
+            tokenResponse(idToken(subject = null)),
+            tokenResponse(idToken(audience = "com.other.app")),
+            tokenResponse(idToken(issuer = "https://accounts.google.com")),
+        ).forEach { body ->
+            val client = client { json(body) }
+            assertFailsWith<AppleTokenException>(body) {
+                runBlocking { client.exchange("code", "io.writeopia.WriteopiaNative") }
+            }
+        }
     }
 
     @Test

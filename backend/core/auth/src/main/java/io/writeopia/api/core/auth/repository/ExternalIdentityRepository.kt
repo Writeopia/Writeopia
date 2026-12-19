@@ -35,6 +35,11 @@ fun WriteopiaDbBackend.setExternalIdentityRefreshToken(
     this.externalIdentityQueries.setRefreshToken(refreshToken, clientId, provider, subject)
 }
 
+/** Clears the stored token only while it is still [refreshToken]: a newer one is kept. */
+fun WriteopiaDbBackend.clearExternalIdentityRefreshToken(provider: String, subject: String, refreshToken: String) {
+    this.externalIdentityQueries.clearRefreshToken(provider, subject, refreshToken)
+}
+
 fun WriteopiaDbBackend.hasExternalIdentityRefreshToken(provider: String, subject: String): Boolean =
     this.externalIdentityQueries.hasRefreshToken(provider, subject).executeAsOneOrNull() == true
 
