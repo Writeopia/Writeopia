@@ -77,6 +77,24 @@ class WorkspaceAssistantViewModelTest {
     }
 
     @Test
+    fun `a removed folder leaves the proposal, is saved and is not created`() = runTest(testDispatcher) {
+        responses += proposal
+        val viewModel = started()
+        viewModel.answer("Work")
+        advanceUntilIdle()
+
+        viewModel.removeFolder(listOf(0))
+        val result = assertIs<WorkspaceAssistantUiState.Proposal>(viewModel.state.value)
+        assertEquals(listOf("Meetings"), result.structure.folders.map { it.name })
+        advanceUntilIdle()
+        assertEquals(result.structure, repository.load(USER)?.structure)
+
+        viewModel.create("Acme")
+        advanceUntilIdle()
+        assertEquals(listOf("Meetings"), created.single().second.folders.map { it.name })
+    }
+
+    @Test
     fun `the interview asks until the AI proposes the workspace, then creates it with its structure`() = runTest(testDispatcher) {
         responses += question("Who uses it?")
         responses += proposal

@@ -119,6 +119,17 @@ class WorkspaceAssistantViewModel(
         if (_state.value == WorkspaceAssistantUiState.Failed) askNext()
     }
 
+    /** Takes the folder at [path] (see [withoutFolder]) out of the proposal, and saves it. */
+    fun removeFolder(path: List<Int>) {
+        val proposal = _state.value as? WorkspaceAssistantUiState.Proposal ?: return
+        if (proposal.creating) return
+        val structure = proposal.structure.withoutFolder(path)
+        if (structure == proposal.structure) return
+
+        update(interview.copy(structure = structure))
+        _state.value = proposal.copy(structure = structure)
+    }
+
     /** Creates the workspace named [name] (3 to 30 characters, checked by the screen). */
     fun create(name: String) {
         val proposal = _state.value as? WorkspaceAssistantUiState.Proposal ?: return

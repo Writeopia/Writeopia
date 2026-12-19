@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -138,6 +140,7 @@ fun WorkspaceAssistantScreen(
             is WorkspaceAssistantUiState.Proposal -> Proposal(
                 state = current,
                 onCreate = viewModel::create,
+                onRemoveFolder = viewModel::removeFolder,
                 onStartOver = viewModel::startOver,
             )
         }
@@ -472,6 +475,7 @@ private fun Failed(onRetry: () -> Unit, onSkip: () -> Unit) {
 private fun Proposal(
     state: WorkspaceAssistantUiState.Proposal,
     onCreate: (String) -> Unit,
+    onRemoveFolder: (List<Int>) -> Unit,
     onStartOver: () -> Unit,
 ) {
     val colors = WriteopiaTheme.palette
@@ -493,7 +497,7 @@ private fun Proposal(
     Revealed(typed) {
         Text(WrStrings.waProposalHint(), style = WrTypography.bodyMedium, color = colors.textSecondary)
 
-        StructurePreview(state.structure)
+        StructurePreview(state.structure, onRemoveFolder = onRemoveFolder.takeUnless { state.creating })
 
         WrField(label = WrStrings.waWorkspaceName()) {
             WrTextField(
@@ -528,21 +532,36 @@ private fun Proposal(
  * the templates inside them, and the Tutorials folder the backend adds.
  */
 @Composable
-private fun StructurePreview(structure: WorkspaceStructure) {
+private fun StructurePreview(structure: WorkspaceStructure, onRemoveFolder: ((List<Int>) -> Unit)?) {
     val colors = WriteopiaTheme.palette
     val rows = remember(structure) { previewRows(structure) }
+    // Touch screens have no hover: there the trash is always shown.
+    val alwaysShowRemove = LocalPlatform.current != PlatformType.DESKTOP
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.bgSubtle, RoundedCornerShape(WrRadii.lg))
-            .padding(vertical = WrSpacing.s150, horizontal = WrSpacing.s200)
+            .padding(vertical = WrSpacing.s100, horizontal = WrSpacing.s150)
             .testTag("WorkspaceAssistant.structure"),
-        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
         rows.forEach { row ->
-            PreviewRow(icon = if (row.folder) WrIcons.folder else WrIcons.file, title = row.title, depth = row.depth)
+            key(row.path, row.folder, row.title) {
+                PreviewRow(
+                    icon = if (row.folder) WrIcons.folder else WrIcons.file,
+                    title = row.title,
+                    depth = row.depth,
+                    onRemove = if (row.folder && onRemoveFolder != null) {
+                        { onRemoveFolder(row.path) }
+                    } else {
+                        null
+                    },
+                    alwaysShowRemove = alwaysShowRemove,
+                    removeTag = "WorkspaceAssistant.remove.${row.path.joinToString(".")}",
+                )
+            }
         }
+        // Always made by the backend, so it can't be removed here.
         PreviewRow(
             icon = WrIcons.folder,
             title = TUTORIALS_FOLDER,
@@ -553,10 +572,28 @@ private fun StructurePreview(structure: WorkspaceStructure) {
 }
 
 @Composable
-private fun PreviewRow(icon: ImageVector, title: String, depth: Int, detail: String? = null) {
+private fun PreviewRow(
+    icon: ImageVector,
+    title: String,
+    depth: Int,
+    detail: String? = null,
+    onRemove: (() -> Unit)? = null,
+    alwaysShowRemove: Boolean = false,
+    removeTag: String = "",
+) {
     val colors = WriteopiaTheme.palette
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val showRemove = onRemove != null && (hovered || alwaysShowRemove)
+
     Row(
-        modifier = Modifier.padding(start = WrSpacing.s300 * depth),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(WrRadii.md))
+            .background(if (hovered && onRemove != null) colors.bgHover else Color.Transparent)
+            .hoverable(interactionSource)
+            .heightIn(min = 32.dp)
+            .padding(start = WrSpacing.s100 + WrSpacing.s300 * depth, end = WrSpacing.s50),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
     ) {
@@ -565,25 +602,42 @@ private fun PreviewRow(icon: ImageVector, title: String, depth: Int, detail: Str
         if (detail != null) {
             Text(detail, style = WrTypography.bodySmall, color = colors.textTertiary)
         }
+        Spacer(Modifier.weight(1f))
+        if (showRemove) {
+            val remove = WrStrings.waRemoveFolder()
+            Icon(
+                WrIcons.delete,
+                contentDescription = remove,
+                tint = colors.iconSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(WrRadii.sm))
+                    .clickable(onClickLabel = remove, role = Role.Button) { onRemove() }
+                    .padding(WrSpacing.s50)
+                    .size(WrSizes.iconSm)
+                    .testTag(removeTag)
+            )
+        }
     }
 }
 
 /** The name the backend gives the folder of tutorials (WorkspaceStructureRules.TUTORIALS_FOLDER). */
 private const val TUTORIALS_FOLDER = "Tutorials"
 
-private data class PreviewItem(val title: String, val depth: Int, val folder: Boolean)
+/** A line of the preview; [path] locates its folder (or the folder holding the document). */
+private data class PreviewItem(val title: String, val depth: Int, val folder: Boolean, val path: List<Int>)
 
 /** The tree flattened in the order of a side menu: each folder, then its folders, then its documents. */
 private fun previewRows(structure: WorkspaceStructure): List<PreviewItem> {
     val rows = mutableListOf<PreviewItem>()
 
-    fun add(folder: FolderTemplate, depth: Int) {
-        rows += PreviewItem(folder.name, depth, folder = true)
-        folder.folders.forEach { add(it, depth + 1) }
-        folder.documents.forEach { rows += PreviewItem(it.title, depth + 1, folder = false) }
+    fun add(folder: FolderTemplate, path: List<Int>) {
+        val depth = path.size - 1
+        rows += PreviewItem(folder.name, depth, folder = true, path = path)
+        folder.folders.forEachIndexed { i, child -> add(child, path + i) }
+        folder.documents.forEach { rows += PreviewItem(it.title, depth + 1, folder = false, path = path) }
     }
 
-    structure.folders.forEach { add(it, 0) }
-    structure.documents.forEach { rows += PreviewItem(it.title, 0, folder = false) }
+    structure.folders.forEachIndexed { i, folder -> add(folder, listOf(i)) }
+    structure.documents.forEach { rows += PreviewItem(it.title, 0, folder = false, path = emptyList()) }
     return rows
 }

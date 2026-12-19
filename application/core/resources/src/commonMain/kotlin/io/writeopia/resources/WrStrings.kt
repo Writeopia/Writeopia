@@ -30,6 +30,7 @@ import writeopia.application.core.resources.generated.resources.wa_thinking
 import writeopia.application.core.resources.generated.resources.wa_proposal_title
 import writeopia.application.core.resources.generated.resources.wa_proposal_hint
 import writeopia.application.core.resources.generated.resources.wa_tutorials_desc
+import writeopia.application.core.resources.generated.resources.wa_remove_folder
 import writeopia.application.core.resources.generated.resources.wa_workspace_name
 import writeopia.application.core.resources.generated.resources.wa_create_workspace
 import writeopia.application.core.resources.generated.resources.wa_name_rules
@@ -2399,6 +2400,9 @@ object WrStrings {
 
     @Composable
     fun waTutorialsDesc() = stringResource(Res.string.wa_tutorials_desc)
+
+    @Composable
+    fun waRemoveFolder() = stringResource(Res.string.wa_remove_folder)
 
     @Composable
     fun waWorkspaceName() = stringResource(Res.string.wa_workspace_name)

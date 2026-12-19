@@ -619,6 +619,7 @@
   <string name="wa_proposal_title">Вот рабочее пространство, которое я создам</string>
   <string name="wa_proposal_hint">Позже всё можно переименовать, переместить или удалить.</string>
   <string name="wa_tutorials_desc">Как пользоваться Writeopia</string>
+  <string name="wa_remove_folder">Удалить папку</string>
   <string name="wa_workspace_name">Название рабочего пространства</string>
   <string name="wa_create_workspace">Создать рабочее пространство</string>
   <string name="wa_name_rules">Используйте от 3 до 30 символов.</string>
