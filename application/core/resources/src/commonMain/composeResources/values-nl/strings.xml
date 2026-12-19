@@ -149,7 +149,8 @@
   <string name="delete_workspace">Werkruimte verwijderen</string>
   <string name="delete_workspace_warning">Alle documenten, mappen en presentaties van ‘%1$s’ worden voor alle leden verwijderd. Dit kan niet ongedaan worden gemaakt.</string>
   <string name="workspace_name_to_confirm">Typ de naam van de werkruimte om te bevestigen</string>
-  <string name="delete_workspace_failed">De werkruimte kon niet worden verwijderd. Alleen een beheerder van de werkruimte kan die verwijderen.</string>
+  <string name="delete_workspace_failed">De werkruimte kon niet worden verwijderd. Controleer je verbinding en probeer het opnieuw.</string>
+  <string name="delete_workspace_not_admin">Alleen een beheerder van de werkruimte kan die verwijderen.</string>
   <string name="workspace_name_placeholder">Naam van de werkruimte</string>
   <string name="are_you_sure">Weet je het zeker?</string>
   <string name="notes_will_be_deleted">Al je notities worden verwijderd.</string>

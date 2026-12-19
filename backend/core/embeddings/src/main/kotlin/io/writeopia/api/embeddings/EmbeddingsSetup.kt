@@ -51,4 +51,19 @@ object EmbeddingsSetup {
         )
         return Embeddings(GeminiEmbedder(genAiService), store)
     }
+
+    /**
+     * A store to delete embeddings with, even while embeddings are off: rows made by an earlier
+     * run (titles and text with their vectors) must still go with their workspace. The deletes
+     * don't read vectors, so the dimension doesn't matter. Null when the tables don't exist.
+     */
+    fun cleanupStore(driver: SqlDriver): EmbeddingStore? {
+        val store = PgVectorEmbeddingStore(driver)
+        return try {
+            store.takeIf { it.hasTables() }
+        } catch (e: Exception) {
+            logger.warn("Could not check for the embedding tables: {}", e.message)
+            null
+        }
+    }
 }

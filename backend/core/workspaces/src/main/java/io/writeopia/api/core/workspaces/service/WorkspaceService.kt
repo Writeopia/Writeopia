@@ -15,6 +15,7 @@ import io.writeopia.api.core.workspaces.repository.getUserInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUsersInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUsersInWorkspacePaginated
 import io.writeopia.api.core.workspaces.repository.getWorkspaceById
+import io.writeopia.api.core.workspaces.repository.getWorkspaceStatus
 import io.writeopia.api.core.workspaces.repository.getWorkspacesByUserId
 import io.writeopia.api.core.workspaces.repository.insertUserInWorkspace
 import io.writeopia.api.core.workspaces.repository.insertWorkspace
@@ -174,6 +175,8 @@ object WorkspaceService {
     ): Boolean {
         val ownerWorkspaces = writeopiaDb.getWorkspacesByUserId(workspaceOwnerId)
         if (!ownerWorkspaces.any { it.id == workspaceId }) return false
+        // A workspace being deleted keeps its members: they are who can finish the deletion.
+        if (writeopiaDb.getWorkspaceStatus(workspaceId) == DELETION_PENDING) return false
 
         return removeUserFromWorkspace(userId, workspaceId, writeopiaDb)
     }
@@ -279,4 +282,6 @@ object WorkspaceService {
         }
     }
 
+
+    private const val DELETION_PENDING = "DELETION_PENDING"
 }

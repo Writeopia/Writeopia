@@ -26,6 +26,7 @@ import io.writeopia.api.documents.documents.repository.getFoldersByParentId
 import io.writeopia.api.documents.documents.repository.getIdsByParentId
 import io.writeopia.api.documents.documents.repository.getSyncEventsAfterTime
 import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
+import io.writeopia.api.embeddings.EmbeddingStore
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.backend.models.ImageStorageService
 import io.writeopia.backend.models.WebPresentationStorage
@@ -80,6 +81,8 @@ fun Routing.documentsRoute(
     imageStorageService: ImageStorageService = GcpBucketImageStorageService,
     genAiService: GenAiService? = null,
     embeddingService: DocumentEmbeddingService? = null,
+    /** Where deletions take embeddings from, also while new ones aren't made. */
+    embeddingCleanupStore: EmbeddingStore? = embeddingService?.store,
     webPresentationStorage: WebPresentationStorage = WebPresentationStorages.of(debug),
 ) {
     // Presentations written as web pages (by Claude Code or the cloud AI), published to their own bucket.
@@ -724,7 +727,7 @@ fun Routing.documentsRoute(
             userId = userId,
             workspaceId = workspaceId,
             writeopiaDb = writeopiaDb,
-            embeddingStore = embeddingService?.store,
+            embeddingStore = embeddingCleanupStore,
             webPresentationStorage = webPresentationStorage,
         )
 

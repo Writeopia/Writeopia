@@ -103,6 +103,36 @@ class WorkspaceDeletionServiceTest {
         assertNull(db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOneOrNull())
     }
 
+    @Test
+    fun `any member may finish a deletion an admin started, so it never stays half way`() = runTest {
+        db.workspaceEntityQueries.setStatusDeletionPending(workspaceId)
+
+        val result = WorkspaceDeletionService.deleteWorkspace(editorId, workspaceId, db, null, null)
+
+        assertEquals(WorkspaceDeletionService.Result.Deleted, result)
+        assertNull(db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOneOrNull())
+    }
+
+    @Test
+    fun `an admin demoted before asking can't start the deletion`() = runTest {
+        db.workspaceToUserQueries.changeRole(Role.EDITOR.value, workspaceId, adminId)
+
+        val result = WorkspaceDeletionService.deleteWorkspace(adminId, workspaceId, db, null, null)
+
+        assertEquals(WorkspaceDeletionService.Result.Forbidden, result)
+        assertEquals("ACTIVE", db.workspaceEntityQueries.selectStatus(workspaceId).executeAsOneOrNull())
+    }
+
+    @Test
+    fun `someone outside the workspace can't finish a pending deletion`() = runTest {
+        db.workspaceEntityQueries.setStatusDeletionPending(workspaceId)
+
+        val result = WorkspaceDeletionService.deleteWorkspace("stranger", workspaceId, db, null, null)
+
+        assertEquals(WorkspaceDeletionService.Result.Forbidden, result)
+        assertNotNull(db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOneOrNull())
+    }
+
     private fun insertDocument(id: String, workspace: String) {
         db.documentEntityQueries.insert(
             id = id,

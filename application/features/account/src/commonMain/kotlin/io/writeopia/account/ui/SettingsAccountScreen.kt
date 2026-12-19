@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.writeopia.auth.core.manager.DeleteWorkspaceError
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
@@ -53,7 +54,7 @@ fun SettingsAccountScreen(
     userEmail: StateFlow<String>,
     currentWorkspace: StateFlow<Workspace?>,
     deleteWorkspaceInProgress: StateFlow<Boolean>,
-    deleteWorkspaceFailed: StateFlow<Boolean>,
+    deleteWorkspaceError: StateFlow<DeleteWorkspaceError?>,
     goToRegister: () -> Unit,
     switchSpace: () -> Unit,
     changeWorkspace: () -> Unit,
@@ -62,7 +63,7 @@ fun SettingsAccountScreen(
     resetPassword: () -> Unit,
     logout: () -> Unit,
     deleteAccount: () -> Unit,
-    deleteWorkspace: () -> Unit,
+    deleteWorkspace: (workspaceId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -291,8 +292,8 @@ fun SettingsAccountScreen(
         DeleteWorkspaceDialog(
             workspaceName = workspaceToDelete.name,
             inProgress = deleteWorkspaceInProgress,
-            failed = deleteWorkspaceFailed,
-            onConfirm = deleteWorkspace,
+            error = deleteWorkspaceError,
+            onConfirm = { deleteWorkspace(workspaceToDelete.id) },
             onDismiss = { showDeleteWorkspaceDialog = false }
         )
     }

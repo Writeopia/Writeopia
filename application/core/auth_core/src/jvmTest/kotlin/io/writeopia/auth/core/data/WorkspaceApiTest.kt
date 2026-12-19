@@ -1,6 +1,7 @@
 package io.writeopia.auth.core.data
 
 import io.ktor.client.HttpClient
+import io.writeopia.auth.core.exceptions.NotWorkspaceAdminException
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -60,7 +61,8 @@ class WorkspaceApiTest {
         val workspaceApi = WorkspaceApi(HttpClient(mockEngine), "https://api.example.com")
 
         assertEquals(ResultData.Complete(Unit), workspaceApi.deleteWorkspace("ws1"))
-        assertTrue(workspaceApi.deleteWorkspace("ws2") is ResultData.Error)
+        val refused = workspaceApi.deleteWorkspace("ws2")
+        assertTrue((refused as ResultData.Error).exception is NotWorkspaceAdminException)
         assertEquals(listOf("DELETE /api/docs/workspace/ws1", "DELETE /api/docs/workspace/ws2"), requests)
     }
 }

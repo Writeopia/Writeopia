@@ -25,6 +25,11 @@ class PgVectorEmbeddingStore(
         query("SELECT 1 FROM pg_extension WHERE extname = 'vector'", 0, null) { cursor -> cursor.getLong(0) }
             .isNotEmpty()
 
+    /** True when the embedding tables exist, whether or not embeddings are made now. */
+    fun hasTables(): Boolean =
+        query("SELECT 1 WHERE to_regclass('document_embedding') IS NOT NULL", 0, null) { cursor -> cursor.getLong(0) }
+            .isNotEmpty()
+
     /** Installs the extension (when allowed) and creates the tables if they don't exist. */
     fun ensureSchema() {
         ddl(dimension).forEach { statement -> driver.execute(null, statement, 0, null).value }

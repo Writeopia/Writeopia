@@ -1,11 +1,12 @@
 package io.writeopia.api.documents.documents.service
 
 import io.writeopia.api.core.workspaces.repository.getUserRoleInWorkspace
+import io.writeopia.api.core.workspaces.repository.getWorkspaceStatus
 import io.writeopia.api.core.workspaces.repository.setWorkspaceStatusDeletionPending
+import io.writeopia.api.core.workspaces.repository.setWorkspaceStatusDeletionPendingIfAdmin
 import io.writeopia.api.documents.documents.repository.hardDeleteWorkspaceContents
 import io.writeopia.api.embeddings.EmbeddingStore
 import io.writeopia.backend.models.WebPresentationStorage
-import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.sql.WriteopiaDbBackend
 
 /**
@@ -15,22 +16,22 @@ import io.writeopia.sql.WriteopiaDbBackend
  */
 object WorkspaceDeletionService {
 
+    private const val DELETION_PENDING = "DELETION_PENDING"
+
     sealed interface Result {
         data object Deleted : Result
 
-        /** The user isn't an admin of the workspace (or the workspace is gone). */
+        /** The user may not delete the workspace, or it is gone. */
         data object Forbidden : Result
     }
 
     /**
-     * An admin may delete the workspace. The role is read from the membership, not through
-     * runIfAdmin, so a deletion that failed half way (the workspace left DELETION_PENDING)
-     * can be asked for again.
+     * Starting a deletion needs an admin, checked in the same statement that marks the
+     * workspace DELETION_PENDING, so a demotion can't slip in between. A deletion already
+     * started (left half way by a failure) may be finished by any member still there: an admin
+     * already decided it, and the members are kept while it is pending, so someone can always
+     * finish it.
      */
-    fun canDelete(userId: String, workspaceId: String, writeopiaDb: WriteopiaDbBackend): Boolean =
-        writeopiaDb.getUserRoleInWorkspace(workspaceId, userId)
-            ?.equals(Role.ADMIN.value, ignoreCase = true) == true
-
     suspend fun deleteWorkspace(
         userId: String,
         workspaceId: String,
@@ -38,7 +39,13 @@ object WorkspaceDeletionService {
         embeddingStore: EmbeddingStore?,
         webPresentationStorage: WebPresentationStorage?,
     ): Result {
-        if (!canDelete(userId, workspaceId, writeopiaDb)) return Result.Forbidden
+        val started = writeopiaDb.setWorkspaceStatusDeletionPendingIfAdmin(workspaceId, userId)
+
+        if (!started) {
+            val pending = writeopiaDb.getWorkspaceStatus(workspaceId) == DELETION_PENDING
+            val member = writeopiaDb.getUserRoleInWorkspace(workspaceId, userId) != null
+            if (!pending || !member) return Result.Forbidden
+        }
 
         tearDown(workspaceId, writeopiaDb, embeddingStore, webPresentationStorage)
         return Result.Deleted
@@ -56,12 +63,15 @@ object WorkspaceDeletionService {
         afterContents: () -> Unit = {},
     ) {
         // Standalone, commits immediately: the write guards (runIfMember/runIfAdmin) refuse
-        // the workspace for the whole teardown, however long it takes.
+        // the workspace for the whole teardown, however long it takes. A no-op when the caller
+        // already marked it.
         writeopiaDb.setWorkspaceStatusDeletionPending(workspaceId)
 
         // The published pages are public: they go first, outside the transaction (a bucket
         // can't roll back). A failure throws and leaves the rows, so asking again finishes it;
-        // deleting pages already gone is a no-op.
+        // deleting pages already gone is a no-op. An edit that was admitted before the mark
+        // and writes its page after this sweep takes it down itself (WebPresentationsService
+        // checks the workspace after each write).
         webPresentationStorage?.deleteWorkspace(workspaceId)
 
         // One transaction: a crash leaves everything as it was, and a retry runs it again from

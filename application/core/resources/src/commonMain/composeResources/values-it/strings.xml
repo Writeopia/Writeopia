@@ -149,7 +149,8 @@
   <string name="delete_workspace">Elimina spazio di lavoro</string>
   <string name="delete_workspace_warning">Tutti i documenti, le cartelle e le presentazioni di “%1$s” verranno eliminati per tutti i membri. L'operazione non può essere annullata.</string>
   <string name="workspace_name_to_confirm">Digita il nome dello spazio di lavoro per confermare</string>
-  <string name="delete_workspace_failed">Impossibile eliminare lo spazio di lavoro. Solo un amministratore può eliminarlo.</string>
+  <string name="delete_workspace_failed">Impossibile eliminare lo spazio di lavoro. Controlla la connessione e riprova.</string>
+  <string name="delete_workspace_not_admin">Solo un amministratore dello spazio di lavoro può eliminarlo.</string>
   <string name="workspace_name_placeholder">Nome dello spazio di lavoro</string>
   <string name="are_you_sure">Sei sicuro?</string>
   <string name="notes_will_be_deleted">Tutte le tue note verranno eliminate.</string>

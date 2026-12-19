@@ -481,7 +481,7 @@ fun DesktopApp(
                                         currentWorkspace = globalShellViewModel.currentWorkspace,
                                         deleteWorkspaceInProgress =
                                             globalShellViewModel.deleteWorkspaceInProgress,
-                                        deleteWorkspaceFailed = globalShellViewModel.deleteWorkspaceFailed,
+                                        deleteWorkspaceError = globalShellViewModel.deleteWorkspaceError,
                                         onDismissRequest = globalShellViewModel::hideSettings,
                                         selectColorTheme = selectColorTheme,
                                         selectAccentColor = selectAccentColor,
@@ -508,8 +508,9 @@ fun DesktopApp(
                                                 sideEffect = navigateToAccountDeletionStarted
                                             )
                                         },
-                                        deleteWorkspace = {
+                                        deleteWorkspace = { workspaceId ->
                                             globalShellViewModel.deleteWorkspace(
+                                                workspaceId = workspaceId,
                                                 sideEffect = navigateToChooseWorkspace
                                             )
                                         },

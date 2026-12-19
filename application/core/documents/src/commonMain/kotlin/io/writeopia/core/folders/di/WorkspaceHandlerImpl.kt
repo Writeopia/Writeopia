@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -150,7 +151,10 @@ class WorkspaceHandlerImpl(
             // The private space has no account, so there are no cloud workspaces to list and the
             // backend isn't contacted at all.
             _availableWorkspaces.value = if (authRepository.isLoggedIn()) {
+                // A reload that started before a deletion may answer after it: what was deleted
+                // here stays out.
                 workspaceApi.getAvailableWorkspaces()
+                    .map { workspaces -> workspaces.filterNot { it.id in deletedWorkspaceIds.value } }
             } else {
                 ResultData.Complete(emptyList())
             }
@@ -288,10 +292,14 @@ class WorkspaceHandlerImpl(
         _userSearchResults.value = ResultData.Idle()
     }
 
+    /** Workspaces deleted from this device, kept out of any list loaded afterwards. */
+    private val deletedWorkspaceIds = MutableStateFlow(emptySet<String>())
+
     override suspend fun deleteWorkspace(workspaceId: String): ResultData<Unit> {
         val result = workspaceApi.deleteWorkspace(workspaceId)
 
         if (result is ResultData.Complete) {
+            deletedWorkspaceIds.update { it + workspaceId }
             val workspaces = _availableWorkspaces.value
             if (workspaces is ResultData.Complete) {
                 _availableWorkspaces.value =

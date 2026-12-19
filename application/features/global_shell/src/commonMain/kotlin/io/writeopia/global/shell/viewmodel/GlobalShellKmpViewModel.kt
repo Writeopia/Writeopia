@@ -14,7 +14,9 @@ import io.writeopia.api.LocalAiAutoConfigApi
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.genai.api.GenAiApi
+import io.writeopia.auth.core.manager.DeleteWorkspaceError
 import io.writeopia.auth.core.manager.WorkspaceHandler
+import io.writeopia.auth.core.manager.currentWorkspaceWithRole
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.common.utils.collections.toNodeTree
 import io.writeopia.common.utils.download.DownloadParser
@@ -131,16 +133,19 @@ class GlobalShellKmpViewModel(
 
     /** Read again each time the user signs in or out, and after a workspace is deleted. */
     override val currentWorkspace: StateFlow<Workspace?> by lazy {
-        loginStateTrigger.map { authRepository.getWorkspace() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        combine(
+            loginStateTrigger.map { authRepository.getWorkspace() },
+            workspaceHandler.availableWorkspaces,
+            ::currentWorkspaceWithRole
+        ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
     private val _deleteWorkspaceInProgress = MutableStateFlow(false)
     override val deleteWorkspaceInProgress: StateFlow<Boolean> =
         _deleteWorkspaceInProgress.asStateFlow()
 
-    private val _deleteWorkspaceFailed = MutableStateFlow(false)
-    override val deleteWorkspaceFailed: StateFlow<Boolean> = _deleteWorkspaceFailed.asStateFlow()
+    private val _deleteWorkspaceError = MutableStateFlow<DeleteWorkspaceError?>(null)
+    override val deleteWorkspaceError: StateFlow<DeleteWorkspaceError?> = _deleteWorkspaceError.asStateFlow()
 
     override val workspaceLocalPath: StateFlow<String> = workspaceHandler.workspaceLocalPath
 
@@ -490,6 +495,9 @@ class GlobalShellKmpViewModel(
 
     override fun showSettings() {
         _showSettingsState.value = true
+        // Fresh roles for the settings (the danger zone shows to admins), and the list after a
+        // sign-in, which this view model outlives. Keeps showing the loaded list meanwhile.
+        workspaceHandler.loadAvailableWorkspaces()
     }
 
     override fun hideSettings() {
@@ -858,21 +866,17 @@ class GlobalShellKmpViewModel(
         }
     }
 
-    override fun deleteWorkspace(sideEffect: () -> Unit) {
+    override fun deleteWorkspace(workspaceId: String, sideEffect: () -> Unit) {
         // Taken before launching, so two quick clicks can't start two requests.
         if (!_deleteWorkspaceInProgress.compareAndSet(expect = false, update = true)) return
 
-        _deleteWorkspaceFailed.value = false
+        _deleteWorkspaceError.value = null
 
         viewModelScope.launch {
             try {
-                val workspace = authRepository.getWorkspace()
-                if (workspace == null || workspace.id == Workspace.disconnectedWorkspace().id) {
-                    _deleteWorkspaceFailed.value = true
-                    return@launch
-                }
-
-                val result = workspaceHandler.deleteWorkspace(workspace.id)
+                // The workspace the user confirmed, never one read again now: another tab of the
+                // web app may have selected a different one meanwhile.
+                val result = workspaceHandler.deleteWorkspace(workspaceId)
 
                 if (result is ResultData.Complete) {
                     // The workspace is gone: the app goes back to the choice of workspace.
@@ -884,7 +888,7 @@ class GlobalShellKmpViewModel(
                     hideSettings()
                     sideEffect()
                 } else {
-                    _deleteWorkspaceFailed.value = true
+                    _deleteWorkspaceError.value = DeleteWorkspaceError.of(result)
                 }
             } finally {
                 _deleteWorkspaceInProgress.value = false

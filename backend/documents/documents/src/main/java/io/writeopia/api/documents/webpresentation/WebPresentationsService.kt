@@ -87,7 +87,7 @@ class WebPresentationsService(
         if (isWorkspaceClosed(workspaceId)) {
             storage.delete(workspaceId, id)
             writeopiaDb.deleteWebPresentation(id, workspaceId)
-            return Result.Invalid("The workspace is being deleted.")
+            return Result.Invalid(WORKSPACE_BEING_DELETED)
         }
         return Result.Published(row)
     }
@@ -135,6 +135,13 @@ class WebPresentationsService(
             storage.delete(workspaceId, presentationId)
             return Content.NotFound
         }
+        // Like publish: a deletion of the workspace that swept the pages while this one was
+        // being written would leave it up, so it takes itself down.
+        if (isWorkspaceClosed(workspaceId)) {
+            storage.delete(workspaceId, presentationId)
+            writeopiaDb.deleteWebPresentation(presentationId, workspaceId)
+            return Content.Invalid(WORKSPACE_BEING_DELETED)
+        }
         return Content.Updated(updated, edited)
     }
 
@@ -157,6 +164,12 @@ class WebPresentationsService(
         if (!writeopiaDb.updateWebPresentationPage(updated)) {
             storage.delete(workspaceId, presentationId)
             return Result.NotFound
+        }
+        // Like publish: see updateContent.
+        if (isWorkspaceClosed(workspaceId)) {
+            storage.delete(workspaceId, presentationId)
+            writeopiaDb.deleteWebPresentation(presentationId, workspaceId)
+            return Result.Invalid(WORKSPACE_BEING_DELETED)
         }
         return Result.Published(updated)
     }
@@ -205,6 +218,8 @@ class WebPresentationsService(
         const val MAX_TITLE_LENGTH = 200
 
         const val ROOT_FOLDER = "root"
+
+        const val WORKSPACE_BEING_DELETED = "The workspace is being deleted."
 
         const val CHANGED_MEANWHILE = "The presentation changed while the AI worked on it. Open it again and try once more."
     }

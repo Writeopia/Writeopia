@@ -68,6 +68,7 @@ import io.writeopia.model.AiProvider
 import io.writeopia.localaiconfig.ui.LocalAiConfigScreen
 import io.writeopia.model.AccentColor
 import io.writeopia.model.ColorThemeOption
+import io.writeopia.auth.core.manager.DeleteWorkspaceError
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
@@ -100,7 +101,7 @@ fun SettingsDialog(
     deleteAccountInProgress: StateFlow<Boolean>,
     currentWorkspace: StateFlow<Workspace?>,
     deleteWorkspaceInProgress: StateFlow<Boolean>,
-    deleteWorkspaceFailed: StateFlow<Boolean>,
+    deleteWorkspaceError: StateFlow<DeleteWorkspaceError?>,
     onDismissRequest: () -> Unit,
     selectColorTheme: (ColorThemeOption) -> Unit,
     selectAccentColor: (AccentColor) -> Unit,
@@ -114,7 +115,7 @@ fun SettingsDialog(
     showDeleteConfirm: () -> Unit,
     dismissDeleteConfirm: () -> Unit,
     deleteAccount: () -> Unit,
-    deleteWorkspace: () -> Unit,
+    deleteWorkspace: (workspaceId: String) -> Unit,
     addUserToTeam: (String) -> Unit,
     selectWorkspaceToManage: (String) -> Unit,
     usersInSelectedWorkspace: Flow<ResultData<List<String>>>,
@@ -153,7 +154,7 @@ fun SettingsDialog(
                         deleteAccountInProgress = deleteAccountInProgress,
                         currentWorkspace = currentWorkspace,
                         deleteWorkspaceInProgress = deleteWorkspaceInProgress,
-                        deleteWorkspaceFailed = deleteWorkspaceFailed,
+                        deleteWorkspaceError = deleteWorkspaceError,
                         signIn = signIn,
                         switchSpace = switchSpace,
                         changeWorkspace = changeWorkspace,
@@ -228,7 +229,7 @@ private fun AccountScreen(
     deleteAccountInProgress: StateFlow<Boolean>,
     currentWorkspace: StateFlow<Workspace?>,
     deleteWorkspaceInProgress: StateFlow<Boolean>,
-    deleteWorkspaceFailed: StateFlow<Boolean>,
+    deleteWorkspaceError: StateFlow<DeleteWorkspaceError?>,
     signIn: () -> Unit,
     switchSpace: () -> Unit,
     changeWorkspace: () -> Unit,
@@ -237,7 +238,7 @@ private fun AccountScreen(
     dismissDeleteConfirm: () -> Unit,
     showDeleteConfirm: () -> Unit,
     deleteAccount: () -> Unit,
-    deleteWorkspace: () -> Unit,
+    deleteWorkspace: (workspaceId: String) -> Unit,
     onExportWorkspace: (String) -> Unit,
     onResetExportState: () -> Unit,
 ) {
@@ -390,8 +391,8 @@ private fun AccountScreen(
                     DeleteWorkspaceDialog(
                         workspaceName = workspaceToDelete.name,
                         inProgress = deleteWorkspaceInProgress,
-                        failed = deleteWorkspaceFailed,
-                        onConfirm = deleteWorkspace,
+                        error = deleteWorkspaceError,
+                        onConfirm = { deleteWorkspace(workspaceToDelete.id) },
                         onDismiss = { showDeleteWorkspace = false }
                     )
                 }

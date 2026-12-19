@@ -379,6 +379,7 @@ import writeopia.application.core.resources.generated.resources.delete_workspace
 import writeopia.application.core.resources.generated.resources.delete_workspace_warning
 import writeopia.application.core.resources.generated.resources.workspace_name_to_confirm
 import writeopia.application.core.resources.generated.resources.delete_workspace_failed
+import writeopia.application.core.resources.generated.resources.delete_workspace_not_admin
 import writeopia.application.core.resources.generated.resources.workspace_name_placeholder
 import writeopia.application.core.resources.generated.resources.dismiss
 import writeopia.application.core.resources.generated.resources.document
@@ -1118,6 +1119,9 @@ object WrStrings {
 
     @Composable
     fun deleteWorkspaceFailed() = stringResource(Res.string.delete_workspace_failed)
+
+    @Composable
+    fun deleteWorkspaceNotAdmin() = stringResource(Res.string.delete_workspace_not_admin)
 
     @Composable
     fun workspaceNamePlaceholder() = stringResource(Res.string.workspace_name_placeholder)

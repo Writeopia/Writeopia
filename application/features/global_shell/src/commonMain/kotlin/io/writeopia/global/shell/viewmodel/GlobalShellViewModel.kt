@@ -10,6 +10,7 @@ import io.writeopia.sdk.models.document.Folder
 import io.writeopia.notemenu.viewmodel.FolderController
 import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.user.WriteopiaUser
+import io.writeopia.auth.core.manager.DeleteWorkspaceError
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.flow.Flow
@@ -65,14 +66,17 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
 
     val deleteAccountInProgress: StateFlow<Boolean>
 
-    /** The workspace open in the app, the one the danger zone deletes. Null until read. */
+    /**
+     * The workspace open in the app, the one the danger zone deletes, as the backend lists it
+     * (with the user's role). Null until known.
+     */
     val currentWorkspace: StateFlow<Workspace?>
 
     /** True while the current workspace is being deleted on the backend. */
     val deleteWorkspaceInProgress: StateFlow<Boolean>
 
-    /** True when the last workspace deletion failed. Cleared when a new attempt starts. */
-    val deleteWorkspaceFailed: StateFlow<Boolean>
+    /** Why the last workspace deletion failed. Cleared when a new attempt starts. */
+    val deleteWorkspaceError: StateFlow<DeleteWorkspaceError?>
 
     override val localAiSelectedModelState: StateFlow<String>
 
@@ -144,10 +148,10 @@ interface GlobalShellViewModel : FolderController, LocalAiConfigController {
     fun deleteAccount(sideEffect: () -> Unit)
 
     /**
-     * Deletes the current workspace with all its content, for every member, then leaves it.
-     * [sideEffect] runs only when it worked.
+     * Deletes [workspaceId] (the workspace the user confirmed) with all its content, for every
+     * member, then leaves it. [sideEffect] runs only when it worked.
      */
-    fun deleteWorkspace(sideEffect: () -> Unit)
+    fun deleteWorkspace(workspaceId: String, sideEffect: () -> Unit)
 
     fun addUserToTeam(username: String)
 

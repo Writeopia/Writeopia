@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.writeopia.auth.core.manager.DeleteWorkspaceError
 import io.writeopia.resources.WrStrings
 import kotlinx.coroutines.flow.StateFlow
 
@@ -30,12 +31,12 @@ import kotlinx.coroutines.flow.StateFlow
 fun DeleteWorkspaceDialog(
     workspaceName: String,
     inProgress: StateFlow<Boolean>,
-    failed: StateFlow<Boolean>,
+    error: StateFlow<DeleteWorkspaceError?>,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isDeleting by inProgress.collectAsState()
-    val hasFailed by failed.collectAsState()
+    val failure by error.collectAsState()
     // The failure flag may be left over from an earlier dialog: only this one's attempt counts.
     var submitted by remember { mutableStateOf(false) }
     var nameInput by remember { mutableStateOf("") }
@@ -62,11 +63,15 @@ fun DeleteWorkspaceDialog(
                     placeholder = { Text(workspaceName.ifBlank { WrStrings.workspaceNamePlaceholder() }) }
                 )
 
-                if (hasFailed && submitted && !isDeleting) {
+                val shownFailure = failure
+                if (shownFailure != null && submitted && !isDeleting) {
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = WrStrings.deleteWorkspaceFailed(),
+                        text = when (shownFailure) {
+                            DeleteWorkspaceError.NOT_ADMIN -> WrStrings.deleteWorkspaceNotAdmin()
+                            DeleteWorkspaceError.FAILED -> WrStrings.deleteWorkspaceFailed()
+                        },
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
