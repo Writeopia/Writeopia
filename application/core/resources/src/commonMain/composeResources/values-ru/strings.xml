@@ -146,6 +146,12 @@
   <string name="danger_zone">Опасная зона</string>
   <string name="delete_account">Удалить учётную запись</string>
   <string name="delete_account_failed">Не удалось удалить учётную запись. Попробуйте ещё раз.</string>
+  <string name="delete_workspace">Удалить рабочее пространство</string>
+  <string name="delete_workspace_warning">Все документы, папки и презентации «%1$s» будут удалены для всех участников. Это действие нельзя отменить.</string>
+  <string name="workspace_name_to_confirm">Введите название рабочего пространства для подтверждения</string>
+  <string name="delete_workspace_failed">Не удалось удалить рабочее пространство. Проверьте подключение и попробуйте ещё раз.</string>
+  <string name="delete_workspace_not_admin">Удалить рабочее пространство может только его администратор.</string>
+  <string name="workspace_name_placeholder">Название рабочего пространства</string>
   <string name="are_you_sure">Вы уверены?</string>
   <string name="notes_will_be_deleted">Все ваши заметки будут удалены.</string>
   <string name="email_to_confirm">Введите эл. почту для подтверждения</string>

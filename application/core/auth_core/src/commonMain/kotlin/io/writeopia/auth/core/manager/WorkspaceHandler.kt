@@ -58,4 +58,10 @@ interface WorkspaceHandler {
     fun resetExportState()
 
     fun clearWorkspaces()
+
+    /**
+     * Deletes the workspace on the backend, with all its content, for every member, and takes
+     * it out of [availableWorkspaces] once it's gone.
+     */
+    suspend fun deleteWorkspace(workspaceId: String): ResultData<Unit>
 }

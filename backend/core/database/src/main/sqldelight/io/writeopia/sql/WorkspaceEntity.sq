@@ -79,8 +79,23 @@ UPDATE workspace_entity
 SET status = 'DELETION_PENDING'
 WHERE id = ? AND status != 'DELETION_PENDING';
 
--- Locks the workspace row until the transaction ends: membership changes that must keep an
--- admin (removing a member) take it first, so two of them can't both pass the admin count.
+-- Marks the workspace for deletion only while the user is still one of its admins, in one
+-- statement: a demotion that commits first makes it a no-op (0 rows), and once the workspace is
+-- DELETION_PENDING the role-change route refuses it.
+setStatusDeletionPendingIfAdmin:
+UPDATE workspace_entity
+SET status = 'DELETION_PENDING'
+WHERE id = :workspaceId AND status != 'DELETION_PENDING'
+AND EXISTS (
+  SELECT 1 FROM workspace_to_user
+  WHERE workspace_to_user.workspace_id = :workspaceId
+  AND workspace_to_user.user_id = :userId
+  AND UPPER(workspace_to_user.role) = 'ADMIN'
+);
+
+-- Locks the workspace row until the transaction ends: membership changes take it first, so two
+-- of them can't both pass the admin count, and a deletion starting (an UPDATE of the row) waits
+-- for them instead of slipping in between their check and their change.
 lockWorkspace:
 SELECT id
 FROM workspace_entity

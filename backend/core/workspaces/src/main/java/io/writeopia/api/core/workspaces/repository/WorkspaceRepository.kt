@@ -164,6 +164,14 @@ fun WriteopiaDbBackend.changeWorkspaceName(workspaceId: String, newName: String)
 suspend fun WriteopiaDbBackend.setWorkspaceStatusDeletionPending(workspaceId: String): Boolean =
     this.workspaceEntityQueries.setStatusDeletionPending(workspaceId).await() > 0
 
+/** Null when the workspace doesn't exist. */
+fun WriteopiaDbBackend.getWorkspaceStatus(workspaceId: String): String? =
+    this.workspaceEntityQueries.selectStatus(workspaceId).executeAsOneOrNull()
+
+/** True when it marked the workspace: [userId] was still an admin of it (see the query). */
+suspend fun WriteopiaDbBackend.setWorkspaceStatusDeletionPendingIfAdmin(workspaceId: String, userId: String): Boolean =
+    this.workspaceEntityQueries.setStatusDeletionPendingIfAdmin(workspaceId, userId).await() > 0
+
 fun WriteopiaDbBackend.deleteWorkspace(workspaceId: String) {
     this.workspaceEntityQueries.delete(workspaceId)
 }

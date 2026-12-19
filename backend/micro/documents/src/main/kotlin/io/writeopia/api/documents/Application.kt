@@ -42,6 +42,9 @@ fun Application.module(
 ) {
     val genAiService = if (useCloudAi) GenAiService() else null
     val embeddingService = embeddingService(genAiService, writeopiaDb != null, embedder, embeddingStore)
+    // Where deletions take embeddings from, also while new ones aren't made.
+    val embeddingCleanupStore = embeddingService?.store
+        ?: if (writeopiaDb != null && embeddingStore == null) EmbeddingsSetup.cleanupStore(HikariCp.driver()) else null
 
     logger.info("Documents microservice starting - debug: $debugMode, staging: $stagingMode, useAi: $useAi, useCloudAi: $useCloudAi")
     installCORS(stagingMode)
@@ -51,7 +54,8 @@ fun Application.module(
         useAi,
         debugMode = debugMode,
         genAiService = genAiService,
-        embeddingService = embeddingService
+        embeddingService = embeddingService,
+        embeddingCleanupStore = embeddingCleanupStore,
     )
     configureSerialization()
 }

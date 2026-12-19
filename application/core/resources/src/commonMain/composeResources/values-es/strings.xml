@@ -146,6 +146,12 @@
   <string name="danger_zone">Zona de peligro</string>
   <string name="delete_account">Eliminar cuenta</string>
   <string name="delete_account_failed">No se pudo eliminar tu cuenta. Inténtalo de nuevo.</string>
+  <string name="delete_workspace">Eliminar espacio de trabajo</string>
+  <string name="delete_workspace_warning">Todos los documentos, carpetas y presentaciones de “%1$s” se eliminarán para todos sus miembros. Esto no se puede deshacer.</string>
+  <string name="workspace_name_to_confirm">Escribe el nombre del espacio de trabajo para confirmar</string>
+  <string name="delete_workspace_failed">No se pudo eliminar el espacio de trabajo. Revisa tu conexión e inténtalo de nuevo.</string>
+  <string name="delete_workspace_not_admin">Solo un administrador del espacio de trabajo puede eliminarlo.</string>
+  <string name="workspace_name_placeholder">Nombre del espacio de trabajo</string>
   <string name="are_you_sure">¿Seguro que quieres continuar?</string>
   <string name="notes_will_be_deleted">Se eliminarán todas tus notas.</string>
   <string name="email_to_confirm">Escribe tu correo para confirmar</string>

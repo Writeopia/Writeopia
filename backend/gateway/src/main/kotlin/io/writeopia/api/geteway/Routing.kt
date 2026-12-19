@@ -64,7 +64,10 @@ fun Application.configureRouting(
                 useAi,
                 debugMode,
                 genAiService = genAiService,
-                embeddingService = embeddingService
+                embeddingService = embeddingService,
+                // Deletions take the embeddings also while new ones aren't made.
+                embeddingCleanupStore = embeddingService?.store
+                    ?: if (embeddingStore == null) EmbeddingsSetup.cleanupStore(HikariCp.driver()) else null,
             )
 
             val provisionWorkspaceForNewUser: (WriteopiaDbBackend, String, String, String) -> Unit =

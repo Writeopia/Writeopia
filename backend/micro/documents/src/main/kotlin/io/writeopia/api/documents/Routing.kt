@@ -8,6 +8,7 @@ import io.ktor.server.routing.routing
 import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
 import io.writeopia.api.documents.routing.accountDeletionEventsRoute
 import io.writeopia.api.documents.routing.documentsRoute
+import io.writeopia.api.embeddings.EmbeddingStore
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.sql.WriteopiaDbBackend
 
@@ -16,7 +17,9 @@ fun Application.configureRouting(
     useAi: Boolean,
     debugMode: Boolean = false,
     genAiService: GenAiService? = null,
-    embeddingService: DocumentEmbeddingService? = null
+    embeddingService: DocumentEmbeddingService? = null,
+    /** Where deletions take embeddings from, also while new ones aren't made. */
+    embeddingCleanupStore: EmbeddingStore? = embeddingService?.store,
 ) {
     routing {
         // Health check for Cloud Run
@@ -35,11 +38,12 @@ fun Application.configureRouting(
                 useAi,
                 debugMode,
                 genAiService = genAiService,
-                embeddingService = embeddingService
+                embeddingService = embeddingService,
+                embeddingCleanupStore = embeddingCleanupStore,
             )
 
             // Account-deletion saga: internal Pub/Sub-push endpoint. Not mounted in gateway.
-            accountDeletionEventsRoute(writeopiaDb, debugMode, embeddingService?.store)
+            accountDeletionEventsRoute(writeopiaDb, debugMode, embeddingCleanupStore)
         }
 
         get {

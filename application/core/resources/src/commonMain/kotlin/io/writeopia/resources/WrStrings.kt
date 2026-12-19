@@ -375,6 +375,12 @@ import writeopia.application.core.resources.generated.resources.delete
 import writeopia.application.core.resources.generated.resources.danger_zone
 import writeopia.application.core.resources.generated.resources.delete_account
 import writeopia.application.core.resources.generated.resources.delete_account_failed
+import writeopia.application.core.resources.generated.resources.delete_workspace
+import writeopia.application.core.resources.generated.resources.delete_workspace_warning
+import writeopia.application.core.resources.generated.resources.workspace_name_to_confirm
+import writeopia.application.core.resources.generated.resources.delete_workspace_failed
+import writeopia.application.core.resources.generated.resources.delete_workspace_not_admin
+import writeopia.application.core.resources.generated.resources.workspace_name_placeholder
 import writeopia.application.core.resources.generated.resources.dismiss
 import writeopia.application.core.resources.generated.resources.document
 import writeopia.application.core.resources.generated.resources.download_model
@@ -1100,6 +1106,25 @@ object WrStrings {
 
     @Composable
     fun deleteAccountFailed() = stringResource(Res.string.delete_account_failed)
+
+    @Composable
+    fun deleteWorkspace() = stringResource(Res.string.delete_workspace)
+
+    @Composable
+    fun deleteWorkspaceWarning(workspaceName: String) =
+        stringResource(Res.string.delete_workspace_warning, workspaceName)
+
+    @Composable
+    fun workspaceNameToConfirm() = stringResource(Res.string.workspace_name_to_confirm)
+
+    @Composable
+    fun deleteWorkspaceFailed() = stringResource(Res.string.delete_workspace_failed)
+
+    @Composable
+    fun deleteWorkspaceNotAdmin() = stringResource(Res.string.delete_workspace_not_admin)
+
+    @Composable
+    fun workspaceNamePlaceholder() = stringResource(Res.string.workspace_name_placeholder)
 
     @Composable
     fun areYouSure() = stringResource(Res.string.are_you_sure)
