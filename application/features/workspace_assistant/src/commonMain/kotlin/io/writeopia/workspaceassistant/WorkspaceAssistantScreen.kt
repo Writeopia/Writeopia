@@ -86,7 +86,6 @@ import io.writeopia.designsystem.buttons.WrBackButton
 import io.writeopia.designsystem.buttons.WrBackLink
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
-import io.writeopia.designsystem.buttons.WrTextLink
 import io.writeopia.designsystem.cards.WrCard
 import io.writeopia.designsystem.feedback.WrErrorText
 import io.writeopia.designsystem.forms.WrField
@@ -531,7 +530,13 @@ private fun Proposal(
             isLoading = state.creating,
             modifier = Modifier.testTag("WorkspaceAssistant.createWorkspace")
         )
-        WrTextLink(WrStrings.waStartOver(), onClick = onStartOver, style = WrTypography.labelSmall, enabled = !state.creating)
+        WrButton(
+            text = WrStrings.waStartOver(),
+            onClick = onStartOver,
+            kind = WrButtonKind.GHOST,
+            fillsWidth = true,
+            enabled = !state.creating,
+        )
     }
 }
 
