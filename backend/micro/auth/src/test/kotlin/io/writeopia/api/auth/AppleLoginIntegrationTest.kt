@@ -188,10 +188,12 @@ class AppleLoginIntegrationTest {
     }
 
     @Test
-    fun `the auth service mounts the relay of the Compose apps`() = testApplication {
+    fun `the auth service mounts the relay of the Compose apps, past its CORS`() = testApplication {
         installApp()
         val client = createClient { followRedirects = false }
 
+        // Apple's page posts the form from its own origin, which the CORS plugin doesn't allow:
+        // it answered 403 before the relay was reached.
         val response = client.submitForm(
             url = "/api/auth/login/apple/callback",
             formParameters = parameters {
@@ -199,7 +201,9 @@ class AppleLoginIntegrationTest {
                 append("code", "c")
                 append("id_token", "t")
             }
-        )
+        ) {
+            header(HttpHeaders.Origin, "https://appleid.apple.com")
+        }
 
         assertEquals(HttpStatusCode.SeeOther, response.status)
         assertTrue(response.headers[HttpHeaders.Location]!!.startsWith("http://127.0.0.1:51234/callback?"))
