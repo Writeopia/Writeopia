@@ -7,14 +7,17 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.writeopia.api.core.auth.routing.accountDeletionEventsRoute
 import io.writeopia.api.core.auth.routing.adminProtectedRoute
+import io.writeopia.api.core.auth.routing.appleAuthRoute
 import io.writeopia.api.core.auth.routing.authRoute
 import io.writeopia.api.core.auth.routing.cookieAuthRoute
 import io.writeopia.api.core.auth.routing.emailRoute
 import io.writeopia.api.core.auth.routing.googleAuthRoute
 import io.writeopia.api.core.auth.routing.jwksRouting
 import io.writeopia.api.core.auth.routing.passwordResetRoute
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.workspaces.routing.workspaceRoute
 import io.writeopia.api.core.workspaces.service.WorkspaceService
@@ -28,6 +31,8 @@ fun Application.configureRouting(
     adminKey: String?,
     googleTokenVerifier: GoogleTokenVerifier,
     googleCodeExchanger: GoogleCodeExchanger,
+    appleTokenVerifier: AppleTokenVerifier,
+    appleAuthorization: AppleAuthorizationClient,
     allowlist: AccountAllowlist = AccountAllowlist.OPEN,
 ) {
     routing {
@@ -82,6 +87,7 @@ fun Application.configureRouting(
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
                 onWorkspaceProvisioned = onWorkspaceProvisioned,
                 allowlist = allowlist,
+                appleAuthorization = appleAuthorization,
             )
 
             // Web-specific auth routes using HttpOnly cookies
@@ -93,6 +99,16 @@ fun Application.configureRouting(
                 debugMode,
                 verifier = googleTokenVerifier,
                 exchanger = googleCodeExchanger,
+                provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
+            )
+
+            // Sign in with Apple (native iOS/macOS app)
+            appleAuthRoute(
+                writeopiaDb,
+                verifier = appleTokenVerifier,
+                authorization = appleAuthorization,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
                 onWorkspaceProvisioned = onWorkspaceProvisioned,
                 allowlist = allowlist,

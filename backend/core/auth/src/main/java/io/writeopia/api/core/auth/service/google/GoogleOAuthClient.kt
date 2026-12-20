@@ -1,7 +1,6 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.google
 
 import com.auth0.jwk.JwkProvider
-import com.auth0.jwk.JwkProviderBuilder
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.client.HttpClient
@@ -11,15 +10,14 @@ import io.ktor.http.Parameters
 import io.ktor.http.isSuccess
 import io.writeopia.api.core.auth.models.GoogleIdentity
 import io.writeopia.api.core.auth.models.GoogleTokenException
+import io.writeopia.api.core.auth.service.external.SigningKeySet
 import io.writeopia.connection.logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.net.URL
 import java.security.interfaces.RSAPublicKey
-import java.util.concurrent.TimeUnit
 
 /** Verifies a Google ID token and extracts the claims we need. */
 interface GoogleTokenVerifier {
@@ -39,14 +37,11 @@ private val GOOGLE_ISSUERS = arrayOf("https://accounts.google.com", "accounts.go
 
 /**
  * Verifies the RS256 signature against Google's published JWKS, then checks issuer, audience
- * and expiry. The JWK provider caches keys, so the network is only hit on key rotation.
+ * and expiry. The keys are kept ([SigningKeySet]), so the network is only hit on key rotation.
  */
 class GoogleJwksTokenVerifier(
     private val allowedAudiences: List<String>,
-    private val jwkProvider: JwkProvider = JwkProviderBuilder(URL(GOOGLE_JWKS_URL))
-        .cached(10, 24, TimeUnit.HOURS)
-        .rateLimited(10, 1, TimeUnit.MINUTES)
-        .build(),
+    private val jwkProvider: JwkProvider = SigningKeySet(GOOGLE_JWKS_URL),
 ) : GoogleTokenVerifier {
 
     override suspend fun verify(idToken: String): GoogleIdentity = withContext(Dispatchers.IO) {
@@ -75,7 +70,6 @@ class GoogleJwksTokenVerifier(
                 emailVerified = emailVerified,
                 name = jwt.getClaim("name").asString(),
                 audience = jwt.audience.firstOrNull() ?: "",
-                hostedDomain = jwt.getClaim("hd").asString()?.takeIf { it.isNotBlank() },
             )
         } catch (e: GoogleTokenException) {
             throw e

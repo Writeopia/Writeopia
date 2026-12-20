@@ -1,7 +1,5 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.google
 
-import io.writeopia.api.core.auth.hash.HashUtils
-import io.writeopia.api.core.auth.hash.toBase64
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.models.GoogleIdentity
 import io.writeopia.api.core.auth.models.GoogleLoginResult
@@ -15,19 +13,16 @@ import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.getUserIdByExternalIdentity
 import io.writeopia.api.core.auth.repository.insertExternalIdentity
-import io.writeopia.api.core.auth.repository.insertUser
-import io.writeopia.api.core.auth.repository.insertUserSignedUpEvent
-import io.writeopia.api.core.auth.repository.recordLegalAcceptance
 import io.writeopia.api.core.auth.routing.validateUsername
 import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.service.RefreshTokenService.generateAndStoreTokens
+import io.writeopia.api.core.auth.service.external.ExternalAccounts
+import io.writeopia.api.core.auth.service.external.UsernameGenerator
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.isUniqueViolation
 import io.writeopia.connection.logger
-import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
 import io.writeopia.sql.WriteopiaDbBackend
-import java.util.UUID
 
 /**
  * "Sign in with Google": resolves the request to a verified [GoogleIdentity], then finds or
@@ -36,10 +31,8 @@ import java.util.UUID
  * Resolution order:
  * 1. An `external_identity` row for Google's subject id - the normal repeat-login path.
  * 2. A user with the same (Google-verified) email - the identity is linked to that account for
- *    good, when Google is authoritative for the address (Gmail, or the account's Workspace
- *    domain); otherwise [GoogleLoginResult.EmailNotLinkable] and the user signs in with the
- *    password. An account still waiting for email confirmation is activated, since Google just
- *    verified the same address.
+ *    good, with no confirmation email. An account still waiting for email confirmation is
+ *    activated, since Google just verified the same address.
  * 3. Otherwise there is no account yet: without a username and the current legal version the
  *    answer is [GoogleLoginResult.SignUpRequired], carrying the verified ID token so the client
  *    can send it back with them. With both, a new, already-active account is created with a
@@ -47,10 +40,6 @@ import java.util.UUID
  *    registration, and the Terms and Privacy acceptance is recorded.
  */
 object GoogleAuthService {
-    private const val DEFAULT_WORKSPACE_NAME = "My Workspace"
-    private const val WORKSPACE_NAME_MAX_LENGTH = 30
-    private const val WORKSPACE_NAME_MIN_LENGTH = 3
-
     suspend fun login(
         writeopiaDb: WriteopiaDbBackend,
         request: GoogleLoginRequest,
@@ -118,14 +107,13 @@ object GoogleAuthService {
         val user = when (existing) {
             is Existing.Found -> existing.user
             Existing.DeletionPending -> return GoogleLoginResult.DeletionPending
-            Existing.NotLinkable -> return GoogleLoginResult.EmailNotLinkable
             Existing.None -> {
                 val username = request.username?.trim()?.takeIf { it.isNotEmpty() }
                     ?: return GoogleLoginResult.SignUpRequired(
                         idToken = idToken,
                         email = email,
                         name = name,
-                        suggestedUsername = GoogleUsernameGenerator.generate(email, writeopiaDb::usernameExists),
+                        suggestedUsername = UsernameGenerator.generate(email, writeopiaDb::usernameExists),
                     )
 
                 if (request.acceptedLegalVersion != LegalDocuments.VERSION) {
@@ -139,9 +127,10 @@ object GoogleAuthService {
                 if (writeopiaDb.usernameExists(username)) return GoogleLoginResult.UsernameTaken
 
                 writeopiaDb.transactionWithResult {
-                    createUser(
+                    ExternalAccounts.createUser(
                         writeopiaDb,
-                        identity,
+                        PROVIDER_GOOGLE,
+                        identity.subject,
                         email,
                         name,
                         username,
@@ -178,7 +167,6 @@ object GoogleAuthService {
     private sealed interface Existing {
         data class Found(val user: WriteopiaBeUser) : Existing
         data object DeletionPending : Existing
-        data object NotLinkable : Existing
         data object None : Existing
     }
 
@@ -196,13 +184,6 @@ object GoogleAuthService {
 
         val existing = writeopiaDb.getUserByEmail(email) ?: return Existing.None
         if (existing.status == UserStatus.DELETION_PENDING) return Existing.DeletionPending
-        // Linking hands the account to whoever holds this Google identity: only when Google
-        // vouches for the address today, not for one it verified once (see isEmailAuthoritative).
-        if (!identity.isEmailAuthoritative) {
-            logger.info("Google identity not linked to user ${existing.id}: email not authoritative")
-            return Existing.NotLinkable
-        }
-
         if (existing.status == UserStatus.EMAIL_CONFIRMATION_PENDING) {
             writeopiaDb.enableUserByEmail(email)
             writeopiaDb.clearConfirmationCode(email)
@@ -213,57 +194,5 @@ object GoogleAuthService {
         return Existing.Found(writeopiaDb.getUserById(existing.id) ?: existing)
     }
 
-    private fun createUser(
-        writeopiaDb: WriteopiaDbBackend,
-        identity: GoogleIdentity,
-        email: String,
-        name: String,
-        username: String,
-        provisionWorkspaceForNewUser: (WriteopiaDbBackend, String, String, String) -> Unit,
-        onWorkspaceProvisioned: (String, String) -> Unit,
-    ): WriteopiaBeUser {
-        val userId = UUID.randomUUID().toString()
-        val workspaceId = GenerateId.generate()
-
-        // Google accounts never log in with a password, but the column is NOT NULL: store a hash of
-        // random bytes nobody knows, so password login for this email can't succeed by accident.
-        val salt = HashUtils.generateSalt()
-        val unusablePassword = HashUtils.generateSalt().toBase64()
-        val passwordHash = HashUtils.hashPassword(unusablePassword, salt).toBase64()
-
-        writeopiaDb.insertUser(
-            id = userId,
-            name = name,
-            username = username,
-            email = email,
-            password = passwordHash,
-            salt = salt.toBase64(),
-            status = UserStatus.ACTIVE,
-        )
-
-        provisionWorkspaceForNewUser(writeopiaDb, workspaceId, defaultWorkspaceName(name), userId)
-        onWorkspaceProvisioned(userId, workspaceId)
-
-        writeopiaDb.insertExternalIdentity(PROVIDER_GOOGLE, identity.subject, userId)
-        writeopiaDb.recordLegalAcceptance(userId, LegalDocuments.VERSION)
-        // The welcome email: sent by the communication service once this commits.
-        writeopiaDb.insertUserSignedUpEvent(userId, email, name)
-        logger.info("Google login created user $userId")
-
-        return writeopiaDb.getUserById(userId)
-            ?: error("User $userId vanished inside its own creation transaction")
-    }
-
-    internal fun defaultWorkspaceName(name: String): String {
-        val firstName = name.trim().substringBefore(' ').trim()
-        if (firstName.isEmpty()) return DEFAULT_WORKSPACE_NAME
-
-        val candidate = "$firstName's Workspace"
-        val clipped = if (candidate.length > WORKSPACE_NAME_MAX_LENGTH) {
-            candidate.take(WORKSPACE_NAME_MAX_LENGTH).trimEnd()
-        } else {
-            candidate
-        }
-        return if (clipped.length < WORKSPACE_NAME_MIN_LENGTH) DEFAULT_WORKSPACE_NAME else clipped
-    }
+    internal fun defaultWorkspaceName(name: String): String = ExternalAccounts.defaultWorkspaceName(name)
 }

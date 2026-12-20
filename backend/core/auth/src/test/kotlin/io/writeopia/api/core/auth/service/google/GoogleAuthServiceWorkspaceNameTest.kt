@@ -1,4 +1,4 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.google
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

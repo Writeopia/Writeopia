@@ -1,10 +1,10 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.external
 
 /**
- * Derives a username for accounts created through Google sign-in, where the user never types
- * one. The result always satisfies the registration rules: 3..30 chars of `[a-z0-9_-]`.
+ * Derives a username for accounts created through Google or Apple sign-in, where the user never
+ * types one. The result always satisfies the registration rules: 3..30 chars of `[a-z0-9_-]`.
  */
-object GoogleUsernameGenerator {
+object UsernameGenerator {
     private const val MIN_LENGTH = 3
     private const val MAX_LENGTH = 30
     private const val FALLBACK = "user"

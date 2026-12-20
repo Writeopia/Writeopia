@@ -1,4 +1,4 @@
-package io.writeopia.api.core.auth.service
+package io.writeopia.api.core.auth.service.google
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
