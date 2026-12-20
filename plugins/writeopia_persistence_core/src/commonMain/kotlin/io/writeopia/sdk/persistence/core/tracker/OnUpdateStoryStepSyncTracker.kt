@@ -8,6 +8,7 @@ import io.writeopia.sdk.model.story.LastEdit
 import io.writeopia.sdk.model.story.StoryState
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.persistence.core.sync.StoryStepSyncBuffer
+import io.writeopia.sdk.serialization.data.DocumentApi
 import io.writeopia.sdk.serialization.extensions.toApi
 import io.writeopia.sdk.serialization.extensions.toModel
 import io.writeopia.sdk.serialization.request.StoryStepChangeApi
@@ -117,7 +118,7 @@ class OnUpdateStoryStepSyncTracker(
                         if (syncBuffer.hasPendingChanges()) {
                             val (_, documentInfo) = documentEditionFlow.first()
                             val workspaceId = workspaceIdFlow.first()
-                            performSync(documentInfo.id, workspaceId)
+                            performSync(documentInfo, workspaceId)
                         }
                     }
             }
@@ -235,7 +236,8 @@ class OnUpdateStoryStepSyncTracker(
         }
     }
 
-    private suspend fun performSync(documentId: String, workspaceId: String) {
+    private suspend fun performSync(documentInfo: DocumentInfo, workspaceId: String) {
+        val documentId = documentInfo.id
         val batch = syncBuffer.consumeChanges()
         if (batch.isEmpty) return
 
@@ -252,7 +254,9 @@ class OnUpdateStoryStepSyncTracker(
                     position = change.position
                 )
             },
-            deletions = batch.deletions.toList()
+            deletions = batch.deletions.toList(),
+            // A document just made here may not be on the backend yet: this puts it in its folder.
+            document = documentInfo.toMetadataApi(workspaceId),
         )
 
         try {
@@ -286,3 +290,17 @@ class OnUpdateStoryStepSyncTracker(
         }
     }
 }
+
+/** The document's metadata as the step sync sends it: no content, no favorite (it is per user). */
+internal fun DocumentInfo.toMetadataApi(workspaceId: String): DocumentApi =
+    DocumentApi(
+        id = id,
+        title = title,
+        workspaceId = workspaceId,
+        createdAt = createdAt.toEpochMilliseconds(),
+        lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
+        lastSyncedAt = lastSyncedAt?.toEpochMilliseconds(),
+        parentId = parentId,
+        isLocked = isLocked,
+        icon = icon?.toApi(),
+    )

@@ -15,7 +15,7 @@ data class PasswordValidationResult(
 
 object PasswordValidator {
 
-    private const val MIN_LENGTH = 8
+    const val MIN_LENGTH = 8
 
     private val specialCharRegex = Regex("[!@#\$%^&*()_+\\-=\\[\\]{}|;':\",./<>?`~\\\\]")
 

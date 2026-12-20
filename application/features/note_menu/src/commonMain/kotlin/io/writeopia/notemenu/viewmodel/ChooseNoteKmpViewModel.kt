@@ -269,13 +269,21 @@ internal class ChooseNoteKmpViewModel(
     }
 
     // The items listened to are only the contents of the folder shown, so the ancestors are
-    // looked up one by one from the current folder.
+    // looked up one by one from the current folder. Built from the same triggers as
+    // currentFolder, not from it: renaming an ancestor leaves the current folder equal, and
+    // the StateFlow would drop that emission, keeping the ancestor's old title.
     override val folderPath: StateFlow<List<Folder>> by lazy {
-        currentFolder
-            .map { folder ->
-                folder?.let { pathTo(it, notesUseCase::getFolderById) } ?: emptyList()
-            }
-            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        when (notesNavigation) {
+            is NotesNavigation.Folder ->
+                combine(menuItemsPerFolderId, folderController.folderChanges) { _, _ ->
+                    notesUseCase.getFolderById(notesNavigation.id)
+                        ?.let { pathTo(it, notesUseCase::getFolderById) }
+                        ?: emptyList()
+                }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+            NotesNavigation.Root, NotesNavigation.Favorites, is NotesNavigation.Tag ->
+                MutableStateFlow(emptyList())
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

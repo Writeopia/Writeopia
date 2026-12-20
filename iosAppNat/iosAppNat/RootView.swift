@@ -7,6 +7,7 @@ import WrSession
 /// Routes between the space choice, the auth flow and the main app based on the session phase.
 struct RootView: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -36,7 +37,7 @@ struct RootView: View {
             }
         }
         .tint(WrColors.accent)
-        .animation(.easeInOut(duration: 0.25), value: session.phase)
+        .animation(phaseAnimation, value: session.phase)
         // The usage-tracking opt-in, asked once per online user once the documents show. It has
         // no cancel: both answers weigh the same, and nothing is sent until "Allow".
         .alert("Help improve Writeopia", isPresented: consentAsked) {
@@ -55,5 +56,16 @@ struct RootView: View {
             // Dismissed only by one of the two buttons, which record the answer.
             set: { _ in }
         )
+    }
+
+    /// The crossfade between phases. On iOS it stays in dark mode, where it goes with the dark
+    /// room of the space choice; in light mode the screens change without it, the standard way
+    /// (M5). The Mac keeps it.
+    private var phaseAnimation: Animation? {
+        #if os(iOS)
+        colorScheme == .dark ? .easeInOut(duration: 0.25) : nil
+        #else
+        .easeInOut(duration: 0.25)
+        #endif
     }
 }

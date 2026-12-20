@@ -220,7 +220,8 @@ object AiService {
         )
     }
 
-    private suspend fun saveUsage(
+    /** Records a request with the tokens the provider reported, thinking tokens in the total. */
+    suspend fun saveUsage(
         userId: String?,
         endpointName: String,
         modelName: String,

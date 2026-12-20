@@ -10,8 +10,8 @@ import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.updateConfirmationCode
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordResponse
 import io.writeopia.sdk.serialization.data.auth.LoginRequest

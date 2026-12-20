@@ -13,7 +13,13 @@ import io.writeopia.core.folders.repository.folder.FolderRepository
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.models.story.StoryStep
+import io.writeopia.sdk.models.story.StoryTypes
+import io.writeopia.sdk.persistence.core.repository.InMemoryDocumentRepository
 import io.writeopia.sdk.repository.DocumentRepository
+import io.writeopia.sdk.serialization.response.DeletedStoryStepsResponse
+import io.writeopia.sdk.serialization.response.StoryStepSyncResponse
+import io.writeopia.sdk.utils.iterables.Rank
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -77,7 +83,7 @@ class WorkspaceSyncTest {
             documentSyncService.sendDeletedSteps(workspaceId)
             documentSyncService.syncDocuments(any(), workspaceId)
             documentSyncService.receiveDeletedSteps(workspaceId, any())
-            documentSyncService.mergeReceivedDocuments(match { it.size == 1 && it.first().id == received.id }, any())
+            documentSyncService.mergeReceivedDocuments(match { it.size == 1 && it.first().id == received.id }, any(), any())
             // A document favorited elsewhere is on the device by now, so marking it works.
             documentSyncService.receiveFavorites(workspaceId)
         }
@@ -108,7 +114,7 @@ class WorkspaceSyncTest {
 
         assertTrue(result is ResultData.Error)
         coVerify(exactly = 0) { documentSyncService.receiveDeletedSteps(any(), any()) }
-        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any()) }
+        coVerify(exactly = 0) { documentSyncService.mergeReceivedDocuments(any(), any(), any()) }
         coVerify(exactly = 0) { folderRepository.setContentSyncedAt(any(), any(), any()) }
     }
 
@@ -195,6 +201,98 @@ class WorkspaceSyncTest {
         assertFalse(second.syncWorkspace(workspaceId, force = true) is ResultData.Idle)
 
         coVerify(exactly = 2) { documentsApi.getWorkspaceNewData(workspaceId, any(), any()) }
+    }
+
+    @Test
+    fun `a document made in a folder stays there when its steps reached the backend first`() = runBlocking {
+        // The editor sends the steps as they are typed; the backend makes the document they belong
+        // to at the top level, and only the sync sends its folder. The listing, fetched before
+        // that send, still has it at the top level and newer than the copy here.
+        val repository = InMemoryDocumentRepository()
+        val step = StoryStep(id = "s1", type = StoryTypes.TEXT.type, text = "Hello", lastUpdatedAt = 1_000)
+        val local = document("newDoc", "New", parentId = "writeopiaFolder").copy(
+            content = mapOf(Rank.at(0) to step),
+            lastUpdatedAt = Instant.fromEpochMilliseconds(1_000),
+        )
+        repository.saveDocument(local)
+        val listed = local.copy(parentId = Folder.ROOT_PATH, lastUpdatedAt = Instant.fromEpochMilliseconds(2_000))
+
+        val documentsApi = mockk<DocumentsApi>(relaxed = true)
+        val sentParents = mutableListOf<String>()
+        coEvery { documentsApi.sendDocuments(any(), workspaceId) } answers {
+            sentParents += firstArg<List<Document>>().map { it.parentId }
+            ResultData.Complete(Unit)
+        }
+        coEvery { documentsApi.getUserFavorites(workspaceId) } returns ResultData.Complete(emptyList())
+        coEvery { documentsApi.getDeletedStoryStepIds(workspaceId, any()) } returns
+            ResultData.Complete(DeletedStoryStepsResponse(stepIds = emptyList(), serverTimestamp = 0))
+        val documentSyncService = DocumentSyncService(
+            documentRepository = repository,
+            syncApi = { request ->
+                StoryStepSyncResponse(serverTimestamp = request.requestTimestamp, updatedSteps = emptyList(), deletedIds = emptyList())
+            },
+            documentsApi = documentsApi,
+        )
+        val folderRepository = mockk<FolderRepository>(relaxed = true)
+        val (workspaceSync, _) = successfulSync(
+            folderRepository,
+            documentsApi = documentsApi,
+            documentRepository = repository,
+            documentSyncService = documentSyncService,
+            newData = WorkspaceNewData(documents = listOf(listed), folders = emptyList()),
+        )
+
+        val result = workspaceSync.syncWorkspace(workspaceId, force = true)
+
+        assertTrue(result is ResultData.Complete)
+        assertEquals(listOf("writeopiaFolder"), sentParents)
+        val stored = repository.loadDocumentById("newDoc", workspaceId)!!
+        assertEquals("writeopiaFolder", stored.parentId)
+        assertEquals("Hello", stored.content.values.single().text)
+    }
+
+    @Test
+    fun `a move made here survives a listing fetched before it was sent`() = runBlocking {
+        // Moved here, then typed in: the typing reached the backend, which stamped its copy (still
+        // in the old folder) later than the move. The listing carries that copy; the sync sends
+        // the move after fetching it.
+        val repository = InMemoryDocumentRepository()
+        val step = StoryStep(id = "s1", type = StoryTypes.TEXT.type, text = "Typed", lastUpdatedAt = 3_000)
+        val local = document("movedDoc", "Moved", parentId = "newFolder").copy(
+            content = mapOf(Rank.at(0) to step),
+            lastUpdatedAt = Instant.fromEpochMilliseconds(3_000),
+            lastSyncedAt = Instant.fromEpochMilliseconds(1_000),
+        )
+        repository.saveDocument(local)
+        val listed = local.copy(
+            parentId = "oldFolder",
+            lastUpdatedAt = Instant.fromEpochMilliseconds(4_000),
+            lastSyncedAt = Instant.fromEpochMilliseconds(4_000),
+        )
+
+        val documentsApi = mockk<DocumentsApi>(relaxed = true)
+        coEvery { documentsApi.sendDocuments(any(), workspaceId) } returns ResultData.Complete(Unit)
+        coEvery { documentsApi.getUserFavorites(workspaceId) } returns ResultData.Complete(emptyList())
+        coEvery { documentsApi.getDeletedStoryStepIds(workspaceId, any()) } returns
+            ResultData.Complete(DeletedStoryStepsResponse(stepIds = emptyList(), serverTimestamp = 0))
+        val documentSyncService = DocumentSyncService(
+            documentRepository = repository,
+            syncApi = { request ->
+                StoryStepSyncResponse(serverTimestamp = request.requestTimestamp, updatedSteps = emptyList(), deletedIds = emptyList())
+            },
+            documentsApi = documentsApi,
+        )
+        val (workspaceSync, _) = successfulSync(
+            mockk(relaxed = true),
+            documentsApi = documentsApi,
+            documentRepository = repository,
+            documentSyncService = documentSyncService,
+            newData = WorkspaceNewData(documents = listOf(listed), folders = emptyList()),
+        )
+
+        workspaceSync.syncWorkspace(workspaceId, force = true)
+
+        assertEquals("newFolder", repository.loadDocumentById("movedDoc", workspaceId)!!.parentId)
     }
 
     private fun document(

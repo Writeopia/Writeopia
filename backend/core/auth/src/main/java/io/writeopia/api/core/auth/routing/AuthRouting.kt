@@ -21,9 +21,13 @@ import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.deleteEmailVerification
 import io.writeopia.api.core.auth.service.AccountDeletionService
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleTokenRevocation
+import io.writeopia.api.core.auth.service.apple.NotConfiguredAppleAuthorization
 import io.writeopia.api.core.auth.service.AuthService
 import io.writeopia.api.core.auth.service.EmailVerificationService
 import io.writeopia.api.core.auth.service.RefreshTokenService
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.auth.utils.isUniqueViolation
@@ -35,6 +39,7 @@ import io.writeopia.sdk.serialization.data.auth.LoginRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterRequest
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.repository.recordLegalAcceptance
+import io.writeopia.api.core.auth.repository.insertUserSignedUpEvent
 import io.writeopia.sdk.serialization.data.auth.RefreshTokenRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterResponse
 import io.writeopia.sdk.serialization.data.auth.ResetPasswordRequest
@@ -68,12 +73,14 @@ fun Routing.authRoute(
         workspaceName: String,
         userId: String
     ) -> Unit,
-    onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> }
+    onWorkspaceProvisioned: (userId: String, workspaceId: String) -> Unit = { _, _ -> },
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
+    appleAuthorization: AppleAuthorizationClient = NotConfiguredAppleAuthorization,
 ) {
     post("/api/auth/login") {
         val credentials = call.receive<LoginRequest>()
 
-        when (val result = AuthService.authenticate(writeopiaDb, credentials, debugMode)) {
+        when (val result = AuthService.authenticate(writeopiaDb, credentials, debugMode, allowlist)) {
             is LoginResult.Success -> call.respond(
                 HttpStatusCode.OK,
                 AuthResponse(
@@ -101,6 +108,9 @@ fun Routing.authRoute(
 
             LoginResult.InvalidCredentials ->
                 call.respond(HttpStatusCode.Unauthorized, "Invalid credentials")
+
+            LoginResult.NotAllowed ->
+                call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
         }
     }
 
@@ -108,7 +118,7 @@ fun Routing.authRoute(
         try {
             val request = call.receive<RefreshTokenRequest>()
             val tokenPair = with(RefreshTokenService) {
-                writeopiaDb.validateAndRotate(request.refreshToken)
+                writeopiaDb.validateAndRotate(request.refreshToken, allowlist)
             }
 
             if (tokenPair != null) {
@@ -173,6 +183,12 @@ fun Routing.authRoute(
             )
             request.validate()
 
+            if (!allowlist.allows(request.email)) {
+                logger.info("register request - email not on the allowlist")
+                call.respond(HttpStatusCode.Forbidden, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+                return@post
+            }
+
             // The email must be verified before an account exists for it - see
             // EmailVerificationService. Older clients that don't send a code are rejected.
             val verificationCode = request.verificationCode
@@ -225,6 +241,9 @@ fun Routing.authRoute(
                 onWorkspaceProvisioned(user.id, workspaceId)
 
                 writeopiaDb.recordLegalAcceptance(user.id, LegalDocuments.VERSION)
+
+                // The welcome email: sent by the communication service once this commits.
+                writeopiaDb.insertUserSignedUpEvent(user.id, user.email, user.name)
 
                 writeopiaDb.deleteEmailVerification(request.email)
 
@@ -302,6 +321,8 @@ fun Routing.authRoute(
         // already has a deletion in flight returns the existing one, not an error.
         val deletion = AccountDeletionService.requestDeletion(userId, writeopiaDb)
         if (deletion != null) {
+            // Sign in with Apple is undone with the account, as the App Store requires.
+            AppleTokenRevocation.revokeAll(writeopiaDb, userId, appleAuthorization)
             call.respond(HttpStatusCode.Accepted, DeleteAccountResponse(true))
         } else {
             call.respond(HttpStatusCode.NotFound, "User not found")

@@ -162,21 +162,30 @@ fun PortraitMobile(
             val currentDestination = navBackStackEntry?.destination
             val navigationItems by navigationViewModel.selectedNavigation.collectAsState()
 
-            // Hide navigation bar on auth screens
-            val currentRoute = currentDestination?.route
-            val isAuthScreen = currentRoute?.let { route ->
-                route.startsWith(Destinations.AUTH_MENU.id) ||
-                    route.startsWith(Destinations.AUTH_MENU_INNER_NAVIGATION.id) ||
-                    route.startsWith(Destinations.AUTH_REGISTER.id) ||
-                    route.startsWith(Destinations.AUTH_RESET_PASSWORD.id) ||
-                    route.startsWith(Destinations.AUTH_LOGIN.id) ||
-                    route.startsWith(Destinations.CHOOSE_WORKSPACE.id) ||
-                    route.startsWith(Destinations.WORKSPACE_TYPE_CHOICE.id) ||
-                    route.startsWith(Destinations.START_APP.id)
-            } ?: true
+            // Hide navigation bar on the sign-in and onboarding screens: every screen of the
+            // sign-in graph (login, register, workspace sync, forgot password...) and the ones
+            // outside it.
+            val isAuthScreen = currentDestination == null ||
+                currentDestination.hierarchy.any { destination ->
+                    destination.route == Destinations.AUTH_MENU_INNER_NAVIGATION.id
+                } ||
+                currentDestination.route?.let { route ->
+                    route.startsWith(Destinations.AUTH_MENU.id) ||
+                        route.startsWith(Destinations.AUTH_REGISTER.id) ||
+                        route.startsWith(Destinations.AUTH_RESET_PASSWORD.id) ||
+                        route.startsWith(Destinations.AUTH_LOGIN.id) ||
+                        route.startsWith(Destinations.EMAIL_CONFIRM.id) ||
+                        route.startsWith(Destinations.PAYWALL.id) ||
+                        route.startsWith(Destinations.CHOOSE_WORKSPACE.id) ||
+                        route.startsWith(Destinations.WORKSPACE_TYPE_CHOICE.id) ||
+                        route.startsWith(Destinations.START_APP.id)
+                } == true
+
+            // Screens of their own, with their own close button and a keyboard often open.
+            val isFullScreen = currentDestination?.route?.startsWith(Destinations.PRESENTATION_EDIT.id) == true
 
             // Hide the bottom navigation bar for every screen while in landscape (wide) mode.
-            val showBottomBar = !isAuthScreen && !isWideScreen
+            val showBottomBar = !isAuthScreen && !isFullScreen && !isWideScreen
 
             // The bar hides by its whole height, which includes the system navigation bar under
             // it: a fixed offset would leave a strip of it over the content at the bottom edge.

@@ -15,6 +15,8 @@ import io.writeopia.persistence.room.data.daos.UiConfigurationRoomDao
 import io.writeopia.persistence.room.data.daos.UserDao
 import io.writeopia.persistence.room.data.daos.WorkspaceDao
 import io.writeopia.persistence.room.data.daos.WebPresentationRoomDao
+import io.writeopia.persistence.room.data.daos.WorkspaceInterviewRoomDao
+import io.writeopia.persistence.room.data.entities.WorkspaceInterviewRoomEntity
 import io.writeopia.persistence.room.data.entities.WebPresentationRoomEntity
 import io.writeopia.persistence.room.data.entities.DocumentTagRoomEntity
 import io.writeopia.persistence.room.data.entities.FolderContentSyncEntity
@@ -65,8 +67,9 @@ expect object AppDatabaseConstructor : RoomDatabaseConstructor<WriteopiaApplicat
         TokenEntity::class,
         WorkspaceEntity::class,
         WebPresentationRoomEntity::class,
+        WorkspaceInterviewRoomEntity::class,
     ],
-    version = 42,
+    version = 43,
     exportSchema = false
 )
 @TypeConverters(IdListConverter::class)
@@ -103,6 +106,8 @@ abstract class WriteopiaApplicationDatabase : RoomDatabase() {
 
     abstract fun webPresentationDao(): WebPresentationRoomDao
 
+    abstract fun workspaceInterviewDao(): WorkspaceInterviewRoomDao
+
     companion object {
         private var instance: WriteopiaApplicationDatabase? = null
 
@@ -129,7 +134,8 @@ abstract class WriteopiaApplicationDatabase : RoomDatabase() {
                     MIGRATION_38_39,
                     MIGRATION_39_40,
                     MIGRATION_40_41,
-                    MIGRATION_41_42
+                    MIGRATION_41_42,
+                    MIGRATION_42_43
                 )
                 .addCallback(FtsTriggersCallback)
                 .fallbackToDestructiveMigration(dropAllTables = true)

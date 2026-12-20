@@ -31,6 +31,7 @@ class AccountDeletionPubsubContractTest {
         assertEquals("account-deletion-requested", AccountDeletionTopics.REQUESTED)
         assertEquals("account-deletion-workspaces-completed", AccountDeletionTopics.WORKSPACES_COMPLETED)
         assertEquals("account-deletion-media-completed", AccountDeletionTopics.MEDIA_COMPLETED)
+        assertEquals("account-deletion-billing-completed", AccountDeletionTopics.BILLING_COMPLETED)
         assertEquals("account-deletion-finalized", AccountDeletionTopics.FINALIZED)
         assertEquals("AccountDeletionRequested", AccountDeletionEventTypes.REQUESTED)
         assertEquals("AccountDeletionFinalized", AccountDeletionEventTypes.FINALIZED)

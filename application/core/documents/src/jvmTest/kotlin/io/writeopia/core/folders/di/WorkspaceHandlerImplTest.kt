@@ -301,6 +301,58 @@ class WorkspaceHandlerImplTest {
         coVerify(exactly = 1) { workspaceApi.searchUsers(any(), any(), any(), any()) }
     }
 
+    @Test
+    fun `a list reload that answers after a deletion doesn't bring the deleted workspace back`() = runBlocking {
+        val kept = Workspace.disconnectedWorkspace().copy(id = "kept", name = "Kept")
+        val deleted = Workspace.disconnectedWorkspace().copy(id = "deleted", name = "Deleted")
+        val reloadAnswer = kotlinx.coroutines.CompletableDeferred<ResultData<List<Workspace>>>()
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { getAvailableWorkspaces() } coAnswers { reloadAnswer.await() }
+            coEvery { deleteWorkspace("deleted") } returns ResultData.Complete(Unit)
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        testScope = scope
+        handler.initScope(scope)
+
+        // The reload starts, then the deletion finishes before its answer comes.
+        handler.loadAvailableWorkspaces()
+        assertEquals(ResultData.Complete(Unit), handler.deleteWorkspace("deleted"))
+        reloadAnswer.complete(ResultData.Complete(listOf(kept, deleted)))
+
+        val workspaces = handler.availableWorkspaces.first { it is ResultData.Complete }
+        assertEquals(ResultData.Complete(listOf(kept)), workspaces)
+    }
+
+    @Test
+    fun `a deletion whose answer was lost counts as done once the workspace is gone from the list`() = runBlocking {
+        val kept = Workspace.disconnectedWorkspace().copy(id = "kept", name = "Kept")
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { deleteWorkspace("deleted") } returns ResultData.Error(
+                io.writeopia.auth.core.exceptions.NotWorkspaceAdminException()
+            )
+            coEvery { getAvailableWorkspaces() } returns ResultData.Complete(listOf(kept))
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        handler.initScope(CoroutineScope(Dispatchers.Default + Job()).also { testScope = it })
+
+        assertEquals(ResultData.Complete(Unit), handler.deleteWorkspace("deleted"))
+    }
+
+    @Test
+    fun `a refusal for a workspace still listed stays an error`() = runBlocking {
+        val stillThere = Workspace.disconnectedWorkspace().copy(id = "ws", name = "Team")
+        val refusal = ResultData.Error<Unit>(io.writeopia.auth.core.exceptions.NotWorkspaceAdminException())
+        val workspaceApi = mockk<WorkspaceApi> {
+            coEvery { deleteWorkspace("ws") } returns refusal
+            coEvery { getAvailableWorkspaces() } returns ResultData.Complete(listOf(stillThere))
+        }
+        val handler = createHandler(isLoggedIn = true, workspaceApi = workspaceApi)
+        handler.initScope(CoroutineScope(Dispatchers.Default + Job()).also { testScope = it })
+
+        assertEquals(refusal, handler.deleteWorkspace("ws"))
+    }
+
     private fun createHandler(
         configFileWatcher: ConfigFileWatcher = FakeConfigFileWatcher(),
         workspaceConfigRepository: WorkspaceConfigRepository? = null,

@@ -114,9 +114,9 @@ internal class RegisterViewModel(
         passwordValidation
     ) { name, username, email, workspace, validation ->
         name.isNotBlank() &&
-            username.isNotBlank() &&
+            isValidUsername(username) &&
             email.isNotBlank() &&
-            workspace.isNotBlank() &&
+            isValidWorkspaceName(workspace) &&
             validation.strength == PasswordStrength.STRONG
     }.combine(_usernameAvailability) { filled, availability ->
         filled &&
@@ -297,7 +297,10 @@ internal class RegisterViewModel(
         private const val USERNAME_CHECK_DELAY_MS = 400L
 
         // Same rules as the backend: 3 to 30 letters, digits, '-' or '_'.
-        private fun isValidUsername(username: String): Boolean =
+        internal fun isValidUsername(username: String): Boolean =
             username.length in 3..30 && username.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+
+        /** Like the native apps: 3 to 30 characters, spaces around them aside. */
+        internal fun isValidWorkspaceName(name: String): Boolean = name.trim().length in 3..30
     }
 }

@@ -3,8 +3,9 @@ package io.writeopia
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
+import io.writeopia.api.core.server.configureSerialization
 import io.writeopia.plugins.configureFirebase
-import io.writeopia.plugins.configureSerialization
+import io.writeopia.sdk.serialization.json.writeopiaJson
 
 fun main() {
     embeddedServer(
@@ -23,5 +24,5 @@ fun Application.module(byPassAuth: Boolean = false, forceDbInMemory: Boolean? = 
         configureFirebase()
     }
 //    configureEditorSockets()
-    configureSerialization()
+    configureSerialization(writeopiaJson)
 }

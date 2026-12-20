@@ -685,6 +685,9 @@ fun NavGraphBuilder.accountMenuNavigation(
                 deleteAccountInProgress = accountMenuViewModel.deleteAccountInProgress,
                 deleteAccountFailed = accountMenuViewModel.deleteAccountFailed,
                 userEmail = accountMenuViewModel.userEmail,
+                currentWorkspace = accountMenuViewModel.currentWorkspace,
+                deleteWorkspaceInProgress = accountMenuViewModel.deleteWorkspaceInProgress,
+                deleteWorkspaceError = accountMenuViewModel.deleteWorkspaceError,
                 goToRegister = navigateToAuthMenu,
                 switchSpace = navigateToSpaceChoice,
                 changeWorkspace = {
@@ -706,6 +709,11 @@ fun NavGraphBuilder.accountMenuNavigation(
                 },
                 deleteAccount = {
                     accountMenuViewModel.deleteAccount(navigateToAccountDeletionStarted)
+                },
+                deleteWorkspace = { workspaceId ->
+                    accountMenuViewModel.deleteWorkspace(workspaceId) {
+                        navigateToChooseWorkspace()
+                    }
                 }
             )
         }

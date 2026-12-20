@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -149,10 +151,17 @@ class WorkspaceHandlerImpl(
         coroutineScope.launch {
             // The private space has no account, so there are no cloud workspaces to list and the
             // backend isn't contacted at all.
-            _availableWorkspaces.value = if (authRepository.isLoggedIn()) {
-                workspaceApi.getAvailableWorkspaces()
+            if (authRepository.isLoggedIn()) {
+                val loaded = workspaceApi.getAvailableWorkspaces()
+                // A reload that started before a deletion may answer after it: what was deleted
+                // here stays out. Filtered and published under the lock the deletion takes, so a
+                // deletion can't land between the two.
+                workspacesLock.withLock {
+                    _availableWorkspaces.value =
+                        loaded.map { workspaces -> workspaces.filterNot { it.id in deletedWorkspaceIds } }
+                }
             } else {
-                ResultData.Complete(emptyList())
+                _availableWorkspaces.value = ResultData.Complete(emptyList())
             }
         }
     }
@@ -286,5 +295,43 @@ class WorkspaceHandlerImpl(
         shouldSearchUsers = false
         _userSearchQuery.value = ""
         _userSearchResults.value = ResultData.Idle()
+    }
+
+    /** Workspaces deleted from this device, kept out of any list loaded afterwards. */
+    private val deletedWorkspaceIds = mutableSetOf<String>()
+
+    /** Guards [deletedWorkspaceIds] and the publication of [availableWorkspaces]. */
+    private val workspacesLock = Mutex()
+
+    override suspend fun deleteWorkspace(workspaceId: String): ResultData<Unit> {
+        val result = workspaceApi.deleteWorkspace(workspaceId)
+
+        // A lost answer leaves a deletion that went through looking failed, and asking again
+        // then answers 403 since the workspace is gone. The list tells: absent means deleted.
+        // A workspace still listed keeps the error (a 403 there really is "not an admin").
+        val outcome = if (result is ResultData.Complete) {
+            result
+        } else {
+            val listed = workspaceApi.getAvailableWorkspaces()
+            if (listed is ResultData.Complete && listed.data.none { it.id == workspaceId }) {
+                ResultData.Complete(Unit)
+            } else {
+                result
+            }
+        }
+
+        if (outcome is ResultData.Complete) {
+            workspacesLock.withLock {
+                deletedWorkspaceIds += workspaceId
+                val workspaces = _availableWorkspaces.value
+                if (workspaces is ResultData.Complete) {
+                    _availableWorkspaces.value =
+                        ResultData.Complete(workspaces.data.filterNot { it.id == workspaceId })
+                }
+            }
+            if (_selectedWorkspaceId.value == workspaceId) _selectedWorkspaceId.value = null
+        }
+
+        return outcome
     }
 }

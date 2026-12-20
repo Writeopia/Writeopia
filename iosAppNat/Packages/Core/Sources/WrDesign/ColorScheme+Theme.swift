@@ -44,7 +44,31 @@ public extension View {
             NSApp.appearance = theme.appearance
         }
         #else
-        preferredColorScheme(theme.colorScheme)
+        modifier(ThemeModifier(theme: theme))
         #endif
     }
 }
+
+#if os(iOS)
+/// A screen that turns the whole window light or dark for a moment, above the chosen theme
+/// (the dark room of "Choose your space", whose status bar must turn light with it). The
+/// theme is applied at the root, and an outer `preferredColorScheme` wins over an inner one,
+/// so the screen asks the root through this instead.
+@Observable
+public final class ScreenColorScheme {
+    public static let shared = ScreenColorScheme()
+
+    /// `nil`: the theme of the settings.
+    public var override: ColorScheme?
+
+    private init() {}
+}
+
+private struct ThemeModifier: ViewModifier {
+    let theme: ColorTheme
+
+    func body(content: Content) -> some View {
+        content.preferredColorScheme(ScreenColorScheme.shared.override ?? theme.colorScheme)
+    }
+}
+#endif

@@ -1,0 +1,39 @@
+# The communication service as a GraalVM native executable: it starts in a fraction of the
+# JVM's time and memory, so Cloud Run scales it to zero between sign-ups and the Pub/Sub push
+# that wakes it is answered without a slow cold start.
+#
+# Built from the fat jar (./gradlew :backend:micro:communication:buildFatJar), so the image
+# build needs no Gradle. native-image reads the reachability metadata the jar carries in
+# META-INF/native-image/ (the libraries' own, and this service's in src/main/resources,
+# recorded with the tracing agent by native-image/check.sh record). After changing the
+# service's dependencies, record again, and check a build with native-image/check.sh test <image>.
+
+FROM ghcr.io/graalvm/native-image-community:21 AS build
+
+WORKDIR /build
+COPY ./build/libs/communication-all.jar communication-all.jar
+
+# Same options as auth and media (see backend/micro/auth/Dockerfile.native for each one).
+RUN native-image \
+    -jar communication-all.jar \
+    -o communication \
+    --no-fallback \
+    -H:+UnlockExperimentalVMOptions \
+    -H:+StaticExecutableWithDynamicLibC \
+    --initialize-at-build-time=kotlin \
+    -march=compatibility \
+    --install-exit-handlers \
+    --enable-url-protocols=http,https \
+    -H:+ReportExceptionStackTraces \
+    -J-Xmx6g
+
+FROM gcr.io/distroless/base-debian12:nonroot
+
+COPY --from=build /build/communication /app/communication
+
+USER nonroot
+
+# Cloud Run injects PORT (8080 by default)
+EXPOSE 8080
+
+ENTRYPOINT ["/app/communication"]

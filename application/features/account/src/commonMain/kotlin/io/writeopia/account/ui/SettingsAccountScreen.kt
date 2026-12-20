@@ -32,12 +32,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.writeopia.auth.core.manager.DeleteWorkspaceError
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.toBoolean
+import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +52,9 @@ fun SettingsAccountScreen(
     deleteAccountInProgress: StateFlow<Boolean>,
     deleteAccountFailed: StateFlow<Boolean>,
     userEmail: StateFlow<String>,
+    currentWorkspace: StateFlow<Workspace?>,
+    deleteWorkspaceInProgress: StateFlow<Boolean>,
+    deleteWorkspaceError: StateFlow<DeleteWorkspaceError?>,
     goToRegister: () -> Unit,
     switchSpace: () -> Unit,
     changeWorkspace: () -> Unit,
@@ -58,11 +63,14 @@ fun SettingsAccountScreen(
     resetPassword: () -> Unit,
     logout: () -> Unit,
     deleteAccount: () -> Unit,
+    deleteWorkspace: (workspaceId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteWorkspaceDialog by remember { mutableStateOf(false) }
+    val workspace by currentWorkspace.collectAsState()
 
     Column(
         modifier = modifier.fillMaxSize()
@@ -127,11 +135,45 @@ fun SettingsAccountScreen(
                 onClick = { showLogoutDialog = true }
             )
 
+            SubscriptionSection(
+                signedIn = isLoggedIn,
+                titleStyle = MaterialTheme.typography.titleMedium,
+                actionButton = { text, destructive, onClick ->
+                    AccountMenuItem(
+                        title = text,
+                        icon = if (destructive) WrIcons.close else WrIcons.link,
+                        onClick = onClick,
+                        destructive = destructive
+                    )
+                },
+                modifier = Modifier.padding(top = 24.dp)
+            )
+
             Spacer(modifier = Modifier.height(24.dp))
 
             TrackingConsentSection()
 
             Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = WrStrings.dangerZone(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Only an admin can delete the workspace (the backend checks it too).
+            if (workspace?.role.equals(Role.ADMIN.value, ignoreCase = true)) {
+                AccountMenuItem(
+                    title = WrStrings.deleteWorkspace(),
+                    icon = WrIcons.delete,
+                    onClick = { showDeleteWorkspaceDialog = true },
+                    destructive = true
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             AccountMenuItem(
                 title = WrStrings.deleteAccount(),
@@ -246,6 +288,17 @@ fun SettingsAccountScreen(
                     Text(text = WrStrings.cancel())
                 }
             }
+        )
+    }
+
+    val workspaceToDelete = workspace
+    if (showDeleteWorkspaceDialog && workspaceToDelete != null) {
+        DeleteWorkspaceDialog(
+            workspaceName = workspaceToDelete.name,
+            inProgress = deleteWorkspaceInProgress,
+            error = deleteWorkspaceError,
+            onConfirm = { deleteWorkspace(workspaceToDelete.id) },
+            onDismiss = { showDeleteWorkspaceDialog = false }
         )
     }
 

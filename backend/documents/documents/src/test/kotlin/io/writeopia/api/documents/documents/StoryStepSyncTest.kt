@@ -10,6 +10,7 @@ import io.writeopia.api.documents.documents.repository.saveDocument
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
+import io.writeopia.sdk.serialization.data.DocumentApi
 import io.writeopia.sdk.serialization.extensions.toApi
 import io.writeopia.sdk.serialization.request.StoryStepChangeApi
 import io.writeopia.sdk.serialization.request.StoryStepSyncRequest
@@ -141,5 +142,62 @@ class StoryStepSyncTest {
         assertEquals(listOf("line"), steps.map { (_, step) -> step.id })
         assertEquals(editedAt, steps.single().second.lastUpdatedAt)
         assertTrue(db.getStoryStepsAfterTime(documentId, editedAt).isEmpty())
+    }
+
+    @Test
+    fun `steps that arrive before their document make it in the folder the request names`() = runBlocking {
+        val metadata = DocumentApi(
+            id = documentId,
+            title = "Notes",
+            workspaceId = workspaceId,
+            createdAt = editedAt - 1_000,
+            parentId = "writeopiaFolder",
+            isLocked = true,
+        )
+
+        DocumentsService.syncStorySteps(
+            documentId = documentId,
+            workspaceId = workspaceId,
+            request = request(StoryStep(id = "line", type = StoryTypes.TEXT.type, text = "Hello"), editedAt)
+                .copy(document = metadata),
+            writeopiaDb = db
+        )
+
+        val document = db.getDocumentById(documentId, workspaceId)!!
+        assertEquals("writeopiaFolder", document.parentId)
+        assertEquals("Notes", document.title)
+        assertEquals(editedAt - 1_000, document.createdAt.toEpochMilliseconds())
+        assertTrue(document.isLocked)
+    }
+
+    @Test
+    fun `steps from an older client, without the document, make it at the top level`() = runBlocking {
+        DocumentsService.syncStorySteps(
+            documentId = documentId,
+            workspaceId = workspaceId,
+            request = request(StoryStep(id = "line", type = StoryTypes.TEXT.type, text = "Hello"), editedAt),
+            writeopiaDb = db
+        )
+
+        val document = db.getDocumentById(documentId, workspaceId)!!
+        assertEquals("root", document.parentId)
+        assertEquals("Untitled", document.title)
+    }
+
+    @Test
+    fun `the document of a step sync never changes a document the backend has`() = runBlocking {
+        storeDocument(lastUpdatedAt = editedAt - 60_000, lastSyncedAt = editedAt - 60_000)
+
+        DocumentsService.syncStorySteps(
+            documentId = documentId,
+            workspaceId = workspaceId,
+            request = request(StoryStep(id = "line", type = StoryTypes.TEXT.type, text = "Hello"), editedAt)
+                .copy(document = DocumentApi(id = documentId, title = "Stale", workspaceId = workspaceId, parentId = "elsewhere")),
+            writeopiaDb = db
+        )
+
+        val document = db.getDocumentById(documentId, workspaceId)!!
+        assertEquals("root", document.parentId)
+        assertEquals("Plan", document.title)
     }
 }

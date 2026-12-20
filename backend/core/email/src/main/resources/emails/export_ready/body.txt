@@ -1,0 +1,15 @@
+Hi {{name}},
+
+Your Writeopia workspace export is ready for download!
+
+Export summary:
+- Documents: {{documentCount}}
+- Folders: {{folderCount}}
+
+Download your export here:
+{{downloadUrl}}
+
+Please note: This download link will expire in 7 days.
+
+Best regards,
+The Writeopia Team

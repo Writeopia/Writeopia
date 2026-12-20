@@ -1,0 +1,19 @@
+Hi {{name}},
+
+Welcome to Writeopia! Your account is ready.
+
+With a Writeopia subscription, the documents of your online workspaces sync with your
+account, so you can keep writing on the desktop, on your phone or on the web. Documents in
+the offline workspace stay on your device and are never sent anywhere.
+
+A few things to try first:
+- Open the tutorials in your workspace to learn the editor.
+- Organize your notes in folders and find them again with the search.
+- Ask the AI to help you write, summarize or present a document.
+
+Download the apps at https://writeopia.io/download
+
+If you didn't create a Writeopia account, please contact us.
+
+Best regards,
+The Writeopia Team

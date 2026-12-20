@@ -192,7 +192,17 @@ fun WriteopiaTheme(
         optionButton = optionButton,
     )
 
-    CompositionLocalProvider(LocalWriteopiaColors provides writeopiaColors) {
+    val palette = writeopiaPalette(
+        darkTheme = darkTheme,
+        bgApp = globalBackground,
+        accent = primary,
+        onAccent = colors.onPrimary
+    )
+
+    CompositionLocalProvider(
+        LocalWriteopiaColors provides writeopiaColors,
+        LocalWriteopiaPalette provides palette
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = robotoTypography(),
@@ -206,4 +216,9 @@ object WriteopiaTheme {
     val colorScheme: WriteopiaColors
         @Composable
         get() = LocalWriteopiaColors.current
+
+    /** The colors of the design system components, by role. */
+    val palette: WriteopiaPalette
+        @Composable
+        get() = LocalWriteopiaPalette.current
 }

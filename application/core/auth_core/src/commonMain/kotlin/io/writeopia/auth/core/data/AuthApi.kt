@@ -1,6 +1,7 @@
 package io.writeopia.auth.core.data
 
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.request.delete
@@ -22,6 +23,8 @@ import io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse
 import io.writeopia.sdk.serialization.data.auth.EmailResendRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordResponse
+import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
+import io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
 import io.writeopia.sdk.serialization.data.auth.GoogleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
@@ -148,8 +151,8 @@ class AuthApi(
     }
 
     /**
-     * Whether the signed-in user is premium, and the monthly price. Asked right after signing in
-     * or signing up: a user who is not premium sees the paywall.
+     * Whether the signed-in user is premium. Asked right after signing in or signing up: a user
+     * who is not premium sees the paywall.
      */
     suspend fun subscription(): ResultData<SubscriptionResponse> = try {
         val response = client.get("$baseUrl/${EndPoints.subscription()}")
@@ -222,6 +225,44 @@ class AuthApi(
         }
     } catch (e: Exception) {
         println("loginWithGoogle error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * Signs in with Apple from Android and the desktop, which get Apple's answer through the
+     * backend's relay: the identity token, the one-time code, the raw nonce and, on the first
+     * authorization only, the name. An Apple ID with no Writeopia account answers
+     * [AppleSignUpRequiredException]; sent again with its sign-up token, a username and the legal
+     * version, it creates the account ([UsernameTakenException] when that name is taken).
+     */
+    suspend fun loginWithApple(request: AppleLoginRequest): ResultData<AuthResponse> = try {
+        val httpResponse = client.post("$baseUrl/api/auth/login/apple") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+
+        when {
+            httpResponse.status == HttpStatusCode.Forbidden ->
+                ResultData.Error(AccountDeletionPendingException())
+
+            httpResponse.status == HttpStatusCode.UnprocessableEntity ->
+                ResultData.Error(AppleSignUpRequiredException(httpResponse.body<AppleSignUpRequiredResponse>()))
+
+            httpResponse.status == HttpStatusCode.Conflict && request.username != null ->
+                ResultData.Error(UsernameTakenException())
+
+            httpResponse.status.isSuccess() ->
+                ResultData.Complete(httpResponse.body<AuthResponse>())
+
+            else -> {
+                val message = httpResponse.bodyAsText()
+                ResultData.Error(Exception(message.ifBlank { "Apple login failed" }))
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("loginWithApple error: ${e.message}")
         ResultData.Error(e)
     }
 
@@ -413,17 +454,24 @@ class AuthApi(
         ResultData.Error(e)
     }
 
+    /**
+     * Redeems [refreshToken] for a new pair. The backend rotates it: once this succeeds there,
+     * the token sent is used up, so the caller must not be cancelled between the call and
+     * storing the answer (see TokenManager). A refusal is [RefreshRejectedException].
+     */
     suspend fun refreshToken(refreshToken: String): ResultData<TokenRefreshResponse> = try {
         val response = client.post("$baseUrl/api/auth/refresh") {
             contentType(ContentType.Application.Json)
             setBody(RefreshTokenRequest(refreshToken))
         }
 
-        if (response.status.isSuccess()) {
-            ResultData.Complete(response.body<TokenRefreshResponse>())
-        } else {
-            ResultData.Error()
+        when {
+            response.status.isSuccess() -> ResultData.Complete(response.body<TokenRefreshResponse>())
+            response.status.isRefusal() -> ResultData.Error(RefreshRejectedException(response.status.value))
+            else -> ResultData.Error()
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         println("refreshToken error: ${e.message}")
         ResultData.Error(e)
@@ -436,11 +484,13 @@ class AuthApi(
     suspend fun refreshWeb(): ResultData<Unit> = try {
         val response = client.post("$baseUrl/api/auth/refresh/web")
 
-        if (response.status.isSuccess()) {
-            ResultData.Complete(Unit)
-        } else {
-            ResultData.Error()
+        when {
+            response.status.isSuccess() -> ResultData.Complete(Unit)
+            response.status.isRefusal() -> ResultData.Error(RefreshRejectedException(response.status.value))
+            else -> ResultData.Error()
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         println("refreshWeb error: ${e.message}")
         ResultData.Error(e)
@@ -462,3 +512,12 @@ class AuthApi(
         ResultData.Error(e)
     }
 }
+
+/**
+ * The backend refused the refresh token or session (401/403): revoked, expired or already used.
+ * Trying again can't help; the person must sign in again. Network errors and 5xx are not this.
+ */
+class RefreshRejectedException(val status: Int) : Exception("Refresh refused with $status")
+
+private fun HttpStatusCode.isRefusal(): Boolean =
+    this == HttpStatusCode.Unauthorized || this == HttpStatusCode.Forbidden

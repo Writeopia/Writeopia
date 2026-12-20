@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:embeddings"))
     implementation(project(":backend:core:connection"))
+    implementation(project(":backend:core:server"))
     implementation(project(":backend:documents:documents"))
     implementation(project(":backend:editor:api_editor_socket"))
 
@@ -28,7 +29,6 @@ dependencies {
 
     implementation(project(":common:endpoints"))
 
-    implementation(libs.ktor.server.cors)
 
     implementation(libs.ktor.server.websocket)
     implementation(libs.ktor.server.cio)
@@ -48,6 +48,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 
     implementation(libs.sqldelight.jvm)
+    runtimeOnly(libs.database.embedded.postgres)
 
     testImplementation(libs.ktor.server.tests)
     testImplementation(libs.kotlin.test)

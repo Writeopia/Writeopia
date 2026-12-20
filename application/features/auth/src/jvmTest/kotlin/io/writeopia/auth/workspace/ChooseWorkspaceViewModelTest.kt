@@ -20,6 +20,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChooseWorkspaceViewModelTest {
@@ -77,5 +80,25 @@ class ChooseWorkspaceViewModelTest {
         advanceUntilIdle()
 
         assertEquals(emptyList(), analyticsTracker.capturedEvents)
+    }
+
+    @Test
+    fun `a sign out that throws ends as an error, and can be tried again`() = runTest(testDispatcher) {
+        coEvery { authRepository.logout() } throws IllegalStateException("database closed")
+        var signedOut = false
+        val viewModel = viewModel()
+
+        viewModel.signOut { signedOut = true }
+        advanceUntilIdle()
+
+        assertIs<ResultData.Error<Unit>>(viewModel.signOutState.value)
+        assertFalse(signedOut)
+
+        coEvery { authRepository.logout() } returns ResultData.Complete(true)
+        viewModel.signOut { signedOut = true }
+        advanceUntilIdle()
+
+        assertIs<ResultData.Complete<Unit>>(viewModel.signOutState.value)
+        assertTrue(signedOut)
     }
 }

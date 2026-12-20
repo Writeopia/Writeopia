@@ -116,6 +116,9 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "io.writeopia.desktop.MainDesktopKt"
+        // Lets the app set its window class on Linux (setLinuxWindowClass), so the dock
+        // shows the launcher's icon and name.
+        jvmArgs("--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
@@ -148,6 +151,7 @@ compose.desktop {
             linux {
                 packageVersion = "0.47.0"
                 iconFile.set(iconsRoot.resolve("icon-linux.png"))
+                appCategory = "Office"
             }
 
             windows {

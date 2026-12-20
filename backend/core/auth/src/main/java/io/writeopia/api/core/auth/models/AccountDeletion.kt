@@ -9,6 +9,8 @@ data class AccountDeletion(
     val requestedAt: Long,
     val workspacesCompletedAt: Long?,
     val mediaCompletedAt: Long?,
+    /** When billing deleted the Stripe customer (or found none): nothing can be charged any more. */
+    val billingCompletedAt: Long?,
     val completedAt: Long?,
 ) {
     companion object {

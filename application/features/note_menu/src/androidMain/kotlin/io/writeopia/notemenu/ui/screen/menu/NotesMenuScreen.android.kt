@@ -12,6 +12,7 @@ import io.writeopia.controller.LocalAiConfigController
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.notemenu.navigation.navigateBackToNotes
+import io.writeopia.notemenu.navigation.navigateToPresentationEdit
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -58,6 +59,7 @@ actual fun NotesMenuScreen(
         onCurrentFolderDeleted = { navigationController.popBackStack() },
         navigateToAncestor = navigationController::navigateBackToNotes,
         navigateToForceGraph = onForceGraphSelected,
+        navigateToPresentationEdit = navigationController::navigateToPresentationEdit,
         modifier = modifier,
     )
 }

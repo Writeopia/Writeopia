@@ -1,9 +1,11 @@
 -- One row per account-deletion request, keyed directly by user_id (there is at most one
 -- deletion ever, per user - no separate generated id needed). Snapshots email/name because
 -- user_entity is hard deleted before the completion email fires (see
--- AccountDeletionEventsRouting / EmailService). workspaces_completed_at / media_completed_at
--- are set independently by the two legs of the saga (documents module, media module); status
--- only flips to COMPLETED once both are set, via the guarded tryFinalize below.
+-- AccountDeletionEventsRouting / EmailService). workspaces_completed_at / media_completed_at /
+-- billing_completed_at are set independently by the three legs of the saga (documents, media,
+-- billing - billing cancels the Stripe subscription); status only flips to COMPLETED once all
+-- three are set, via the guarded tryFinalize below: a user is never deleted while Stripe may
+-- still charge them.
 CREATE TABLE account_deletion (
   user_id TEXT PRIMARY KEY,
   user_email TEXT NOT NULL,
@@ -12,6 +14,7 @@ CREATE TABLE account_deletion (
   requested_at BIGINT NOT NULL,
   workspaces_completed_at BIGINT,
   media_completed_at BIGINT,
+  billing_completed_at BIGINT,
   completed_at BIGINT
 );
 
@@ -23,8 +26,8 @@ CREATE INDEX idx_account_deletion_status ON account_deletion(status);
 -- query's QueryResult.value (no separate existence check, no try/catch needed) and only
 -- proceeds to insert the outbox event when it's exactly this call that created the row.
 insert:
-INSERT INTO account_deletion(user_id, user_email, user_name, status, requested_at, workspaces_completed_at, media_completed_at, completed_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO account_deletion(user_id, user_email, user_name, status, requested_at, workspaces_completed_at, media_completed_at, billing_completed_at, completed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (user_id) DO NOTHING;
 
 selectByUserId:
@@ -42,14 +45,20 @@ UPDATE account_deletion
 SET media_completed_at = ?
 WHERE user_id = ? AND media_completed_at IS NULL;
 
--- Guarded finalize: flips to COMPLETED only once, and only once both legs are done. Safe
--- under concurrent callers (the two completion push endpoints racing) - the WHERE clause
+setBillingCompleted:
+UPDATE account_deletion
+SET billing_completed_at = ?
+WHERE user_id = ? AND billing_completed_at IS NULL;
+
+-- Guarded finalize: flips to COMPLETED only once, and only once all three legs are done. Safe
+-- under concurrent callers (the completion push endpoints racing) - the WHERE clause
 -- means at most one caller's UPDATE affects a row; the other affects zero and must no-op.
 tryFinalize:
 UPDATE account_deletion
 SET status = 'COMPLETED', completed_at = ?
 WHERE user_id = ? AND status != 'COMPLETED'
-  AND workspaces_completed_at IS NOT NULL AND media_completed_at IS NOT NULL;
+  AND workspaces_completed_at IS NOT NULL AND media_completed_at IS NOT NULL
+  AND billing_completed_at IS NOT NULL;
 
 -- For the weekly reconciliation job: deletions requested more than the grace period ago
 -- that still haven't completed.

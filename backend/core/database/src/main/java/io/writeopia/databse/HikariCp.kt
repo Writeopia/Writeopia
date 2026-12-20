@@ -18,6 +18,22 @@ private fun createPostgresConfig() = HikariConfig().apply {
     transactionIsolation = "TRANSACTION_REPEATABLE_READ"
 }
 
+/**
+ * embedded-postgres is compileOnly in this module, so it isn't shipped in the service images:
+ * a module that runs debug mode (tests, the local gateway) adds it to its own classpath.
+ */
+private fun startEmbeddedPostgres(): EmbeddedPostgres =
+    try {
+        EmbeddedPostgres.start()
+    } catch (e: NoClassDefFoundError) {
+        throw IllegalStateException(
+            "Debug mode needs io.zonky.test:embedded-postgres on the classpath. Add " +
+                "testImplementation(libs.database.embedded.postgres) (or runtimeOnly) to this " +
+                "module, or run without WRITEOPIA_DEBUG_MODE against docker/postgres.",
+            e
+        )
+    }
+
 object HikariCp {
     private var dataSource: HikariDataSource? = null
     private var embeddedPostgres: EmbeddedPostgres? = null
@@ -27,7 +43,7 @@ object HikariCp {
     fun driver(debugMode: Boolean = false): SqlDriver {
         if (driver == null) {
             if (debugMode) {
-                embeddedPostgres = EmbeddedPostgres.start()
+                embeddedPostgres = startEmbeddedPostgres()
                 dataSource = HikariDataSource(HikariConfig().apply {
                     this.dataSource = embeddedPostgres!!.postgresDatabase
                     maximumPoolSize = 10

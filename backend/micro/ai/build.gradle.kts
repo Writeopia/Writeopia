@@ -30,10 +30,10 @@ dependencies {
     implementation(project(":backend:core:ai"))
     implementation(project(":backend:core:auth"))
     implementation(project(":backend:core:connection"))
+    implementation(project(":backend:core:server"))
     implementation(project(":backend:core:database"))
 
     // Ktor
-    implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.auth)
     implementation(libs.ktor.server.auth.jwt)

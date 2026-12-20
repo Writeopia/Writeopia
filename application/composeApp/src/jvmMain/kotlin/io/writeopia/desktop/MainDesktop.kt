@@ -45,6 +45,7 @@ import io.writeopia.auth.core.di.setupBearerTokenHandler
 import io.writeopia.auth.navigation.authNavigation
 import io.writeopia.auth.navigation.navigateToApp
 import io.writeopia.auth.navigation.startScreen
+import io.writeopia.auth.navigation.ReturnToStartOnSessionExpiry
 import io.writeopia.common.utils.Destinations
 import io.writeopia.common.utils.keyboard.KeyboardCommands
 import io.writeopia.common.utils.keyboard.isMultiSelectionTrigger
@@ -80,9 +81,14 @@ import java.io.File
 private const val APP_DIRECTORY = ".writeopia"
 private const val DB_VERSION = 1
 
-fun main() = application {
+fun main() {
+    setLinuxWindowClass()
+
     Analytics.setup()
-    App()
+
+    application {
+        App()
+    }
 }
 
 @Composable
@@ -393,6 +399,8 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
                 val accentColor by accentColorState.collectAsState()
 
                 val navigationController = rememberNavController()
+
+                if (ALLOW_BACKEND) ReturnToStartOnSessionExpiry(navigationController)
 
                 WriteopiaTheme(
                     darkTheme = colorTheme.value.isDarkTheme(),

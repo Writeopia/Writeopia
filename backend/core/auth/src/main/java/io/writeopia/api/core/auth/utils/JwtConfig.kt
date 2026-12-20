@@ -109,6 +109,12 @@ object JwtConfig {
             .sign(refreshAlgorithm)
     }
 
+    /**
+     * The algorithm of tokens other than the session's, such as the Apple sign-up token: same keys,
+     * told apart by their own audience and type claims, which the session verifiers refuse.
+     */
+    internal fun signingAlgorithm(): Algorithm = accessAlgorithm
+
     fun getRefreshTokenExpiry(): Instant = Instant.now().plusMillis(REFRESH_TOKEN_VALIDITY_MS)
 
     fun extractTokenId(refreshToken: String): String? = try {

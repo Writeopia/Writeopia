@@ -69,21 +69,61 @@ CREATE TABLE refresh_token_entity (
   token_hash TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
-  revoked BOOLEAN NOT NULL DEFAULT FALSE
+  revoked BOOLEAN NOT NULL DEFAULT FALSE,
+  rotated_at BIGINT,
+  parent_id TEXT
 );
 
 CREATE INDEX idx_refresh_token_user_id ON refresh_token_entity(user_id);
 
--- Links a user to an identity at an external provider (currently only Google).
+CREATE INDEX idx_refresh_token_parent_id ON refresh_token_entity(parent_id);
+
+-- Links a user to an identity at an external provider (Google, Apple). refresh_token and
+-- client_id are kept only to revoke an Apple link when the account is deleted.
 CREATE TABLE external_identity (
   provider TEXT NOT NULL,
   subject TEXT NOT NULL,
   user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
   created_at BIGINT NOT NULL,
+  refresh_token TEXT,
+  client_id TEXT,
   PRIMARY KEY(provider, subject)
 );
 
 CREATE INDEX idx_external_identity_user_id ON external_identity(user_id);
+
+-- The Stripe customer of a user and their subscription (billing service).
+CREATE TABLE billing_customer (
+  user_id TEXT PRIMARY KEY REFERENCES user_entity(id) ON DELETE CASCADE,
+  stripe_customer_id TEXT NOT NULL UNIQUE,
+  stripe_subscription_id TEXT,
+  status TEXT,
+  current_period_end BIGINT,
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL,
+  checkout_session_id TEXT
+);
+
+-- The Google Play subscriptions bought in the Android app (billing service).
+CREATE TABLE google_play_subscription (
+  purchase_token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  expiry_time BIGINT,
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL,
+  observed_at BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_google_play_subscription_user_id ON google_play_subscription(user_id);
+
+-- Stripe webhook events already handled.
+CREATE TABLE billing_event (
+  event_id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  processed_at BIGINT NOT NULL
+);
 
 CREATE TABLE company_entity (
   domain TEXT PRIMARY KEY,
@@ -204,6 +244,7 @@ CREATE TABLE account_deletion (
   requested_at BIGINT NOT NULL,
   workspaces_completed_at BIGINT,
   media_completed_at BIGINT,
+  billing_completed_at BIGINT,
   completed_at BIGINT
 );
 

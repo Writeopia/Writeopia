@@ -2,29 +2,29 @@ package io.writeopia.api.gateway
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.statement.bodyAsText
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.models.UserStatus
-import io.writeopia.api.core.auth.repository.legalAcceptancesOf
 import io.writeopia.api.core.auth.repository.deleteEmailVerification
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
 import io.writeopia.api.core.auth.repository.getEmailVerification
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.insertUser
+import io.writeopia.api.core.auth.repository.legalAcceptancesOf
 import io.writeopia.api.core.auth.service.EmailVerificationService
-import io.writeopia.api.geteway.configurePersistence
 import io.writeopia.api.geteway.module
+import io.writeopia.databse.configurePersistence
+import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.EmailConfirmRequest
 import io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse
 import io.writeopia.sdk.serialization.data.auth.EmailResendRequest
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
-import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.RegisterRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterResponse
 import kotlin.random.Random
@@ -97,6 +97,12 @@ class RegisterEmailVerificationIntegrationTest {
                 assertTrue(acceptances.all { it.version == LegalDocuments.VERSION && it.accepted_at > 0 })
                 // The code is consumed by the registration.
                 assertNull(db.getEmailVerification(email))
+
+                // The welcome email is announced in the transaction that made the account.
+                val signedUp = db.outboxEventQueries.selectByAggregateId(user.id).executeAsList()
+                    .filter { it.topic == "user-signed-up" }
+                assertEquals(1, signedUp.size)
+                assertTrue(signedUp.single().payload.contains("\"email\":\"$email\""))
 
                 // The account can log in straight away, even outside debug mode.
                 val loginResponse = client.post("/api/auth/login") {
