@@ -491,6 +491,32 @@ class AppleLoginIntegrationTest {
     }
 
     @Test
+    fun `of two racing sign-ins the second token is revoked, never left unstored`() = testApplication {
+        installApp()
+        db.insertUser(
+            name = "Existing User",
+            username = "existing_user",
+            email = testEmail,
+            password = "hash",
+            salt = "salt",
+            status = UserStatus.ACTIVE,
+        )
+        val existing = assertNotNull(db.getUserByEmail(testEmail))
+        // Another sign-in (another device, another client) stores its token while this exchange runs.
+        authorization.duringExchange = {
+            db.setExternalIdentityRefreshToken(PROVIDER_APPLE, subject, "racing-token", "io.writeopia.apps")
+        }
+
+        val response = defaultClient().appleLogin()
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val stored = db.getExternalIdentityRefreshTokens(existing.id, PROVIDER_APPLE).single()
+        assertEquals("racing-token", stored.refreshToken)
+        assertEquals("io.writeopia.apps", stored.clientId)
+        assertEquals(listOf("apple-refresh-code-1" to "io.writeopia.WriteopiaNative"), authorization.revoked)
+    }
+
+    @Test
     fun `revoking an old token keeps a newer one stored since`() = testApplication {
         installApp()
         val auth = defaultClient().signUp().body<AuthResponse>()

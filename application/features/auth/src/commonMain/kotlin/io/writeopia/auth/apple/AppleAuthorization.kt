@@ -1,5 +1,6 @@
 package io.writeopia.auth.apple
 
+import io.ktor.http.Parameters
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.parseQueryString
 
@@ -33,12 +34,17 @@ class AppleAuthorization(
         return authorizeUrl + "?" + params.joinToString("&") { (key, value) -> "$key=${value.encodeURLParameter()}" }
     }
 
-    /** True when [query] (the relay's redirect query) is the answer to this attempt. */
-    fun isAnswer(query: String?): Boolean = parseQueryString(query.orEmpty())["state"] == state
+    /**
+     * True when [query] (the relay's redirect query) is the answer to this attempt. A query that
+     * can't be decoded (a link anyone can send to the app, like `state=%GG`) is no answer: it is
+     * ignored and the sign-in goes on waiting.
+     */
+    fun isAnswer(query: String?): Boolean = parse(query)?.get("state") == state
 
     /** The outcome of the relay's redirect query, which must be [isAnswer]. */
     fun result(query: String?): AppleSignInResult {
-        val params = parseQueryString(query.orEmpty())
+        val params = parse(query)
+            ?: return AppleSignInResult.Failure(IllegalStateException("Apple's answer can't be read"))
         val error = params["error"]
         val code = params["code"]
         val idToken = params["id_token"]
@@ -67,6 +73,13 @@ class AppleAuthorization(
             )
         }
     }
+
+    private fun parse(query: String?): Parameters? =
+        try {
+            parseQueryString(query.orEmpty())
+        } catch (e: Exception) {
+            null
+        }
 
     companion object {
         /** What Apple sends when the user closes its page. */

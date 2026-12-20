@@ -128,7 +128,7 @@ fun AuthMenuScreen(
         onLoginRequest()
     }
 
-    fun startExternal(provider: ExternalProvider, after: Job? = null) {
+    fun startExternal(provider: ExternalProvider, after: Job? = null, resume: Boolean = false) {
         val signIn: suspend () -> Unit = when (provider) {
             ExternalProvider.GOOGLE -> {
                 val launcher = googleSignInLauncher ?: return
@@ -144,10 +144,10 @@ fun AuthMenuScreen(
             ExternalProvider.APPLE -> {
                 val launcher = appleSignInLauncher ?: return
                 suspend {
-                    when (val result = launcher.signIn()) {
+                    when (val result = if (resume) launcher.resume() else launcher.signIn()) {
                         is AppleSignInResult.Success -> onAppleLoginRequest(result.credential)
                         is AppleSignInResult.Failure -> onExternalSignInFailed(result.error)
-                        AppleSignInResult.Cancelled -> Unit
+                        AppleSignInResult.Cancelled, null -> Unit
                     }
                 }
             }
@@ -161,6 +161,12 @@ fun AuthMenuScreen(
         }.also { job ->
             job.invokeOnCompletion { if (externalJob === job) externalJob = null }
         }
+    }
+
+    // Android may recreate the activity while Apple's page is open in the browser: the attempt
+    // outlives this screen, which picks it up with the answer the app came back with.
+    LaunchedEffect(appleSignInLauncher) {
+        if (appleSignInLauncher?.hasPendingSignIn == true) startExternal(ExternalProvider.APPLE, resume = true)
     }
 
     // The desktop opens Google and Apple in the browser, so the window says to go there.

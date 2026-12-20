@@ -32,6 +32,16 @@ sealed interface AppleSignInResult {
 /** Runs Apple's page for the current platform and returns a credential for the backend. */
 interface AppleSignInLauncher {
     suspend fun signIn(): AppleSignInResult
+
+    /**
+     * True when a sign-in started by an earlier screen is still waiting for Apple's answer: on
+     * Android, the activity may be recreated while the browser is open, which ends that screen's
+     * [signIn] call but not the attempt.
+     */
+    val hasPendingSignIn: Boolean get() = false
+
+    /** Finishes that earlier attempt with the answer that came in (or comes in shortly). */
+    suspend fun resume(): AppleSignInResult? = null
 }
 
 /**
