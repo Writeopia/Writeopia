@@ -11,6 +11,7 @@ import io.ktor.http.Parameters
 import io.ktor.http.isSuccess
 import io.writeopia.api.core.auth.models.AppleIdentity
 import io.writeopia.api.core.auth.models.AppleTokenException
+import io.writeopia.api.core.auth.service.external.SigningKeySet
 import io.writeopia.connection.logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +26,7 @@ import java.time.Instant
 import java.util.Base64
 
 private const val APPLE_ISSUER = "https://appleid.apple.com"
+private const val APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
 
 /** Verifies a Sign in with Apple identity token and extracts the claims we need. */
 interface AppleTokenVerifier {
@@ -34,11 +36,11 @@ interface AppleTokenVerifier {
 
 /**
  * Verifies the RS256 signature against Apple's published keys, then checks issuer, audience and
- * expiry. The keys are kept ([AppleKeySet]), so the network is only hit on key rotation.
+ * expiry. The keys are kept ([SigningKeySet]), so the network is only hit on key rotation.
  */
 class AppleJwksTokenVerifier(
     private val allowedAudiences: List<String>,
-    private val jwkProvider: JwkProvider = AppleKeySet(),
+    private val jwkProvider: JwkProvider = SigningKeySet(APPLE_JWKS_URL),
 ) : AppleTokenVerifier {
 
     override suspend fun verify(identityToken: String): AppleIdentity = withContext(Dispatchers.IO) {

@@ -1,4 +1,4 @@
-package io.writeopia.api.core.auth.service.apple
+package io.writeopia.api.core.auth.service.external
 
 import com.auth0.jwk.Jwk
 import com.auth0.jwk.SigningKeyNotFoundException
@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-class AppleKeySetTest {
+class SigningKeySetTest {
 
     private fun key(id: String) = Jwk.fromValues(mapOf("kid" to id, "kty" to "RSA", "n" to "AQAB", "e" to "AQAB"))
 
@@ -16,7 +16,8 @@ class AppleKeySetTest {
     private var fetches = 0
     private var served = listOf(key("k1"), key("k2"))
     private var failing = false
-    private val keys = AppleKeySet(
+    private val keys = SigningKeySet(
+        url = "https://appleid.apple.com/auth/keys",
         fetch = {
             fetches++
             if (failing) error("unreachable")
@@ -46,7 +47,7 @@ class AppleKeySetTest {
     }
 
     @Test
-    fun `a new key of Apple's is fetched once the minute has passed`() {
+    fun `a new key of the provider is fetched once the minute has passed`() {
         keys.get("k1")
         served = served + key("k3")
         now = now.plus(Duration.ofMinutes(2))
