@@ -110,17 +110,22 @@ object NotConfiguredAppleAuthorization : AppleAuthorizationClient {
         throw AppleTokenException("Sign in with Apple key is not configured")
 }
 
+/**
+ * [redirectUris] holds the Return URL of each web client (a Services ID): Apple refuses the code
+ * of a web sign-in exchanged without the redirect URI it was issued for. Native codes have none.
+ */
 class AppleHttpAuthorizationClient(
     private val teamId: String,
     private val keyId: String,
     private val privateKey: ECPrivateKey,
+    private val redirectUris: Map<String, String> = emptyMap(),
     private val client: HttpClient = HttpClient(),
     private val baseUrl: String = APPLE_ISSUER,
     private val now: () -> Instant = Instant::now,
 ) : AppleAuthorizationClient {
 
-    constructor(teamId: String, keyId: String, privateKeyPem: String) :
-        this(teamId, keyId, parsePrivateKey(privateKeyPem))
+    constructor(teamId: String, keyId: String, privateKeyPem: String, redirectUris: Map<String, String> = emptyMap()) :
+        this(teamId, keyId, parsePrivateKey(privateKeyPem), redirectUris)
 
     override val isConfigured = true
 
@@ -134,6 +139,7 @@ class AppleHttpAuthorizationClient(
                 append("client_secret", clientSecret(clientId))
                 append("code", code)
                 append("grant_type", "authorization_code")
+                redirectUris[clientId]?.let { append("redirect_uri", it) }
             },
             "code exchange",
         )

@@ -5,6 +5,7 @@ import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
+import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.models.AppleLoginResult
 import io.writeopia.api.core.auth.models.toApi
@@ -19,14 +20,21 @@ import io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sql.WriteopiaDbBackend
 
+private const val ACCESS_COOKIE_TTL_MS = 15 * 60 * 1000L
+
 /**
- * `POST /api/auth/login/apple`: Sign in with Apple from the native iOS/macOS app, answering like
- * `/api/auth/login` (tokens in the body) and with the same statuses as the Google route: 403 for
- * an account being deleted, 422 with an [AppleSignUpRequiredResponse] when there is no account
- * yet, 409 for a taken username, 401 for a token that can't be used.
+ * Sign in with Apple routes, with the same statuses as the Google ones: 403 for an account being
+ * deleted, 422 with an [AppleSignUpRequiredResponse] when there is no account yet, 409 for a taken
+ * username, 401 for a token that can't be used.
+ *
+ * - `POST /api/auth/login/apple`: the native iOS/macOS app, answering like `/api/auth/login`
+ *   (tokens in the body).
+ * - `POST /api/auth/login/apple/web`: the web app (Sign in with Apple JS, whose tokens are for the
+ *   Services ID), answering like `/api/auth/login/web`: tokens in HttpOnly cookies, none in the body.
  */
 fun Routing.appleAuthRoute(
     writeopiaDb: WriteopiaDbBackend,
+    debugMode: Boolean = false,
     verifier: AppleTokenVerifier,
     authorization: AppleAuthorizationClient,
     provisionWorkspaceForNewUser: (
@@ -39,13 +47,15 @@ fun Routing.appleAuthRoute(
     allowlist: AccountAllowlist = AccountAllowlist.OPEN,
     signUpTokens: AppleSignUpTokens = AppleSignUpTokens(),
 ) {
-    post("/api/auth/login/apple") {
+    val secureCookies = !debugMode
+
+    suspend fun RoutingContext.handle(useCookies: Boolean) {
         val request = try {
             call.receive<AppleLoginRequest>()
         } catch (e: ContentTransformationException) {
             logger.warn("Apple login bad request: ${e.message}")
             call.respond(HttpStatusCode.BadRequest, "Invalid request body")
-            return@post
+            return
         }
 
         val result = try {
@@ -62,20 +72,30 @@ fun Routing.appleAuthRoute(
         } catch (e: Exception) {
             logger.error("Apple login error: ${e.message}", e)
             call.respond(HttpStatusCode.InternalServerError, "Apple login failed")
-            return@post
+            return
         }
 
         when (result) {
-            is AppleLoginResult.Success ->
+            is AppleLoginResult.Success -> {
+                if (useCookies) {
+                    setAuthCookies(
+                        accessToken = result.tokenPair.accessToken,
+                        refreshToken = result.tokenPair.refreshToken,
+                        userId = result.user.id,
+                        accessTokenExpiry = System.currentTimeMillis() + ACCESS_COOKIE_TTL_MS,
+                        secureCookies = secureCookies
+                    )
+                }
                 call.respond(
                     HttpStatusCode.OK,
                     AuthResponse(
-                        accessToken = result.tokenPair.accessToken,
-                        refreshToken = result.tokenPair.refreshToken,
+                        accessToken = if (useCookies) null else result.tokenPair.accessToken,
+                        refreshToken = if (useCookies) null else result.tokenPair.refreshToken,
                         writeopiaUser = result.user.toApi(),
                         enabled = true
                     )
                 )
+            }
 
             AppleLoginResult.DeletionPending ->
                 call.respond(HttpStatusCode.Forbidden, "Account is being deleted")
@@ -105,4 +125,8 @@ fun Routing.appleAuthRoute(
                 call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
         }
     }
+
+    post("/api/auth/login/apple") { handle(useCookies = false) }
+
+    post("/api/auth/login/apple/web") { handle(useCookies = true) }
 }

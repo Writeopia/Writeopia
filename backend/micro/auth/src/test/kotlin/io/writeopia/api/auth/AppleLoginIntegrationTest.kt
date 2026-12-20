@@ -114,8 +114,11 @@ class AppleLoginIntegrationTest {
         }
     }
 
-    private suspend fun HttpClient.appleLogin(request: AppleLoginRequest = firstRequest): HttpResponse =
-        post("/api/auth/login/apple") {
+    private suspend fun HttpClient.appleLogin(
+        request: AppleLoginRequest = firstRequest,
+        path: String = "/api/auth/login/apple",
+    ): HttpResponse =
+        post(path) {
             contentType(ContentType.Application.Json)
             setBody(request)
         }
@@ -169,6 +172,39 @@ class AppleLoginIntegrationTest {
         val stored = db.getExternalIdentityRefreshTokens(user.id, PROVIDER_APPLE).single()
         assertEquals("apple-refresh-code-1", stored.refreshToken)
         assertEquals("io.writeopia.WriteopiaNative", stored.clientId)
+    }
+
+    @Test
+    fun `web variant sets cookies and keeps tokens out of the body`() = testApplication {
+        installApp()
+        val client = cookieClient()
+        val web = "/api/auth/login/apple/web"
+        verifier.identity = identity.copy(audience = "io.writeopia.web")
+
+        val required = client.appleLogin(path = web)
+        assertEquals(HttpStatusCode.UnprocessableEntity, required.status)
+        val response = client.appleLogin(
+            AppleLoginRequest(
+                signUpToken = required.body<AppleSignUpRequiredResponse>().signUpToken,
+                username = "ana_silva",
+                acceptedLegalVersion = LegalDocuments.VERSION,
+            ),
+            path = web,
+        )
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val auth = response.body<AuthResponse>()
+        assertNull(auth.accessToken)
+        assertNull(auth.refreshToken)
+        assertEquals(testEmail, auth.writeopiaUser.email)
+        val cookieNames = response.headers.getAll("Set-Cookie")!!.map { it.substringBefore("=") }
+        assertTrue("writeopia_access" in cookieNames)
+        assertTrue("writeopia_refresh" in cookieNames)
+        assertTrue("writeopia_session" in cookieNames)
+        // The web code is exchanged, and later revoked, as the Services ID's.
+        assertEquals(listOf("code-1" to "io.writeopia.web"), authorization.exchanged)
+        val user = assertNotNull(db.getUserByEmail(testEmail))
+        assertEquals("io.writeopia.web", db.getExternalIdentityRefreshTokens(user.id, PROVIDER_APPLE).single().clientId)
     }
 
     @Test
