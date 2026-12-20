@@ -64,6 +64,8 @@ kotlin {
                 implementation(project(":application:core:theme"))
                 implementation(project(":application:core:design_system"))
                 implementation(project(":application:core:resources"))
+                // The question logic and assistant screens it shares with the presentation assistant.
+                implementation(project(":application:core:ai_interview"))
 
                 implementation(compose.runtime)
                 implementation(compose.foundation)

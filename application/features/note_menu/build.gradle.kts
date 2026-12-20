@@ -77,6 +77,8 @@ kotlin {
                 implementation(project(":application:core:forcegraph"))
 
                 implementation(project(":application:features:account"))
+                // The "+" menu's Presentation opens its assistant.
+                implementation(project(":application:features:presentation_assistant"))
 
                 //
 

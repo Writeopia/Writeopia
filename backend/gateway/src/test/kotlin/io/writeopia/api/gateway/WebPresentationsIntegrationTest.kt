@@ -20,6 +20,7 @@ import io.writeopia.sdk.serialization.data.WebPresentationContentApi
 import io.writeopia.sdk.serialization.data.WebPresentationFieldApi
 import io.writeopia.sdk.serialization.data.WebPresentationSlideApi
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.GenerateBriefWebPresentationRequest
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
@@ -99,6 +100,26 @@ class WebPresentationsIntegrationTest {
             client.get("$base/document/$documentId/web-presentations").body<WebPresentationsResponse>()
                 .presentations.isEmpty()
         )
+    }
+
+    @Test
+    fun `a presentation from a brief needs a title and a brief, then the cloud AI`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+
+        suspend fun generate(title: String, brief: String) =
+            client.post("$base/web-presentations/generate") {
+                contentType(ContentType.Application.Json)
+                setBody(GenerateBriefWebPresentationRequest(title = title, brief = brief))
+            }
+
+        assertEquals(HttpStatusCode.BadRequest, generate(" ", "A deck about clubs").status)
+        assertEquals(HttpStatusCode.BadRequest, generate("Club", " ").status)
+        assertEquals(HttpStatusCode.BadRequest, generate("Club", "x".repeat(4_001)).status)
+
+        val response = generate("Club", "A deck about clubs")
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+        assertNotNull(response.body<PublishWebPresentationResponse>().error)
     }
 
     @Test

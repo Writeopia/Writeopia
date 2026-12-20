@@ -633,4 +633,19 @@
   <string name="wa_name_rules">Verwende 3 bis 30 Zeichen.</string>
   <string name="wa_error">Der Assistent konnte nicht antworten. Prüfe deine Verbindung und versuche es erneut.</string>
   <string name="wa_start_over">Neu beginnen</string>
+  <string name="pa_add_presentation">Präsentation</string>
+  <string name="pa_eyebrow">Präsentationsassistent</string>
+  <string name="pa_first_question">Wie soll deine Präsentation aussehen? Erkläre es mir.</string>
+  <string name="pa_describe_placeholder">Zum Beispiel: zehn Folien zu den Quartalszahlen für die Geschäftsführung, klar und selbstbewusst</string>
+  <string name="pa_brief_title">Diese Präsentation werde ich erstellen</string>
+  <string name="pa_brief_hint">Ändere den Titel oder die Beschreibung, wenn du möchtest, und erstelle sie dann.</string>
+  <string name="pa_title">Titel</string>
+  <string name="pa_brief">Was sie behandelt</string>
+  <string name="pa_create">Präsentation erstellen</string>
+  <string name="pa_start_over">Neu beginnen</string>
+  <string name="pa_generating">Deine Präsentation wird erstellt</string>
+  <string name="pa_done_title">Deine Präsentation ist fertig</string>
+  <string name="pa_open">Präsentation öffnen</string>
+  <string name="pa_done">Fertig</string>
+  <string name="pa_title_rules">Gib einen Titel und eine Beschreibung ein</string>
 </resources>

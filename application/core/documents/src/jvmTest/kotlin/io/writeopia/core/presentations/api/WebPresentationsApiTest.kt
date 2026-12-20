@@ -12,6 +12,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -134,6 +135,33 @@ class WebPresentationsApiTest {
             requests.map { it.url.encodedPath }
         )
         assertEquals(List(4) { 2_000L }, sleeps)
+    }
+
+    @Test
+    fun `a presentation from a brief starts at the workspace and is followed like the others`() = runTest {
+        val (api, _) = generatingApi(
+            job("queued") to HttpStatusCode.Accepted,
+            job("done", ""","presentation":$presentationJson""") to HttpStatusCode.OK,
+        )
+
+        val result = api.generateFromBrief("w1", title = "Sky", brief = "Ten slides about the sky", folderId = "f1")
+
+        assertEquals("p1", assertIs<ResultData.Complete<WebPresentation>>(result).data.id)
+        val start = requests.first()
+        assertEquals("/api/docs/workspace/w1/web-presentations/generate", start.url.encodedPath)
+        val body = (start.body as TextContent).text
+        assertTrue(body.contains("\"brief\":\"Ten slides about the sky\"") && body.contains("\"folderId\":\"f1\""))
+        assertEquals("/api/docs/workspace/w1/web-presentation-job/j1", requests.last().url.encodedPath)
+    }
+
+    @Test
+    fun `the offline workspace makes no presentation from a brief`() = runTest {
+        val api = api { error("No request expected") }
+
+        val result = api.generateFromBrief(Workspace.disconnectedWorkspace().id, title = "Sky", brief = "Sky")
+
+        assertIs<ResultData.Error<WebPresentation>>(result)
+        assertTrue(requests.isEmpty())
     }
 
     @Test

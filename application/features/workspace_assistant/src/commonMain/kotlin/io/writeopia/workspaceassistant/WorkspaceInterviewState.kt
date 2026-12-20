@@ -1,18 +1,12 @@
 package io.writeopia.workspaceassistant
 
+import io.writeopia.aiinterview.InterviewQuestion
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.WorkspaceStructure
 import kotlinx.serialization.Serializable
 
 @Serializable
 enum class InterviewStatus { IN_PROGRESS, SKIPPED, COMPLETED }
-
-/** A question of the interview and its options, the free-text option aside (the screen adds it). */
-@Serializable
-data class InterviewQuestion(
-    val text: String,
-    val options: List<String>,
-)
 
 /**
  * The workspace interview as kept on the device: the questions answered so far, the question

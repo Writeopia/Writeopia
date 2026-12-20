@@ -1,0 +1,114 @@
+package io.writeopia.presentationassistant
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.runComposeUiTest
+import io.writeopia.app.dto.ai.InterviewAnswer
+import io.writeopia.app.dto.ai.PresentationInterviewResponse
+import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
+import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.theme.WriteopiaTheme
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class PresentationAssistantScreenTest {
+
+    private val sent = mutableListOf<List<InterviewAnswer>>()
+    private val opened = mutableListOf<String>()
+    private val made = mutableListOf<Pair<String, String>>()
+
+    private fun viewModel(vararg responses: PresentationInterviewResponse): PresentationAssistantViewModel {
+        val queue = ArrayDeque(responses.toList())
+        return PresentationAssistantViewModel(
+            api = { answers, _ ->
+                sent += answers
+                queue.removeFirstOrNull()?.let { ResultData.Complete(it) } ?: ResultData.Error()
+            },
+            generate = { title, brief, _ ->
+                made += title to brief
+                ResultData.Complete(MadePresentation(title, "https://slides.test/p1"))
+            },
+            languageTags = { listOf("en") },
+        )
+    }
+
+    private fun ComposeUiTest.show(viewModel: PresentationAssistantViewModel) {
+        setContent {
+            CompositionLocalProvider(
+                LocalPlatform provides PlatformType.DESKTOP,
+                LocalUriHandler provides object : UriHandler {
+                    override fun openUri(uri: String) {
+                        opened += uri
+                    }
+                },
+            ) {
+                WriteopiaTheme(darkTheme = false) {
+                    PresentationAssistantScreen(viewModel = viewModel, onClose = {})
+                }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.settle() {
+        mainClock.advanceTimeBy(3_000)
+        waitForIdle()
+    }
+
+    /** Saves what is on screen when `-Dwr.screenshots=<dir>` is set, to look at by eye. */
+    private fun ComposeUiTest.screenshot(name: String) {
+        val dir = System.getProperty("wr.screenshots") ?: return
+        File(dir).mkdirs()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(dir, "presentation-$name.png"))
+    }
+
+    @Test
+    fun `the explanation, a question, the brief and the presentation`() = runComposeUiTest {
+        show(
+            viewModel(
+                PresentationInterviewResponse(question = "Who is it for?", options = listOf("My team", "The board")),
+                PresentationInterviewResponse(title = "Q3 results", brief = "Eight slides on the Q3 results for the board."),
+            )
+        )
+        settle()
+
+        // The first question is answered in a text box: no options.
+        onNodeWithText("How would you like your presentation? Explain it to me.").assertIsDisplayed()
+        onNodeWithTag("PresentationAssistant.option.0").assertDoesNotExist()
+        screenshot("1-explain")
+        onNodeWithTag("PresentationAssistant.description").performTextInput("A talk about our Q3 results")
+        onNodeWithTag("PresentationAssistant.send").performClick()
+        settle()
+
+        onNodeWithText("Who is it for?").assertIsDisplayed()
+        screenshot("2-question")
+        onNodeWithTag("PresentationAssistant.option.1").performClick()
+        settle()
+
+        onNodeWithText("Here is the presentation I will make").assertIsDisplayed()
+        onNodeWithText("Eight slides on the Q3 results for the board.").assertIsDisplayed()
+        screenshot("3-brief")
+        onNodeWithTag("PresentationAssistant.create").performClick()
+        settle()
+
+        onNodeWithText("Your presentation is ready").assertIsDisplayed()
+        screenshot("4-done")
+        assertEquals(listOf("A talk about our Q3 results", "The board"), sent.last().map { it.answer })
+        assertEquals("Q3 results" to "Eight slides on the Q3 results for the board.", made.single())
+        assertEquals(listOf("https://slides.test/p1"), opened)
+    }
+}

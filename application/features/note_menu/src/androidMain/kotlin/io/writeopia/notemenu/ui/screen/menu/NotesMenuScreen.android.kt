@@ -38,6 +38,7 @@ actual fun NotesMenuScreen(
     navigationBar: @Composable () -> Unit,
     isWideLayout: Boolean,
     sideMenuContent: @Composable () -> Unit,
+    onNewPresentation: (() -> Unit)?,
     modifier: Modifier
 ) {
     ChooseNoteScreen(
@@ -60,6 +61,7 @@ actual fun NotesMenuScreen(
         navigateToAncestor = navigationController::navigateBackToNotes,
         navigateToForceGraph = onForceGraphSelected,
         navigateToPresentationEdit = navigationController::navigateToPresentationEdit,
+        newPresentation = onNewPresentation,
         modifier = modifier,
     )
 }

@@ -57,10 +57,19 @@ object DeckPrompts {
 
     private val prettyJson = Json { prettyPrint = true }
 
+    /** Told to the planner when the text is a brief from the presentation assistant. */
+    private const val BRIEF_FROM_ASSISTANT =
+        "This document is a brief the person wrote with the presentation assistant: choose \"brief\", " +
+            "follow everything it asks and write the content it describes."
+
     const val MIN_ITEMS = 2
     const val MAX_ITEMS = 20
 
-    fun planner(title: String, markdown: String): String =
+    /**
+     * The planner's prompt. [brief] says the text is a brief the person wrote with the presentation
+     * assistant, never content to present.
+     */
+    fun planner(title: String, markdown: String, brief: Boolean = false): String =
         """
         |You plan a presentation that will be built as ONE interactive web page, from the Writeopia document below (titled "${title.quoted()}").
         |
@@ -68,6 +77,7 @@ object DeckPrompts {
         |- "brief": the document describes the presentation it wants: its format, look, layout, behaviour or interactions (for example cards, a camera moving between them, animations, buttons, a theme). The page must then do what it asks. Where it says the content doesn't matter or leaves it open, write short, plausible content on its subject.
         |- "content": the document is notes, an article, a plan, a report… to present. Present it: a title item, one idea per item, a closing item (summary or next steps). Use only what the document says: no invented figures, quotes or claims; only the https images it already has.
         |Most documents are "content". Choose "brief" only when the document asks for a kind of presentation.
+        |${if (brief) BRIEF_FROM_ASSISTANT else ""}
         |
         |Answer with JSON only, in this form:
         |{"kind": "brief" or "content", "title": "the presentation title", "language": "the language of the document, as a code like en or pt", "concept": "one or two sentences: what the page is and how it feels", "layout": "how the items are arranged on screen, and what the opening view shows", "navigation": "how the person moves between items, and what animates", "style": "colours, type and mood", "items": [{"heading": "…", "body": ["a short line", "…"]}]}

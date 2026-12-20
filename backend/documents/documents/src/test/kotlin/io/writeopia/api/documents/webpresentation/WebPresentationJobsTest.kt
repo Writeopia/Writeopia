@@ -87,6 +87,38 @@ class WebPresentationJobsTest {
     }
 
     @Test
+    fun `a brief job runs with no document and a second click answers the same job`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi())
+
+        val first = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+        val second = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+        assertEquals(first.job.id, second.job.id)
+        assertNull(second.running)
+        assertEquals("", first.job.documentId)
+
+        first.running!!.join()
+        val done = assertNotNull(jobs.job(first.job.id, workspaceId))
+        assertEquals(WebPresentationJobStatus.DONE, done.status)
+        assertEquals("", db.webPresentationsOfWorkspace(workspaceId).single().documentId)
+    }
+
+    @Test
+    fun `brief jobs count in the daily limit of presentations`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi(), dailyLimit = 1)
+
+        jobs.started().running!!.join()
+
+        assertEquals(
+            WebPresentationJobs.Start.LimitReached,
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+    }
+
+    @Test
     fun `a failed job keeps the reason for the person`() = runTest(StandardTestDispatcher()) {
         val jobs = jobs(ScriptedAi(plans = listOf("no", "still no")))
 

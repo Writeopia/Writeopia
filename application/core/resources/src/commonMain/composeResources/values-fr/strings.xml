@@ -633,4 +633,19 @@
   <string name="wa_name_rules">Utilisez de 3 à 30 caractères.</string>
   <string name="wa_error">L'assistant n'a pas pu répondre. Vérifiez votre connexion et réessayez.</string>
   <string name="wa_start_over">Recommencer</string>
+  <string name="pa_add_presentation">Présentation</string>
+  <string name="pa_eyebrow">Assistant de présentations</string>
+  <string name="pa_first_question">Comment voudriez-vous votre présentation ? Expliquez-moi.</string>
+  <string name="pa_describe_placeholder">Par exemple : dix diapositives sur les résultats du trimestre pour la direction, sobres et assurées</string>
+  <string name="pa_brief_title">Voici la présentation que je vais faire</string>
+  <string name="pa_brief_hint">Modifiez le titre ou la description si vous le souhaitez, puis créez-la.</string>
+  <string name="pa_title">Titre</string>
+  <string name="pa_brief">Ce qu'elle va couvrir</string>
+  <string name="pa_create">Créer la présentation</string>
+  <string name="pa_start_over">Recommencer</string>
+  <string name="pa_generating">Création de votre présentation</string>
+  <string name="pa_done_title">Votre présentation est prête</string>
+  <string name="pa_open">Ouvrir la présentation</string>
+  <string name="pa_done">Terminé</string>
+  <string name="pa_title_rules">Écrivez un titre et une description</string>
 </resources>

@@ -182,7 +182,10 @@ fun PortraitMobile(
                 } == true
 
             // Screens of their own, with their own close button and a keyboard often open.
-            val isFullScreen = currentDestination?.route?.startsWith(Destinations.PRESENTATION_EDIT.id) == true
+            val isFullScreen = currentDestination?.route?.let { route ->
+                route.startsWith(Destinations.PRESENTATION_EDIT.id) ||
+                    route.startsWith(Destinations.PRESENTATION_ASSISTANT.id)
+            } == true
 
             // Hide the bottom navigation bar for every screen while in landscape (wide) mode.
             val showBottomBar = !isAuthScreen && !isFullScreen && !isWideScreen

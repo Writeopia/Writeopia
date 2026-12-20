@@ -86,6 +86,9 @@ interface ChooseNoteViewModel : FolderController {
 
     val showAddMenuState: StateFlow<Boolean>
 
+    /** Whether the "+" menu offers Presentation: only in an online workspace (presentations are published). */
+    val canCreatePresentation: StateFlow<Boolean>
+
     val editFolderState: StateFlow<Folder?>
 
     val showAiOptionsState: StateFlow<Boolean>

@@ -632,4 +632,19 @@
   <string name="wa_name_rules">3~30자로 입력하세요.</string>
   <string name="wa_error">도우미가 응답하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
   <string name="wa_start_over">처음부터 다시</string>
+  <string name="pa_add_presentation">프레젠테이션</string>
+  <string name="pa_eyebrow">프레젠테이션 도우미</string>
+  <string name="pa_first_question">어떤 프레젠테이션을 원하시나요? 설명해 주세요.</string>
+  <string name="pa_describe_placeholder">예: 이사회를 위한 분기 실적에 관한 10장의 슬라이드, 깔끔하고 자신감 있게</string>
+  <string name="pa_brief_title">이 프레젠테이션을 만들게요</string>
+  <string name="pa_brief_hint">원하면 제목이나 설명을 바꾼 다음 만드세요.</string>
+  <string name="pa_title">제목</string>
+  <string name="pa_brief">다룰 내용</string>
+  <string name="pa_create">프레젠테이션 만들기</string>
+  <string name="pa_start_over">다시 시작</string>
+  <string name="pa_generating">프레젠테이션을 만드는 중</string>
+  <string name="pa_done_title">프레젠테이션이 준비되었습니다</string>
+  <string name="pa_open">프레젠테이션 열기</string>
+  <string name="pa_done">완료</string>
+  <string name="pa_title_rules">제목과 설명을 입력하세요</string>
 </resources>

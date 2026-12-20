@@ -1,5 +1,6 @@
 package io.writeopia.workspaceassistant
 
+import io.writeopia.aiinterview.InterviewQuestion
 import io.writeopia.app.dto.ai.DocumentTemplate
 import io.writeopia.app.dto.ai.FolderTemplate
 import io.writeopia.app.dto.ai.InterviewAnswer

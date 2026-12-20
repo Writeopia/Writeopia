@@ -15,6 +15,21 @@ import writeopia.application.core.resources.generated.resources.claude_code_copy
 import writeopia.application.core.resources.generated.resources.claude_code_copied
 import writeopia.application.core.resources.generated.resources.Res
 import writeopia.application.core.resources.generated.resources.wa_eyebrow
+import writeopia.application.core.resources.generated.resources.pa_add_presentation
+import writeopia.application.core.resources.generated.resources.pa_eyebrow
+import writeopia.application.core.resources.generated.resources.pa_first_question
+import writeopia.application.core.resources.generated.resources.pa_describe_placeholder
+import writeopia.application.core.resources.generated.resources.pa_brief_title
+import writeopia.application.core.resources.generated.resources.pa_brief_hint
+import writeopia.application.core.resources.generated.resources.pa_title
+import writeopia.application.core.resources.generated.resources.pa_brief
+import writeopia.application.core.resources.generated.resources.pa_create
+import writeopia.application.core.resources.generated.resources.pa_start_over
+import writeopia.application.core.resources.generated.resources.pa_generating
+import writeopia.application.core.resources.generated.resources.pa_done_title
+import writeopia.application.core.resources.generated.resources.pa_open
+import writeopia.application.core.resources.generated.resources.pa_done
+import writeopia.application.core.resources.generated.resources.pa_title_rules
 import writeopia.application.core.resources.generated.resources.wa_greeting
 import writeopia.application.core.resources.generated.resources.wa_greeting_desc
 import writeopia.application.core.resources.generated.resources.wa_create
@@ -2459,4 +2474,51 @@ object WrStrings {
 
     @Composable
     fun waStartOver() = stringResource(Res.string.wa_start_over)
+
+    // The presentation assistant (the "+" menu's Presentation).
+
+    @Composable
+    fun paAddPresentation() = stringResource(Res.string.pa_add_presentation)
+
+    @Composable
+    fun paEyebrow() = stringResource(Res.string.pa_eyebrow)
+
+    @Composable
+    fun paFirstQuestion() = stringResource(Res.string.pa_first_question)
+
+    @Composable
+    fun paDescribePlaceholder() = stringResource(Res.string.pa_describe_placeholder)
+
+    @Composable
+    fun paBriefTitle() = stringResource(Res.string.pa_brief_title)
+
+    @Composable
+    fun paBriefHint() = stringResource(Res.string.pa_brief_hint)
+
+    @Composable
+    fun paTitle() = stringResource(Res.string.pa_title)
+
+    @Composable
+    fun paBrief() = stringResource(Res.string.pa_brief)
+
+    @Composable
+    fun paCreate() = stringResource(Res.string.pa_create)
+
+    @Composable
+    fun paStartOver() = stringResource(Res.string.pa_start_over)
+
+    @Composable
+    fun paGenerating() = stringResource(Res.string.pa_generating)
+
+    @Composable
+    fun paDoneTitle() = stringResource(Res.string.pa_done_title)
+
+    @Composable
+    fun paOpen() = stringResource(Res.string.pa_open)
+
+    @Composable
+    fun paDone() = stringResource(Res.string.pa_done)
+
+    @Composable
+    fun paTitleRules() = stringResource(Res.string.pa_title_rules)
 }

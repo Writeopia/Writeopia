@@ -122,6 +122,41 @@ class WebPresentationJobs(
     }
 
     /**
+     * Starts making a presentation from a [brief] (the presentation assistant), with no document:
+     * the job's document id is empty. The person's unfinished brief job is answered instead of a
+     * new one, so a double click makes one presentation. Counts in the same daily limit.
+     */
+    fun startFromBrief(workspaceId: String, userId: String, title: String, brief: String, folderId: String?): Start {
+        synchronized(startLock) {
+            val documentId = WebPresentationGenerator.NO_DOCUMENT
+            running(userId, documentId, workspaceId).firstOrNull()?.let { return Start.Started(it, null) }
+
+            val time = now()
+            val queries = db.webPresentationJobEntityQueries
+            if (queries.countSince(userId, KIND_GENERATE, time - DAY_MS).executeAsOne() >= dailyLimit) return Start.LimitReached
+            queries.deleteOlderThan(time - DAY_MS)
+
+            val id = UUID.randomUUID().toString()
+            queries.insert(id, workspaceId, documentId, userId, KIND_GENERATE, WebPresentationJobStatus.QUEUED, null, time, time)
+
+            val winner = running(userId, documentId, workspaceId).firstOrNull()
+            if (winner != null && winner.id != id) {
+                queries.deleteById(id)
+                return Start.Started(winner, null)
+            }
+
+            val job = scope.launch {
+                permits.withPermit {
+                    run(id, workspaceId, "a web presentation from a brief") { onStage ->
+                        generator(userId).generateFromBrief(workspaceId, userId, title, brief, folderId, onStage)
+                    }
+                }
+            }
+            return Start.Started(job(id, workspaceId)!!, job)
+        }
+    }
+
+    /**
      * Starts changing the slides of [presentation] to [slides] (the edit screen's "Update"). One
      * change of a presentation runs at a time, whoever started it: another one is answered [Start.Busy].
      */

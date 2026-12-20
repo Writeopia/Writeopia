@@ -106,6 +106,8 @@ internal fun MobileChooseNoteScreen(
     navigateToForceGraph: (() -> Unit)? = null,
     /** Opens the edit screen of a presentation as a screen of its own; null shows it over the menu. */
     navigateToPresentationEdit: ((String, String) -> Unit)? = null,
+    /** The "+" menu's Presentation; null hides it. */
+    newPresentation: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(key1 = "refresh", block = {
@@ -275,6 +277,7 @@ internal fun MobileChooseNoteScreen(
                     sideMenuContent = sideMenuContent,
                     onEditPresentation = editPresentation,
                     onPresentationOptions = { presentation -> presentationWithOptions = presentation },
+                    newPresentation = newPresentation,
                 )
 
                 val selected = chooseNoteViewModel.notesArrangement.toNumberDesktop()
@@ -665,8 +668,10 @@ private fun Content(
     sideMenuContent: @Composable () -> Unit,
     onEditPresentation: (String, String) -> Unit,
     onPresentationOptions: (MenuItemUi.PresentationUi) -> Unit,
+    newPresentation: (() -> Unit)?,
 ) {
     val uriHandler = LocalUriHandler.current
+    val canCreatePresentation by chooseNoteViewModel.canCreatePresentation.collectAsState()
     // The notes scroll under the top bar when it fades away and under the system navigation bar:
     // their space is given to the list.
     val (outerPadding, contentTopPadding, contentBottomPadding) = paddingValues.splitForTopBar()
@@ -745,6 +750,7 @@ private fun Content(
                 onSelection = {},
                 newNote = newNote,
                 newFolder = chooseNoteViewModel::newFolder,
+                newPresentation = newPresentation.takeIf { canCreatePresentation },
                 editFolder = chooseNoteViewModel::editFolder,
                 modifier = Modifier
                     .weight(1F)

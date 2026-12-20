@@ -22,6 +22,7 @@ import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.GenerateBriefWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
@@ -163,6 +164,46 @@ class WebPresentationsApi(
                 else -> body?.error ?: errorMessage(response.status, text)
             }
             if (response.status == HttpStatusCode.NotFound) throw WebPresentationDocumentNotFound(message)
+            throw WebPresentationException(message)
+        }
+        val started = decodeOrNull<WebPresentationJobApi>(text)
+            ?: throw WebPresentationException("Something went wrong. Please try again.")
+
+        follow(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
+    }
+
+    /**
+     * The presentation assistant: the cloud AI makes a presentation from [brief] (what its
+     * interview learned), with no document, and publishes it in [folderId] (the top level when
+     * null). Followed like [generate], each stage told to [onStage].
+     */
+    suspend fun generateFromBrief(
+        workspaceId: String,
+        title: String,
+        brief: String,
+        folderId: String? = null,
+        onStage: (String) -> Unit = {},
+    ): ResultData<WebPresentation> = request {
+        if (workspaceId == Workspace.disconnectedWorkspace().id) {
+            throw WebPresentationException("The offline workspace can't publish presentations.")
+        }
+        val response = client.post("$baseUrl/${EndPoints.generateBriefWebPresentation(workspaceId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    GenerateBriefWebPresentationRequest.serializer(),
+                    GenerateBriefWebPresentationRequest(title = title, brief = brief, folderId = folderId)
+                )
+            )
+        }
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            val body = decodeOrNull<PublishWebPresentationResponse>(text)
+            val message = when (response.status) {
+                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> errorMessage(response.status, text)
+                HttpStatusCode.ServiceUnavailable -> body?.error ?: "The cloud AI is not available right now."
+                else -> body?.error ?: errorMessage(response.status, text)
+            }
             throw WebPresentationException(message)
         }
         val started = decodeOrNull<WebPresentationJobApi>(text)

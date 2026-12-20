@@ -54,6 +54,7 @@ actual fun NotesMenuScreen(
     navigationBar: @Composable () -> Unit,
     isWideLayout: Boolean,
     sideMenuContent: @Composable () -> Unit,
+    onNewPresentation: (() -> Unit)?,
     modifier: Modifier
 ) {
     // Desktop already renders its own permanent side menu via DesktopApp,
@@ -86,6 +87,7 @@ actual fun NotesMenuScreen(
         navigateToNotes = navigateToFolders,
         navigateToForceGraph = onForceGraphSelected,
         navigateToAncestor = navigationController::navigateBackToNotes,
+        newPresentation = onNewPresentation,
 //        addFolder = addFolder,
 //        editFolder = editFolder,
         modifier = modifier.background(background).dragAndDropTarget(
