@@ -3,7 +3,6 @@ import WriteopiaUI
 import Writeopia
 import Observation
 import SwiftUI
-import WrAnalytics
 import WrData
 import WrDesign
 import WrModels
@@ -71,7 +70,6 @@ final class FolderContentsViewModel {
     private let aiClient: AiStreaming?
     /// The local copy of the published presentations; nil outside an online workspace.
     private let cards: WebPresentationsRepository?
-    private let analytics: AnalyticsTracker
 
     init(
         folderId: String,
@@ -81,8 +79,7 @@ final class FolderContentsViewModel {
         aiClient: AiStreaming? = nil,
         settings: FolderDisplaySettings = FolderDisplaySettings(preferences: nil),
         syncScope: SyncScope = .workspace,
-        presentations: WebPresentationsRepository? = nil,
-        analytics: AnalyticsTracker = Analytics.shared
+        presentations: WebPresentationsRepository? = nil
     ) {
         self.cards = presentations
         self.folderId = folderId
@@ -92,7 +89,6 @@ final class FolderContentsViewModel {
         self.repository = repository
         self.aiClient = aiClient
         self.settings = settings
-        self.analytics = analytics
         self.syncScope = syncScope
     }
 
@@ -438,7 +434,6 @@ final class FolderContentsViewModel {
             actionError = error.userMessage
             return
         }
-        analytics.capture("folder_created", properties: ["folder_id": created.id])
         // The folder exists now: a failed icon doesn't make it look like the creation failed.
         if let icon {
             var withIcon = created
@@ -456,9 +451,6 @@ final class FolderContentsViewModel {
         var created: WrDocument?
         await perform {
             created = try await self.repository.createDocument(title: "", parentId: self.folderId)
-        }
-        if let created {
-            analytics.capture("document_created", properties: ["document_id": created.id])
         }
         return created
     }

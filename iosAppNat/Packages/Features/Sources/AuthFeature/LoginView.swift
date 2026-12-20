@@ -1,7 +1,6 @@
 import AuthenticationServices
 import Observation
 import SwiftUI
-import WrAnalytics
 import WrData
 import WrDesign
 import WrModels
@@ -20,16 +19,10 @@ final class LoginViewModel {
 
     private let session: AppSession
     private let googleTokens: GoogleTokenExchanger
-    private let analytics: AnalyticsTracker
 
-    init(
-        session: AppSession,
-        googleTokens: GoogleTokenExchanger = GoogleTokenExchanger(),
-        analytics: AnalyticsTracker = Analytics.shared
-    ) {
+    init(session: AppSession, googleTokens: GoogleTokenExchanger = GoogleTokenExchanger()) {
         self.session = session
         self.googleTokens = googleTokens
-        self.analytics = analytics
     }
 
     var isGoogleAvailable: Bool { GoogleOAuthConfig.isConfigured }
@@ -49,7 +42,6 @@ final class LoginViewModel {
             switch try await session.authAPI.login(email: email, password: password) {
             case .loggedIn(let user):
                 await session.loggedIn(user)
-                analytics.capture("user_logged_in")
             case .emailNotConfirmed(let user):
                 try? await session.authAPI.resendConfirmation(email: user.email)
                 session.needsEmailConfirmation(email: user.email)

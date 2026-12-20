@@ -1,6 +1,5 @@
 import Observation
 import SwiftUI
-import WrAnalytics
 import WrData
 import WrDesign
 import WrNetwork
@@ -41,12 +40,10 @@ final class RegisterViewModel {
     var legalDocument: LegalDocumentRoute?
 
     private let session: AppSession
-    private let analytics: AnalyticsTracker
     private var cooldownTask: Task<Void, Never>?
 
-    init(session: AppSession, analytics: AnalyticsTracker = Analytics.shared) {
+    init(session: AppSession) {
         self.session = session
-        self.analytics = analytics
     }
 
     var passwordValidation: PasswordValidation { PasswordValidator.validate(password) }
@@ -159,7 +156,6 @@ final class RegisterViewModel {
             switch result {
             case .loggedIn(let user):
                 await self.session.loggedIn(user)
-                self.analytics.capture("user_signed_up")
             case .emailNotConfirmed(let user):
                 self.session.needsEmailConfirmation(email: user.email)
             }
