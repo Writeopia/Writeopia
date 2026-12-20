@@ -2,15 +2,21 @@ package io.writeopia.api.core.auth.routing
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.formUrlEncode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.routing.application
+import io.ktor.server.application.call
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Routing
-import io.ktor.server.routing.post
 import io.writeopia.connection.logger
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -29,37 +35,50 @@ const val APPLE_RELAY_PATH = "/api/auth/login/apple/callback"
  * with the raw nonce, which never left it, so an intercepted answer is of no use.
  */
 fun Routing.appleSignInRelayRoute() {
-    post(APPLE_RELAY_PATH) {
-        val form = try {
-            call.receiveParameters()
-        } catch (e: Exception) {
-            logger.info("Apple relay: unreadable form: ${e.message}")
-            null
+    // Apple's page posts the form from https://appleid.apple.com, and the CORS plugin, which only
+    // allows our own sites, refuses any request whose Origin it doesn't know with 403 before
+    // routing. So the relay answers in the Setup phase, which runs before the plugins: a navigation
+    // of the browser needs no CORS, and allowing Apple's origin in the CORS plugin would allow it
+    // on every route.
+    application.intercept(ApplicationCallPipeline.Setup) {
+        if (call.request.httpMethod == HttpMethod.Post && call.request.path() == APPLE_RELAY_PATH) {
+            relay(call)
+            finish()
         }
-
-        val state = form?.get("state")
-        val target = state?.let(AppleRelayTarget::parse)
-        if (form == null || state == null || target == null) {
-            call.respondText(RELAY_ERROR_HTML, ContentType.Text.Html, HttpStatusCode.BadRequest)
-            return@post
-        }
-
-        call.response.header(HttpHeaders.CacheControl, "no-store")
-        call.response.header("Referrer-Policy", "no-referrer")
-        // 303, not 302: the browser must follow Apple's form post with a GET.
-        call.response.header(
-            HttpHeaders.Location,
-            AppleRelayTarget.redirectUrl(
-                target = target,
-                state = state,
-                code = form["code"],
-                idToken = form["id_token"],
-                name = AppleRelayTarget.nameOf(form["user"]),
-                error = form["error"],
-            ),
-        )
-        call.respond(HttpStatusCode.SeeOther)
     }
+}
+
+private suspend fun relay(call: ApplicationCall) {
+    val form = try {
+        call.receiveParameters()
+    } catch (e: Exception) {
+        // The type only: a decoding error's message may quote the form, code and identity token included.
+        logger.info("Apple relay: unreadable form (${e::class.simpleName})")
+        null
+    }
+
+    val state = form?.get("state")
+    val target = state?.let(AppleRelayTarget::parse)
+    if (form == null || state == null || target == null) {
+        call.respondText(RELAY_ERROR_HTML, ContentType.Text.Html, HttpStatusCode.BadRequest)
+        return
+    }
+
+    call.response.header(HttpHeaders.CacheControl, "no-store")
+    call.response.header("Referrer-Policy", "no-referrer")
+    // 303, not 302: the browser must follow Apple's form post with a GET.
+    call.response.header(
+        HttpHeaders.Location,
+        AppleRelayTarget.redirectUrl(
+            target = target,
+            state = state,
+            code = form["code"],
+            idToken = form["id_token"],
+            name = AppleRelayTarget.nameOf(form["user"]),
+            error = form["error"],
+        ),
+    )
+    call.respond(HttpStatusCode.SeeOther)
 }
 
 /** Where the relay may send Apple's answer, read from the `state` of the authorization request. */

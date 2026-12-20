@@ -311,7 +311,9 @@ ATOKEN="$(printf '{"alg":"RS256","kid":"native-check","typ":"JWT"}' | base64 | t
 post /api/auth/login/apple "Apple sign-in, foreign token" 401 -d "{\"identityToken\":\"$ATOKEN\",\"nonce\":\"n\"}"
 # The relay of the Compose apps' Sign in with Apple: Apple's form post goes on to the desktop's
 # loopback server with a 303, and a state naming no target of ours answers 400.
+# Apple's page posts from its own origin, which the CORS plugin must not refuse.
 check "Apple relay to the desktop" 303 -H 'content-type: application/x-www-form-urlencoded' \
+  -H 'Origin: https://appleid.apple.com' \
   --data-urlencode 'state=d51234.AbCdEfGhIjKlMnOp' --data-urlencode 'code=c' --data-urlencode 'id_token=t' \
   --data-urlencode 'user={"name":{"firstName":"Ana","lastName":"Silva"}}' $A/api/auth/login/apple/callback
 grep -qi '^location: http://127.0.0.1:51234/callback?.*name=Ana' /tmp/headers \
