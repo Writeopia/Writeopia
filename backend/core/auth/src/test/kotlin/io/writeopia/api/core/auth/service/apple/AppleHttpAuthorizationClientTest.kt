@@ -10,6 +10,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.http.parseUrlEncodedParameters
@@ -24,6 +25,7 @@ import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class AppleHttpAuthorizationClientTest {
 
@@ -32,11 +34,15 @@ class AppleHttpAuthorizationClientTest {
         .generateKeyPair()
     private val issuedAt = Instant.parse("2026-12-19T10:00:00Z")
 
-    private fun client(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
+    private fun client(
+        redirectUris: Map<String, String> = emptyMap(),
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ) =
         AppleHttpAuthorizationClient(
             teamId = "TEAM123456",
             keyId = "KEY1234567",
             privateKey = keyPair.private as ECPrivateKey,
+            redirectUris = redirectUris,
             client = HttpClient(MockEngine(handler)),
             baseUrl = "https://apple.example",
             now = { issuedAt },
@@ -93,6 +99,25 @@ class AppleHttpAuthorizationClientTest {
         assertEquals("code-1", form["code"])
         assertEquals("authorization_code", form["grant_type"])
         assertEquals("KEY1234567", JWT.decode(form["client_secret"]).keyId)
+        assertNull(form["redirect_uri"])
+    }
+
+    @Test
+    fun `the code of a web client is exchanged with its redirect uri`() = runBlocking {
+        val forms = mutableListOf<Parameters>()
+        val client = client(mapOf("io.writeopia.web" to "https://app.example/auth/login")) { request ->
+            forms += request.form()
+            val audience = forms.last()["client_id"]!!
+            json(tokenResponse(idToken(audience = audience)))
+        }
+
+        client.exchange("code-web", "io.writeopia.web")
+        client.exchange("code-app", "io.writeopia.WriteopiaNative")
+
+        assertEquals("io.writeopia.web", forms[0]["client_id"])
+        assertEquals("https://app.example/auth/login", forms[0]["redirect_uri"])
+        assertEquals("io.writeopia.web", JWT.decode(forms[0]["client_secret"]).subject)
+        assertNull(forms[1]["redirect_uri"])
     }
 
     @Test

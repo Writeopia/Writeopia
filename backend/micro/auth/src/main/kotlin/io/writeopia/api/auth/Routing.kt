@@ -104,9 +104,10 @@ fun Application.configureRouting(
                 allowlist = allowlist,
             )
 
-            // Sign in with Apple (native iOS/macOS app)
+            // Sign in with Apple (native iOS/macOS app, and the web app with cookies)
             appleAuthRoute(
                 writeopiaDb,
+                debugMode,
                 verifier = appleTokenVerifier,
                 authorization = appleAuthorization,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
