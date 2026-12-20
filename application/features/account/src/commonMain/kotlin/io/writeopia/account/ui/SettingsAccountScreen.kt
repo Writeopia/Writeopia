@@ -151,6 +151,10 @@ fun SettingsAccountScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            TrackingConsentSection()
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             Text(
                 text = WrStrings.dangerZone(),
                 style = MaterialTheme.typography.titleMedium,

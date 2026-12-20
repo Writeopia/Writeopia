@@ -54,6 +54,7 @@ kotlin {
                 implementation(project(":plugins:writeopia_network"))
                 implementation(project(":application:core:utils"))
                 implementation(project(":application:core:auth_core"))
+                implementation(project(":application:core:analytics"))
                 implementation(project(":common:endpoints"))
                 implementation(project(":application:core:theme"))
                 implementation(project(":application:core:common_ui"))

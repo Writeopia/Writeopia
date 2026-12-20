@@ -5,6 +5,8 @@ package io.writeopia.editor.features.editor.viewmodel
 import io.writeopia.claudecode.ClaudeCodeBridge
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.ui.text.buildAnnotatedString
+import io.writeopia.analytics.Analytics
+import io.writeopia.analytics.AnalyticsTracker
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
@@ -153,6 +155,7 @@ class NoteEditorKmpViewModel(
     private val documentTagRepository: DocumentTagRepository? = null,
     /** The header pictures of the cloud; null when it can't answer right now. */
     private val resolveHeaderImages: suspend () -> HeaderImages? = { aiClients.headerImages() },
+    private val analyticsTracker: AnalyticsTracker = Analytics,
 ) : NoteEditorViewModel,
     ViewModel(),
     BackstackInform by writeopiaManager,
@@ -563,6 +566,12 @@ class NoteEditorKmpViewModel(
             val tag = DocumentTag.create(name, description, workspaceId)
 
             repository.upsertTag(tag)
+            // The workspace can change while upsertTag is in flight (e.g. the user goes
+            // offline); only attribute the event if the tag's workspace is still current.
+            val currentWorkspaceId = (authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()).id
+            if (tag.workspaceId == currentWorkspaceId) {
+                analyticsTracker.capture("tag_created", mapOf("tag_name" to name))
+            }
             writeopiaManager.addDocumentTag(tag.id)
             hideAddTagDialog()
             sendTagToBackend(tag)
@@ -864,6 +873,7 @@ class NoteEditorKmpViewModel(
         }
 
         writeopiaManager.newDocument(documentId, title, parentFolder = parentFolderId)
+        analyticsTracker.capture("document_created", mapOf("document_id" to documentId))
 
         // Use global sync manager for syncing - continues even after ViewModel is cleared
         documentSyncManager.registerForDbSync(
@@ -918,6 +928,7 @@ class NoteEditorKmpViewModel(
             registerForSync(documentId, isDisconnected)
             // Set initial published state from local document
             _isDocumentPublished.value = localDocument.published
+            analyticsTracker.capture("document_opened", mapOf("document_id" to documentId))
         }
 
         // Step 2: If online, fetch from backend in background and merge
@@ -934,6 +945,7 @@ class NoteEditorKmpViewModel(
                     // Register for sync if this is the first load (backend-only document)
                     if (localDocument == null) {
                         registerForSync(documentId, isDisconnected)
+                        analyticsTracker.capture("document_opened", mapOf("document_id" to documentId))
                     }
                 }
             )
@@ -1218,10 +1230,14 @@ class NoteEditorKmpViewModel(
     }
 
     override fun createComment(text: String): CommentConversation? =
-        writeopiaManager.createComment(text)
+        writeopiaManager.createComment(text)?.also {
+            analyticsTracker.capture("comment_created", mapOf("document_id" to documentId.value))
+        }
 
     override fun createComment(text: String, target: Selection): CommentConversation? =
-        writeopiaManager.createComment(text, target)
+        writeopiaManager.createComment(text, target)?.also {
+            analyticsTracker.capture("comment_created", mapOf("document_id" to documentId.value))
+        }
 
     override fun addComment(conversationId: String, text: String): Comment? =
         writeopiaManager.addComment(conversationId, text)
@@ -1449,6 +1465,11 @@ class NoteEditorKmpViewModel(
         val docId = documentId.value
         val taskId = "editor-$docId-${GenerateId.generate()}"
 
+        analyticsTracker.capture(
+            "ai_command_used",
+            mapOf("command" to command.name, "document_id" to docId)
+        )
+
         aiTaskManager.enqueueTask(
             id = taskId,
             type = AiTaskType.TEXT_GENERATION,
@@ -1522,6 +1543,7 @@ class NoteEditorKmpViewModel(
                 println("error deleting document: ${e.message}")
                 return@launch
             }
+            analyticsTracker.capture("document_deleted", mapOf("document_id" to document.id))
 
             withContext(Dispatchers.Main) {
                 onDeleted()
@@ -1667,6 +1689,10 @@ class NoteEditorKmpViewModel(
             val newContent = document.copy(content = document.content)
             val stringDocument = infoParse(newContent)
 
+            analyticsTracker.capture(
+                "document_exported",
+                mapOf("document_id" to document.id, "format" to type)
+            )
             _documentToShareInfo.emit(ShareDocument(stringDocument, documentTitle, type))
         }
     }
@@ -1727,6 +1753,7 @@ class NoteEditorKmpViewModel(
                     val result = documentsApi.publishDocument(docId, workspaceId)
                     if (result is ResultData.Complete) {
                         _isDocumentPublished.value = true
+                        analyticsTracker.capture("document_published", mapOf("document_id" to docId))
                     }
                 }
             } finally {
