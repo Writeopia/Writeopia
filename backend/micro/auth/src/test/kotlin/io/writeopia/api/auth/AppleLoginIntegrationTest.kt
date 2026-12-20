@@ -440,4 +440,46 @@ class AppleLoginIntegrationTest {
 
         assertEquals("newer-token", db.getExternalIdentityRefreshTokens(auth.writeopiaUser.id, PROVIDER_APPLE).single().refreshToken)
     }
+
+    @Test
+    fun `an account deleted during the exchange answers 403 and revokes the new token`() = testApplication {
+        installApp()
+        db.insertUser(
+            name = "Existing User",
+            username = "existing_user",
+            email = testEmail,
+            password = "hash",
+            salt = "salt",
+            status = UserStatus.ACTIVE,
+        )
+        authorization.duringExchange = { db.deleteUserByEmail(testEmail) }
+
+        val response = defaultClient().appleLogin()
+
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals(listOf("apple-refresh-code-1" to "io.writeopia.WriteopiaNative"), authorization.revoked)
+        assertNull(db.getUserIdByExternalIdentity(PROVIDER_APPLE, subject))
+        assertNull(db.getUserByEmail(testEmail))
+    }
+
+    @Test
+    fun `a failed revocation during the deletion race keeps the token for the next deletion request`() = testApplication {
+        installApp()
+        db.insertUser(
+            name = "Existing User",
+            username = "existing_user",
+            email = testEmail,
+            password = "hash",
+            salt = "salt",
+            status = UserStatus.ACTIVE,
+        )
+        val existing = assertNotNull(db.getUserByEmail(testEmail))
+        authorization.failRevoke = true
+        authorization.duringExchange = { db.setUserStatusPendingDeletion(existing.id) }
+
+        val response = defaultClient().appleLogin()
+
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals("apple-refresh-code-1", db.getExternalIdentityRefreshTokens(existing.id, PROVIDER_APPLE).single().refreshToken)
+    }
 }

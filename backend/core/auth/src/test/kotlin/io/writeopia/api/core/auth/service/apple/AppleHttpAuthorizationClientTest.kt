@@ -146,6 +146,28 @@ class AppleHttpAuthorizationClientTest {
     }
 
     @Test
+    fun `refuses a key on another curve than P-256`() {
+        val p384 = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp384r1")) }.generateKeyPair()
+        val pem = "-----BEGIN PRIVATE KEY-----\n" + Base64.getEncoder().encodeToString(p384.private.encoded) + "\n-----END PRIVATE KEY-----"
+
+        assertFailsWith<IllegalArgumentException> { AppleHttpAuthorizationClient.parsePrivateKey(pem) }
+    }
+
+    @Test
+    fun `a failure to sign is an Apple failure, not a crash`() {
+        val p384 = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp384r1")) }.generateKeyPair()
+        val client = AppleHttpAuthorizationClient(
+            teamId = "TEAM123456",
+            keyId = "KEY1234567",
+            privateKey = p384.private as ECPrivateKey,
+            client = HttpClient(MockEngine { respond("", HttpStatusCode.OK) }),
+        )
+
+        assertFailsWith<AppleTokenException> { runBlocking { client.exchange("code", "client") } }
+        assertFailsWith<AppleTokenException> { runBlocking { client.revoke("r", "client") } }
+    }
+
+    @Test
     fun `parses the PEM of a p8 key, with escaped newlines too`() {
         val encoded = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(keyPair.private.encoded)
         val pem = "-----BEGIN PRIVATE KEY-----\n$encoded\n-----END PRIVATE KEY-----\n"

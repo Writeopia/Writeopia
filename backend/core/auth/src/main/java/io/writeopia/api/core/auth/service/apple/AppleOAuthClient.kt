@@ -1,7 +1,6 @@
 package io.writeopia.api.core.auth.service.apple
 
 import com.auth0.jwk.JwkProvider
-import com.auth0.jwk.JwkProviderBuilder
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import com.auth0.jwt.interfaces.Claim
@@ -18,17 +17,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.net.URL
 import java.security.KeyFactory
 import java.security.interfaces.ECPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Instant
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 
 private const val APPLE_ISSUER = "https://appleid.apple.com"
-private const val APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
 
 /** Verifies a Sign in with Apple identity token and extracts the claims we need. */
 interface AppleTokenVerifier {
@@ -38,14 +34,11 @@ interface AppleTokenVerifier {
 
 /**
  * Verifies the RS256 signature against Apple's published keys, then checks issuer, audience and
- * expiry. The key provider caches keys, so the network is only hit on key rotation.
+ * expiry. The keys are kept ([AppleKeySet]), so the network is only hit on key rotation.
  */
 class AppleJwksTokenVerifier(
     private val allowedAudiences: List<String>,
-    private val jwkProvider: JwkProvider = JwkProviderBuilder(URL(APPLE_JWKS_URL))
-        .cached(10, 24, TimeUnit.HOURS)
-        .rateLimited(10, 1, TimeUnit.MINUTES)
-        .build(),
+    private val jwkProvider: JwkProvider = AppleKeySet(),
 ) : AppleTokenVerifier {
 
     override suspend fun verify(identityToken: String): AppleIdentity = withContext(Dispatchers.IO) {
@@ -196,9 +189,9 @@ class AppleHttpAuthorizationClient(
     }
 
     /** The client secret Apple asks for: an ES256 JWT signed with our key, valid five minutes. */
-    internal fun clientSecret(clientId: String): String {
+    internal fun clientSecret(clientId: String): String = try {
         val issuedAt = now()
-        return JWT.create()
+        JWT.create()
             .withKeyId(keyId)
             .withIssuer(teamId)
             .withIssuedAt(issuedAt)
@@ -206,6 +199,9 @@ class AppleHttpAuthorizationClient(
             .withAudience(APPLE_ISSUER)
             .withSubject(clientId)
             .sign(Algorithm.ECDSA256(null, privateKey))
+    } catch (e: Exception) {
+        // Whatever goes wrong signing is Apple's request failing, never a 500 of the sign-in.
+        throw AppleTokenException("Could not sign the Apple client secret: ${e.message}", e)
     }
 
     companion object {
@@ -217,7 +213,13 @@ class AppleHttpAuthorizationClient(
                 .replace("-----END PRIVATE KEY-----", "")
                 .replace("\\s".toRegex(), "")
             val spec = PKCS8EncodedKeySpec(Base64.getDecoder().decode(content))
-            return KeyFactory.getInstance("EC").generatePrivate(spec) as ECPrivateKey
+            val key = KeyFactory.getInstance("EC").generatePrivate(spec) as ECPrivateKey
+            // ES256 signs with P-256 only, as Sign in with Apple keys are: any other curve fails
+            // here, at startup, rather than at every sign-in.
+            require(key.params.curve.field.fieldSize == 256 && key.params.order.bitLength() == 256) {
+                "The Sign in with Apple key is not a P-256 key"
+            }
+            return key
         }
     }
 }

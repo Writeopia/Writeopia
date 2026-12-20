@@ -151,13 +151,16 @@ object AppleAuthService {
                         null
                     }
                     if (refreshToken != null) {
-                        // The account may have been put up for deletion during the exchange, whose
-                        // revocation then didn't see this token: revoke it here instead.
-                        if (writeopiaDb.getUserById(userId)?.status == UserStatus.DELETION_PENDING) {
+                        // Stored first, so a failed revocation below stays for the next deletion
+                        // request to try again, like any stored token. (A deleted account has no
+                        // identity left to store it on: this request's revocation is the only try.)
+                        writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, identity.subject, refreshToken, identity.audience)
+                        // The account may have been put up for deletion, or deleted, during the
+                        // exchange, whose revocation then didn't see this token: revoke it here.
+                        if (isGone(writeopiaDb, userId)) {
                             AppleTokenRevocation.revoke(writeopiaDb, userId, identity.subject, refreshToken, identity.audience, authorization)
                             return AppleLoginResult.DeletionPending
                         }
-                        writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, identity.subject, refreshToken, identity.audience)
                     }
                 }
                 return issueTokens(writeopiaDb, existing.user, created = false, allowlist)
@@ -264,8 +267,9 @@ object AppleAuthService {
     ): AppleLoginResult {
         // Read again right before the session is made: a deletion requested since the account was
         // found (during the code exchange) answers 403, as it would have before.
-        val current = writeopiaDb.getUserById(user.id) ?: user
-        if (current.status == UserStatus.DELETION_PENDING) return AppleLoginResult.DeletionPending
+        // A user no longer there was deleted meanwhile: the same answer, never a session for it.
+        val current = writeopiaDb.getUserById(user.id)
+        if (current == null || current.status == UserStatus.DELETION_PENDING) return AppleLoginResult.DeletionPending
         // The account found by the Apple link may have another email than Apple's claim: the
         // stored one decides, as it does on refresh.
         if (!allowlist.allows(current.email)) {
@@ -274,6 +278,10 @@ object AppleAuthService {
         }
         return AppleLoginResult.Success(current, writeopiaDb.generateAndStoreTokens(current.id), created)
     }
+
+    /** Being deleted, or deleted already. */
+    private fun isGone(writeopiaDb: WriteopiaDbBackend, userId: String): Boolean =
+        writeopiaDb.getUserById(userId).let { it == null || it.status == UserStatus.DELETION_PENDING }
 
     /** Exchanges [code], and refuses a grant of another Apple ID than the identity token's. */
     private suspend fun exchange(authorization: AppleAuthorizationClient, code: String, identity: AppleIdentity): String {
