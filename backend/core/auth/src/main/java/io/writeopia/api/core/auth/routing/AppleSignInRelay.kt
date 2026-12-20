@@ -52,7 +52,8 @@ private suspend fun relay(call: ApplicationCall) {
     val form = try {
         call.receiveParameters()
     } catch (e: Exception) {
-        logger.info("Apple relay: unreadable form: ${e.message}")
+        // The type only: a decoding error's message may quote the form, code and identity token included.
+        logger.info("Apple relay: unreadable form (${e::class.simpleName})")
         null
     }
 
