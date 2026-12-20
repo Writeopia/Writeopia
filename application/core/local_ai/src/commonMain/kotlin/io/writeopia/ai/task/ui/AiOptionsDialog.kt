@@ -31,6 +31,8 @@ import io.writeopia.common.utils.icons.WrIcons
 fun AiOptionsDialog(
     onSummarize: () -> Unit,
     onDismiss: () -> Unit,
+    /** Writes an index of the selected documents; null hides the option. */
+    onIndex: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -38,6 +40,7 @@ fun AiOptionsDialog(
             AiOptionsContent(
                 onSummarize = onSummarize,
                 onDismiss = onDismiss,
+                onIndex = onIndex,
                 modifier = Modifier
                     .padding(vertical = 16.dp, horizontal = 16.dp)
                     .width(340.dp),
@@ -52,6 +55,8 @@ fun AiOptionsDialog(
 fun AiOptionsSheet(
     onSummarize: () -> Unit,
     onDismiss: () -> Unit,
+    /** Writes an index of the selected documents; null hides the option. */
+    onIndex: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     ModalBottomSheet(
@@ -63,6 +68,7 @@ fun AiOptionsSheet(
         AiOptionsContent(
             onSummarize = onSummarize,
             onDismiss = onDismiss,
+            onIndex = onIndex,
             // No inset modifiers here: this module has no Android target, so Android runs its
             // JVM build, where they don't exist at runtime. The sheet handles the insets itself.
             modifier = Modifier
@@ -76,6 +82,7 @@ fun AiOptionsSheet(
 private fun AiOptionsContent(
     onSummarize: () -> Unit,
     onDismiss: () -> Unit,
+    onIndex: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -108,6 +115,25 @@ private fun AiOptionsContent(
                 onDismiss()
             }
         )
+
+        if (onIndex != null) {
+            AiOptionItem(
+                icon = {
+                    Icon(
+                        imageVector = WrIcons.layoutList,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = "Index",
+                description = "Create an index with a card for each selected document",
+                onClick = {
+                    onIndex()
+                    onDismiss()
+                }
+            )
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 

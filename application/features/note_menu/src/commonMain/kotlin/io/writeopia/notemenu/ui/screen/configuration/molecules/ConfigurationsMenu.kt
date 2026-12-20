@@ -72,6 +72,8 @@ internal fun MobileConfigurationsMenu(
     onEditFolder: () -> Unit = {},
     onMoveFolder: () -> Unit = {},
     onDeleteFolder: () -> Unit = {},
+    /** Writes an index of the folder; null hides the action. */
+    onCreateIndex: (() -> Unit)? = null,
     /** Opens the documents graph; null where the app has no graph screen. */
     onOpenGraph: (() -> Unit)? = null,
 ) {
@@ -106,6 +108,7 @@ internal fun MobileConfigurationsMenu(
             onEditFolder = hideThen(onEditFolder),
             onMoveFolder = hideThen(onMoveFolder),
             onDeleteFolder = hideThen(onDeleteFolder),
+            onCreateIndex = onCreateIndex?.let(hideThen),
             onOpenGraph = onOpenGraph?.let(hideThen),
         )
     }
@@ -123,6 +126,7 @@ private fun ConfigurationsMenuContent(
     onEditFolder: () -> Unit,
     onMoveFolder: () -> Unit,
     onDeleteFolder: () -> Unit,
+    onCreateIndex: (() -> Unit)? = null,
     onOpenGraph: (() -> Unit)? = null,
 ) {
     Column(
@@ -139,6 +143,7 @@ private fun ConfigurationsMenuContent(
             onEditFolder = onEditFolder,
             onMoveFolder = onMoveFolder,
             onDeleteFolder = onDeleteFolder,
+            onCreateIndex = onCreateIndex,
         )
 
         if (onOpenGraph != null) {
@@ -298,8 +303,9 @@ private fun SortingSection(sortingSelected: (OrderBy) -> Unit, sortingState: Sta
 private fun Modifier.sortingOptionModifier(): Modifier = fillMaxWidth().padding(12.dp)
 
 /**
- * Editing, moving and deleting a folder, under an "Actions" heading. Without a folder
- * ([folderTitle] null) there's nothing to act on, so nothing is shown.
+ * Editing, moving, indexing and deleting a folder, under an "Actions" heading. Without a folder
+ * ([folderTitle] null) there's nothing to act on, so nothing is shown. [onCreateIndex] writes a
+ * document with a card for each document of the folder; null hides it.
  */
 @Composable
 internal fun FolderSection(
@@ -307,6 +313,7 @@ internal fun FolderSection(
     onEditFolder: () -> Unit,
     onMoveFolder: () -> Unit,
     onDeleteFolder: () -> Unit,
+    onCreateIndex: (() -> Unit)? = null,
 ) {
     if (folderTitle == null) return
 
@@ -336,6 +343,17 @@ internal fun FolderSection(
         )
 
         HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
+
+        if (onCreateIndex != null) {
+            MenuAction(
+                text = "Create index",
+                icon = WrIcons.layoutList,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onCreateIndex,
+            )
+
+            HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
+        }
 
         MenuAction(
             text = "Delete folder",

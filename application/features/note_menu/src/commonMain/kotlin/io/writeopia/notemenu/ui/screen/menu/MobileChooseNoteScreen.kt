@@ -292,6 +292,9 @@ internal fun MobileChooseNoteScreen(
                     onEditFolder = { actOnCurrentFolder(FolderAction::Edit) },
                     onMoveFolder = { actOnCurrentFolder(FolderAction::Move) },
                     onDeleteFolder = { actOnCurrentFolder(FolderAction::Delete) },
+                    onCreateIndex = currentFolder
+                        ?.takeIf { chooseNoteViewModel.canCreateIndex }
+                        ?.let { folder -> { chooseNoteViewModel.indexFolder(folder.id) } },
                     // Closes the sheet for good: it would otherwise still be open on return.
                     onOpenGraph = navigateToForceGraph?.let { navigate ->
                         {
@@ -351,6 +354,11 @@ internal fun MobileChooseNoteScreen(
                         onEditFolder = { actOnFolderWithOptions(FolderAction::Edit) },
                         onMoveFolder = { actOnFolderWithOptions(FolderAction::Move) },
                         onDeleteFolder = { actOnFolderWithOptions(FolderAction::Delete) },
+                        onCreateIndex = if (chooseNoteViewModel.canCreateIndex) {
+                            { chooseNoteViewModel.indexFolder(folderWithOptions.id) }
+                        } else {
+                            null
+                        },
                     )
                 }
 
@@ -431,7 +439,9 @@ internal fun MobileChooseNoteScreen(
                 if (showAiOptions) {
                     AiOptionsSheet(
                         onSummarize = chooseNoteViewModel::summarizeDocuments,
-                        onDismiss = chooseNoteViewModel::hideAiOptions
+                        onDismiss = chooseNoteViewModel::hideAiOptions,
+                        onIndex = chooseNoteViewModel::indexSelectedDocuments
+                            .takeIf { chooseNoteViewModel.canCreateIndex },
                     )
                 }
 
