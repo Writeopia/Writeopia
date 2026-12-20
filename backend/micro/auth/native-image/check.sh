@@ -366,8 +366,10 @@ else
   echo "FAIL  Apple sign-in: Apple's keys were not fetched and read"
   grep 'Apple sign-in rejected' <<<"$logs" | head -3; status=1
 fi
-# "Apple revocation failed: <error>" is Apple's answer to the request with the signed secret.
-if grep -q 'Apple token of user apple-check-user not revoked: Apple revocation failed' <<<"$logs"; then
+# Apple's answer to the request with the signed secret: "revoked" (Apple answers 200 even to a
+# key it doesn't know) or "Apple revocation failed: <error>". Either way the key was read and
+# the secret signed; "Could not reach Apple" or a missing key is a failure.
+if grep -qE 'Apple token of user apple-check-user (revoked|not revoked: Apple revocation failed)' <<<"$logs"; then
   echo "ok    Apple revocation: the key was read, the secret signed and Apple answered"
 else
   echo "FAIL  Apple revocation: no answer from Apple to a signed request"
