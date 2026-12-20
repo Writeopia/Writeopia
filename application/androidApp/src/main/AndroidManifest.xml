@@ -25,6 +25,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Sign in with Apple: the backend's relay redirects the browser here. -->
+        <activity
+            android:name=".auth.AppleSignInRedirectActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <!-- No host: Android then matches on the scheme alone (the path is ignored). -->
+                <data android:scheme="io.writeopia.auth" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

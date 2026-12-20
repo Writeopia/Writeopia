@@ -29,6 +29,14 @@ UPDATE external_identity
 SET refresh_token = ?, client_id = ?
 WHERE provider = ? AND subject = ?;
 
+-- Stores the token only when the identity has none: of two sign-ins racing, the first keeps
+-- its token and the second, which gets no row back, revokes its own.
+setRefreshTokenIfEmpty:
+UPDATE external_identity
+SET refresh_token = ?, client_id = ?
+WHERE provider = ? AND subject = ? AND refresh_token IS NULL
+RETURNING subject;
+
 clearRefreshToken:
 UPDATE external_identity
 SET refresh_token = NULL, client_id = NULL

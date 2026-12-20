@@ -14,17 +14,20 @@ import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.getUserIdByExternalIdentity
 import io.writeopia.api.core.auth.repository.hasExternalIdentityRefreshToken
 import io.writeopia.api.core.auth.repository.insertExternalIdentity
-import io.writeopia.api.core.auth.repository.setExternalIdentityRefreshToken
+import io.writeopia.api.core.auth.repository.setExternalIdentityRefreshTokenIfEmpty
 import io.writeopia.api.core.auth.repository.usernameExists
 import io.writeopia.api.core.auth.routing.validateUsername
 import io.writeopia.api.core.auth.service.RefreshTokenService.generateAndStoreTokens
 import io.writeopia.api.core.auth.service.external.ExternalAccounts
 import io.writeopia.api.core.auth.service.external.UsernameGenerator
 import io.writeopia.api.core.auth.utils.AccountAllowlist
+import io.writeopia.api.core.auth.utils.AppleSignInEnv
 import io.writeopia.api.core.auth.utils.isUniqueViolation
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
 import io.writeopia.sql.WriteopiaDbBackend
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import java.security.MessageDigest
 
 /**
@@ -49,6 +52,7 @@ import java.security.MessageDigest
  * never be revoked) but not the sign-in of an existing one.
  */
 object AppleAuthService {
+    private const val REVOKE_TIMEOUT_MS = 10_000L
 
     suspend fun login(
         writeopiaDb: WriteopiaDbBackend,
@@ -78,7 +82,17 @@ object AppleAuthService {
                 }
                 if (!allowlist.allows(signUp.email)) return AppleLoginResult.NotAllowed
 
-                ({ signUp(writeopiaDb, request, signUp, provisionWorkspaceForNewUser, onWorkspaceProvisioned, allowlist) })
+                ({
+                    signUp(
+                        writeopiaDb,
+                        request,
+                        signUp,
+                        authorization,
+                        provisionWorkspaceForNewUser,
+                        onWorkspaceProvisioned,
+                        allowlist
+                    )
+                })
             }
 
             identityToken != null -> {
@@ -154,7 +168,18 @@ object AppleAuthService {
                         // Stored first, so a failed revocation below stays for the next deletion
                         // request to try again, like any stored token. (A deleted account has no
                         // identity left to store it on: this request's revocation is the only try.)
-                        writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, identity.subject, refreshToken, identity.audience)
+                        // Another sign-in may have stored its own token during the exchange: that
+                        // one is kept and this one, stored nowhere, is revoked now.
+                        if (!writeopiaDb.setExternalIdentityRefreshTokenIfEmpty(
+                                PROVIDER_APPLE,
+                                identity.subject,
+                                refreshToken,
+                                identity.audience
+                            )
+                        ) {
+                            revokeUnstored(userId, refreshToken, identity.audience, authorization)
+                            return issueTokens(writeopiaDb, existing.user, created = false, allowlist)
+                        }
                         // The account may have been put up for deletion, or deleted, during the
                         // exchange, whose revocation then didn't see this token: revoke it here.
                         if (isGone(writeopiaDb, userId)) {
@@ -204,27 +229,35 @@ object AppleAuthService {
         }
     }
 
-    private fun signUp(
+    private suspend fun signUp(
         writeopiaDb: WriteopiaDbBackend,
         request: AppleLoginRequest,
         signUp: AppleSignUp,
+        authorization: AppleAuthorizationClient,
         provisionWorkspaceForNewUser: (WriteopiaDbBackend, String, String, String) -> Unit,
         onWorkspaceProvisioned: (String, String) -> Unit,
         allowlist: AccountAllowlist,
     ): AppleLoginResult {
-        fun storeRefreshToken() {
-            if (signUp.refreshToken != null) {
-                writeopiaDb.setExternalIdentityRefreshToken(PROVIDER_APPLE, signUp.subject, signUp.refreshToken, signUp.clientId)
-            }
-        }
+        /** Stores the sign-up's token unless the identity has one: false when it isn't stored. */
+        fun storeRefreshToken(): Boolean =
+            signUp.refreshToken == null ||
+                writeopiaDb.setExternalIdentityRefreshTokenIfEmpty(
+                    PROVIDER_APPLE,
+                    signUp.subject,
+                    signUp.refreshToken,
+                    signUp.clientId
+                )
 
         // The account may exist by now: the same sign-up sent twice, or made on another device.
+        var stored = true
         val existing = writeopiaDb.transactionWithResult {
             findAndLinkUser(writeopiaDb, signUp.subject, signUp.email).also {
-                if (it is Existing.Found && !writeopiaDb.hasExternalIdentityRefreshToken(PROVIDER_APPLE, signUp.subject)) {
-                    storeRefreshToken()
-                }
+                if (it is Existing.Found) stored = storeRefreshToken()
             }
+        }
+        // The identity keeps the token it had; this one, stored nowhere, is revoked now.
+        if (!stored && signUp.refreshToken != null) {
+            revokeUnstored(signUp.subject, signUp.refreshToken, signUp.clientId, authorization)
         }
         when (existing) {
             Existing.DeletionPending -> return AppleLoginResult.DeletionPending
@@ -277,6 +310,26 @@ object AppleAuthService {
             return AppleLoginResult.NotAllowed
         }
         return AppleLoginResult.Success(current, writeopiaDb.generateAndStoreTokens(current.id), created)
+    }
+
+    /**
+     * Revokes a token that couldn't be stored (the identity has another one), so no grant is ever
+     * left that a deletion can't find. Best effort, like [AppleTokenRevocation].
+     */
+    private suspend fun revokeUnstored(
+        owner: String,
+        refreshToken: String,
+        clientId: String?,
+        authorization: AppleAuthorizationClient,
+    ) {
+        try {
+            withTimeout(REVOKE_TIMEOUT_MS) { authorization.revoke(refreshToken, clientId ?: AppleSignInEnv.BUNDLE_ID) }
+            logger.info("Apple token of $owner not stored (one is already) and revoked")
+        } catch (e: AppleTokenException) {
+            logger.warn("Apple token of $owner not stored (one is already) and not revoked: ${e.message}")
+        } catch (e: TimeoutCancellationException) {
+            logger.warn("Apple token of $owner not stored (one is already) and not revoked: timed out")
+        }
     }
 
     /** Being deleted, or deleted already. */

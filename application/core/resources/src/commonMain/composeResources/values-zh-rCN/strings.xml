@@ -462,6 +462,7 @@
   <string name="paywall_benefit_backup">云端安全保存</string>
   <string name="paywall_benefit_backup_desc">你的文档已备份，即使丢失设备也不会丢失任何内容。</string>
   <string name="continue_with_google">使用 Google 继续</string>
+  <string name="continue_with_apple">使用 Apple 继续</string>
   <string name="google_signup_title">选择你的用户名</string>
   <string name="google_signup_message">这是 %1$s 首次登录 Writeopia。请选择一个用户名来创建账户。</string>
   <string name="new_to_writeopia">第一次使用 Writeopia？</string>
@@ -521,7 +522,9 @@
   <string name="ob_or">或</string>
   <string name="ob_continue_in_browser">在浏览器中继续</string>
   <string name="ob_continue_in_browser_desc">我们已在浏览器中打开 Google。在那里完成登录后，Writeopia 会从你离开的地方继续。</string>
+  <string name="ob_continue_in_browser_desc_apple">我们已在浏览器中打开 Apple。在那里完成登录后，Writeopia 会从你离开的地方继续。</string>
   <string name="ob_waiting_for_google">正在等待 Google…</string>
+  <string name="ob_waiting_for_apple">正在等待 Apple…</string>
   <string name="ob_open_browser_again">再次打开浏览器</string>
   <string name="ob_register_email_subtitle">首先，验证你的邮箱。我们会向你发送验证码。</string>
   <string name="ob_send_code">发送验证码</string>

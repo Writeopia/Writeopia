@@ -31,6 +31,8 @@ private const val ACCESS_COOKIE_TTL_MS = 15 * 60 * 1000L
  *   (tokens in the body).
  * - `POST /api/auth/login/apple/web`: the web app (Sign in with Apple JS, whose tokens are for the
  *   Services ID), answering like `/api/auth/login/web`: tokens in HttpOnly cookies, none in the body.
+ * - `POST /api/auth/login/apple/callback`: the Return URL of the Compose apps' Services ID, which
+ *   relays Apple's answer to the app ([appleSignInRelayRoute]). The apps then call the first route.
  */
 fun Routing.appleAuthRoute(
     writeopiaDb: WriteopiaDbBackend,
@@ -129,4 +131,6 @@ fun Routing.appleAuthRoute(
     post("/api/auth/login/apple") { handle(useCookies = false) }
 
     post("/api/auth/login/apple/web") { handle(useCookies = true) }
+
+    appleSignInRelayRoute()
 }

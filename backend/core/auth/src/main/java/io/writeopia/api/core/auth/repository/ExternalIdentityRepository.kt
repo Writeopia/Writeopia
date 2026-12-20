@@ -35,6 +35,21 @@ fun WriteopiaDbBackend.setExternalIdentityRefreshToken(
     this.externalIdentityQueries.setRefreshToken(refreshToken, clientId, provider, subject)
 }
 
+/**
+ * Stores [refreshToken] only when the identity has no token yet. False when another one is there
+ * (a sign-in racing this one stored its own): the caller then revokes [refreshToken], which would
+ * otherwise be kept nowhere and never revoked.
+ */
+fun WriteopiaDbBackend.setExternalIdentityRefreshTokenIfEmpty(
+    provider: String,
+    subject: String,
+    refreshToken: String,
+    clientId: String?,
+): Boolean =
+    this.externalIdentityQueries
+        .setRefreshTokenIfEmpty(refreshToken, clientId, provider, subject)
+        .executeAsOneOrNull() != null
+
 /** Clears the stored token only while it is still [refreshToken]: a newer one is kept. */
 fun WriteopiaDbBackend.clearExternalIdentityRefreshToken(provider: String, subject: String, refreshToken: String) {
     this.externalIdentityQueries.clearRefreshToken(provider, subject, refreshToken)

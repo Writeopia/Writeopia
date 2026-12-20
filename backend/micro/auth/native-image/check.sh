@@ -309,6 +309,16 @@ post /api/auth/login/google "Google sign-in, foreign token" 401 -d "{\"idToken\"
 # Apple sign-in, the same way: a token signed by no Apple key.
 ATOKEN="$(printf '{"alg":"RS256","kid":"native-check","typ":"JWT"}' | base64 | tr -d '=\n' | tr '+/' '-_').$(printf '{"sub":"1","aud":"io.writeopia.WriteopiaNative"}' | base64 | tr -d '=\n' | tr '+/' '-_').c2ln"
 post /api/auth/login/apple "Apple sign-in, foreign token" 401 -d "{\"identityToken\":\"$ATOKEN\",\"nonce\":\"n\"}"
+# The relay of the Compose apps' Sign in with Apple: Apple's form post goes on to the desktop's
+# loopback server with a 303, and a state naming no target of ours answers 400.
+check "Apple relay to the desktop" 303 -H 'content-type: application/x-www-form-urlencoded' \
+  --data-urlencode 'state=d51234.AbCdEfGhIjKlMnOp' --data-urlencode 'code=c' --data-urlencode 'id_token=t' \
+  --data-urlencode 'user={"name":{"firstName":"Ana","lastName":"Silva"}}' $A/api/auth/login/apple/callback
+grep -qi '^location: http://127.0.0.1:51234/callback?.*name=Ana' /tmp/headers \
+  && echo "ok    the relay redirects to the loopback server" \
+  || { echo "FAIL  the relay redirects to the loopback server: $(grep -i '^location' /tmp/headers)"; fails=1; }
+check "Apple relay, foreign state" 400 -H 'content-type: application/x-www-form-urlencoded' \
+  --data-urlencode 'state=https://evil.example' --data-urlencode 'code=c' $A/api/auth/login/apple/callback
 # Deleting the Apple account signs a client secret with the key and asks Apple to revoke the
 # token; Apple refuses (the logs, below, tell). The gateway checked the bearer in production.
 APPLE_AUTH="X-Forwarded-Authorization: Bearer $(printf '{"alg":"none"}' | base64 | tr -d '=\n' | tr '+/' '-_').$(printf '{"userId":"apple-check-user"}' | base64 | tr -d '=\n' | tr '+/' '-_').c2ln"

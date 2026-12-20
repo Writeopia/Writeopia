@@ -6,7 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.LocalAiRepository
 import io.writeopia.api.LocalAiApi
+import io.writeopia.auth.apple.AppleCredential
+import io.writeopia.auth.apple.toRequest
 import io.writeopia.auth.core.data.AccountDeletionPendingException
+import io.writeopia.auth.core.data.AppleSignUpRequiredException
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.data.GoogleSignUpRequiredException
 import io.writeopia.auth.core.data.UsernameTakenException
@@ -14,6 +17,7 @@ import io.writeopia.auth.google.GoogleCredential
 import io.writeopia.auth.google.toRequest
 import io.writeopia.auth.register.LEGAL_TERMS
 import io.writeopia.auth.register.LegalDocumentState
+import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
 import kotlinx.coroutines.CancellationException
@@ -212,10 +216,10 @@ class AuthMenuViewModel(
         }
     }
 
-    private val _googleSignUp = MutableStateFlow<GoogleSignUpState?>(null)
+    private val _externalSignUp = MutableStateFlow<ExternalSignUpState?>(null)
 
-    /** The first sign-in of a Google account: the username and the Terms to ask for. */
-    val googleSignUp = _googleSignUp.asStateFlow()
+    /** The first sign-in of a Google account or an Apple ID: the username and the Terms to ask for. */
+    val externalSignUp = _externalSignUp.asStateFlow()
 
     private val _legalDocument = MutableStateFlow<LegalDocumentState>(LegalDocumentState.Hidden)
     val legalDocument = _legalDocument.asStateFlow()
@@ -227,24 +231,55 @@ class AuthMenuViewModel(
      * Google account with no Writeopia account opens the sign-up step instead.
      */
     fun onGoogleLoginRequest(credential: GoogleCredential) {
+        externalLogin {
+            val result = loginWithGoogle(credential.toRequest())
+            val signUp = (result as? ResultData.Error)?.exception as? GoogleSignUpRequiredException
+            result to signUp?.let {
+                ExternalSignUpState(
+                    provider = ExternalProvider.GOOGLE,
+                    token = it.details.idToken,
+                    email = it.details.email,
+                    username = it.details.suggestedUsername,
+                )
+            }
+        }
+    }
+
+    /**
+     * Sends what Apple's page handed back (through the backend's relay) to the backend, like
+     * [onGoogleLoginRequest]; an Apple ID with no Writeopia account opens the sign-up step.
+     */
+    fun onAppleLoginRequest(credential: AppleCredential) {
+        externalLogin {
+            val result = authApi.loginWithApple(credential.toRequest())
+            val signUp = (result as? ResultData.Error)?.exception as? AppleSignUpRequiredException
+            result to signUp?.let {
+                ExternalSignUpState(
+                    provider = ExternalProvider.APPLE,
+                    token = it.details.signUpToken,
+                    email = it.details.email,
+                    username = it.details.suggestedUsername,
+                )
+            }
+        }
+    }
+
+    private fun externalLogin(login: suspend () -> Pair<ResultData<AuthResponse>, ExternalSignUpState?>) {
         _loginState.value = ResultData.Loading()
         _accountDeletionPending.value = false
 
         viewModelScope.launch {
             try {
-                val result = loginWithGoogle(credential.toRequest())
-                val signUp = (result as? ResultData.Error)?.exception as? GoogleSignUpRequiredException
+                val (result, signUp) = login()
 
                 if (signUp != null) {
-                    _googleSignUp.value = GoogleSignUpState(
-                        idToken = signUp.details.idToken,
-                        email = signUp.details.email,
-                        username = signUp.details.suggestedUsername,
-                    )
+                    _externalSignUp.value = signUp
                     _loginState.value = ResultData.Idle()
                 } else {
                     _loginState.value = handleAuthResult(result)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 delay(300)
                 _loginState.value = ResultData.Error(e)
@@ -252,29 +287,29 @@ class AuthMenuViewModel(
         }
     }
 
-    /** The platform Google UI failed before reaching the backend; surfaces the login error. */
-    fun onGoogleSignInFailed(error: Throwable) {
+    /** The platform Google or Apple UI failed before reaching the backend; surfaces the login error. */
+    fun onExternalSignInFailed(error: Throwable) {
         _accountDeletionPending.value = false
         _loginState.value = ResultData.Error(error as? Exception ?: Exception(error))
     }
 
-    fun googleUsernameChanged(username: String) {
-        _googleSignUp.value = _googleSignUp.value?.copy(username = username, error = null)
+    fun signUpUsernameChanged(username: String) {
+        _externalSignUp.value = _externalSignUp.value?.copy(username = username, error = null)
     }
 
-    fun googleTermsAcceptedChanged(accepted: Boolean) {
-        _googleSignUp.value = _googleSignUp.value?.copy(termsAccepted = accepted)
+    fun signUpTermsAcceptedChanged(accepted: Boolean) {
+        _externalSignUp.value = _externalSignUp.value?.copy(termsAccepted = accepted)
     }
 
-    fun dismissGoogleSignUp() {
-        _googleSignUp.value = null
+    fun dismissExternalSignUp() {
+        _externalSignUp.value = null
     }
 
     /** Creates the account with the chosen username and the Terms as served now. */
-    fun confirmGoogleSignUp() {
-        val signUp = _googleSignUp.value ?: return
+    fun confirmExternalSignUp() {
+        val signUp = _externalSignUp.value ?: return
         if (!signUp.canCreate) return
-        _googleSignUp.value = signUp.copy(inProgress = true, error = null)
+        _externalSignUp.value = signUp.copy(inProgress = true, error = null)
 
         viewModelScope.launch {
             // The version of the texts the user agreed to is the one served right now: the
@@ -282,26 +317,37 @@ class AuthMenuViewModel(
             val legalVersion = when (val legal = authApi.legalDocument(LEGAL_TERMS)) {
                 is ResultData.Complete -> legal.data.version
                 else -> {
-                    _googleSignUp.value = signUp.copy(error = GoogleSignUpError.FAILED)
+                    _externalSignUp.value = signUp.copy(error = ExternalSignUpError.FAILED)
                     return@launch
                 }
             }
 
-            val result = loginWithGoogle(
-                GoogleLoginRequest(
-                    idToken = signUp.idToken,
-                    username = signUp.username.trim(),
-                    acceptedLegalVersion = legalVersion,
+            val username = signUp.username.trim()
+            val result = when (signUp.provider) {
+                ExternalProvider.GOOGLE -> loginWithGoogle(
+                    GoogleLoginRequest(
+                        idToken = signUp.token,
+                        username = username,
+                        acceptedLegalVersion = legalVersion,
+                    )
                 )
-            )
+
+                ExternalProvider.APPLE -> authApi.loginWithApple(
+                    AppleLoginRequest(
+                        signUpToken = signUp.token,
+                        username = username,
+                        acceptedLegalVersion = legalVersion,
+                    )
+                )
+            }
             val error = (result as? ResultData.Error)?.exception
 
             when {
                 error is UsernameTakenException ->
-                    _googleSignUp.value = signUp.copy(error = GoogleSignUpError.USERNAME_TAKEN)
+                    _externalSignUp.value = signUp.copy(error = ExternalSignUpError.USERNAME_TAKEN)
 
                 result is ResultData.Error && error !is AccountDeletionPendingException ->
-                    _googleSignUp.value = signUp.copy(error = GoogleSignUpError.FAILED)
+                    _externalSignUp.value = signUp.copy(error = ExternalSignUpError.FAILED)
 
                 else -> {
                     // Keeping the user and its tokens can still fail: the dialog stays, with
@@ -315,9 +361,9 @@ class AuthMenuViewModel(
                     }
 
                     if (handled is ResultData.Error && error == null) {
-                        _googleSignUp.value = signUp.copy(error = GoogleSignUpError.FAILED)
+                        _externalSignUp.value = signUp.copy(error = ExternalSignUpError.FAILED)
                     } else {
-                        _googleSignUp.value = null
+                        _externalSignUp.value = null
                     }
                     _loginState.value = handled
                 }
@@ -353,7 +399,7 @@ class AuthMenuViewModel(
             authApi.loginWithGoogle(request)
         }
 
-    /** A login answer, by password or Google: the user and its tokens are kept, or the error shown. */
+    /** A login answer, by password, Google or Apple: the user and its tokens are kept, or the error shown. */
     private suspend fun handleAuthResult(result: ResultData<AuthResponse>): ResultData<Boolean> =
         when (result) {
             is ResultData.Complete -> {
@@ -409,16 +455,22 @@ class AuthMenuViewModel(
         }
 }
 
-enum class GoogleSignUpError { USERNAME_TAKEN, FAILED }
+enum class ExternalSignUpError { USERNAME_TAKEN, FAILED }
 
-/** The sign-up step of a first Google sign-in. */
-data class GoogleSignUpState(
-    val idToken: String,
+enum class ExternalProvider { GOOGLE, APPLE }
+
+/**
+ * The sign-up step of a first sign-in with Google or Apple. [token] is what the backend wants back
+ * with the username: Google's ID token, or Apple's sign-up token.
+ */
+data class ExternalSignUpState(
+    val provider: ExternalProvider,
+    val token: String,
     val email: String,
     val username: String,
     val termsAccepted: Boolean = false,
     val inProgress: Boolean = false,
-    val error: GoogleSignUpError? = null,
+    val error: ExternalSignUpError? = null,
 ) {
     val canCreate: Boolean get() = termsAccepted && username.isNotBlank() && !inProgress
 }

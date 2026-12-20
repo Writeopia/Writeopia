@@ -462,6 +462,7 @@
   <string name="paywall_benefit_backup">クラウドで安全に保管</string>
   <string name="paywall_benefit_backup_desc">ドキュメントはバックアップされるので、デバイスを失っても何も失われません。</string>
   <string name="continue_with_google">Google で続行</string>
+  <string name="continue_with_apple">Apple で続行</string>
   <string name="google_signup_title">ユーザー名を選択</string>
   <string name="google_signup_message">%1$s で Writeopia に初めてサインインします。アカウントを作成するユーザー名を選んでください。</string>
   <string name="new_to_writeopia">Writeopiaは初めてですか？</string>
@@ -521,7 +522,9 @@
   <string name="ob_or">または</string>
   <string name="ob_continue_in_browser">ブラウザで続行</string>
   <string name="ob_continue_in_browser_desc">ブラウザでGoogleを開きました。そこでサインインを完了すると、Writeopiaが中断したところから再開します。</string>
+  <string name="ob_continue_in_browser_desc_apple">ブラウザでAppleを開きました。そこでサインインを完了すると、Writeopiaが中断したところから再開します。</string>
   <string name="ob_waiting_for_google">Googleを待っています…</string>
+  <string name="ob_waiting_for_apple">Appleを待っています…</string>
   <string name="ob_open_browser_again">ブラウザをもう一度開く</string>
   <string name="ob_register_email_subtitle">まずメールアドレスを確認します。コードをお送りします。</string>
   <string name="ob_send_code">コードを送信</string>

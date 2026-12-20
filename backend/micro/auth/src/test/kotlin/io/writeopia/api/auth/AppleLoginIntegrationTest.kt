@@ -3,13 +3,16 @@ package io.writeopia.api.auth
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.parameters
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.writeopia.api.core.auth.legal.LegalDocuments
@@ -172,6 +175,34 @@ class AppleLoginIntegrationTest {
         val stored = db.getExternalIdentityRefreshTokens(user.id, PROVIDER_APPLE).single()
         assertEquals("apple-refresh-code-1", stored.refreshToken)
         assertEquals("io.writeopia.WriteopiaNative", stored.clientId)
+    }
+
+    @Test
+    fun `Compose app sign-in is exchanged as the apps' Services ID`() = testApplication {
+        installApp()
+        verifier.identity = identity.copy(audience = "io.writeopia.apps")
+
+        val required = defaultClient().appleLogin()
+        assertEquals(HttpStatusCode.UnprocessableEntity, required.status)
+        assertEquals(listOf("code-1" to "io.writeopia.apps"), authorization.exchanged)
+    }
+
+    @Test
+    fun `the auth service mounts the relay of the Compose apps`() = testApplication {
+        installApp()
+        val client = createClient { followRedirects = false }
+
+        val response = client.submitForm(
+            url = "/api/auth/login/apple/callback",
+            formParameters = parameters {
+                append("state", "d51234.AbCdEfGhIjKlMnOp")
+                append("code", "c")
+                append("id_token", "t")
+            }
+        )
+
+        assertEquals(HttpStatusCode.SeeOther, response.status)
+        assertTrue(response.headers[HttpHeaders.Location]!!.startsWith("http://127.0.0.1:51234/callback?"))
     }
 
     @Test
@@ -457,6 +488,32 @@ class AppleLoginIntegrationTest {
         assertEquals(HttpStatusCode.Forbidden, response.status)
         assertEquals(listOf("apple-refresh-code-1" to "io.writeopia.WriteopiaNative"), authorization.revoked)
         assertTrue(db.getExternalIdentityRefreshTokens(existing.id, PROVIDER_APPLE).isEmpty())
+    }
+
+    @Test
+    fun `of two racing sign-ins the second token is revoked, never left unstored`() = testApplication {
+        installApp()
+        db.insertUser(
+            name = "Existing User",
+            username = "existing_user",
+            email = testEmail,
+            password = "hash",
+            salt = "salt",
+            status = UserStatus.ACTIVE,
+        )
+        val existing = assertNotNull(db.getUserByEmail(testEmail))
+        // Another sign-in (another device, another client) stores its token while this exchange runs.
+        authorization.duringExchange = {
+            db.setExternalIdentityRefreshToken(PROVIDER_APPLE, subject, "racing-token", "io.writeopia.apps")
+        }
+
+        val response = defaultClient().appleLogin()
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val stored = db.getExternalIdentityRefreshTokens(existing.id, PROVIDER_APPLE).single()
+        assertEquals("racing-token", stored.refreshToken)
+        assertEquals("io.writeopia.apps", stored.clientId)
+        assertEquals(listOf("apple-refresh-code-1" to "io.writeopia.WriteopiaNative"), authorization.revoked)
     }
 
     @Test

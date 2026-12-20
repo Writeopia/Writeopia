@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import io.writeopia.auth.apple.AppleCredential
+import io.writeopia.auth.apple.AppleSignInResult
+import io.writeopia.auth.apple.rememberAppleSignInLauncher
 import io.writeopia.auth.google.GoogleCredential
 import io.writeopia.auth.google.GoogleSignInResult
 import io.writeopia.auth.google.GoogleSignInUnavailableException
@@ -60,7 +64,7 @@ import io.writeopia.designsystem.WrSizes
 
 /**
  * "Welcome back": the sign in of the open space, like the native apps' `LoginView`. While the
- * desktop has Google open in the browser, the form gives way to "Continue in your browser".
+ * desktop has Google or Apple open in the browser, the form gives way to "Continue in your browser".
  */
 @Composable
 fun AuthMenuScreen(
@@ -73,7 +77,8 @@ fun AuthMenuScreen(
     passwordChanged: (String) -> Unit,
     onLoginRequest: () -> Unit,
     onGoogleLoginRequest: (GoogleCredential) -> Unit = {},
-    onGoogleSignInFailed: (Throwable) -> Unit = {},
+    onAppleLoginRequest: (AppleCredential) -> Unit = {},
+    onExternalSignInFailed: (Throwable) -> Unit = {},
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
     navigateUp: () -> Unit,
@@ -86,15 +91,17 @@ fun AuthMenuScreen(
     val accountDeletionPendingValue by accountDeletionPending.collectAsState()
 
     val googleSignInLauncher = rememberGoogleSignInLauncher()
+    val appleSignInLauncher = rememberAppleSignInLauncher()
     val scope = rememberCoroutineScope()
-    // The Google page is open (the desktop browser, the Android account picker, the web popup).
-    var googleJob by remember { mutableStateOf<Job?>(null) }
-    val googleOpen = googleJob?.isActive == true
-    // Which way the last sign in went, so the right button spins while it is checked.
-    var lastWasGoogle by remember { mutableStateOf(false) }
+    // Google's or Apple's page is open (the desktop browser, the Android account picker or
+    // browser, the web popup).
+    var externalJob by remember { mutableStateOf<Job?>(null) }
+    val externalOpen = externalJob?.isActive == true
+    // Which way the last sign in went (null: the password), so the right button spins while it is checked.
+    var lastProvider by remember { mutableStateOf<ExternalProvider?>(null) }
 
     val busy = loginStateValue is ResultData.Loading || loginStateValue is ResultData.InProgress
-    val canLogIn = email.isNotBlank() && password.isNotBlank() && !busy && !googleOpen
+    val canLogIn = email.isNotBlank() && password.isNotBlank() && !busy && !externalOpen
 
     LaunchedEffect(accountDeletionPendingValue) {
         if (accountDeletionPendingValue) navigateToAccountDeletionPending()
@@ -117,44 +124,69 @@ fun AuthMenuScreen(
 
     fun logIn() {
         if (!canLogIn) return
-        lastWasGoogle = false
+        lastProvider = null
         onLoginRequest()
     }
 
-    fun startGoogle(after: Job? = null) {
-        val launcher = googleSignInLauncher ?: return
-        lastWasGoogle = true
+    fun startExternal(provider: ExternalProvider, after: Job? = null, resume: Boolean = false) {
+        val signIn: suspend () -> Unit = when (provider) {
+            ExternalProvider.GOOGLE -> {
+                val launcher = googleSignInLauncher ?: return
+                suspend {
+                    when (val result = launcher.signIn()) {
+                        is GoogleSignInResult.Success -> onGoogleLoginRequest(result.credential)
+                        is GoogleSignInResult.Failure -> onExternalSignInFailed(result.error)
+                        GoogleSignInResult.Cancelled -> Unit
+                    }
+                }
+            }
+
+            ExternalProvider.APPLE -> {
+                val launcher = appleSignInLauncher ?: return
+                suspend {
+                    when (val result = if (resume) launcher.resume() else launcher.signIn()) {
+                        is AppleSignInResult.Success -> onAppleLoginRequest(result.credential)
+                        is AppleSignInResult.Failure -> onExternalSignInFailed(result.error)
+                        AppleSignInResult.Cancelled, null -> Unit
+                    }
+                }
+            }
+        }
+        lastProvider = provider
         // UNDISPATCHED keeps the platform call inside the click event, which the web popup
         // needs to not be blocked by the browser.
-        googleJob = scope.launch(start = if (after == null) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
+        externalJob = scope.launch(start = if (after == null) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
             after?.join()
-            when (val result = launcher.signIn()) {
-                is GoogleSignInResult.Success -> onGoogleLoginRequest(result.credential)
-                is GoogleSignInResult.Failure -> onGoogleSignInFailed(result.error)
-                GoogleSignInResult.Cancelled -> Unit
-            }
+            signIn()
         }.also { job ->
-            job.invokeOnCompletion { if (googleJob === job) googleJob = null }
+            job.invokeOnCompletion { if (externalJob === job) externalJob = null }
         }
     }
 
-    // The desktop opens Google in the browser, so the window says to go there. Elsewhere
-    // Google's page is over the app and the button spins.
-    val showsGoogleWaiting = googleOpen && LocalPlatform.current == PlatformType.DESKTOP
+    // Android may recreate the activity while Apple's page is open in the browser: the attempt
+    // outlives this screen, which picks it up with the answer the app came back with.
+    LaunchedEffect(appleSignInLauncher) {
+        if (appleSignInLauncher?.hasPendingSignIn == true) startExternal(ExternalProvider.APPLE, resume = true)
+    }
+
+    // The desktop opens Google and Apple in the browser, so the window says to go there.
+    // Elsewhere the page is over the app and the button spins.
+    val waitingFor = lastProvider?.takeIf { externalOpen && LocalPlatform.current == PlatformType.DESKTOP }
 
     OnboardingScreen(
         modifier = modifier,
         width = FormWidth,
         back = backUnlessWeb(WrStrings.obChooseSpace(), navigateUp),
     ) {
-        if (showsGoogleWaiting) {
-            GoogleWaiting(
+        if (waitingFor != null) {
+            BrowserWaiting(
+                provider = waitingFor,
                 onOpenAgain = {
-                    val running = googleJob
+                    val running = externalJob
                     running?.cancel()
-                    startGoogle(after = running)
+                    startExternal(waitingFor, after = running)
                 },
-                onCancel = { googleJob?.cancel() }
+                onCancel = { externalJob?.cancel() }
             )
         } else {
             LoginForm(
@@ -162,14 +194,16 @@ fun AuthMenuScreen(
                 password = password,
                 error = error,
                 canLogIn = canLogIn,
-                signingIn = busy && !lastWasGoogle,
+                signingIn = busy && lastProvider == null,
                 googleAvailable = googleSignInLauncher != null,
-                googleBusy = googleOpen || (busy && lastWasGoogle),
-                googleEnabled = !busy && !googleOpen,
+                appleAvailable = appleSignInLauncher != null,
+                busyProvider = lastProvider?.takeIf { externalOpen || busy },
+                externalEnabled = !busy && !externalOpen,
                 emailChanged = emailChanged,
                 passwordChanged = passwordChanged,
                 onLogIn = ::logIn,
-                onGoogle = { startGoogle() },
+                onGoogle = { startExternal(ExternalProvider.GOOGLE) },
+                onApple = { startExternal(ExternalProvider.APPLE) },
                 navigateToRegister = navigateToRegister,
                 navigateToForgotPassword = navigateToForgotPassword,
             )
@@ -185,12 +219,15 @@ private fun ColumnScope.LoginForm(
     canLogIn: Boolean,
     signingIn: Boolean,
     googleAvailable: Boolean,
-    googleBusy: Boolean,
-    googleEnabled: Boolean,
+    appleAvailable: Boolean,
+    /** The provider whose sign in is under way, whose button spins. */
+    busyProvider: ExternalProvider?,
+    externalEnabled: Boolean,
     emailChanged: (String) -> Unit,
     passwordChanged: (String) -> Unit,
     onLogIn: () -> Unit,
     onGoogle: () -> Unit,
+    onApple: () -> Unit,
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
 ) {
@@ -280,10 +317,24 @@ private fun ColumnScope.LoginForm(
                 .testTag("AuthMenu.signIn")
         )
 
-        if (googleAvailable) {
+        if (googleAvailable || appleAvailable) {
             WrLabeledDivider(WrStrings.obOr(), modifier = Modifier.padding(vertical = WrSpacing.s50))
+        }
 
-            GoogleSignInButton(inProgress = googleBusy, enabled = googleEnabled, onClick = onGoogle)
+        if (googleAvailable) {
+            GoogleSignInButton(
+                inProgress = busyProvider == ExternalProvider.GOOGLE,
+                enabled = externalEnabled,
+                onClick = onGoogle
+            )
+        }
+
+        if (appleAvailable) {
+            AppleSignInButton(
+                inProgress = busyProvider == ExternalProvider.APPLE,
+                enabled = externalEnabled,
+                onClick = onApple
+            )
         }
 
         Row(
@@ -302,21 +353,30 @@ private fun ColumnScope.LoginForm(
     }
 }
 
-/** "Continue in your browser": shown on the desktop while Google's page is open, in place of the form. */
+/** "Continue in your browser": shown on the desktop while Google's or Apple's page is open, in place of the form. */
 @Composable
-private fun GoogleWaiting(onOpenAgain: () -> Unit, onCancel: () -> Unit) {
+private fun BrowserWaiting(provider: ExternalProvider, onOpenAgain: () -> Unit, onCancel: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s300)) {
         Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s200 + WrSpacing.s50)) {
             WrBrandMark()
             WrTitleBlock(
                 title = WrStrings.obContinueInBrowser(),
                 eyebrow = WrStrings.obOpenSpace(),
-                subtitle = WrStrings.obContinueInBrowserDesc(),
+                subtitle = when (provider) {
+                    ExternalProvider.GOOGLE -> WrStrings.obContinueInBrowserDesc()
+                    ExternalProvider.APPLE -> WrStrings.obContinueInBrowserDescApple()
+                },
                 eyebrowColor = WriteopiaTheme.palette.accent
             )
         }
 
-        WrStatusBanner(WrStrings.obWaitingForGoogle(), modifier = Modifier.testTag("AuthMenu.googleWaiting"))
+        when (provider) {
+            ExternalProvider.GOOGLE ->
+                WrStatusBanner(WrStrings.obWaitingForGoogle(), modifier = Modifier.testTag("AuthMenu.googleWaiting"))
+
+            ExternalProvider.APPLE ->
+                WrStatusBanner(WrStrings.obWaitingForApple(), modifier = Modifier.testTag("AuthMenu.appleWaiting"))
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
             WrButton(WrStrings.obOpenBrowserAgain(), onClick = onOpenAgain, fillsWidth = true)
@@ -343,6 +403,34 @@ private fun GoogleSignInButton(inProgress: Boolean, enabled: Boolean, onClick: (
                 WrSpinner()
             } else {
                 Image(imageVector = GoogleLogo, contentDescription = null, modifier = Modifier.size(WrSizes.iconSm))
+            }
+        }
+    )
+}
+
+/**
+ * "Continue with Apple", bordered like the Google button (Apple's outlined style), with Apple's
+ * logo ([AppleLogo]) in the text color.
+ */
+@Composable
+private fun AppleSignInButton(inProgress: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    WrButton(
+        text = WrStrings.continueWithApple(),
+        onClick = onClick,
+        fillsWidth = true,
+        // Disabled while signing in, spinner included: a second click would start a second sign-in.
+        enabled = enabled,
+        modifier = Modifier.testTag("AuthMenu.apple"),
+        leading = {
+            if (inProgress) {
+                WrSpinner()
+            } else {
+                Icon(
+                    imageVector = AppleLogo,
+                    contentDescription = null,
+                    tint = WriteopiaTheme.palette.textPrimary,
+                    modifier = Modifier.size(WrSizes.iconSm)
+                )
             }
         }
     )

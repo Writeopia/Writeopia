@@ -16,6 +16,11 @@ import io.writeopia.connection.logger
  * `APPLE_WEB_REDIRECT_URI`, which must be one registered on the Services ID and the one the web
  * app sends to Apple (by default its login page, `https://<domain>/auth/login`).
  *
+ * The Compose apps (Android, desktop) have a Services ID of their own, `APPLE_APP_SERVICES_ID`
+ * (`io.writeopia.apps`), also an accepted audience. Its only Return URL is the relay of the auth
+ * service, `APPLE_APP_REDIRECT_URI` (`https://writeopia.io/api/auth/login/apple/callback`), sent
+ * again when their codes are exchanged.
+ *
  * The Sign in with Apple key (a `.p8` from Certificates, Identifiers & Profiles -> Keys) signs the
  * client secret used to exchange authorization codes and revoke tokens. It comes only from
  * `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the PEM text of the `.p8`). Without them sign-in still
@@ -26,21 +31,49 @@ object AppleSignInEnv {
     const val TEAM_ID = "XS9T33P62D"
 
     fun allowedClientIds(): List<String> =
-        ((parseList(System.getenv("APPLE_CLIENT_IDS")) ?: listOf(BUNDLE_ID)) + listOfNotNull(servicesId())).distinct()
+        (
+            (parseList(System.getenv("APPLE_CLIENT_IDS")) ?: listOf(BUNDLE_ID)) +
+                listOfNotNull(servicesId(), appServicesId())
+            ).distinct()
 
     /** The Services ID of Sign in with Apple on the web; null when the web app has none. */
     fun servicesId(): String? = System.getenv("APPLE_SERVICES_ID")?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** The redirect URI of each web client, sent when its codes are exchanged. */
-    fun redirectUris(): Map<String, String> {
-        val servicesId = servicesId() ?: return emptyMap()
-        val redirectUri = System.getenv("APPLE_WEB_REDIRECT_URI")?.trim()?.takeIf { it.isNotEmpty() }
-        if (redirectUri == null) {
-            logger.error("APPLE_SERVICES_ID is set without APPLE_WEB_REDIRECT_URI: Apple refuses the codes of web sign-ins")
-            return emptyMap()
+    /** The Services ID of Sign in with Apple in the Compose apps; null when they have none. */
+    fun appServicesId(): String? = env("APPLE_APP_SERVICES_ID")
+
+    /** The redirect URI of each Services ID (web app, Compose apps), sent when its codes are exchanged. */
+    fun redirectUris(): Map<String, String> =
+        redirectUris(
+            servicesId = servicesId(),
+            webRedirectUri = env("APPLE_WEB_REDIRECT_URI"),
+            appServicesId = appServicesId(),
+            appRedirectUri = env("APPLE_APP_REDIRECT_URI"),
+        )
+
+    internal fun redirectUris(
+        servicesId: String?,
+        webRedirectUri: String?,
+        appServicesId: String?,
+        appRedirectUri: String?,
+    ): Map<String, String> = buildMap {
+        if (servicesId != null) {
+            if (webRedirectUri != null) {
+                put(servicesId, webRedirectUri)
+            } else {
+                logger.error("APPLE_SERVICES_ID is set without APPLE_WEB_REDIRECT_URI: Apple refuses the codes of web sign-ins")
+            }
         }
-        return mapOf(servicesId to redirectUri)
+        if (appServicesId != null) {
+            if (appRedirectUri != null) {
+                put(appServicesId, appRedirectUri)
+            } else {
+                logger.error("APPLE_APP_SERVICES_ID is set without APPLE_APP_REDIRECT_URI: Apple refuses the codes of app sign-ins")
+            }
+        }
     }
+
+    private fun env(name: String): String? = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
 
     fun teamId(): String = System.getenv("APPLE_TEAM_ID")?.trim()?.takeIf { it.isNotEmpty() } ?: TEAM_ID
 
