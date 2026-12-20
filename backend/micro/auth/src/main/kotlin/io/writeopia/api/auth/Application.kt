@@ -51,6 +51,7 @@ fun Application.module(
     logger.info(
         "Apple sign-in: ${AppleSignInEnv.allowedClientIds().size} allowed client id(s), " +
             "web ${if (AppleSignInEnv.servicesId() != null) "configured" else "NOT configured (APPLE_SERVICES_ID)"}, " +
+            "apps ${if (AppleSignInEnv.appServicesId() != null) "configured" else "NOT configured (APPLE_APP_SERVICES_ID)"}, " +
             "revocation ${if (appleAuthorization.isConfigured) "configured" else "NOT configured (APPLE_KEY_ID, APPLE_PRIVATE_KEY)"}"
     )
     installCORS(stagingMode)

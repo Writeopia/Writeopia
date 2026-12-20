@@ -32,7 +32,7 @@ import io.writeopia.auth.forgotpassword.ForgotPasswordEmailScreen
 import io.writeopia.auth.forgotpassword.ForgotPasswordNewPasswordScreen
 import io.writeopia.auth.menu.AuthMenuScreen
 import io.writeopia.auth.menu.AuthMenuViewModel
-import io.writeopia.auth.menu.GoogleSignUpDialog
+import io.writeopia.auth.menu.ExternalSignUpDialog
 import io.writeopia.auth.register.LegalDocumentDialog
 import io.writeopia.auth.paywall.PaywallScreen
 import io.writeopia.auth.register.RegisterPasswordScreen
@@ -315,7 +315,8 @@ fun NavGraphBuilder.authNavigation(
                     passwordChanged = authMenuViewModel::passwordChanged,
                     onLoginRequest = authMenuViewModel::onLoginRequest,
                     onGoogleLoginRequest = authMenuViewModel::onGoogleLoginRequest,
-                    onGoogleSignInFailed = authMenuViewModel::onGoogleSignInFailed,
+                    onAppleLoginRequest = authMenuViewModel::onAppleLoginRequest,
+                    onExternalSignInFailed = authMenuViewModel::onExternalSignInFailed,
                     navigateToRegister = navController::navigateAuthRegister,
                     navigateToForgotPassword = navController::navigateToForgotPasswordEmail,
                     navigateUp = navController::navigateUp,
@@ -329,16 +330,16 @@ fun NavGraphBuilder.authNavigation(
                     navigateToAccountDeletionPending = navController::navigateToAccountDeletionPending
                 )
 
-                // The first sign-in of a Google account: the username and the Terms.
-                val googleSignUp by authMenuViewModel.googleSignUp.collectAsState()
-                googleSignUp?.let { signUp ->
-                    GoogleSignUpDialog(
+                // The first sign-in with Google or Apple: the username and the Terms.
+                val externalSignUp by authMenuViewModel.externalSignUp.collectAsState()
+                externalSignUp?.let { signUp ->
+                    ExternalSignUpDialog(
                         state = signUp,
-                        onUsernameChanged = authMenuViewModel::googleUsernameChanged,
-                        onTermsAcceptedChanged = authMenuViewModel::googleTermsAcceptedChanged,
+                        onUsernameChanged = authMenuViewModel::signUpUsernameChanged,
+                        onTermsAcceptedChanged = authMenuViewModel::signUpTermsAcceptedChanged,
                         onOpenLegalDocument = authMenuViewModel::openLegalDocument,
-                        onConfirm = authMenuViewModel::confirmGoogleSignUp,
-                        onDismiss = authMenuViewModel::dismissGoogleSignUp,
+                        onConfirm = authMenuViewModel::confirmExternalSignUp,
+                        onDismiss = authMenuViewModel::dismissExternalSignUp,
                     )
                 }
 

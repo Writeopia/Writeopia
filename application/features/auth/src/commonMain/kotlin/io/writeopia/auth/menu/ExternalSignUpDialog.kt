@@ -34,10 +34,10 @@ import io.writeopia.designsystem.WrSpacing
 import io.writeopia.designsystem.WrRadii
 import io.writeopia.designsystem.WrSizes
 
-/** The first sign in of a Google account: the username and the Terms, like the native apps' sheet. */
+/** The first sign in with Google or Apple: the username and the Terms, like the native apps' sheet. */
 @Composable
-internal fun GoogleSignUpDialog(
-    state: GoogleSignUpState,
+internal fun ExternalSignUpDialog(
+    state: ExternalSignUpState,
     onUsernameChanged: (String) -> Unit,
     onTermsAcceptedChanged: (Boolean) -> Unit,
     onOpenLegalDocument: (type: String) -> Unit,
@@ -84,10 +84,10 @@ internal fun GoogleSignUpDialog(
                         leadingIcon = WrIcons.atSign,
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Done,
-                        isError = state.error == GoogleSignUpError.USERNAME_TAKEN,
-                        modifier = Modifier.testTag("GoogleSignUp.username"),
+                        isError = state.error == ExternalSignUpError.USERNAME_TAKEN,
+                        modifier = Modifier.testTag("ExternalSignUp.username"),
                     )
-                    FieldHint(if (state.error == GoogleSignUpError.USERNAME_TAKEN) WrStrings.obUsernameTaken() else null)
+                    FieldHint(if (state.error == ExternalSignUpError.USERNAME_TAKEN) WrStrings.obUsernameTaken() else null)
                 }
             }
 
@@ -98,7 +98,7 @@ internal fun GoogleSignUpDialog(
                 onOpenLegalDocument = onOpenLegalDocument,
             )
 
-            WrErrorText(if (state.error == GoogleSignUpError.FAILED) WrStrings.registrationFailed() else null)
+            WrErrorText(if (state.error == ExternalSignUpError.FAILED) WrStrings.registrationFailed() else null)
 
             Column(
                 modifier = Modifier.padding(top = WrSpacing.s100),
@@ -111,7 +111,7 @@ internal fun GoogleSignUpDialog(
                     fillsWidth = true,
                     enabled = state.canCreate || state.inProgress,
                     isLoading = state.inProgress,
-                    modifier = Modifier.testTag("GoogleSignUp.create"),
+                    modifier = Modifier.testTag("ExternalSignUp.create"),
                 )
                 WrButton(
                     text = WrStrings.cancel(),

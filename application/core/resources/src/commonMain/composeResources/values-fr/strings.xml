@@ -462,6 +462,7 @@
   <string name="paywall_benefit_backup">En sécurité dans le cloud</string>
   <string name="paywall_benefit_backup_desc">Vos documents sont sauvegardés : rien n'est perdu avec un appareil.</string>
   <string name="continue_with_google">Continuer avec Google</string>
+  <string name="continue_with_apple">Continuer avec Apple</string>
   <string name="google_signup_title">Choisissez votre nom d\'utilisateur</string>
   <string name="google_signup_message">C\'est la première connexion de %1$s à Writeopia. Choisissez un nom d\'utilisateur pour créer votre compte.</string>
   <string name="new_to_writeopia">Nouveau sur Writeopia ?</string>
@@ -521,7 +522,9 @@
   <string name="ob_or">ou</string>
   <string name="ob_continue_in_browser">Continuez dans votre navigateur</string>
   <string name="ob_continue_in_browser_desc">Nous avons ouvert Google dans votre navigateur. Terminez la connexion là-bas et Writeopia reprendra là où vous vous êtes arrêté.</string>
+  <string name="ob_continue_in_browser_desc_apple">Nous avons ouvert Apple dans votre navigateur. Terminez la connexion là-bas et Writeopia reprendra là où vous vous êtes arrêté.</string>
   <string name="ob_waiting_for_google">En attente de Google…</string>
+  <string name="ob_waiting_for_apple">En attente de Apple…</string>
   <string name="ob_open_browser_again">Rouvrir le navigateur</string>
   <string name="ob_register_email_subtitle">Commencez par vérifier votre e-mail. Nous vous enverrons un code.</string>
   <string name="ob_send_code">Envoyer le code</string>

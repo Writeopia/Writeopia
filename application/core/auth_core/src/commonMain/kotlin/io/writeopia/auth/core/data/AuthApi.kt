@@ -23,6 +23,8 @@ import io.writeopia.sdk.serialization.data.auth.EmailConfirmResponse
 import io.writeopia.sdk.serialization.data.auth.EmailResendRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordRequest
 import io.writeopia.sdk.serialization.data.auth.ForgotPasswordResponse
+import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
+import io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
 import io.writeopia.sdk.serialization.data.auth.GoogleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
@@ -223,6 +225,44 @@ class AuthApi(
         }
     } catch (e: Exception) {
         println("loginWithGoogle error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * Signs in with Apple from Android and the desktop, which get Apple's answer through the
+     * backend's relay: the identity token, the one-time code, the raw nonce and, on the first
+     * authorization only, the name. An Apple ID with no Writeopia account answers
+     * [AppleSignUpRequiredException]; sent again with its sign-up token, a username and the legal
+     * version, it creates the account ([UsernameTakenException] when that name is taken).
+     */
+    suspend fun loginWithApple(request: AppleLoginRequest): ResultData<AuthResponse> = try {
+        val httpResponse = client.post("$baseUrl/api/auth/login/apple") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+
+        when {
+            httpResponse.status == HttpStatusCode.Forbidden ->
+                ResultData.Error(AccountDeletionPendingException())
+
+            httpResponse.status == HttpStatusCode.UnprocessableEntity ->
+                ResultData.Error(AppleSignUpRequiredException(httpResponse.body<AppleSignUpRequiredResponse>()))
+
+            httpResponse.status == HttpStatusCode.Conflict && request.username != null ->
+                ResultData.Error(UsernameTakenException())
+
+            httpResponse.status.isSuccess() ->
+                ResultData.Complete(httpResponse.body<AuthResponse>())
+
+            else -> {
+                val message = httpResponse.bodyAsText()
+                ResultData.Error(Exception(message.ifBlank { "Apple login failed" }))
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("loginWithApple error: ${e.message}")
         ResultData.Error(e)
     }
 

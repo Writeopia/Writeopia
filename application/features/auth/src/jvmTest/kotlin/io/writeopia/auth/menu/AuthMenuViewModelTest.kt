@@ -6,6 +6,8 @@ import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
 import io.writeopia.LocalAiRepository
+import io.writeopia.auth.apple.AppleCredential
+import io.writeopia.auth.core.data.AppleSignUpRequiredException
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.data.AccountDeletionPendingException
 import io.writeopia.auth.core.data.GoogleSignUpRequiredException
@@ -16,6 +18,7 @@ import io.writeopia.core.configuration.repository.ConfigurationRepository
 import io.writeopia.core.folders.repository.folder.NotesUseCase
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleSignUpRequiredResponse
 import io.writeopia.sdk.serialization.response.LegalDocumentResponse
@@ -353,10 +356,10 @@ class AuthMenuViewModelTest {
     }
 
     @Test
-    fun `onGoogleSignInFailed should surface the platform error as a login error`() = runTest {
+    fun `onExternalSignInFailed should surface the platform error as a login error`() = runTest {
         val viewModel = viewModel()
 
-        viewModel.onGoogleSignInFailed(IllegalStateException("popup blocked"))
+        viewModel.onExternalSignInFailed(IllegalStateException("popup blocked"))
 
         val state = viewModel.loginState.value
         assertIs<ResultData.Error<Boolean>>(state)
@@ -381,8 +384,9 @@ class AuthMenuViewModelTest {
         viewModel.onGoogleLoginRequest(GoogleCredential.AuthCode("c", "v", "http://127.0.0.1", "desktop"))
         advanceUntilIdle()
 
-        val signUp = assertNotNull(viewModel.googleSignUp.value)
-        assertEquals("verified-token", signUp.idToken)
+        val signUp = assertNotNull(viewModel.externalSignUp.value)
+        assertEquals("verified-token", signUp.token)
+        assertEquals(ExternalProvider.GOOGLE, signUp.provider)
         assertEquals("ana", signUp.username)
         assertFalse(signUp.canCreate)
         assertIs<ResultData.Idle<Boolean>>(viewModel.loginState.value)
@@ -402,9 +406,9 @@ class AuthMenuViewModelTest {
 
         viewModel.onGoogleLoginRequest(GoogleCredential.IdToken("t"))
         advanceUntilIdle()
-        viewModel.googleUsernameChanged("ana_silva")
-        viewModel.googleTermsAcceptedChanged(true)
-        viewModel.confirmGoogleSignUp()
+        viewModel.signUpUsernameChanged("ana_silva")
+        viewModel.signUpTermsAcceptedChanged(true)
+        viewModel.confirmExternalSignUp()
         advanceUntilIdle()
 
         coVerify {
@@ -414,7 +418,7 @@ class AuthMenuViewModelTest {
                 }
             )
         }
-        assertNull(viewModel.googleSignUp.value)
+        assertNull(viewModel.externalSignUp.value)
         coVerify { authRepository.saveUser(match { it.id == "google-user" }, selected = true) }
         assertIs<ResultData.Complete<Boolean>>(viewModel.loginState.value)
     }
@@ -431,14 +435,129 @@ class AuthMenuViewModelTest {
 
         viewModel.onGoogleLoginRequest(GoogleCredential.IdToken("t"))
         advanceUntilIdle()
-        viewModel.googleTermsAcceptedChanged(true)
-        viewModel.confirmGoogleSignUp()
+        viewModel.signUpTermsAcceptedChanged(true)
+        viewModel.confirmExternalSignUp()
         advanceUntilIdle()
 
-        val signUp = assertNotNull(viewModel.googleSignUp.value)
-        assertEquals(GoogleSignUpError.USERNAME_TAKEN, signUp.error)
+        val signUp = assertNotNull(viewModel.externalSignUp.value)
+        assertEquals(ExternalSignUpError.USERNAME_TAKEN, signUp.error)
         assertFalse(signUp.inProgress)
         coVerify(exactly = 0) { authRepository.saveUser(any(), any()) }
+    }
+
+    private val appleCredential = AppleCredential(
+        identityToken = "apple-id-token",
+        authorizationCode = "apple-code",
+        nonce = "raw-nonce",
+        name = "Ana Silva",
+    )
+
+    private val appleSignUpRequired = AppleSignUpRequiredException(
+        AppleSignUpRequiredResponse(
+            signUpToken = "apple-sign-up",
+            email = "x7k2@privaterelay.appleid.com",
+            name = "Ana Silva",
+            suggestedUsername = "ana",
+        )
+    )
+
+    @Test
+    fun `onAppleLoginRequest should post the relayed answer and save user and tokens`() = runTest {
+        coEvery { authApi.loginWithApple(any()) } returns ResultData.Complete(
+            AuthResponse(writeopiaUser = googleUser, accessToken = "a-access", refreshToken = "a-refresh")
+        )
+        val viewModel = viewModel()
+
+        viewModel.onAppleLoginRequest(appleCredential)
+        advanceUntilIdle()
+
+        coVerify {
+            authApi.loginWithApple(
+                match {
+                    it.identityToken == "apple-id-token" &&
+                        it.authorizationCode == "apple-code" &&
+                        it.nonce == "raw-nonce" &&
+                        it.name == "Ana Silva"
+                }
+            )
+        }
+        coVerify { authRepository.saveTokens("google-user", "a-access", "a-refresh", any()) }
+        val state = viewModel.loginState.value
+        assertIs<ResultData.Complete<Boolean>>(state)
+        assertTrue(state.data)
+    }
+
+    @Test
+    fun `onAppleLoginRequest should flag account deletion pending on 403`() = runTest {
+        coEvery { authApi.loginWithApple(any()) } returns ResultData.Error(AccountDeletionPendingException())
+        val viewModel = viewModel()
+
+        viewModel.onAppleLoginRequest(appleCredential)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.accountDeletionPending.value)
+        coVerify(exactly = 0) { authRepository.saveUser(any(), any()) }
+    }
+
+    @Test
+    fun `an apple id with no writeopia account signs up with the sign-up token`() = runTest {
+        coEvery { authApi.loginWithApple(match { it.signUpToken == null }) } returns ResultData.Error(appleSignUpRequired)
+        coEvery { authApi.loginWithApple(match { it.signUpToken != null }) } returns ResultData.Complete(
+            AuthResponse(writeopiaUser = googleUser, accessToken = "a", refreshToken = "r")
+        )
+        coEvery { authApi.legalDocument("terms") } returns ResultData.Complete(
+            LegalDocumentResponse(type = "terms", version = "v-now", effectiveDate = "", title = "Terms", sections = emptyList())
+        )
+        val viewModel = viewModel()
+
+        viewModel.onAppleLoginRequest(appleCredential)
+        advanceUntilIdle()
+
+        val signUp = assertNotNull(viewModel.externalSignUp.value)
+        assertEquals(ExternalProvider.APPLE, signUp.provider)
+        assertEquals("apple-sign-up", signUp.token)
+        assertEquals("x7k2@privaterelay.appleid.com", signUp.email)
+        assertIs<ResultData.Idle<Boolean>>(viewModel.loginState.value)
+
+        viewModel.signUpUsernameChanged(" ana_silva ")
+        viewModel.signUpTermsAcceptedChanged(true)
+        viewModel.confirmExternalSignUp()
+        advanceUntilIdle()
+
+        coVerify {
+            authApi.loginWithApple(
+                match {
+                    it.signUpToken == "apple-sign-up" &&
+                        it.username == "ana_silva" &&
+                        it.acceptedLegalVersion == "v-now" &&
+                        it.identityToken == null
+                }
+            )
+        }
+        coVerify(exactly = 0) { authApi.loginWithGoogle(any()) }
+        assertNull(viewModel.externalSignUp.value)
+        assertIs<ResultData.Complete<Boolean>>(viewModel.loginState.value)
+    }
+
+    @Test
+    fun `a taken username keeps the apple sign-up step open and says so`() = runTest {
+        coEvery { authApi.loginWithApple(match { it.signUpToken == null }) } returns ResultData.Error(appleSignUpRequired)
+        coEvery { authApi.loginWithApple(match { it.signUpToken != null }) } returns
+            ResultData.Error(UsernameTakenException())
+        coEvery { authApi.legalDocument("terms") } returns ResultData.Complete(
+            LegalDocumentResponse(type = "terms", version = "v-now", effectiveDate = "", title = "Terms", sections = emptyList())
+        )
+        val viewModel = viewModel()
+
+        viewModel.onAppleLoginRequest(appleCredential)
+        advanceUntilIdle()
+        viewModel.signUpTermsAcceptedChanged(true)
+        viewModel.confirmExternalSignUp()
+        advanceUntilIdle()
+
+        val signUp = assertNotNull(viewModel.externalSignUp.value)
+        assertEquals(ExternalSignUpError.USERNAME_TAKEN, signUp.error)
+        assertFalse(signUp.inProgress)
     }
 
     private fun viewModel() = AuthMenuViewModel(

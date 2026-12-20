@@ -67,7 +67,9 @@ import writeopia.application.core.resources.generated.resources.ob_sign_in_subti
 import writeopia.application.core.resources.generated.resources.ob_or
 import writeopia.application.core.resources.generated.resources.ob_continue_in_browser
 import writeopia.application.core.resources.generated.resources.ob_continue_in_browser_desc
+import writeopia.application.core.resources.generated.resources.ob_continue_in_browser_desc_apple
 import writeopia.application.core.resources.generated.resources.ob_waiting_for_google
+import writeopia.application.core.resources.generated.resources.ob_waiting_for_apple
 import writeopia.application.core.resources.generated.resources.ob_open_browser_again
 import writeopia.application.core.resources.generated.resources.ob_register_email_subtitle
 import writeopia.application.core.resources.generated.resources.ob_send_code
@@ -294,6 +296,7 @@ import writeopia.application.core.resources.generated.resources.ai_provider_loca
 import writeopia.application.core.resources.generated.resources.ai_provider_local_unconfigured_hint
 import writeopia.application.core.resources.generated.resources.ai_provider_local_unconfigured_offline_hint
 import writeopia.application.core.resources.generated.resources.continue_with_google
+import writeopia.application.core.resources.generated.resources.continue_with_apple
 import writeopia.application.core.resources.generated.resources.create_an_account
 import writeopia.application.core.resources.generated.resources.new_to_writeopia
 import writeopia.application.core.resources.generated.resources.google_signup_message
@@ -1253,6 +1256,9 @@ object WrStrings {
     fun continueWithGoogle() = stringResource(Res.string.continue_with_google)
 
     @Composable
+    fun continueWithApple() = stringResource(Res.string.continue_with_apple)
+
+    @Composable
     fun newToWriteopia() = stringResource(Res.string.new_to_writeopia)
 
     @Composable
@@ -2129,7 +2135,13 @@ object WrStrings {
     fun obContinueInBrowserDesc() = stringResource(Res.string.ob_continue_in_browser_desc)
 
     @Composable
+    fun obContinueInBrowserDescApple() = stringResource(Res.string.ob_continue_in_browser_desc_apple)
+
+    @Composable
     fun obWaitingForGoogle() = stringResource(Res.string.ob_waiting_for_google)
+
+    @Composable
+    fun obWaitingForApple() = stringResource(Res.string.ob_waiting_for_apple)
 
     @Composable
     fun obOpenBrowserAgain() = stringResource(Res.string.ob_open_browser_again)

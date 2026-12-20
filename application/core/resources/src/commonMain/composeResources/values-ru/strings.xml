@@ -462,6 +462,7 @@
   <string name="paywall_benefit_backup">В безопасности в облаке</string>
   <string name="paywall_benefit_backup_desc">Для документов создаются резервные копии, поэтому с потерей устройства ничего не пропадёт.</string>
   <string name="continue_with_google">Продолжить с Google</string>
+  <string name="continue_with_apple">Продолжить с Apple</string>
   <string name="google_signup_title">Выберите имя пользователя</string>
   <string name="google_signup_message">%1$s впервые входит в Writeopia. Выберите имя пользователя, чтобы создать аккаунт.</string>
   <string name="new_to_writeopia">Впервые в Writeopia?</string>
@@ -521,7 +522,9 @@
   <string name="ob_or">или</string>
   <string name="ob_continue_in_browser">Продолжите в браузере</string>
   <string name="ob_continue_in_browser_desc">Мы открыли Google в браузере. Завершите вход там, и Writeopia продолжит с того же места.</string>
+  <string name="ob_continue_in_browser_desc_apple">Мы открыли Apple в браузере. Завершите вход там, и Writeopia продолжит с того же места.</string>
   <string name="ob_waiting_for_google">Ожидание Google…</string>
+  <string name="ob_waiting_for_apple">Ожидание Apple…</string>
   <string name="ob_open_browser_again">Открыть браузер снова</string>
   <string name="ob_register_email_subtitle">Сначала подтвердите эл. почту. Мы отправим вам код.</string>
   <string name="ob_send_code">Отправить код</string>

@@ -201,6 +201,7 @@
   <string name="login_failed">Login failed. Please check your credentials.</string>
   <string name="google_sign_in_unavailable">Google sign-in isn\'t available in this app right now. Please sign in with your email and password. If you created your account with Google, first set a password with “Forgot password?”.</string>
   <string name="continue_with_google">Continue with Google</string>
+  <string name="continue_with_apple">Continue with Apple</string>
   <string name="registration_failed">Registration failed. Please try again.</string>
   <string name="username_taken">This username is already taken</string>
   <string name="register_enter_email">Enter your email to receive a verification code</string>
@@ -521,7 +522,9 @@
   <string name="ob_or">or</string>
   <string name="ob_continue_in_browser">Continue in your browser</string>
   <string name="ob_continue_in_browser_desc">We opened Google in your browser. Finish signing in there and Writeopia picks up right where you left off.</string>
+  <string name="ob_continue_in_browser_desc_apple">We opened Apple in your browser. Finish signing in there and Writeopia picks up right where you left off.</string>
   <string name="ob_waiting_for_google">Waiting for Google…</string>
+  <string name="ob_waiting_for_apple">Waiting for Apple…</string>
   <string name="ob_open_browser_again">Open browser again</string>
   <string name="ob_register_email_subtitle">First, verify your email. We\'ll send you a code.</string>
   <string name="ob_send_code">Send code</string>
