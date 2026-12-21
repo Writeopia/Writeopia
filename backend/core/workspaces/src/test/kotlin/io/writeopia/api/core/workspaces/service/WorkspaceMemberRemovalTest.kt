@@ -281,4 +281,42 @@ class WorkspaceMemberRemovalTest {
         assertEquals(AddUserResult.SUCCESS, result)
         assertEquals(Role.ADMIN.value, role(editorId))
     }
+
+    @Test
+    fun `nobody is added to a workspace being deleted`() {
+        db.workspaceEntityQueries.setStatusDeletionPending(workspaceId)
+
+        val secure = WorkspaceService.addUserToWorkspaceSecure(
+            username = usernames.getValue(outsiderId),
+            workspaceId = workspaceId,
+            role = Role.EDITOR.value,
+            writeopiaDb = db
+        )
+        val adminKey = WorkspaceService.addUserToWorkspaceAdmin(
+            username = usernames.getValue(editorId),
+            workspaceId = workspaceId,
+            role = Role.ADMIN.value,
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.WORKSPACE_DELETING, secure)
+        assertEquals(AddUserResult.WORKSPACE_DELETING, adminKey)
+        assertNull(role(outsiderId))
+        assertEquals(Role.EDITOR.value, role(editorId))
+    }
+
+    @Test
+    fun `a legacy lowercase admin row can be demoted and removed while an ADMIN stays`() {
+        db.workspaceToUserQueries.insertWorkspaceToUser(workspaceId, outsiderId, "admin")
+
+        assertEquals(
+            ChangeRoleResult.Changed,
+            WorkspaceService.changeMemberRole(adminId, outsiderId, workspaceId, Role.EDITOR.value, db)
+        )
+        assertEquals(Role.EDITOR.value, role(outsiderId))
+
+        db.workspaceToUserQueries.insertWorkspaceToUser(workspaceId, otherEditorId, "admin")
+        assertEquals(RemoveMemberResult.Removed, WorkspaceService.removeMember(adminId, otherEditorId, workspaceId, db))
+        assertEquals(Role.ADMIN.value, role(adminId))
+    }
 }

@@ -9,5 +9,8 @@ enum class AddUserResult {
     INVALID_ROLE,
 
     /** The user is the workspace's last admin and the new role would leave it without one. */
-    LAST_ADMIN
+    LAST_ADMIN,
+
+    /** The workspace is being deleted: it keeps the members it has until the deletion ends. */
+    WORKSPACE_DELETING
 }

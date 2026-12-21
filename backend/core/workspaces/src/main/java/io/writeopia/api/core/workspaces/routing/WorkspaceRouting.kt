@@ -484,5 +484,8 @@ private suspend fun RoutingContext.respondAddUser(result: AddUserResult) {
                 status = HttpStatusCode.Conflict,
                 ServerResponse("Cannot change role: workspace must have at least one admin")
             )
+
+        AddUserResult.WORKSPACE_DELETING ->
+            call.respond(HttpStatusCode.Conflict, ServerResponse("Workspace is being deleted"))
     }
 }
