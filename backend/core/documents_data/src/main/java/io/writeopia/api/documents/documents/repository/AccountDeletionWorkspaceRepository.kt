@@ -57,6 +57,10 @@ fun WriteopiaDbBackend.markAccountDeletionWorkspaceCompleted(userId: String, wor
  * since a crash partway through must not leave a half-deleted workspace.
  */
 fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
+    // The workspace row first, like every membership change (lockWorkspace): taking it last,
+    // after deleting the memberships, would deadlock with a change holding it and waiting for
+    // one of those rows.
+    this.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
     val documentIds = this.documentEntityQueries.selectAllIdsByWorkspaceId(workspaceId).executeAsList()
     if (documentIds.isNotEmpty()) {
         this.storyStepEntityQueries.deleteByDocumentIds(documentIds)
