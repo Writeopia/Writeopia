@@ -213,6 +213,19 @@ class WorkspaceMemberRemovalTest {
     }
 
     @Test
+    fun `the native app's member role is stored as editor`() {
+        val result = WorkspaceService.addUserToWorkspaceSecure(
+            username = usernames.getValue(outsiderId),
+            workspaceId = workspaceId,
+            role = "USER",
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.SUCCESS, result)
+        assertEquals(Role.EDITOR.value, role(outsiderId))
+    }
+
+    @Test
     fun `an unknown role is refused when adding`() {
         val result = WorkspaceService.addUserToWorkspaceSecure(
             username = usernames.getValue(outsiderId),

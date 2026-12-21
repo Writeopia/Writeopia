@@ -118,10 +118,17 @@ object WorkspaceService {
     /**
      * The stored form of [value]: one of [Role]'s values, whatever its case, or null for anything
      * else. Every role written goes through it, because the admin checks in SQL compare with
-     * 'ADMIN' exactly: an "admin" stored as it came would be an admin to nobody.
+     * 'ADMIN' exactly: an "admin" stored as it came would be an admin to nobody. "USER", which
+     * the native app sends for a member, is stored as [Role.EDITOR].
      */
-    fun canonicalRole(value: String): String? =
-        Role.entries.find { it.value.equals(value.trim(), ignoreCase = true) }?.value
+    fun canonicalRole(value: String): String? {
+        val trimmed = value.trim()
+        if (trimmed.equals(NATIVE_MEMBER_ROLE, ignoreCase = true)) return Role.EDITOR.value
+        return Role.entries.find { it.value.equals(trimmed, ignoreCase = true) }?.value
+    }
+
+    /** The native app's name for a member that isn't an admin (Swift `WorkspaceRole.user`). */
+    private const val NATIVE_MEMBER_ROLE = "USER"
 
     /**
      * Puts [username] (a username or an email) in [workspaceId] with [role], for the admin-key
