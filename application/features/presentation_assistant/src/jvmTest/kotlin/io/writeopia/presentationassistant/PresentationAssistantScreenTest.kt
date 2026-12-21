@@ -1,5 +1,15 @@
 package io.writeopia.presentationassistant
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import kotlin.test.assertTrue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalUriHandler
@@ -47,10 +57,14 @@ class PresentationAssistantScreenTest {
         )
     }
 
-    private fun ComposeUiTest.show(viewModel: PresentationAssistantViewModel) {
+    private fun ComposeUiTest.show(
+        viewModel: PresentationAssistantViewModel,
+        platform: PlatformType = PlatformType.DESKTOP,
+        size: DpSize? = null,
+    ) {
         setContent {
             CompositionLocalProvider(
-                LocalPlatform provides PlatformType.DESKTOP,
+                LocalPlatform provides platform,
                 LocalUriHandler provides object : UriHandler {
                     override fun openUri(uri: String) {
                         opened += uri
@@ -58,7 +72,9 @@ class PresentationAssistantScreenTest {
                 },
             ) {
                 WriteopiaTheme(darkTheme = false) {
-                    PresentationAssistantScreen(viewModel = viewModel, onClose = {})
+                    Box(if (size != null) Modifier.size(size) else Modifier.fillMaxSize()) {
+                        PresentationAssistantScreen(viewModel = viewModel, onClose = {})
+                    }
                 }
             }
         }
@@ -110,5 +126,25 @@ class PresentationAssistantScreenTest {
         assertEquals(listOf("A talk about our Q3 results", "The board"), sent.last().map { it.answer })
         assertEquals("Q3 results" to "Eight slides on the Q3 results for the board.", made.single())
         assertEquals(listOf("https://slides.test/p1"), opened)
+    }
+
+    @Test
+    fun `on a phone it is a screen of its own and the brief takes the height left`() = runComposeUiTest {
+        show(
+            viewModel(PresentationInterviewResponse(title = "Q3 results", brief = "Eight slides on the Q3 results.")),
+            platform = PlatformType.MOBILE_PORTRAIT,
+            size = DpSize(390.dp, 760.dp),
+        )
+        settle()
+        onNodeWithTag("PresentationAssistant.description").performTextInput("A talk about our Q3 results")
+        onNodeWithTag("PresentationAssistant.send").performClick()
+        settle()
+
+        // No card around it: the screen's own background reaches the edges.
+        onNodeWithTag("PresentationAssistant.brief").assertIsDisplayed()
+        val brief = onNodeWithTag("PresentationAssistant.brief").getUnclippedBoundsInRoot()
+        screenshot("5-phone-brief")
+        assertTrue(brief.height > 200.dp, "the brief grows to the height left, got ${brief.height}")
+        assertTrue(390.dp - brief.width < 48.dp, "edge to edge, no card: ${brief.width}")
     }
 }

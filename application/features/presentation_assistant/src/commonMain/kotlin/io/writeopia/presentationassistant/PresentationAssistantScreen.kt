@@ -2,6 +2,7 @@ package io.writeopia.presentationassistant
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +55,8 @@ fun PresentationAssistantScreen(
 
     LaunchedEffect(Unit) { viewModel.start(firstQuestion) }
 
-    AssistantFrame(modifier = modifier, onClose = onClose) {
+    // The brief takes the whole height, so a long one reads without scrolling the screen.
+    AssistantFrame(modifier = modifier, onClose = onClose, fillHeight = state is PresentationAssistantUiState.Ready) {
         AssistantHeader(WrStrings.paEyebrow())
 
         when (val current = state) {
@@ -108,7 +110,7 @@ fun PresentationAssistantScreen(
 }
 
 @Composable
-private fun Ready(
+private fun ColumnScope.Ready(
     brief: PresentationBrief,
     onCreate: (String, String) -> Unit,
     onStartOver: () -> Unit,
@@ -130,7 +132,7 @@ private fun Ready(
 
     TypedText(WrStrings.paBriefTitle(), WrTypography.headingLarge, onDone = { typed = true })
 
-    Revealed(typed) {
+    Revealed(typed, modifier = Modifier.weight(1f), fill = true) {
         Text(WrStrings.paBriefHint(), style = WrTypography.bodyMedium, color = colors.textSecondary)
 
         WrField(label = WrStrings.paTitle()) {
@@ -145,7 +147,9 @@ private fun Ready(
                 modifier = Modifier.testTag("$TAG.title")
             )
         }
-        WrField(label = WrStrings.paBrief()) {
+        // Grows to every bit of height left, scrolling inside when the brief is longer.
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+            Text(WrStrings.paBrief(), style = WrTypography.labelLarge, color = colors.textSecondary)
             DescriptionField(
                 value = text,
                 onValueChange = {
@@ -153,9 +157,10 @@ private fun Ready(
                     invalid = false
                 },
                 placeholder = WrStrings.paBrief(),
-                minLines = 6,
+                minLines = 4,
                 autoFocus = false,
-                modifier = Modifier.testTag("$TAG.brief"),
+                fillHeight = true,
+                modifier = Modifier.weight(1f).testTag("$TAG.brief"),
             )
         }
         if (invalid) WrErrorText(WrStrings.paTitleRules())

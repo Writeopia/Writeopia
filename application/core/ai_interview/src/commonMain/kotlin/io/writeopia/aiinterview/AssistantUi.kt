@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -90,20 +91,28 @@ private const val TYPING_MS_PER_CHARACTER = 18L
 
 /**
  * The frame of an assistant: a card in the middle of the window on a large screen, the whole
- * screen on a phone, with a back button that calls [onClose].
+ * screen on a phone or tablet (never a card there), with a back button that calls [onClose].
+ * With [fillHeight] the content takes the whole height instead of scrolling, so a child given
+ * `Modifier.weight(1f)` grows to fill it (the presentation brief).
  */
 @Composable
 fun AssistantFrame(
     modifier: Modifier,
     onClose: () -> Unit,
+    fillHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = WriteopiaTheme.palette
+    val isMobile = LocalPlatform.current.isMobile()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val compact = maxWidth < 600.dp
+        val compact = isMobile || maxWidth < 600.dp
         val body: @Composable ColumnScope.() -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s300), content = content)
+            Column(
+                modifier = if (fillHeight) Modifier.weight(1f) else Modifier,
+                verticalArrangement = Arrangement.spacedBy(WrSpacing.s300),
+                content = content
+            )
         }
 
         if (compact) {
@@ -113,7 +122,7 @@ fun AssistantFrame(
                     .background(colors.bgRaised)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
+                    .then(if (fillHeight) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .padding(horizontal = WrSpacing.s200 + WrSpacing.s50, vertical = WrSpacing.s300)
             ) {
                 CloseButton(onClose, Modifier.padding(bottom = WrSpacing.s200))
@@ -126,12 +135,12 @@ fun AssistantFrame(
                     .fillMaxSize()
                     .background(colors.bgApp)
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
+                    .then(if (fillHeight) Modifier else Modifier.verticalScroll(rememberScrollState()))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = windowHeight)
+                        .then(if (fillHeight) Modifier.fillMaxSize() else Modifier.heightIn(min = windowHeight))
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(WrSpacing.s300)
                 ) {
@@ -140,7 +149,8 @@ fun AssistantFrame(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(vertical = WrSpacing.s600)
-                            .widthIn(max = 560.dp),
+                            .widthIn(max = 560.dp)
+                            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier),
                         content = body
                     )
                 }
@@ -204,12 +214,23 @@ fun TypedText(
 
 /** [content] faded and slid in once [visible]. */
 @Composable
-fun Revealed(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+fun Revealed(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    /** Its column takes the whole space [modifier] gives it, for a child with a weight. */
+    fill: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     AnimatedVisibility(
         visible = visible,
+        modifier = modifier,
         enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 6 },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s150), content = content)
+        Column(
+            modifier = if (fill) Modifier.fillMaxSize() else Modifier,
+            verticalArrangement = Arrangement.spacedBy(WrSpacing.s150),
+            content = content
+        )
     }
 }
 
@@ -334,6 +355,8 @@ fun DescriptionField(
     modifier: Modifier = Modifier,
     minLines: Int = 3,
     autoFocus: Boolean = true,
+    /** Takes the whole height [modifier] gives it, scrolling inside when the text is longer. */
+    fillHeight: Boolean = false,
 ) {
     val colors = WriteopiaTheme.palette
     val shape = RoundedCornerShape(WrRadii.md)
@@ -353,12 +376,14 @@ fun DescriptionField(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
         modifier = modifier
             .fillMaxWidth()
+            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             .focusRequester(focusRequester)
             .semantics { contentDescription = placeholder },
         decorationBox = { inner ->
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
                     .background(colors.bgRaised, shape)
                     .border(if (focused) 1.5.dp else 1.dp, if (focused) colors.accent else colors.borderDefault, shape)
                     .padding(WrSpacing.s150)
