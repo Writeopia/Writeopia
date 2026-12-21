@@ -168,7 +168,6 @@ class NoteEditorKmpViewModel(
             documentId = { writeopiaManager.documentInfo.value.id },
             authRepository = authRepository,
             api = api,
-            aiTaskManager = aiTaskManager,
         )
     }
 

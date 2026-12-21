@@ -4,7 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
-import io.writeopia.core.folders.di.WorkspaceInjection
+import io.writeopia.core.presentations.di.WebPresentationsInjector
+import io.writeopia.core.presentations.jobs.PresentationJobs
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
@@ -16,26 +17,26 @@ object PresentationAssistantInjector {
     fun provideViewModel(folderId: String): PresentationAssistantViewModel = viewModel(key = "presentation-assistant-$folderId") {
         val connection = WriteopiaConnectionInjector.singleton()
         val authRepository = AuthCoreInjectionNeo.singleton().provideAuthRepository()
-        val presentationsApi = WorkspaceInjection.singleton().provideWebPresentationsApi()
+        val presentationsApi = WebPresentationsInjector.provideApi()
 
         PresentationAssistantViewModel(
             api = KtorPresentationInterviewApi(clientProvider = { connection.httpClient() }, baseUrl = connection.baseUrl()),
-            generate = { title, brief, onStage ->
+            startJob = { title, brief ->
                 val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
                 when (
-                    val made = presentationsApi.generateFromBrief(
+                    val started = presentationsApi.startFromBrief(
                         workspaceId = workspaceId,
                         title = title,
                         brief = brief,
                         folderId = folderId,
-                        onStage = onStage,
                     )
                 ) {
-                    is ResultData.Complete -> ResultData.Complete(MadePresentation(made.data.title, made.data.url))
-                    is ResultData.Error -> ResultData.Error(made.exception)
+                    is ResultData.Complete -> ResultData.Complete(StartedJob(workspaceId, started.data.id))
+                    is ResultData.Error -> ResultData.Error(started.exception)
                     else -> ResultData.Error()
                 }
             },
+            follower = PresentationJobs.follower(),
             languageTags = { LocaleList.current.localeList.map { it.toLanguageTag() } },
         )
     }

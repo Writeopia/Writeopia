@@ -1,16 +1,18 @@
 package io.writeopia.presentationassistant
 
-import io.writeopia.ai.task.AiTaskManager
-import io.writeopia.ai.task.AiTaskStatus
-import io.writeopia.ai.task.AiTaskType
 import io.writeopia.aiinterview.InterviewQuestion
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.PresentationInterviewResponse
+import io.writeopia.core.presentations.api.WebPresentation
+import io.writeopia.core.presentations.jobs.PresentationJobFollower
+import io.writeopia.core.presentations.jobs.PresentationJobUpdate
 import io.writeopia.sdk.models.utils.ResultData
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -32,13 +34,29 @@ class PresentationAssistantViewModelTest {
     private val sentAnswers = mutableListOf<List<InterviewAnswer>>()
     private val responses = ArrayDeque<ResultData<PresentationInterviewResponse>>()
     private val generated = mutableListOf<Pair<String, String>>()
-    private var generateResult: ResultData<MadePresentation> = ResultData.Complete(MadePresentation("Q3", "https://slides.test/p1"))
-    private var hold: CompletableDeferred<Unit>? = null
-    private val tasks = AiTaskManager(
-        dispatcher = testDispatcher,
-        scope = CoroutineScope(testDispatcher),
-        autoRemoveDelayMs = 60_000,
-    )
+    private var startResult: ResultData<StartedJob> = ResultData.Complete(StartedJob("w1", "j1"))
+    private val follower = FakeFollower()
+
+    /** Follows nothing: the test says how the job goes through [updates]. */
+    private class FakeFollower : PresentationJobFollower {
+        val updates = MutableStateFlow<PresentationJobUpdate>(PresentationJobUpdate.Working("planning"))
+        val followed = mutableListOf<String>()
+        val cancelled = mutableListOf<String>()
+
+        override fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate> {
+            followed += jobId
+            return updates.transformWhile { update ->
+                emit(update)
+                update is PresentationJobUpdate.Working
+            }
+        }
+
+        override fun cancel(jobId: String) {
+            cancelled += jobId
+        }
+    }
+
+    private fun presentation(url: String) = WebPresentation(id = "p", documentId = "", title = "Q3", url = url, updatedAt = 0)
 
     @BeforeTest
     fun setUp() {
@@ -55,14 +73,13 @@ class PresentationAssistantViewModelTest {
             sentAnswers += answers
             responses.removeFirstOrNull() ?: ResultData.Error()
         },
-        generate = { title, brief, onStage ->
+        startJob = { title, brief ->
             generated += title to brief
-            onStage("planning")
-            hold?.await()
-            generateResult
+            startResult
         },
+        follower = follower,
         languageTags = { listOf("en") },
-        aiTaskManager = tasks,
+        handOffScope = CoroutineScope(testDispatcher),
     )
 
     private val brief = ResultData.Complete(PresentationInterviewResponse(title = "Q3", brief = "Eight slides for the board."))
@@ -87,14 +104,14 @@ class PresentationAssistantViewModelTest {
         assertEquals(PresentationBrief("Q3", "Eight slides for the board."), ready.brief)
         assertEquals(listOf(first.text, "Who is it for?"), sentAnswers.last().map { it.question })
 
-        hold = CompletableDeferred()
         viewModel.create(" Q3 results ", " Eight slides, dark. ")
         advanceUntilIdle()
         val generating = assertIs<PresentationAssistantUiState.Generating>(viewModel.state.value)
         assertEquals("planning", generating.stage)
         assertEquals("Q3 results" to "Eight slides, dark.", generated.single())
+        assertEquals(listOf("j1"), follower.followed)
 
-        hold!!.complete(Unit)
+        follower.updates.value = PresentationJobUpdate.Done(presentation("https://slides.test/p1"))
         advanceUntilIdle()
         assertEquals("https://slides.test/p1", assertIs<PresentationAssistantUiState.Done>(viewModel.state.value).presentation.url)
     }
@@ -117,7 +134,7 @@ class PresentationAssistantViewModelTest {
     @Test
     fun `a failed generation can be tried again, and start over goes back to the first question`() = runTest(testDispatcher) {
         responses += brief
-        generateResult = ResultData.Error(Exception("You reached today's limit of presentations. Try again tomorrow."))
+        startResult = ResultData.Error(Exception("You reached today's limit of presentations. Try again tomorrow."))
         val viewModel = viewModel()
         viewModel.start(first)
         viewModel.answer("A talk")
@@ -128,7 +145,8 @@ class PresentationAssistantViewModelTest {
         val failed = assertIs<PresentationAssistantUiState.GenerationFailed>(viewModel.state.value)
         assertTrue(failed.message!!.contains("limit"))
 
-        generateResult = ResultData.Complete(MadePresentation("Q3", "https://slides.test/p2"))
+        startResult = ResultData.Complete(StartedJob("w1", "j2"))
+        follower.updates.value = PresentationJobUpdate.Done(presentation("https://slides.test/p2"))
         viewModel.create(failed.brief.title, failed.brief.brief)
         advanceUntilIdle()
         assertIs<PresentationAssistantUiState.Done>(viewModel.state.value)
@@ -138,24 +156,39 @@ class PresentationAssistantViewModelTest {
     }
 
     @Test
-    fun `the generation is an AI task that outlives the assistant, and can be cancelled from it`() = runTest(testDispatcher) {
+    fun `the job is followed apart from the screen, which only listens, and start over stops it`() = runTest(testDispatcher) {
         responses += brief
         val viewModel = viewModel()
         viewModel.start(first)
         viewModel.answer("A talk")
         advanceUntilIdle()
 
-        hold = CompletableDeferred()
         viewModel.create("Q3", "Eight slides for the board.")
         advanceUntilIdle()
-        val task = tasks.tasks.value.single()
-        assertEquals(AiTaskType.PRESENTATION, task.type)
-        assertEquals(AiTaskStatus.RUNNING, task.status)
-        assertEquals("Creating a presentation: Planning the presentation…", task.description)
+        assertEquals(listOf("j1"), follower.followed)
+        assertIs<PresentationAssistantUiState.Generating>(viewModel.state.value)
 
-        tasks.cancelTask(task.id)
+        viewModel.startOver(first)
+        assertEquals(listOf("j1"), follower.cancelled)
+        assertEquals(PresentationAssistantUiState.Asking(first, 1), viewModel.state.value)
+    }
+
+    @Test
+    fun `a job that failed while followed shows its reason`() = runTest(testDispatcher) {
+        responses += brief
+        val viewModel = viewModel()
+        viewModel.start(first)
+        viewModel.answer("A talk")
         advanceUntilIdle()
-        assertIs<PresentationAssistantUiState.GenerationFailed>(viewModel.state.value)
+
+        viewModel.create("Q3", "Eight slides for the board.")
+        follower.updates.value = PresentationJobUpdate.Failed("The AI could not make the presentation.")
+        advanceUntilIdle()
+
+        assertEquals(
+            "The AI could not make the presentation.",
+            assertIs<PresentationAssistantUiState.GenerationFailed>(viewModel.state.value).message
+        )
     }
 
     @Test

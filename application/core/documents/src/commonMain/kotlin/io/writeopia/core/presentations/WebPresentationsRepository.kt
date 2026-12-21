@@ -106,6 +106,28 @@ class WebPresentationsRepository(
         true
     }
 
+    /**
+     * Keeps a presentation just published (a job of the cloud AI that ended), so its card shows
+     * on this device right away, without waiting for a [sync]. A move or favorite made here and
+     * not sent yet stays.
+     */
+    suspend fun keep(presentation: WebPresentation, workspaceId: String) {
+        localLock.withLock {
+            val mine = dao.byWorkspace(workspaceId).firstOrNull { it.id == presentation.id }
+            dao.upsert(
+                listOf(
+                    presentation.toLocal(workspaceId).copy(
+                        folderId = if (mine?.pendingFolder == true) mine.folderId else presentation.folderId,
+                        favorite = if (mine?.pendingFavorite == true) mine.favorite else presentation.favorite,
+                        pendingFolder = mine?.pendingFolder == true,
+                        pendingFavorite = mine?.pendingFavorite == true,
+                    )
+                )
+            )
+        }
+        reload(workspaceId)
+    }
+
     /** Moves the presentations to [folderId] here, to send with the next [sync]. */
     suspend fun move(ids: Collection<String>, folderId: String, workspaceId: String) {
         change(ids, workspaceId) { it.copy(folderId = folderId, pendingFolder = true) }

@@ -16,6 +16,7 @@ import io.writeopia.ai.task.AiTaskStatus
 import io.writeopia.ai.task.AiTaskType
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.core.presentations.api.WebPresentationsApi
+import io.writeopia.core.presentations.jobs.InAppPresentationJobFollower
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.user.WriteopiaUser
@@ -113,10 +114,12 @@ class PresentationsControllerTest {
         documentId = { "d1" },
         authRepository = auth(workspace, tier),
         api = api,
-        aiTaskManager = aiTaskManager,
+        // The desktop's follower: an AI task, the card kept in a repository that does nothing here.
+        follower = InAppPresentationJobFollower(api, mockk(relaxed = true), aiTaskManager),
         dispatcher = UnconfinedTestDispatcher(testScheduler),
         beforeGenerate = {},
         notSyncedRetryMs = 0,
+        handOffScope = this,
     )
 
     @Test
@@ -222,26 +225,25 @@ class PresentationsControllerTest {
     }
 
     @Test
-    fun `the generation is an AI task that can be cancelled from outside the editor`() = runTest(UnconfinedTestDispatcher()) {
+    fun `the job is followed as an AI task that can be cancelled from outside the editor`() = runTest(UnconfinedTestDispatcher()) {
         val aiTasks = aiTasks()
-        // Never answers until released, like a slow AI.
-        val hold = CompletableDeferred<Unit>()
-        val controller = controller(online, Tier.PREMIUM, api(hold = hold), aiTasks)
+        // The job stays at "writing" until released, like a slow AI.
+        val holdDone = CompletableDeferred<Unit>()
+        val controller = controller(online, Tier.PREMIUM, api(holdDone = holdDone), aiTasks)
 
         controller.generate()
 
-        val task = aiTasks.tasks.value.single()
+        // The client answers on a thread of its own: wait for the task to run.
+        val task = aiTasks.tasks.first { tasks -> tasks.any { it.status == AiTaskStatus.RUNNING } }.single()
         assertEquals(AiTaskType.PRESENTATION, task.type)
-        assertEquals(AiTaskStatus.RUNNING, task.status)
         assertTrue(controller.isGenerating.value)
-        assertEquals("Starting…", controller.stage.value)
         // A second click starts nothing.
         controller.generate()
         assertEquals(1, aiTasks.tasks.value.size)
 
-        // What the Cancel action of the Android notification does
+        // What the indicator's cancel does
         aiTasks.cancelTask(task.id)
-        hold.complete(Unit)
+        holdDone.complete(Unit)
 
         controller.isGenerating.first { !it }
         assertNull(controller.created.value)

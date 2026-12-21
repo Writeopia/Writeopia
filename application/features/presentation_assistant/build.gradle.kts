@@ -57,6 +57,7 @@ kotlin {
                 implementation(project(":writeopia_models"))
                 implementation(project(":common:endpoints"))
                 implementation(project(":plugins:writeopia_network"))
+                implementation(project(":plugins:writeopia_serialization"))
 
                 implementation(project(":application:core:utils"))
                 implementation(project(":application:core:auth_core"))

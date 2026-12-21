@@ -643,6 +643,8 @@
   <string name="pa_create">创建演示文稿</string>
   <string name="pa_start_over">重新开始</string>
   <string name="pa_generating">正在制作你的演示文稿</string>
+  <string name="pa_in_background">在后台进行</string>
+  <string name="pa_in_background_hint">你可以继续使用应用。完成后我们会通知你。</string>
   <string name="pa_done_title">你的演示文稿已准备好</string>
   <string name="pa_open">打开演示文稿</string>
   <string name="pa_done">完成</string>

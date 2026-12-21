@@ -2,26 +2,29 @@ package io.writeopia.presentationassistant
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.writeopia.ai.task.AiTaskManager
-import io.writeopia.ai.task.AiTaskStatus
-import io.writeopia.ai.task.AiTaskType
 import io.writeopia.aiinterview.InterviewFlow
 import io.writeopia.aiinterview.InterviewQuestion
 import io.writeopia.aiinterview.InterviewStep
 import io.writeopia.aiinterview.InterviewTurn
 import io.writeopia.app.dto.ai.InterviewAnswer
-import io.writeopia.core.presentations.api.WebPresentationException
-import io.writeopia.core.presentations.api.WebPresentationsApi
-import io.writeopia.sdk.models.id.GenerateId
+import io.writeopia.core.presentations.jobs.PresentationJobFollower
+import io.writeopia.core.presentations.jobs.PresentationJobUpdate
 import io.writeopia.sdk.models.utils.ResultData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The presentation the interview concluded with: its title and what it covers. */
 data class PresentationBrief(val title: String, val brief: String)
+
+/** A job the backend took: followed by the [PresentationJobFollower] from here on. */
+data class StartedJob(val workspaceId: String, val jobId: String)
 
 /** A presentation made: its title and its public link. */
 data class MadePresentation(val title: String, val url: String)
@@ -57,28 +60,30 @@ sealed interface PresentationAssistantUiState {
  * the app's own, "How would you like your presentation? Explain it to me.", answered in a text
  * box; then the cloud AI asks what it still needs, with options, and ends with the brief. The
  * person can change the title and the brief, then [create] makes the presentation through
- * [generate] (the job of the documents service). The interview is kept in memory only: leaving
- * drops it. The generation runs as a task of [aiTaskManager], like the editor's Presentation
- * button, so closing the assistant doesn't stop following it: the AI tasks indicator (desktop) or
- * the notification (Android) tells how it goes, and the card shows in the documents menu once
- * the page is published.
+ * [startJob] (the job of the documents service). The interview is kept in memory only: leaving
+ * drops it. The job is followed by [follower] (WorkManager on Android, an AI task elsewhere), not
+ * by this view model, so "Do in background" (closing the assistant) doesn't stop it: its
+ * notification or the AI tasks indicator tells how it goes, and the card is kept in the local
+ * database once the page is published. The screen only listens.
  */
 class PresentationAssistantViewModel(
     private val api: PresentationInterviewApi,
-    private val generate: suspend (
-        title: String,
-        brief: String,
-        onStage: (String) -> Unit
-    ) -> ResultData<MadePresentation>,
+    private val startJob: suspend (title: String, brief: String) -> ResultData<StartedJob>,
+    private val follower: PresentationJobFollower,
     private val languageTags: () -> List<String>,
-    private val aiTaskManager: AiTaskManager = AiTaskManager.singleton(),
+    /**
+     * Where the job is started: outlives this view model, so a job started just before the
+     * assistant closes is still handed to [follower].
+     */
+    private val handOffScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<PresentationAssistantUiState>(PresentationAssistantUiState.Idle)
     val state: StateFlow<PresentationAssistantUiState> = _state.asStateFlow()
 
     private var lastError: String? = null
-    private var generationTaskId: String? = null
+    private var generation: Job? = null
+    private var followedJobId: String? = null
 
     private val flow = InterviewFlow<PresentationBrief>(
         scope = viewModelScope,
@@ -99,8 +104,10 @@ class PresentationAssistantViewModel(
 
     /** "Start over": back to the first question, [firstQuestion]. */
     fun startOver(firstQuestion: InterviewQuestion) {
-        generationTaskId?.let(aiTaskManager::cancelTask)
-        generationTaskId = null
+        generation?.cancel()
+        generation = null
+        followedJobId?.let(follower::cancel)
+        followedJobId = null
         flow.start(firstQuestion)
     }
 
@@ -112,51 +119,44 @@ class PresentationAssistantViewModel(
         if (!isValid(edited.title, edited.brief)) return
 
         _state.value = PresentationAssistantUiState.Generating(edited, stage = null)
-        val taskId = "presentation-assistant-${GenerateId.generate()}"
-        generationTaskId = taskId
 
-        // Runs in the task manager's scope, not this view model's: it keeps going once the
-        // assistant is closed. The states it sets then reach no one, which is fine.
-        aiTaskManager.enqueueTask(
-            id = taskId,
-            type = AiTaskType.PRESENTATION,
-            description = GENERATION_DESCRIPTION,
-            // The backend makes it: no reason to hold up the other AI tasks for minutes.
-            exclusive = false,
-        ) {
-            val result = generate(edited.title, edited.brief) { stage ->
-                aiTaskManager.updateTaskDescription(taskId, "$GENERATION_DESCRIPTION: ${WebPresentationsApi.stageText(stage)}")
-                val generating = _state.value as? PresentationAssistantUiState.Generating
-                if (generating != null) _state.value = generating.copy(stage = stage)
-            }
-            if (generationTaskId != taskId) return@enqueueTask Result.success(Unit)
-            when (result) {
+        // Started and handed to the follower outside this view model: closing the assistant
+        // while the request is on its way still leaves the job followed.
+        val handedOff = handOffScope.async {
+            when (val started = startJob(edited.title, edited.brief)) {
                 is ResultData.Complete -> {
-                    _state.value = PresentationAssistantUiState.Done(result.data)
-                    Result.success(Unit)
+                    val job = started.data
+                    ResultData.Complete(job to follower.follow(job.workspaceId, job.jobId, GENERATION_DESCRIPTION))
                 }
 
-                is ResultData.Error -> {
-                    val message = result.exception?.message
-                    _state.value = PresentationAssistantUiState.GenerationFailed(edited, message)
-                    Result.failure(WebPresentationException(message?.takeIf { it.isNotBlank() } ?: GENERIC_ERROR))
-                }
-
-                else -> {
-                    _state.value = PresentationAssistantUiState.GenerationFailed(edited, null)
-                    Result.failure(WebPresentationException(GENERIC_ERROR))
-                }
+                is ResultData.Error -> ResultData.Error(started.exception)
+                else -> ResultData.Error()
             }
         }
 
-        // Cancelled from the AI tasks indicator: the task ends without a result.
-        viewModelScope.launch {
-            aiTaskManager.tasks.first { tasks ->
-                tasks.none { it.id == taskId && (it.status == AiTaskStatus.QUEUED || it.status == AiTaskStatus.RUNNING) }
+        generation = viewModelScope.launch {
+            when (val result = handedOff.await()) {
+                is ResultData.Complete -> {
+                    val (job, updates) = result.data
+                    followedJobId = job.jobId
+                    updates.collect { update -> show(edited, update) }
+                }
+
+                is ResultData.Error ->
+                    _state.value = PresentationAssistantUiState.GenerationFailed(edited, result.exception?.message)
+
+                else -> _state.value = PresentationAssistantUiState.GenerationFailed(edited, null)
             }
-            if (generationTaskId == taskId && _state.value is PresentationAssistantUiState.Generating) {
-                _state.value = PresentationAssistantUiState.GenerationFailed(edited, null)
-            }
+        }
+    }
+
+    private fun show(brief: PresentationBrief, update: PresentationJobUpdate) {
+        _state.value = when (update) {
+            is PresentationJobUpdate.Working -> PresentationAssistantUiState.Generating(brief, update.stage)
+            is PresentationJobUpdate.Done ->
+                PresentationAssistantUiState.Done(MadePresentation(update.presentation.title, update.presentation.url))
+
+            is PresentationJobUpdate.Failed -> PresentationAssistantUiState.GenerationFailed(brief, update.message)
         }
     }
 
@@ -200,7 +200,6 @@ class PresentationAssistantViewModel(
         const val MAX_TITLE_LENGTH = 80
         const val MAX_BRIEF_LENGTH = 4_000
         private const val GENERATION_DESCRIPTION = "Creating a presentation"
-        private const val GENERIC_ERROR = "Something went wrong. Please try again."
 
         /**
          * What a field keeps of [text]: all of it while its trimmed length fits in [max] (the

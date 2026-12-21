@@ -644,6 +644,8 @@
   <string name="pa_create">Presentatie maken</string>
   <string name="pa_start_over">Opnieuw beginnen</string>
   <string name="pa_generating">Je presentatie wordt gemaakt</string>
+  <string name="pa_in_background">Op de achtergrond doen</string>
+  <string name="pa_in_background_hint">Je kunt de app blijven gebruiken. We laten het je weten als hij klaar is.</string>
   <string name="pa_done_title">Je presentatie is klaar</string>
   <string name="pa_open">Presentatie openen</string>
   <string name="pa_done">Klaar</string>

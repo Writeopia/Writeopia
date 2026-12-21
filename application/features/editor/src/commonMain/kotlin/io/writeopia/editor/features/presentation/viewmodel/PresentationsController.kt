@@ -1,14 +1,12 @@
 package io.writeopia.editor.features.presentation.viewmodel
 
-import io.writeopia.ai.task.AiTaskManager
-import io.writeopia.ai.task.AiTaskStatus
-import io.writeopia.ai.task.AiTaskType
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationDocumentNotFound
-import io.writeopia.core.presentations.api.WebPresentationException
 import io.writeopia.core.presentations.api.WebPresentationsApi
-import io.writeopia.sdk.models.id.GenerateId
+import io.writeopia.core.presentations.jobs.PresentationJobFollower
+import io.writeopia.core.presentations.jobs.PresentationJobUpdate
+import io.writeopia.core.presentations.jobs.PresentationJobs
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
@@ -16,13 +14,16 @@ import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -34,15 +35,16 @@ import kotlinx.coroutines.launch
  * Online workspaces only (the backend writes and publishes the page); a free account is shown the
  * premium notice instead.
  *
- * @param aiTaskManager runs the generation as an AI task, so it keeps going after the editor is
- * closed and shows like the other AI tasks: the indicator on the desktop, a notification on Android.
+ * @param follower follows the job once the backend took it, apart from the editor: WorkManager on
+ * Android (it survives the device sleeping), an AI task elsewhere (the desktop indicator). The
+ * dialog's "Do in background" only closes it; the card is kept in the local database once done.
  */
 class PresentationsController(
     private val scope: CoroutineScope,
     private val documentId: () -> String,
     private val authRepository: AuthRepository,
     private val api: WebPresentationsApi,
-    private val aiTaskManager: AiTaskManager = AiTaskManager.singleton(),
+    private val follower: PresentationJobFollower = PresentationJobs.follower(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /**
      * The backend makes the presentation from its copy of the document. The editor sends the
@@ -51,6 +53,8 @@ class PresentationsController(
     private val beforeGenerate: suspend () -> Unit = { delay(SYNC_SETTLE_MS) },
     /** A document just made may not be on the backend yet: it is asked again once after this. */
     private val notSyncedRetryMs: Long = NOT_SYNCED_RETRY_MS,
+    /** Where the job is started and handed to [follower]: outlives the editor. */
+    private val handOffScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val _isAvailable = MutableStateFlow(false)
     private val _needsPremium = MutableStateFlow(false)
@@ -61,7 +65,9 @@ class PresentationsController(
     private val _created = MutableStateFlow<WebPresentation?>(null)
     private val _publishedPage = MutableStateFlow<WebPresentation?>(null)
     private val _stage = MutableStateFlow<String?>(null)
-    private var generationTaskId: String? = null
+    private var handOff: Job? = null
+    private var listening: Job? = null
+    private var followedJobId: String? = null
 
     /** True when the button should show: in an online workspace. */
     val isAvailable: StateFlow<Boolean> = _isAvailable.asStateFlow()
@@ -141,76 +147,81 @@ class PresentationsController(
         _stage.value = WebPresentationsApi.stageText(WebPresentationJobStatus.QUEUED)
 
         val documentId = documentId()
-        val taskId = "presentation-$documentId-${GenerateId.generate()}"
-        generationTaskId = taskId
 
-        aiTaskManager.enqueueTask(
-            id = taskId,
-            type = AiTaskType.PRESENTATION,
-            description = GENERATION_DESCRIPTION,
-            // The backend makes it: no reason to hold up the other AI tasks for minutes.
-            exclusive = false
-        ) {
+        val handedOff = handOffScope.async {
             val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
-            // The stage shows in the editor and in the AI tasks list, which would otherwise say
-            // "Creating a presentation" for minutes.
-            val onStage: (String) -> Unit = { status ->
-                val stage = WebPresentationsApi.stageText(status)
-                _stage.value = stage
-                aiTaskManager.updateTaskDescription(taskId, "$GENERATION_DESCRIPTION: $stage")
-            }
             beforeGenerate()
-            val result = api.generate(workspaceId, documentId, onStage = onStage).let { first ->
+            val started = api.startGeneration(workspaceId, documentId).let { first ->
                 if ((first as? ResultData.Error)?.exception is WebPresentationDocumentNotFound) {
                     delay(notSyncedRetryMs)
-                    api.generate(workspaceId, documentId, onStage = onStage)
+                    api.startGeneration(workspaceId, documentId)
                 } else {
                     first
                 }
             }
-            when (result) {
+            when (started) {
                 is ResultData.Complete -> {
-                    _created.value = result.data
-                    _publishedPage.value = result.data
-                    Result.success(Unit)
+                    val job = started.data
+                    ResultData.Complete(job.id to follower.follow(workspaceId, job.id, GENERATION_DESCRIPTION))
                 }
 
-                is ResultData.Error -> {
-                    val message = result.exception?.message?.takeIf { it.isNotBlank() }
-                        ?: "Something went wrong. Please try again."
-                    _error.value = message
-                    Result.failure(WebPresentationException(message))
-                }
-
-                else -> Result.success(Unit)
+                is ResultData.Error -> ResultData.Error(started.exception)
+                else -> ResultData.Error()
             }
         }
+        handOff = handedOff
 
-        // The task can also end without running, when it's cancelled in the queue, so its status
-        // is followed instead of the generation.
-        scope.launch(dispatcher) {
-            aiTaskManager.tasks.first { tasks ->
-                tasks.none { task ->
-                    task.id == taskId && (task.status == AiTaskStatus.QUEUED || task.status == AiTaskStatus.RUNNING)
+        listening = scope.launch(dispatcher) {
+            try {
+                when (val result = handedOff.await()) {
+                    is ResultData.Complete -> {
+                        val (jobId, updates) = result.data
+                        followedJobId = jobId
+                        listen(updates)
+                    }
+
+                    is ResultData.Error -> _error.value = errorText(result.exception?.message)
+                    else -> _error.value = errorText(null)
                 }
+            } finally {
+                _isGenerating.value = false
+                _stage.value = null
             }
-            _isGenerating.value = false
-            _stage.value = null
         }
     }
+
+    private suspend fun listen(updates: Flow<PresentationJobUpdate>) {
+        updates.collect { update ->
+            when (update) {
+                is PresentationJobUpdate.Working -> _stage.value = WebPresentationsApi.stageText(update.stage)
+                is PresentationJobUpdate.Done -> {
+                    _created.value = update.presentation
+                    _publishedPage.value = update.presentation
+                }
+                // No message: cancelled (from the notification or the indicator), nothing to say.
+                is PresentationJobUpdate.Failed -> _error.value = update.message?.let(::errorText)
+            }
+        }
+    }
+
+    private fun errorText(message: String?): String = message?.takeIf { it.isNotBlank() } ?: GENERIC_ERROR
 
     /**
      * Stops the generation in progress. A page the backend already started writing may still be
      * published: it shows in the documents menu at the next sync.
      */
     fun cancel() {
-        generationTaskId?.let(aiTaskManager::cancelTask)
-        generationTaskId = null
+        // Still starting: the request is dropped (a job the backend took anyway shows at the next sync).
+        handOff?.cancel()
+        followedJobId?.let(follower::cancel)
+        followedJobId = null
+        listening?.cancel()
     }
 
     private companion object {
         const val SYNC_SETTLE_MS = 1_500L
         const val NOT_SYNCED_RETRY_MS = 4_000L
         const val GENERATION_DESCRIPTION = "Creating a presentation"
+        const val GENERIC_ERROR = "Something went wrong. Please try again."
     }
 }

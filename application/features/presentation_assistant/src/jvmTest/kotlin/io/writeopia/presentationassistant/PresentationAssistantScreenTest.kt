@@ -32,9 +32,13 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.theme.WriteopiaTheme
 import java.io.File
 import javax.imageio.ImageIO
-import io.writeopia.ai.task.AiTaskManager
+import io.writeopia.core.presentations.api.WebPresentation
+import io.writeopia.core.presentations.jobs.PresentationJobFollower
+import io.writeopia.core.presentations.jobs.PresentationJobUpdate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -60,19 +64,35 @@ class PresentationAssistantScreenTest {
         Locale.setDefault(defaultLocale)
     }
 
-    private fun viewModel(vararg responses: PresentationInterviewResponse): PresentationAssistantViewModel {
+    private val closed = mutableListOf<Unit>()
+
+    /** The job ends with [finish]: published by default; null keeps it working. */
+    private class Follower(private val finish: PresentationJobUpdate?) : PresentationJobFollower {
+        override fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate> =
+            listOfNotNull(PresentationJobUpdate.Working("planning"), finish).let { flowOf(*it.toTypedArray()) }
+
+        override fun cancel(jobId: String) = Unit
+    }
+
+    private fun viewModel(
+        vararg responses: PresentationInterviewResponse,
+        finish: PresentationJobUpdate? = PresentationJobUpdate.Done(
+            WebPresentation(id = "p1", documentId = "", title = "Q3", url = "https://slides.test/p1", updatedAt = 0)
+        ),
+    ): PresentationAssistantViewModel {
         val queue = ArrayDeque(responses.toList())
         return PresentationAssistantViewModel(
             api = { answers, _ ->
                 sent += answers
                 queue.removeFirstOrNull()?.let { ResultData.Complete(it) } ?: ResultData.Error()
             },
-            generate = { title, brief, _ ->
+            startJob = { title, brief ->
                 made += title to brief
-                ResultData.Complete(MadePresentation(title, "https://slides.test/p1"))
+                ResultData.Complete(StartedJob("w1", "j1"))
             },
+            follower = Follower(finish),
             languageTags = { listOf("en") },
-            aiTaskManager = AiTaskManager(dispatcher = Dispatchers.Unconfined, scope = CoroutineScope(Dispatchers.Unconfined)),
+            handOffScope = CoroutineScope(Dispatchers.Unconfined),
         )
     }
 
@@ -92,7 +112,7 @@ class PresentationAssistantScreenTest {
             ) {
                 WriteopiaTheme(darkTheme = false) {
                     Box(if (size != null) Modifier.size(size) else Modifier.fillMaxSize()) {
-                        PresentationAssistantScreen(viewModel = viewModel, onClose = {})
+                        PresentationAssistantScreen(viewModel = viewModel, onClose = { closed += Unit })
                     }
                 }
             }
@@ -165,5 +185,27 @@ class PresentationAssistantScreenTest {
         screenshot("5-phone-brief")
         assertTrue(brief.height > 200.dp, "the brief grows to the height left, got ${brief.height}")
         assertTrue(390.dp - brief.width < 48.dp, "edge to edge, no card: ${brief.width}")
+    }
+
+    @Test
+    fun `while it is made, Do in background leaves and the job goes on`() = runComposeUiTest {
+        show(
+            viewModel(
+                PresentationInterviewResponse(title = "Q3 results", brief = "Eight slides on the Q3 results."),
+                finish = null,
+            )
+        )
+        settle()
+        onNodeWithTag("PresentationAssistant.description").performTextInput("A talk about our Q3 results")
+        onNodeWithTag("PresentationAssistant.send").performClick()
+        settle()
+        onNodeWithTag("PresentationAssistant.create").performClick()
+        settle()
+
+        onNodeWithText("Making your presentation").assertIsDisplayed()
+        screenshot("6-generating")
+        onNodeWithTag("PresentationAssistant.inBackground").performClick()
+
+        assertEquals(1, closed.size)
     }
 }

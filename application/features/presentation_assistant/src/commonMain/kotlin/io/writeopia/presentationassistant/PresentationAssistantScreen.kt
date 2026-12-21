@@ -42,7 +42,8 @@ private const val TAG = "PresentationAssistant"
  * The presentation assistant of the "+" menu: built like the workspace assistant (a card in the
  * middle of the window on a large screen, the whole screen on a phone). The person explains the
  * presentation, answers the AI's questions, checks the brief and creates it; the page opens in the
- * browser once made. [onClose] leaves (the interview is dropped).
+ * browser once made. [onClose] leaves (the interview is dropped); while the presentation is
+ * being made it is "Do in background": the job goes on and its notification tells when it's done.
  */
 @Composable
 fun PresentationAssistantScreen(
@@ -83,7 +84,7 @@ fun PresentationAssistantScreen(
                 onStartOver = { viewModel.startOver(firstQuestion) },
             )
 
-            is PresentationAssistantUiState.Generating -> Generating(current.stage)
+            is PresentationAssistantUiState.Generating -> Generating(current.stage, onInBackground = onClose)
 
             is PresentationAssistantUiState.GenerationFailed -> {
                 WrErrorText(current.message ?: WrStrings.waError())
@@ -183,11 +184,20 @@ private fun ColumnScope.Ready(
 }
 
 @Composable
-private fun Generating(stage: String?) {
+private fun Generating(stage: String?, onInBackground: () -> Unit) {
     Text(WrStrings.paGenerating(), style = WrTypography.headingMedium, color = WriteopiaTheme.palette.textPrimary)
     ThinkingDots(
         modifier = Modifier.testTag("$TAG.generating"),
         label = WebPresentationsApi.stageText(stage.orEmpty()),
+    )
+    // The job is followed apart from this screen (PresentationJobFollower): leaving keeps it going.
+    Text(WrStrings.paInBackgroundHint(), style = WrTypography.bodyMedium, color = WriteopiaTheme.palette.textSecondary)
+    WrButton(
+        text = WrStrings.paInBackground(),
+        onClick = onInBackground,
+        kind = WrButtonKind.SECONDARY,
+        fillsWidth = true,
+        modifier = Modifier.testTag("$TAG.inBackground")
     )
 }
 

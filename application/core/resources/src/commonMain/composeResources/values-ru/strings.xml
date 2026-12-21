@@ -646,6 +646,8 @@
   <string name="pa_create">Создать презентацию</string>
   <string name="pa_start_over">Начать заново</string>
   <string name="pa_generating">Создаём вашу презентацию</string>
+  <string name="pa_in_background">Продолжить в фоне</string>
+  <string name="pa_in_background_hint">Можно продолжать пользоваться приложением. Мы сообщим, когда она будет готова.</string>
   <string name="pa_done_title">Ваша презентация готова</string>
   <string name="pa_open">Открыть презентацию</string>
   <string name="pa_done">Готово</string>

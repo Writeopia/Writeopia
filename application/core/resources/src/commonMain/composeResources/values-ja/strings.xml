@@ -643,6 +643,8 @@
   <string name="pa_create">プレゼンテーションを作成</string>
   <string name="pa_start_over">最初からやり直す</string>
   <string name="pa_generating">プレゼンテーションを作成中</string>
+  <string name="pa_in_background">バックグラウンドで実行</string>
+  <string name="pa_in_background_hint">アプリはそのまま使えます。完成したらお知らせします。</string>
   <string name="pa_done_title">プレゼンテーションの準備ができました</string>
   <string name="pa_open">プレゼンテーションを開く</string>
   <string name="pa_done">完了</string>

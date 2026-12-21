@@ -644,6 +644,8 @@
   <string name="pa_create">Create presentation</string>
   <string name="pa_start_over">Start over</string>
   <string name="pa_generating">Making your presentation</string>
+  <string name="pa_in_background">Do in background</string>
+  <string name="pa_in_background_hint">You can keep using the app. We\'ll notify you when it\'s ready.</string>
   <string name="pa_done_title">Your presentation is ready</string>
   <string name="pa_open">Open presentation</string>
   <string name="pa_done">Done</string>
