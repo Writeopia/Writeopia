@@ -6,6 +6,7 @@ enum class Destinations(val id: String, val root: String) {
     MAIN_APP("main_app", "Home"),
     FORCE_GRAPH("force_graph", "Home"),
     PRESENTATION_EDIT("presentation_edit", "Home"),
+    PRESENTATION_ASSISTANT("presentation_assistant", "Home"),
     DRAWING("drawing", "Home"),
     SEARCH("search", "io.writeopia.common.utils.icons.all.getSearch"),
     NOTIFICATIONS("notifications", "Notifications"),

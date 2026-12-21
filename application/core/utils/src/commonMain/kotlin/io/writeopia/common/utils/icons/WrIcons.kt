@@ -56,6 +56,7 @@ import io.writeopia.common.utils.icons.all.Lock
 import io.writeopia.common.utils.icons.all.Moon
 import io.writeopia.common.utils.icons.all.MoveLeft
 import io.writeopia.common.utils.icons.all.NotebookText
+import io.writeopia.common.utils.icons.all.Presentation
 import io.writeopia.common.utils.icons.all.Palette
 import io.writeopia.common.utils.icons.all.PencilLine
 import io.writeopia.common.utils.icons.all.Play
@@ -96,6 +97,8 @@ object WrIcons {
     val fileDownload: ImageVector = FileDown
 
     val folder: ImageVector = FolderOpen
+
+    val presentation: ImageVector = Presentation
 
     /** Moving items into a folder. */
     val moveToFolder: ImageVector = FolderInput

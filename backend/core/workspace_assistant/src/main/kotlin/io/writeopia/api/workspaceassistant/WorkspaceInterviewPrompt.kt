@@ -1,5 +1,7 @@
 package io.writeopia.api.workspaceassistant
 
+import io.writeopia.api.aiinterview.InterviewQuestions
+import io.writeopia.api.aiinterview.InterviewRunner
 import io.writeopia.app.dto.ai.InterviewAnswer
 
 /**
@@ -20,18 +22,12 @@ object WorkspaceInterviewPrompt {
 
     fun mustConclude(answers: List<InterviewAnswer>): Boolean = answers.size >= MAX_ANSWERS
 
-    private const val QUESTION_SHAPE =
-        """{"type": "question", "question": "...", "options": ["...", "..."]}"""
-
     private const val WORKSPACE_SHAPE =
         """{"type": "workspace", "workspaceName": "...", "folders": [{"name": "...", "folders": [{"name": "...", "folders": [], "documents": []}], "documents": [{"title": "...", "blocks": [{"type": "heading", "text": "..."}, {"type": "check", "text": "..."}]}]}], "documents": []}"""
 
     fun build(answers: List<InterviewAnswer>, languages: List<String>, retry: Boolean = false): String {
         val conclude = mustConclude(answers)
         val language = languages.firstOrNull { it.isNotBlank() }
-        val interview = answers.mapIndexed { index, item ->
-            "${index + 1}. Question: ${item.question.trim()}\n   Answer: ${item.answer.trim()}"
-        }.joinToString("\n")
 
         return buildString {
             appendLine(
@@ -43,7 +39,7 @@ object WorkspaceInterviewPrompt {
             )
             appendLine()
             appendLine("The interview so far:")
-            appendLine(interview.ifEmpty { "(nothing yet)" })
+            appendLine(InterviewRunner.transcript(answers))
             appendLine()
             appendLine("Rules:")
             appendLine(
@@ -52,11 +48,7 @@ object WorkspaceInterviewPrompt {
                     "subjects, dates...)."
             )
             appendLine("- Never ask again something already answered, even in other words.")
-            appendLine(
-                "- Each question is short (one sentence) and comes with 2 to 4 short options, the " +
-                    "likeliest answers. Do not add an \"other\" or \"describe it\" option: the app " +
-                    "adds a free-text option itself."
-            )
+            appendLine(InterviewQuestions.OPTIONS_RULE)
             appendLine(
                 "- Propose the workspace as soon as you know the purpose and the main kinds of " +
                     "content. Most interviews need 2 to 4 questions."
@@ -81,17 +73,10 @@ object WorkspaceInterviewPrompt {
                     "one with the tutorials of Writeopia."
             )
             appendLine("- \"workspaceName\" is a short name for the workspace, 3 to 30 characters.")
-            if (language != null) {
-                appendLine(
-                    "- Write every text in the language of the tag \"$language\", unless the person " +
-                        "answered in another language: then use theirs."
-                )
-            } else {
-                appendLine("- Write in the language the person answered in.")
-            }
+            appendLine(InterviewRunner.languageRule(language))
             appendLine()
             appendLine("Answer with JSON only, one of:")
-            if (!conclude) appendLine(QUESTION_SHAPE)
+            if (!conclude) appendLine(InterviewQuestions.QUESTION_SHAPE)
             appendLine(WORKSPACE_SHAPE)
             if (retry) {
                 appendLine()

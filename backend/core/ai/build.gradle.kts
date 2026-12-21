@@ -39,6 +39,8 @@ dependencies {
     implementation(project(":backend:core:equation"))
     // The interview of a person creating a workspace.
     implementation(project(":backend:core:workspace_assistant"))
+    // The interview of a person creating a presentation from the "+" menu.
+    implementation(project(":backend:core:presentation_assistant"))
 
     testImplementation(libs.ktor.server.tests)
     testImplementation(project(":tutorials"))

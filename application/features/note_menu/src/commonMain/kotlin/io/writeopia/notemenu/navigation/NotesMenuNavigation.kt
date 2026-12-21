@@ -25,18 +25,37 @@ import io.writeopia.notemenu.di.NotesMenuInjection
 import io.writeopia.notemenu.ui.screen.menu.NotesMenuScreen
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditRoute
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
+import io.writeopia.presentationassistant.PresentationAssistantInjector
+import io.writeopia.presentationassistant.PresentationAssistantScreen
 
 const val NAVIGATION_TYPE = "type"
 const val NAVIGATION_PATH = "path"
 
 private const val PRESENTATION_ID = "presentationId"
+private const val PRESENTATION_FOLDER = "folderId"
 private const val PRESENTATION_TITLE = "title"
 
 object NoteMenuDestiny {
     fun noteMenu() = "${Destinations.CHOOSE_NOTE.id}/{$NAVIGATION_TYPE}/{$NAVIGATION_PATH}"
 
     fun presentationEdit() = "${Destinations.PRESENTATION_EDIT.id}/{$PRESENTATION_ID}?$PRESENTATION_TITLE={$PRESENTATION_TITLE}"
+
+    fun presentationAssistant() = "${Destinations.PRESENTATION_ASSISTANT.id}?$PRESENTATION_FOLDER={$PRESENTATION_FOLDER}"
 }
+
+/**
+ * Opens the presentation assistant (the "+" menu's Presentation); the presentation goes in
+ * [folderId], the folder open, or the top level.
+ */
+fun NavController.navigateToPresentationAssistant(folderId: String) {
+    navigate("${Destinations.PRESENTATION_ASSISTANT.id}?$PRESENTATION_FOLDER=${folderId.encodeForNavigation()}") {
+        launchSingleTop = true
+    }
+}
+
+/** The folder a presentation made from [this] notes screen goes in: the folder open, else the top level. */
+private fun NotesNavigation.presentationFolder(): String =
+    if (this is NotesNavigation.Folder) id else NotesNavigation.Root.id
 
 /** Opens the edit screen of a presentation as a screen of its own (mobile). */
 fun NavController.navigateToPresentationEdit(presentationId: String, title: String) {
@@ -116,6 +135,7 @@ fun NavGraphBuilder.notesMenuNavigation(
             navigationBar = navigationBar,
             isWideLayout = isWideLayout,
             sideMenuContent = sideMenuContent,
+            onNewPresentation = { navigationController.navigateToPresentationAssistant(notesNavigation.presentationFolder()) },
             modifier = Modifier.background(MaterialTheme.colorScheme.background)
         )
     }
@@ -144,6 +164,24 @@ fun NavGraphBuilder.notesMenuNavigation(
         } else {
             LaunchedEffect(Unit) { navigationController.popBackStack() }
         }
+    }
+
+    composable(
+        route = NoteMenuDestiny.presentationAssistant(),
+        arguments = listOf(
+            navArgument(PRESENTATION_FOLDER) {
+                type = NavType.StringType
+                defaultValue = NotesNavigation.Root.id
+            },
+        ),
+    ) { backStackEntry ->
+        val folderId = backStackEntry.savedStateHandle.get<String?>(PRESENTATION_FOLDER)?.decodeFromNavigation()
+            ?: NotesNavigation.Root.id
+
+        PresentationAssistantScreen(
+            viewModel = PresentationAssistantInjector.provideViewModel(folderId),
+            onClose = { navigationController.popBackStack() },
+        )
     }
 
     composable(route = Destinations.MAIN_APP.id) { backStackEntry ->
@@ -176,6 +214,7 @@ fun NavGraphBuilder.notesMenuNavigation(
             navigationBar = navigationBar,
             isWideLayout = isWideLayout,
             sideMenuContent = sideMenuContent,
+            onNewPresentation = { navigationController.navigateToPresentationAssistant(notesNavigation.presentationFolder()) },
             modifier = Modifier.background(MaterialTheme.colorScheme.background)
         )
     }

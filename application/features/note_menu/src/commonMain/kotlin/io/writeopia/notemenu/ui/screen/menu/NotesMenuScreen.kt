@@ -36,5 +36,7 @@ expect fun NotesMenuScreen(
     navigationBar: @Composable () -> Unit,
     isWideLayout: Boolean = false,
     sideMenuContent: @Composable () -> Unit = {},
+    /** The "+" menu's Presentation: opens the presentation assistant; null hides it. */
+    onNewPresentation: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 )

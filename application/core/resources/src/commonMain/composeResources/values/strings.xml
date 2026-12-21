@@ -633,4 +633,23 @@
   <string name="wa_name_rules">Use 3 to 30 characters.</string>
   <string name="wa_error">The assistant couldn't answer. Check your connection and try again.</string>
   <string name="wa_start_over">Start over</string>
+  <string name="pa_add_presentation">Presentation</string>
+  <string name="pa_eyebrow">Presentation assistant</string>
+  <string name="pa_first_question">How would you like your presentation? Explain it to me.</string>
+  <string name="pa_describe_placeholder">For example: ten slides on our quarterly results for the board, clean and confident</string>
+  <string name="pa_brief_title">Here is the presentation I will make</string>
+  <string name="pa_brief_hint">Change the title or the description if you like, then create it.</string>
+  <string name="pa_title">Title</string>
+  <string name="pa_brief">What it will cover</string>
+  <string name="pa_create">Create presentation</string>
+  <string name="pa_start_over">Start over</string>
+  <string name="pa_generating">Making your presentation</string>
+  <string name="pa_in_background">Do in background</string>
+  <string name="pa_in_background_hint">You can keep using the app. We'll notify you when it's ready.</string>
+  <string name="add_menu_content">Content</string>
+  <string name="add_menu_organization">Organization</string>
+  <string name="pa_done_title">Your presentation is ready</string>
+  <string name="pa_open">Open presentation</string>
+  <string name="pa_done">Done</string>
+  <string name="pa_title_rules">Write a title and a description</string>
 </resources>

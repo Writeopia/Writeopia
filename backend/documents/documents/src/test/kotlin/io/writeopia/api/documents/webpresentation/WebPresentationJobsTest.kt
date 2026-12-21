@@ -15,6 +15,7 @@ import java.util.UUID
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.assertNotEquals
@@ -84,6 +85,87 @@ class WebPresentationJobsTest {
         assertEquals(WebPresentationJobStatus.DONE, done.status)
         assertEquals(db.webPresentationsOfWorkspace(workspaceId).single().id, done.presentationId)
         assertNull(done.error)
+    }
+
+    @Test
+    fun `a brief job runs with no document and a second click answers the same job`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi())
+
+        val first = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+        val second = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+        assertEquals(first.job.id, second.job.id)
+        assertNull(second.running)
+        assertEquals("", first.job.documentId)
+
+        first.running!!.join()
+        val done = assertNotNull(jobs.job(first.job.id, workspaceId))
+        assertEquals(WebPresentationJobStatus.DONE, done.status)
+        assertEquals("", db.webPresentationsOfWorkspace(workspaceId).single().documentId)
+    }
+
+    @Test
+    fun `a different brief or folder is a job of its own`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi())
+
+        val first = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+        val otherBrief = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about chess clubs", folderId = null)
+        )
+        val otherFolder = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = "folder-2")
+        )
+
+        assertEquals(3, setOf(first.job.id, otherBrief.job.id, otherFolder.job.id).size)
+        assertNotNull(otherBrief.running)
+        assertNotNull(otherFolder.running)
+        assertEquals("", otherBrief.job.documentId)
+        listOf(first, otherBrief, otherFolder).forEach { it.running!!.join() }
+    }
+
+    @Test
+    fun `the same folder written another way is the same request`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi())
+
+        val first = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = "folder-2")
+        )
+        val again = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = " folder-2 ")
+        )
+        val root = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = "  ")
+        )
+        val rootAgain = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+
+        assertEquals(first.job.id, again.job.id)
+        assertEquals(root.job.id, rootAgain.job.id)
+        listOf(first, root).forEach { it.running!!.join() }
+    }
+
+    @Test
+    fun `a document id shaped like a brief key is told apart`() {
+        assertTrue(WebPresentationJobs.isBriefKey(WebPresentationJobs.briefKey("Club", "A deck", null)))
+        assertFalse(WebPresentationJobs.isBriefKey("document-1"))
+    }
+
+    @Test
+    fun `brief jobs count in the daily limit of presentations`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi(), dailyLimit = 1)
+
+        jobs.started().running!!.join()
+
+        assertEquals(
+            WebPresentationJobs.Start.LimitReached,
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
     }
 
     @Test

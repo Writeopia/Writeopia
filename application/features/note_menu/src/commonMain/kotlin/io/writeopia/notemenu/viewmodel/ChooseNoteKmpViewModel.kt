@@ -365,6 +365,16 @@ internal class ChooseNoteKmpViewModel(
     private val _showAddMenuState = MutableStateFlow(false)
     override val showAddMenuState: StateFlow<Boolean> = _showAddMenuState
 
+    override val canCreatePresentation: StateFlow<Boolean> by lazy {
+        if (webPresentationsApi == null) {
+            MutableStateFlow(false)
+        } else {
+            authRepository.listenForWorkspace()
+                .map { workspace -> workspace.id != Workspace.disconnectedWorkspace().id }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        }
+    }
+
     private val _isSyncingState = MutableStateFlow(false)
     override val isSyncingState: StateFlow<Boolean> = _isSyncingState
 

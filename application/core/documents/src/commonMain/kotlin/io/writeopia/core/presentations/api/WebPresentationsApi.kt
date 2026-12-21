@@ -22,6 +22,7 @@ import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.GenerateBriefWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
@@ -140,7 +141,17 @@ class WebPresentationsApi(
         documentId: String,
         folderId: String? = null,
         onStage: (String) -> Unit = {},
-    ): ResultData<WebPresentation> = request {
+    ): ResultData<WebPresentation> = startAndFollow(workspaceId, onStage) { startGeneration(workspaceId, documentId, folderId) }
+
+    /**
+     * Starts the making of [generate] and answers its job at once, for a follower that outlives the
+     * screen ([io.writeopia.core.presentations.jobs.PresentationJobFollower]).
+     */
+    suspend fun startGeneration(
+        workspaceId: String,
+        documentId: String,
+        folderId: String? = null,
+    ): ResultData<WebPresentationJobApi> = request {
         if (workspaceId == Workspace.disconnectedWorkspace().id) {
             throw WebPresentationException("The offline workspace can't publish presentations.")
         }
@@ -165,14 +176,109 @@ class WebPresentationsApi(
             if (response.status == HttpStatusCode.NotFound) throw WebPresentationDocumentNotFound(message)
             throw WebPresentationException(message)
         }
-        val started = decodeOrNull<WebPresentationJobApi>(text)
-            ?: throw WebPresentationException("Something went wrong. Please try again.")
-
-        follow(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
+        decodeOrNull<WebPresentationJobApi>(text) ?: throw WebPresentationException("Something went wrong. Please try again.")
     }
 
-    /** Reads the job every [pollIntervalMs] until it ends, for at most [pollLimitMs]. */
-    private suspend fun follow(workspaceId: String, started: WebPresentationJobApi, onStage: (String) -> Unit): WebPresentation {
+    /**
+     * The presentation assistant: the cloud AI makes a presentation from [brief] (what its
+     * interview learned), with no document, and publishes it in [folderId] (the top level when
+     * null). Followed like [generate], each stage told to [onStage].
+     */
+    suspend fun generateFromBrief(
+        workspaceId: String,
+        title: String,
+        brief: String,
+        folderId: String? = null,
+        onStage: (String) -> Unit = {},
+    ): ResultData<WebPresentation> =
+        startAndFollow(workspaceId, onStage) { startFromBrief(workspaceId, title, brief, folderId) }
+
+    /** Starts the making of [generateFromBrief] and answers its job at once, like [startGeneration]. */
+    suspend fun startFromBrief(
+        workspaceId: String,
+        title: String,
+        brief: String,
+        folderId: String? = null,
+    ): ResultData<WebPresentationJobApi> = request {
+        if (workspaceId == Workspace.disconnectedWorkspace().id) {
+            throw WebPresentationException("The offline workspace can't publish presentations.")
+        }
+        val response = client.post("$baseUrl/${EndPoints.generateBriefWebPresentation(workspaceId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    GenerateBriefWebPresentationRequest.serializer(),
+                    GenerateBriefWebPresentationRequest(title = title, brief = brief, folderId = folderId)
+                )
+            )
+        }
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            val body = decodeOrNull<PublishWebPresentationResponse>(text)
+            val message = when (response.status) {
+                HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> errorMessage(response.status, text)
+                HttpStatusCode.ServiceUnavailable -> body?.error ?: "The cloud AI is not available right now."
+                else -> body?.error ?: errorMessage(response.status, text)
+            }
+            throw WebPresentationException(message)
+        }
+        decodeOrNull<WebPresentationJobApi>(text) ?: throw WebPresentationException("Something went wrong. Please try again.")
+    }
+
+    private suspend fun startAndFollow(
+        workspaceId: String,
+        onStage: (String) -> Unit,
+        start: suspend () -> ResultData<WebPresentationJobApi>,
+    ): ResultData<WebPresentation> =
+        when (val started = start()) {
+            is ResultData.Complete -> follow(workspaceId, started.data, onStage)
+            is ResultData.Error -> ResultData.Error(started.exception)
+            else -> ResultData.Error(WebPresentationException("Something went wrong. Please try again."))
+        }
+
+    /**
+     * Follows a started job until its page is published, telling each stage to [onStage]: reads it
+     * every [pollIntervalMs], for at most [pollLimitMs]. Says the presentations [changes] when done.
+     */
+    suspend fun follow(
+        workspaceId: String,
+        started: WebPresentationJobApi,
+        onStage: (String) -> Unit = {},
+    ): ResultData<WebPresentation> = request {
+        followJob(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
+    }
+
+    /**
+     * Reads the job once. Null when it could not be read for now (offline, a 5xx): asking again
+     * may work. Throws [WebPresentationException] when asking again won't help.
+     */
+    suspend fun readJob(workspaceId: String, jobId: String): WebPresentationJobApi? =
+        try {
+            val response = client.get("$baseUrl/${EndPoints.webPresentationJob(workspaceId, jobId)}")
+            when {
+                response.status == HttpStatusCode.NotFound ->
+                    throw WebPresentationException("The presentation could not be found. Please try again.")
+
+                response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden ->
+                    throw WebPresentationException(errorMessage(response.status, ""))
+
+                response.status.isSuccess() -> decodeOrNull<WebPresentationJobApi>(response.bodyAsText())
+                // Like the Mac app: a 4xx won't get better by asking again, a 5xx may.
+                response.status.value in 400..499 ->
+                    throw WebPresentationException(errorMessage(response.status, response.bodyAsText()))
+
+                else -> null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: WebPresentationException) {
+            throw e
+        } catch (e: Exception) {
+            // Offline for a moment.
+            null
+        }
+
+    private suspend fun followJob(workspaceId: String, started: WebPresentationJobApi, onStage: (String) -> Unit): WebPresentation {
         var job = started
         var lastStage: String? = null
         var failures = 0
@@ -196,30 +302,7 @@ class WebPresentationsApi(
             }
             sleep(pollIntervalMs)
 
-            val read = try {
-                val response = client.get("$baseUrl/${EndPoints.webPresentationJob(workspaceId, job.id)}")
-                when {
-                    response.status == HttpStatusCode.NotFound ->
-                        throw WebPresentationException("The presentation could not be found. Please try again.")
-
-                    response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden ->
-                        throw WebPresentationException(errorMessage(response.status, ""))
-
-                    response.status.isSuccess() -> decodeOrNull<WebPresentationJobApi>(response.bodyAsText())
-                    // Like the Mac app: a 4xx won't get better by asking again, a 5xx may.
-                    response.status.value in 400..499 ->
-                        throw WebPresentationException(errorMessage(response.status, response.bodyAsText()))
-
-                    else -> null
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: WebPresentationException) {
-                throw e
-            } catch (e: Exception) {
-                // Offline for a moment: tried again.
-                null
-            }
+            val read = readJob(workspaceId, job.id)
 
             if (read == null) {
                 failures++
@@ -333,7 +416,7 @@ class WebPresentationsApi(
         val started = decodeOrNull<WebPresentationJobApi>(text)
             ?: throw WebPresentationException("Something went wrong. Please try again.")
 
-        follow(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
+        followJob(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
     }
 
     /** Moves the presentation to [folderId] and/or sets the person's [favorite], without its page. */
@@ -403,6 +486,9 @@ class WebPresentationsApi(
          * menu), so the screens that show them read them again.
          */
         val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+        /** The presentation a finished job published; null while it runs, or when it failed. */
+        fun presentationOf(job: WebPresentationJobApi): WebPresentation? = job.presentation?.toModel()
     }
 
     private fun errorMessage(status: HttpStatusCode, body: String): String =

@@ -70,11 +70,14 @@ fun DesktopNotesMenu(
     navigateToForceGraph: () -> Unit,
     /** Goes back to a folder of the breadcrumb, popping the folders above it. */
     navigateToAncestor: (NotesNavigation) -> Unit = navigateToNotes,
+    /** The "+" menu's Presentation; null hides it. */
+    newPresentation: (() -> Unit)? = null,
 //    addFolder: () -> Unit,
 //    editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    val canCreatePresentation by chooseNoteViewModel.canCreatePresentation.collectAsState()
     // The edit screen of a presentation, over the menu while one is open.
     chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
 
@@ -169,6 +172,7 @@ fun DesktopNotesMenu(
                         animatedVisibilityScope = animatedVisibilityScope,
                         newNote = onNewNoteClick,
                         newFolder = chooseNoteViewModel::newFolder,
+                        newPresentation = newPresentation.takeIf { canCreatePresentation },
                         hideShowMenu = chooseNoteViewModel::hideAddMenu,
                         editFolder = chooseNoteViewModel::editFolder
                     )

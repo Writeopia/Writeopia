@@ -1,0 +1,230 @@
+package io.writeopia.presentationassistant
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.writeopia.aiinterview.InterviewFlow
+import io.writeopia.aiinterview.InterviewQuestion
+import io.writeopia.aiinterview.InterviewStep
+import io.writeopia.aiinterview.InterviewTurn
+import io.writeopia.app.dto.ai.InterviewAnswer
+import io.writeopia.core.presentations.jobs.PresentationJobFollower
+import io.writeopia.core.presentations.jobs.PresentationJobUpdate
+import io.writeopia.sdk.models.utils.ResultData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** The presentation the interview concluded with: its title and what it covers. */
+data class PresentationBrief(val title: String, val brief: String)
+
+/** A job the backend took: followed by the [PresentationJobFollower] from here on. */
+data class StartedJob(val workspaceId: String, val jobId: String)
+
+/** A presentation made: its title and its public link. */
+data class MadePresentation(val title: String, val url: String)
+
+/** What the presentation assistant shows. */
+sealed interface PresentationAssistantUiState {
+    /** Before the first question is set ([PresentationAssistantViewModel.start]). */
+    data object Idle : PresentationAssistantUiState
+
+    /** A question waiting for an answer; the first one has no options, only the text box. */
+    data class Asking(val question: InterviewQuestion, val number: Int) : PresentationAssistantUiState
+
+    /** The AI is deciding what comes next. */
+    data object Thinking : PresentationAssistantUiState
+
+    /** The AI could not answer; [message] is the backend's reason when it gave one. */
+    data class Failed(val message: String?) : PresentationAssistantUiState
+
+    /** The presentation the AI will make, to check and create. */
+    data class Ready(val brief: PresentationBrief) : PresentationAssistantUiState
+
+    /** The cloud AI is making it; [stage] is the job's status (`WebPresentationsApi.stageText`). */
+    data class Generating(val brief: PresentationBrief, val stage: String?) : PresentationAssistantUiState
+
+    /** It could not be made: [message] says why. */
+    data class GenerationFailed(val brief: PresentationBrief, val message: String?) : PresentationAssistantUiState
+
+    data class Done(val presentation: MadePresentation) : PresentationAssistantUiState
+}
+
+/**
+ * The presentation assistant. The questions run through the shared [InterviewFlow]: the first is
+ * the app's own, "How would you like your presentation? Explain it to me.", answered in a text
+ * box; then the cloud AI asks what it still needs, with options, and ends with the brief. The
+ * person can change the title and the brief, then [create] makes the presentation through
+ * [startJob] (the job of the documents service). The interview is kept in memory only: leaving
+ * drops it. The job is followed by [follower] (WorkManager on Android, an AI task elsewhere), not
+ * by this view model, so "Do in background" (closing the assistant) doesn't stop it: its
+ * notification or the AI tasks indicator tells how it goes, and the card is kept in the local
+ * database once the page is published. The screen only listens.
+ */
+class PresentationAssistantViewModel(
+    private val api: PresentationInterviewApi,
+    /** The workspace selected now (null when none). */
+    private val currentWorkspace: suspend () -> String?,
+    /** Starts the job in the workspace given: the one the assistant was opened in. */
+    private val startJob: suspend (workspaceId: String, title: String, brief: String) -> ResultData<StartedJob>,
+    private val follower: PresentationJobFollower,
+    private val languageTags: () -> List<String>,
+    /**
+     * Where the job is started: outlives this view model, so a job started just before the
+     * assistant closes is still handed to [follower].
+     */
+    private val handOffScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) : ViewModel() {
+
+    private val _state = MutableStateFlow<PresentationAssistantUiState>(PresentationAssistantUiState.Idle)
+    val state: StateFlow<PresentationAssistantUiState> = _state.asStateFlow()
+
+    private var lastError: String? = null
+    private var generation: Job? = null
+    private var followedJobId: String? = null
+
+    /**
+     * The workspace the assistant was opened in, with the folder it was given: the presentation
+     * goes there, or nowhere if another workspace was selected meanwhile (the folder belongs to
+     * this one).
+     */
+    private val openedIn = handOffScope.async { currentWorkspace() }
+
+    private val flow = InterviewFlow<PresentationBrief>(
+        scope = viewModelScope,
+        next = ::nextTurn,
+        onStep = ::show,
+    )
+
+    /** Shows [firstQuestion] (translated by the screen), once. */
+    fun start(firstQuestion: InterviewQuestion) {
+        if (_state.value != PresentationAssistantUiState.Idle) return
+        flow.start(firstQuestion)
+    }
+
+    /** An option, or the text the person wrote. */
+    fun answer(text: String) = flow.answer(text)
+
+    fun retry() = flow.retry()
+
+    /** "Start over": back to the first question, [firstQuestion]. */
+    fun startOver(firstQuestion: InterviewQuestion) {
+        generation?.cancel()
+        generation = null
+        followedJobId?.let(follower::cancel)
+        followedJobId = null
+        flow.start(firstQuestion)
+    }
+
+    /** Makes the presentation of [title] and [brief] (both checked by the screen). */
+    fun create(title: String, brief: String) {
+        val current = _state.value
+        if (current !is PresentationAssistantUiState.Ready && current !is PresentationAssistantUiState.GenerationFailed) return
+        val edited = PresentationBrief(title.trim(), brief.trim())
+        if (!isValid(edited.title, edited.brief)) return
+
+        _state.value = PresentationAssistantUiState.Generating(edited, stage = null)
+
+        // Started and handed to the follower outside this view model: closing the assistant
+        // while the request is on its way still leaves the job followed.
+        val handedOff = handOffScope.async {
+            val workspaceId = openedIn.await()
+            if (workspaceId == null || currentWorkspace() != workspaceId) {
+                return@async ResultData.Error(PresentationInterviewException(WORKSPACE_CHANGED))
+            }
+            when (val started = startJob(workspaceId, edited.title, edited.brief)) {
+                is ResultData.Complete -> {
+                    val job = started.data
+                    ResultData.Complete(job to follower.follow(job.workspaceId, job.jobId, GENERATION_DESCRIPTION))
+                }
+
+                is ResultData.Error -> ResultData.Error(started.exception)
+                else -> ResultData.Error()
+            }
+        }
+
+        generation = viewModelScope.launch {
+            when (val result = handedOff.await()) {
+                is ResultData.Complete -> {
+                    val (job, updates) = result.data
+                    followedJobId = job.jobId
+                    updates.collect { update -> show(edited, update) }
+                }
+
+                is ResultData.Error ->
+                    _state.value = PresentationAssistantUiState.GenerationFailed(edited, result.exception?.message)
+
+                else -> _state.value = PresentationAssistantUiState.GenerationFailed(edited, null)
+            }
+        }
+    }
+
+    private fun show(brief: PresentationBrief, update: PresentationJobUpdate) {
+        _state.value = when (update) {
+            is PresentationJobUpdate.Working -> PresentationAssistantUiState.Generating(brief, update.stage)
+            is PresentationJobUpdate.Done ->
+                PresentationAssistantUiState.Done(MadePresentation(update.presentation.title, update.presentation.url))
+
+            is PresentationJobUpdate.Failed -> PresentationAssistantUiState.GenerationFailed(brief, update.message)
+        }
+    }
+
+    private suspend fun nextTurn(answers: List<InterviewAnswer>): ResultData<InterviewTurn<PresentationBrief>> {
+        lastError = null
+        return when (val result = api.next(answers, languageTags())) {
+            is ResultData.Complete -> {
+                val response = result.data
+                val brief = response.brief
+                val question = response.question
+                when {
+                    brief != null -> ResultData.Complete(
+                        InterviewTurn.Conclusion(PresentationBrief(response.title.orEmpty(), brief))
+                    )
+
+                    question != null -> ResultData.Complete(InterviewTurn.Question(InterviewQuestion(question, response.options)))
+                    else -> ResultData.Error()
+                }
+            }
+
+            is ResultData.Error -> {
+                lastError = (result.exception as? PresentationInterviewException)?.message
+                ResultData.Error(result.exception)
+            }
+
+            else -> ResultData.Error()
+        }
+    }
+
+    private fun show(step: InterviewStep<PresentationBrief>) {
+        _state.value = when (step) {
+            InterviewStep.Idle -> PresentationAssistantUiState.Idle
+            is InterviewStep.Asking -> PresentationAssistantUiState.Asking(step.question, step.number)
+            InterviewStep.Thinking -> PresentationAssistantUiState.Thinking
+            InterviewStep.Failed -> PresentationAssistantUiState.Failed(lastError)
+            is InterviewStep.Concluded -> PresentationAssistantUiState.Ready(step.result)
+        }
+    }
+
+    companion object {
+        const val MAX_TITLE_LENGTH = 80
+        const val MAX_BRIEF_LENGTH = 4_000
+        private const val GENERATION_DESCRIPTION = "Creating a presentation"
+        internal const val WORKSPACE_CHANGED =
+            "Another workspace was selected. Open the assistant again from the workspace the presentation is for."
+
+        /**
+         * What a field keeps of [text]: all of it while its trimmed length fits in [max] (the
+         * limit [isValid] checks), so spaces around a pasted text don't cost its last characters.
+         */
+        fun limited(text: String, max: Int): String =
+            if (text.trim().length <= max) text else text.trimStart().take(max)
+
+        fun isValid(title: String, brief: String): Boolean =
+            title.trim().length in 1..MAX_TITLE_LENGTH && brief.trim().length in 1..MAX_BRIEF_LENGTH
+    }
+}

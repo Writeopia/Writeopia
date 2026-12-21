@@ -633,4 +633,23 @@
   <string name="wa_name_rules">Usa de 3 a 30 caracteres.</string>
   <string name="wa_error">El asistente no pudo responder. Revisa tu conexión e inténtalo de nuevo.</string>
   <string name="wa_start_over">Empezar de nuevo</string>
+  <string name="pa_add_presentation">Presentación</string>
+  <string name="pa_eyebrow">Asistente de presentaciones</string>
+  <string name="pa_first_question">¿Cómo te gustaría tu presentación? Explícamelo.</string>
+  <string name="pa_describe_placeholder">Por ejemplo: diez diapositivas sobre los resultados del trimestre para la dirección, limpias y seguras</string>
+  <string name="pa_brief_title">Esta es la presentación que voy a hacer</string>
+  <string name="pa_brief_hint">Cambia el título o la descripción si quieres y luego créala.</string>
+  <string name="pa_title">Título</string>
+  <string name="pa_brief">Qué va a cubrir</string>
+  <string name="pa_create">Crear presentación</string>
+  <string name="pa_start_over">Empezar de nuevo</string>
+  <string name="pa_generating">Haciendo tu presentación</string>
+  <string name="pa_in_background">Hacer en segundo plano</string>
+  <string name="pa_in_background_hint">Puedes seguir usando la app. Te avisaremos cuando esté lista.</string>
+  <string name="add_menu_content">Contenido</string>
+  <string name="add_menu_organization">Organización</string>
+  <string name="pa_done_title">Tu presentación está lista</string>
+  <string name="pa_open">Abrir presentación</string>
+  <string name="pa_done">Listo</string>
+  <string name="pa_title_rules">Escribe un título y una descripción</string>
 </resources>

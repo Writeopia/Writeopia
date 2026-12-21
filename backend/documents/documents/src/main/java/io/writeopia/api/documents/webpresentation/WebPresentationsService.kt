@@ -31,6 +31,7 @@ class WebPresentationsService(
      * Publishes [html] as a presentation of [documentId], shown in the documents menu of
      * [folderId]. With [presentationId], replaces the page of that presentation (of the same
      * workspace), so its link stays the same, and keeps its folder unless [folderId] is given.
+     * [fromBrief]: made by the presentation assistant from no document, so [documentId] is empty.
      */
     suspend fun publish(
         workspaceId: String,
@@ -40,11 +41,12 @@ class WebPresentationsService(
         html: String,
         presentationId: String?,
         folderId: String? = null,
+        fromBrief: Boolean = false,
     ): Result {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return Result.Invalid("The title is required.")
         if (cleanTitle.length > MAX_TITLE_LENGTH) return Result.Invalid("The title is longer than $MAX_TITLE_LENGTH characters.")
-        if (documentId.isBlank()) return Result.Invalid("The document is required.")
+        if (documentId.isBlank() && !fromBrief) return Result.Invalid("The document is required.")
         if (html.isBlank()) return Result.Invalid("The page is empty.")
 
         val bytes = html.toByteArray(Charsets.UTF_8)

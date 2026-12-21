@@ -1,5 +1,6 @@
 package io.writeopia.editor.features.presentation.ui
 
+import io.writeopia.resources.WrStrings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -100,6 +101,8 @@ fun PresentationsDialog(
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = controller::cancel) { Text("Cancel") }
+                        // Only closes the dialog: the job is followed apart from the editor.
+                        TextButton(onClick = onDismiss) { Text(WrStrings.paInBackground()) }
                     } else {
                         Row(
                             modifier = Modifier

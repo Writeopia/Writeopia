@@ -101,6 +101,9 @@ object EndPoints {
     /** POST a name and the structure the interview proposed; the backend creates the workspace with it. */
     fun aiWorkspaceInterviewCreate() = "api/ai/workspace-interview/workspace"
 
+    /** POST the presentation interview so far; the cloud AI answers its next question or the brief. */
+    fun aiPresentationInterview() = "api/ai/presentation-interview/next"
+
     /** The header pictures of a workspace: GET lists them, POST adds an approved one. */
     fun workspaceHeaderImages(workspaceId: String = "{workspaceId}") = "api/ai/header-images/$workspaceId"
 
@@ -121,6 +124,13 @@ object EndPoints {
      */
     fun generateWebPresentation(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
         "api/docs/workspace/$workspaceId/document/$documentId/web-presentations/generate"
+
+    /**
+     * POST: the cloud AI writes a presentation from a brief (the presentation assistant), with no
+     * document, and publishes it, in the background: answers 202 with a `WebPresentationJobApi`.
+     */
+    fun generateBriefWebPresentation(workspaceId: String = "{workspaceId}") =
+        "api/docs/workspace/$workspaceId/web-presentations/generate"
 
     /** GET: how a presentation the cloud AI is making goes (see `WebPresentationJobApi`). */
     fun webPresentationJob(workspaceId: String = "{workspaceId}", jobId: String = "{jobId}") =

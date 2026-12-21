@@ -2,10 +2,14 @@ package io.writeopia.workspaceassistant
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.writeopia.aiinterview.InterviewFlow
+import io.writeopia.aiinterview.InterviewProgress
+import io.writeopia.aiinterview.InterviewQuestion
+import io.writeopia.aiinterview.InterviewStep
+import io.writeopia.aiinterview.InterviewTurn
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.WorkspaceStructure
 import io.writeopia.sdk.models.utils.ResultData
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,11 +46,15 @@ sealed interface WorkspaceAssistantUiState {
 /** How the person left the assistant. */
 enum class WorkspaceAssistantExit { SKIPPED, CREATED }
 
+/** What the workspace interview concludes with: the structure and the name the AI suggested. */
+data class WorkspaceProposal(val structure: WorkspaceStructure, val workspaceName: String?)
+
 /**
- * The workspace interview. The first question is the app's own (translated, no wait); every
- * answer is saved, then the cloud AI asks the next question or sums up. Everything is saved on the
- * device after each change, so an interview left half way resumes where it was. The AI ends with
- * the workspace it proposes; [createWorkspace] makes it with that structure.
+ * The workspace interview. The questions run through the shared [InterviewFlow]: the first one is
+ * the app's own (translated, no wait), every answer is saved, then the cloud AI asks the next
+ * question or sums up. Everything is saved on the device after each change, so an interview left
+ * half way resumes where it was. The AI ends with the workspace it proposes; [createWorkspace]
+ * makes it with that structure.
  */
 class WorkspaceAssistantViewModel(
     private val repository: WorkspaceInterviewRepository,
@@ -64,15 +72,31 @@ class WorkspaceAssistantViewModel(
     val exit: StateFlow<WorkspaceAssistantExit?> = _exit.asStateFlow()
 
     private var interview = WorkspaceInterviewState()
-    private var askJob: Job? = null
     private val saveMutex = Mutex()
+
+    private val flow = InterviewFlow<WorkspaceProposal>(
+        scope = viewModelScope,
+        next = ::nextTurn,
+        onStep = ::show,
+        onProgress = { progress ->
+            update(
+                interview.copy(
+                    answers = progress.answers,
+                    pendingQuestion = progress.pendingQuestion,
+                    structure = progress.result?.structure,
+                    workspaceName = progress.result?.workspaceName,
+                )
+            )
+        },
+        maxAnswerLength = MAX_ANSWER_LENGTH,
+    )
 
     init {
         viewModelScope.launch {
             val saved = repository.load(userId())
             if (saved != null && saved.status == InterviewStatus.IN_PROGRESS) {
                 interview = saved
-                resume()
+                flow.resume(saved.progress())
             } else {
                 _state.value = WorkspaceAssistantUiState.Welcome
             }
@@ -82,44 +106,27 @@ class WorkspaceAssistantViewModel(
     /** "Create": the interview begins with [firstQuestion]. */
     fun start(firstQuestion: InterviewQuestion) {
         if (_state.value != WorkspaceAssistantUiState.Welcome) return
-        update(WorkspaceInterviewState(pendingQuestion = firstQuestion))
-        resume()
+        interview = WorkspaceInterviewState()
+        flow.start(firstQuestion)
     }
 
     /** "Skip": no interview; the person names the workspace themselves. */
     fun skip() {
-        askJob?.cancel()
+        flow.cancel()
         update(WorkspaceInterviewState(status = InterviewStatus.SKIPPED))
         _exit.value = WorkspaceAssistantExit.SKIPPED
     }
 
     /** "Start over" from the proposal: the interview begins again. */
     fun startOver() {
-        askJob?.cancel()
-        update(WorkspaceInterviewState())
-        _state.value = WorkspaceAssistantUiState.Welcome
+        interview = WorkspaceInterviewState()
+        flow.reset()
     }
 
     /** An option, or the text the person wrote in the free-text option. */
-    fun answer(text: String) {
-        val question = interview.pendingQuestion ?: return
-        val answer = text.trim()
-        // Longer answers are refused by the backend: kept out so they can't block the interview.
-        if (answer.isEmpty() || answer.length > MAX_ANSWER_LENGTH) return
-        if (_state.value !is WorkspaceAssistantUiState.Asking) return
+    fun answer(text: String) = flow.answer(text)
 
-        update(
-            interview.copy(
-                answers = interview.answers + InterviewAnswer(question.text, answer),
-                pendingQuestion = null,
-            )
-        )
-        askNext()
-    }
-
-    fun retry() {
-        if (_state.value == WorkspaceAssistantUiState.Failed) askNext()
-    }
+    fun retry() = flow.retry()
 
     /** Takes the folder at [path] (see [withoutFolder]) out of the proposal, and saves it. */
     fun removeFolder(path: List<Int>) = editProposal { it.withoutFolder(path) }
@@ -133,8 +140,7 @@ class WorkspaceAssistantViewModel(
         val structure = edit(proposal.structure)
         if (structure == proposal.structure) return
 
-        update(interview.copy(structure = structure))
-        _state.value = proposal.copy(structure = structure)
+        flow.updateResult(WorkspaceProposal(structure, interview.workspaceName))
     }
 
     /** Creates the workspace named [name] (3 to 30 characters, checked by the screen). */
@@ -156,49 +162,47 @@ class WorkspaceAssistantViewModel(
         }
     }
 
-    private fun resume() {
-        val pending = interview.pendingQuestion
-        val structure = interview.structure
-        _state.value = when {
-            pending != null -> WorkspaceAssistantUiState.Asking(pending, interview.answers.size + 1)
-            structure != null -> proposalState(structure)
-            interview.answers.isNotEmpty() -> {
-                askNext()
-                return
-            }
-            else -> WorkspaceAssistantUiState.Welcome
-        }
-    }
+    private suspend fun nextTurn(answers: List<InterviewAnswer>): ResultData<InterviewTurn<WorkspaceProposal>> =
+        when (val result = api.next(answers, languageTags())) {
+            is ResultData.Complete -> {
+                val response = result.data
+                val structure = response.structure
+                val question = response.question
+                when {
+                    structure != null -> ResultData.Complete(
+                        InterviewTurn.Conclusion(WorkspaceProposal(structure, response.workspaceName))
+                    )
 
-    private fun askNext() {
-        askJob?.cancel()
-        _state.value = WorkspaceAssistantUiState.Thinking
-        askJob = viewModelScope.launch {
-            when (val result = api.next(interview.answers, languageTags())) {
-                is ResultData.Complete -> {
-                    val response = result.data
-                    val structure = response.structure
-                    val question = response.question
-                    if (structure != null) {
-                        update(interview.copy(structure = structure, workspaceName = response.workspaceName))
-                        _state.value = proposalState(structure)
-                    } else if (question != null) {
-                        val next = InterviewQuestion(question, response.options)
-                        update(interview.copy(pendingQuestion = next))
-                        _state.value = WorkspaceAssistantUiState.Asking(next, interview.answers.size + 1)
-                    } else {
-                        _state.value = WorkspaceAssistantUiState.Failed
-                    }
+                    question != null -> ResultData.Complete(InterviewTurn.Question(InterviewQuestion(question, response.options)))
+                    else -> ResultData.Error()
                 }
+            }
 
-                else -> _state.value = WorkspaceAssistantUiState.Failed
+            is ResultData.Error -> ResultData.Error(result.exception)
+            else -> ResultData.Error()
+        }
+
+    private fun show(step: InterviewStep<WorkspaceProposal>) {
+        _state.value = when (step) {
+            InterviewStep.Idle -> WorkspaceAssistantUiState.Welcome
+            is InterviewStep.Asking -> WorkspaceAssistantUiState.Asking(step.question, step.number)
+            InterviewStep.Thinking -> WorkspaceAssistantUiState.Thinking
+            InterviewStep.Failed -> WorkspaceAssistantUiState.Failed
+            is InterviewStep.Concluded -> {
+                val current = _state.value as? WorkspaceAssistantUiState.Proposal
+                current?.copy(structure = step.result.structure)
+                    ?: WorkspaceAssistantUiState.Proposal(
+                        structure = step.result.structure,
+                        suggestedName = step.result.workspaceName.orEmpty(),
+                    )
             }
         }
     }
 
-    private fun proposalState(structure: WorkspaceStructure) = WorkspaceAssistantUiState.Proposal(
-        structure = structure,
-        suggestedName = interview.workspaceName.orEmpty(),
+    private fun WorkspaceInterviewState.progress() = InterviewProgress(
+        answers = answers,
+        pendingQuestion = pendingQuestion,
+        result = structure?.let { WorkspaceProposal(it, workspaceName) },
     )
 
     /**
@@ -214,7 +218,7 @@ class WorkspaceAssistantViewModel(
 
     companion object {
         /** What the backend takes for one answer (WorkspaceInterviewPrompt.MAX_TEXT_LENGTH). */
-        const val MAX_ANSWER_LENGTH = 2_000
+        const val MAX_ANSWER_LENGTH = InterviewFlow.MAX_ANSWER_LENGTH
 
         const val MIN_NAME_LENGTH = 3
         const val MAX_NAME_LENGTH = 30

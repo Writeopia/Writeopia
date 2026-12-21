@@ -22,6 +22,8 @@ dependencies {
     implementation(project(":writeopia_models"))
     implementation(project(":backend:core:connection"))
     implementation(project(":backend:core:genai_service"))
+    // The parts it shares with the presentation interview.
+    implementation(project(":backend:core:ai_interview"))
     // Creating the workspace it proposed: the workspace, its folders, documents and tutorials.
     implementation(project(":backend:core:database"))
     implementation(project(":backend:core:workspaces"))

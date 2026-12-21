@@ -20,6 +20,7 @@ import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
 import io.writeopia.api.documents.webpresentation.generation.SlideChanges
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
+import io.writeopia.sdk.serialization.request.GenerateBriefWebPresentationRequest
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
 import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
 import io.writeopia.api.documents.webpresentation.generation.HttpPageRenderer
@@ -201,8 +202,11 @@ fun Routing.webPresentationsRoute(
                 )
                 return@runIfMember
             }
-            // Told at once, rather than after the job starts.
-            if (writeopiaDb.getDocumentWithContentById(documentId, workspaceId) == null) {
+            // Told at once, rather than after the job starts. An id shaped like a brief's job key
+            // would make its job read as having no document.
+            if (WebPresentationJobs.isBriefKey(documentId) ||
+                writeopiaDb.getDocumentWithContentById(documentId, workspaceId) == null
+            ) {
                 call.respond(
                     HttpStatusCode.NotFound,
                     PublishWebPresentationResponse(error = "The document was not found on the server. Sync it and try again.")
@@ -211,6 +215,57 @@ fun Routing.webPresentationsRoute(
             }
 
             when (val started = jobs.start(workspaceId, documentId, userId, request.folderId)) {
+                is WebPresentationJobs.Start.Started ->
+                    call.respond(HttpStatusCode.Accepted, started.job.toApi(presentation = null))
+
+                WebPresentationJobs.Start.LimitReached -> call.respond(
+                    HttpStatusCode.TooManyRequests,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.LIMIT_REACHED)
+                )
+
+                WebPresentationJobs.Start.Busy -> call.respond(
+                    HttpStatusCode.Conflict,
+                    PublishWebPresentationResponse(error = WebPresentationJobs.BUSY)
+                )
+            }
+        }
+    }
+
+    // The presentation assistant of the "+" menu: a presentation made from the brief its interview
+    // wrote, with no document, in the folder the person was in.
+    post("/${EndPoints.generateBriefWebPresentation()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val request = try {
+                call.receive<GenerateBriefWebPresentationRequest>()
+            } catch (e: Exception) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
+                return@runIfMember
+            }
+            val title = request.title.trim()
+            val brief = request.brief.trim()
+            val invalid = when {
+                title.isEmpty() -> "The title is required."
+                title.length > MAX_BRIEF_TITLE_LENGTH -> "The title is longer than $MAX_BRIEF_TITLE_LENGTH characters."
+                brief.isEmpty() -> "The brief is required."
+                brief.length > MAX_BRIEF_LENGTH -> "The brief is longer than $MAX_BRIEF_LENGTH characters."
+                else -> null
+            }
+            if (invalid != null) {
+                call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = invalid))
+                return@runIfMember
+            }
+            if (jobs == null) {
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    PublishWebPresentationResponse(error = "The cloud AI is not available right now.")
+                )
+                return@runIfMember
+            }
+
+            when (val started = jobs.startFromBrief(workspaceId, userId, title, brief, request.folderId)) {
                 is WebPresentationJobs.Start.Started ->
                     call.respond(HttpStatusCode.Accepted, started.job.toApi(presentation = null))
 
@@ -447,3 +502,7 @@ private fun WebPresentationJob.toApi(presentation: WebPresentationApi?) = WebPre
     presentation = presentation,
     error = error,
 )
+
+/** The longest title and brief the presentation assistant may send (its interview writes less). */
+private const val MAX_BRIEF_TITLE_LENGTH = 80
+private const val MAX_BRIEF_LENGTH = 4_000

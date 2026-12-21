@@ -9,6 +9,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationsApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -98,6 +99,21 @@ class WebPresentationsRepositoryTest {
         requests.clear()
         repository.sync("w1")
         assertTrue(requests.none { it.startsWith("PUT") })
+    }
+
+    @Test
+    fun `a presentation a job just published is kept, with no sync and a pending move kept`() = runTest {
+        online = false
+        val made =
+            WebPresentation(id = "p9", documentId = "", title = "Sky", url = "https://slides.test/p9", updatedAt = 3, folderId = "talks")
+
+        repository.keep(made, "w1")
+        assertEquals("talks" to false, cards()["p9"])
+        assertEquals("https://slides.test/p9", repository.listen("w1").first().first { it.id == "p9" }.url)
+
+        repository.move(listOf("p9"), "root", "w1")
+        repository.keep(made, "w1")
+        assertEquals("root" to false, cards()["p9"])
     }
 
     @Test

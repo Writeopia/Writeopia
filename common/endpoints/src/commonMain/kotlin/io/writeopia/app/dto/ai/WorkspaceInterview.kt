@@ -2,13 +2,6 @@ package io.writeopia.app.dto.ai
 
 import kotlinx.serialization.Serializable
 
-/** One question of the workspace interview and what the person answered. */
-@Serializable
-data class InterviewAnswer(
-    val question: String,
-    val answer: String,
-)
-
 /**
  * The workspace interview so far: every question asked when creating a workspace and its answer,
  * in order, and the person's languages (BCP 47 tags, preferred first), so the AI asks in them.

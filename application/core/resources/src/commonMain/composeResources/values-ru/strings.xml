@@ -635,4 +635,23 @@
   <string name="wa_name_rules">Используйте от 3 до 30 символов.</string>
   <string name="wa_error">Помощник не смог ответить. Проверьте подключение и попробуйте снова.</string>
   <string name="wa_start_over">Начать заново</string>
+  <string name="pa_add_presentation">Презентация</string>
+  <string name="pa_eyebrow">Помощник по презентациям</string>
+  <string name="pa_first_question">Какой должна быть ваша презентация? Объясните мне.</string>
+  <string name="pa_describe_placeholder">Например: десять слайдов о квартальных результатах для руководства, чисто и уверенно</string>
+  <string name="pa_brief_title">Вот презентация, которую я сделаю</string>
+  <string name="pa_brief_hint">Измените название или описание, если хотите, затем создайте её.</string>
+  <string name="pa_title">Название</string>
+  <string name="pa_brief">О чём она</string>
+  <string name="pa_create">Создать презентацию</string>
+  <string name="pa_start_over">Начать заново</string>
+  <string name="pa_generating">Создаём вашу презентацию</string>
+  <string name="pa_in_background">Продолжить в фоне</string>
+  <string name="pa_in_background_hint">Можно продолжать пользоваться приложением. Мы сообщим, когда она будет готова.</string>
+  <string name="add_menu_content">Содержимое</string>
+  <string name="add_menu_organization">Организация</string>
+  <string name="pa_done_title">Ваша презентация готова</string>
+  <string name="pa_open">Открыть презентацию</string>
+  <string name="pa_done">Готово</string>
+  <string name="pa_title_rules">Введите название и описание</string>
 </resources>

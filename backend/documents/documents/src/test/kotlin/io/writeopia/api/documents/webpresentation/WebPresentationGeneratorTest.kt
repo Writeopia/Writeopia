@@ -160,6 +160,46 @@ class WebPresentationGeneratorTest {
     }
 
     @Test
+    fun `a brief from the presentation assistant is planned as a brief and published with no document`() = runTest {
+        // The planner calls it content: a brief from the assistant is a brief all the same.
+        val ai = ScriptedAi(plans = listOf(ScriptedAi.PLAN.replace("\"kind\":\"brief\"", "\"kind\":\"content\"")))
+
+        val result = generator(ai, document = null).generateFromBrief(
+            workspaceId,
+            "user-1",
+            title = "Club",
+            brief = "Five slides about starting a chess club, for students, dark and playful.",
+            folderId = "folder-9",
+        )
+
+        val presentation = assertIs<WebPresentationGenerator.Result.Published>(result).presentation
+        assertEquals("", presentation.documentId)
+        assertEquals("folder-9", presentation.folderId)
+        val planner = ai.prompts.first { it.startsWith("You plan") }
+        assertTrue(planner.contains("presentation assistant") && planner.contains("starting a chess club"))
+        assertTrue(ai.prompts.first { it.startsWith("You write") }.contains("their requests win"))
+    }
+
+    @Test
+    fun `a brief with no folder goes to the top level`() = runTest {
+        val result = generator(ScriptedAi(), document = null)
+            .generateFromBrief(workspaceId, "user-1", title = "Club", brief = "A deck about clubs", folderId = null)
+
+        assertEquals(
+            WebPresentationsService.ROOT_FOLDER,
+            assertIs<WebPresentationGenerator.Result.Published>(result).presentation.folderId
+        )
+    }
+
+    @Test
+    fun `an empty brief is refused`() = runTest {
+        val result = generator(ScriptedAi(), document = null)
+            .generateFromBrief(workspaceId, "user-1", title = "Club", brief = "  ", folderId = null)
+
+        assertIs<WebPresentationGenerator.Result.Invalid>(result)
+    }
+
+    @Test
     fun `a page with script errors is repaired and the repaired page is published`() = runTest {
         val ai = ScriptedAi(pages = listOf(ScriptedAi.page("broken"), ScriptedAi.page("fixed")))
         val renderer = FakeRenderer(mapOf("broken" to FakeRenderer.SCRIPT_ERROR))

@@ -632,4 +632,23 @@
   <string name="wa_name_rules">请使用 3 到 30 个字符。</string>
   <string name="wa_error">助手无法回答。请检查网络连接后重试。</string>
   <string name="wa_start_over">重新开始</string>
+  <string name="pa_add_presentation">演示文稿</string>
+  <string name="pa_eyebrow">演示文稿助手</string>
+  <string name="pa_first_question">你希望你的演示文稿是什么样的？给我讲讲。</string>
+  <string name="pa_describe_placeholder">例如：给董事会讲季度业绩的十张幻灯片，简洁而自信</string>
+  <string name="pa_brief_title">这是我将要制作的演示文稿</string>
+  <string name="pa_brief_hint">如果需要，可以修改标题或描述，然后创建。</string>
+  <string name="pa_title">标题</string>
+  <string name="pa_brief">将涵盖的内容</string>
+  <string name="pa_create">创建演示文稿</string>
+  <string name="pa_start_over">重新开始</string>
+  <string name="pa_generating">正在制作你的演示文稿</string>
+  <string name="pa_in_background">在后台进行</string>
+  <string name="pa_in_background_hint">你可以继续使用应用。完成后我们会通知你。</string>
+  <string name="add_menu_content">内容</string>
+  <string name="add_menu_organization">整理</string>
+  <string name="pa_done_title">你的演示文稿已准备好</string>
+  <string name="pa_open">打开演示文稿</string>
+  <string name="pa_done">完成</string>
+  <string name="pa_title_rules">请填写标题和描述</string>
 </resources>

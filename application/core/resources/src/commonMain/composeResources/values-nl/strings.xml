@@ -633,4 +633,23 @@
   <string name="wa_name_rules">Gebruik 3 tot 30 tekens.</string>
   <string name="wa_error">De assistent kon niet antwoorden. Controleer je verbinding en probeer het opnieuw.</string>
   <string name="wa_start_over">Opnieuw beginnen</string>
+  <string name="pa_add_presentation">Presentatie</string>
+  <string name="pa_eyebrow">Presentatie-assistent</string>
+  <string name="pa_first_question">Hoe wil je je presentatie hebben? Leg het me uit.</string>
+  <string name="pa_describe_placeholder">Bijvoorbeeld: tien dia's over de kwartaalcijfers voor de directie, strak en zelfverzekerd</string>
+  <string name="pa_brief_title">Dit is de presentatie die ik ga maken</string>
+  <string name="pa_brief_hint">Pas de titel of de beschrijving aan als je wilt en maak hem dan.</string>
+  <string name="pa_title">Titel</string>
+  <string name="pa_brief">Wat hij behandelt</string>
+  <string name="pa_create">Presentatie maken</string>
+  <string name="pa_start_over">Opnieuw beginnen</string>
+  <string name="pa_generating">Je presentatie wordt gemaakt</string>
+  <string name="pa_in_background">Op de achtergrond doen</string>
+  <string name="pa_in_background_hint">Je kunt de app blijven gebruiken. We laten het je weten als hij klaar is.</string>
+  <string name="add_menu_content">Inhoud</string>
+  <string name="add_menu_organization">Organisatie</string>
+  <string name="pa_done_title">Je presentatie is klaar</string>
+  <string name="pa_open">Presentatie openen</string>
+  <string name="pa_done">Klaar</string>
+  <string name="pa_title_rules">Schrijf een titel en een beschrijving</string>
 </resources>

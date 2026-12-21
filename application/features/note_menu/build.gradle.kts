@@ -77,6 +77,8 @@ kotlin {
                 implementation(project(":application:core:forcegraph"))
 
                 implementation(project(":application:features:account"))
+                // The "+" menu's Presentation opens its assistant.
+                implementation(project(":application:features:presentation_assistant"))
 
                 //
 
@@ -137,4 +139,9 @@ kotlin {
             implementation(libs.room.runtime)
         }
     }
+}
+
+// `-Pwr.screenshots=<dir>` saves the screens of AddMenuUiTest there.
+tasks.withType<Test>().configureEach {
+    providers.gradleProperty("wr.screenshots").orNull?.let { systemProperty("wr.screenshots", it) }
 }

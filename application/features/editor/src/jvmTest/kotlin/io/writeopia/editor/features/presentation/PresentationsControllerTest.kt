@@ -16,6 +16,7 @@ import io.writeopia.ai.task.AiTaskStatus
 import io.writeopia.ai.task.AiTaskType
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.core.presentations.api.WebPresentationsApi
+import io.writeopia.core.presentations.jobs.InAppPresentationJobFollower
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.user.WriteopiaUser
@@ -25,6 +26,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlin.test.assertIs
+import io.writeopia.core.presentations.jobs.PresentationJobUpdate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -68,8 +75,11 @@ class PresentationsControllerTest {
         /** How many POSTs answer 404 before the document is there. */
         notSyncedFor: Int = 0,
         holdDone: CompletableDeferred<Unit>? = null,
+        /** How many reads of the job fail (the network) before it answers. */
+        failedReads: Int = 0,
     ): WebPresentationsApi {
         var posts = 0
+        var failures = failedReads
         val reads = ArrayDeque(
             listOf(
                 """{"id":"j1","documentId":"d1","status":"writing"}""",
@@ -84,6 +94,10 @@ class PresentationsControllerTest {
                         requests.add("${request.method.value} ${request.url.encodedPath}")
                         val json = headersOf(HttpHeaders.ContentType, "application/json")
                         when {
+                            request.method == HttpMethod.Get && failures > 0 -> {
+                                failures--
+                                respond("", HttpStatusCode.ServiceUnavailable, json)
+                            }
                             request.method == HttpMethod.Get -> {
                                 if (reads.size == 1) holdDone?.await()
                                 respond(reads.removeFirst(), HttpStatusCode.OK, json)
@@ -108,15 +122,18 @@ class PresentationsControllerTest {
         tier: Tier,
         api: WebPresentationsApi = api(),
         aiTaskManager: AiTaskManager = aiTasks(),
+        dispatcher: CoroutineDispatcher? = null,
     ) = PresentationsController(
         scope = this,
         documentId = { "d1" },
         authRepository = auth(workspace, tier),
         api = api,
-        aiTaskManager = aiTaskManager,
-        dispatcher = UnconfinedTestDispatcher(testScheduler),
+        // The desktop's follower: an AI task, the card kept in a repository that does nothing here.
+        follower = InAppPresentationJobFollower(api, mockk(relaxed = true), aiTaskManager),
+        dispatcher = dispatcher ?: UnconfinedTestDispatcher(testScheduler),
         beforeGenerate = {},
         notSyncedRetryMs = 0,
+        handOffScope = this,
     )
 
     @Test
@@ -157,6 +174,7 @@ class PresentationsControllerTest {
         val done = CompletableDeferred<Unit>()
         val controller = controller(online, Tier.PREMIUM, api(holdDone = done), aiTaskManager = aiTasks)
 
+        controller.openDialog()
         controller.generate()
 
         aiTasks.tasks.first { tasks -> tasks.any { it.description == "Creating a presentation: Writing the page…" } }
@@ -181,6 +199,7 @@ class PresentationsControllerTest {
         val requests = mutableListOf<String>()
         val controller = controller(online, Tier.PREMIUM, api(requests, notSyncedFor = 1))
 
+        controller.openDialog()
         controller.generate()
 
         assertEquals("wp2", controller.publishedPage.first { it != null }!!.id)
@@ -222,29 +241,83 @@ class PresentationsControllerTest {
     }
 
     @Test
-    fun `the generation is an AI task that can be cancelled from outside the editor`() = runTest(UnconfinedTestDispatcher()) {
+    fun `the job is followed as an AI task that can be cancelled from outside the editor`() = runTest(UnconfinedTestDispatcher()) {
         val aiTasks = aiTasks()
-        // Never answers until released, like a slow AI.
-        val hold = CompletableDeferred<Unit>()
-        val controller = controller(online, Tier.PREMIUM, api(hold = hold), aiTasks)
+        // The job stays at "writing" until released, like a slow AI.
+        val holdDone = CompletableDeferred<Unit>()
+        val controller = controller(online, Tier.PREMIUM, api(holdDone = holdDone), aiTasks)
 
         controller.generate()
 
-        val task = aiTasks.tasks.value.single()
+        // The client answers on a thread of its own: wait for the task to run.
+        val task = aiTasks.tasks.first { tasks -> tasks.any { it.status == AiTaskStatus.RUNNING } }.single()
         assertEquals(AiTaskType.PRESENTATION, task.type)
-        assertEquals(AiTaskStatus.RUNNING, task.status)
         assertTrue(controller.isGenerating.value)
-        assertEquals("Starting…", controller.stage.value)
         // A second click starts nothing.
         controller.generate()
         assertEquals(1, aiTasks.tasks.value.size)
 
-        // What the Cancel action of the Android notification does
+        // What the indicator's cancel does
         aiTasks.cancelTask(task.id)
-        hold.complete(Unit)
+        holdDone.complete(Unit)
 
         controller.isGenerating.first { !it }
         assertNull(controller.created.value)
         assertNull(controller.error.value)
+    }
+
+    @Test
+    fun `after Do in background the page is made but not opened in the browser`() = runTest(UnconfinedTestDispatcher()) {
+        val holdDone = CompletableDeferred<Unit>()
+        val controller = controller(online, Tier.PREMIUM, api(holdDone = holdDone))
+        controller.openDialog()
+        controller.generate()
+
+        // "Do in background": the person goes back to writing.
+        controller.hideDialog()
+        holdDone.complete(Unit)
+
+        assertEquals("wp2", controller.created.first { it != null }!!.id)
+        controller.isGenerating.first { !it }
+        assertNull(controller.publishedPage.value)
+    }
+
+    @Test
+    fun `a cancel before the generation even started leaves the button usable`() = runTest(UnconfinedTestDispatcher()) {
+        // The listener is queued, not run: cancelled before its first line.
+        val queued = StandardTestDispatcher(testScheduler)
+        val controller = controller(online, Tier.PREMIUM, dispatcher = queued)
+
+        controller.generate()
+        assertTrue(controller.isGenerating.value)
+        controller.cancel()
+
+        assertFalse(controller.isGenerating.value)
+        assertNull(controller.stage.value)
+        advanceUntilIdle()
+        assertFalse(controller.isGenerating.value)
+
+        // A new press starts a new generation.
+        controller.openDialog()
+        controller.generate()
+        assertTrue(controller.isGenerating.value)
+        advanceUntilIdle()
+        assertEquals("wp2", controller.publishedPage.first { it != null }!!.id)
+    }
+
+    @Test
+    fun `a job whose following gave up is followed again, not made again`() = runTest(UnconfinedTestDispatcher()) {
+        val requests = mutableListOf<String>()
+        val aiTasks = aiTasks()
+        // The first following gives up after its failed reads.
+        val api = api(requests, failedReads = 3)
+        val follower = InAppPresentationJobFollower(api, mockk(relaxed = true), aiTasks)
+
+        val first = follower.follow("w1", "j1", "Creating a presentation").last()
+        assertIs<PresentationJobUpdate.Failed>(first)
+
+        val second = follower.follow("w1", "j1", "Creating a presentation").last()
+        assertEquals("wp2", assertIs<PresentationJobUpdate.Done>(second).presentation.id)
+        assertTrue(requests.none { it.startsWith("POST") }, "no new job: the same one is read again")
     }
 }

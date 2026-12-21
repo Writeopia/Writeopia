@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -157,6 +158,8 @@ fun NotesCardsScreen(
     hideShowMenu: () -> Unit,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
+    /** The "+" menu's Presentation (the presentation assistant); null hides it. */
+    newPresentation: (() -> Unit)? = null,
     /** Only true in the root folder: inside a folder or a tag, the new note button is enough. */
     showTapToStart: Boolean = true,
     /** Shown instead of the tap to start button when the screen is empty and it is hidden. */
@@ -381,6 +384,22 @@ fun NotesCardsScreen(
                             newFolder()
                         }
                     )
+
+                    if (newPresentation != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        CommonButton(
+                            modifier = modifier.testTag("AddMenu.presentation"),
+                            text = WrStrings.paAddPresentation(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            clickListener = {
+                                hideShowMenu()
+                                newPresentation()
+                            }
+                        )
+                    }
                 }
             }
         }
