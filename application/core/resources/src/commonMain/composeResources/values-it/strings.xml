@@ -645,7 +645,7 @@
   <string name="pa_start_over">Ricomincia</string>
   <string name="pa_generating">Sto creando la tua presentazione</string>
   <string name="pa_in_background">Continua in background</string>
-  <string name="pa_in_background_hint">Puoi continuare a usare l\'app. Ti avviseremo quando sarà pronta.</string>
+  <string name="pa_in_background_hint">Puoi continuare a usare l'app. Ti avviseremo quando sarà pronta.</string>
   <string name="pa_done_title">La tua presentazione è pronta</string>
   <string name="pa_open">Apri presentazione</string>
   <string name="pa_done">Fatto</string>

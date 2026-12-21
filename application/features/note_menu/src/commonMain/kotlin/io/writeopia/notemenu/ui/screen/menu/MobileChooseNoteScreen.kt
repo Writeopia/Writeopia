@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -72,7 +72,6 @@ import io.writeopia.notemenu.ui.screen.configuration.molecules.NotesSelectionMen
 import io.writeopia.commonui.dialogs.confirmation.DeleteConfirmationDialog
 import io.writeopia.commonui.folders.MoveSelectionSheet
 import io.writeopia.commonui.snackbar.WriteopiaSnackbar
-import io.writeopia.notemenu.ui.screen.documents.ADD_NOTE_TEST_TAG
 import io.writeopia.notemenu.ui.screen.documents.NotesCardsScreen
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 import io.writeopia.notemenu.viewmodel.UserState
@@ -160,6 +159,8 @@ internal fun MobileChooseNoteScreen(
     }
 
     val showFab by derivedStateOf { !editState && !hasSelectedNotes }
+    val canCreatePresentation by chooseNoteViewModel.canCreatePresentation.collectAsState()
+    val addMenu = rememberAddMenuState()
 
     // An empty screen doesn't scroll, so nothing could bring back a top bar that faded while
     // the notes were there (deleted or moved away): it shows again, as on a screen just opened.
@@ -212,246 +213,256 @@ internal fun MobileChooseNoteScreen(
     )
 
     Box(modifier = scrollModifier) {
-        Scaffold(
-            topBar = {
-                ScrollAwareTopBar(visible = isToolbarVisible) {
-                    TopBar(
-                        titleState = chooseNoteViewModel.userName,
-                        workspaceNameState = chooseNoteViewModel.workspaceName,
-                        folderTitleState = chooseNoteViewModel.currentFolderTitle,
-                        isSyncingState = chooseNoteViewModel.isSyncingState,
-                        folder = currentFolder,
-                        folderTitleModifier = toolbarTitleModifier,
-                        accountClick = navigateToAccount,
-                        backClick = navigateBack,
-                        menuClick = chooseNoteViewModel::showEditMenu
-                    )
-                }
-            },
-            floatingActionButton = {
-                if (showFab) {
-                    FloatingActionButton(
-                        onClick = chooseNoteViewModel::showAddMenu,
+        // Its own layout of shared elements: the "+" grows into the add menu's card.
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                topBar = {
+                    ScrollAwareTopBar(visible = isToolbarVisible) {
+                        TopBar(
+                            titleState = chooseNoteViewModel.userName,
+                            workspaceNameState = chooseNoteViewModel.workspaceName,
+                            folderTitleState = chooseNoteViewModel.currentFolderTitle,
+                            isSyncingState = chooseNoteViewModel.isSyncingState,
+                            folder = currentFolder,
+                            folderTitleModifier = toolbarTitleModifier,
+                            accountClick = navigateToAccount,
+                            backClick = navigateBack,
+                            menuClick = chooseNoteViewModel::showEditMenu
+                        )
+                    }
+                },
+                floatingActionButton = {
+                    if (showFab) {
+                        AddMenuButton(
+                            state = addMenu,
+                            modifier = Modifier.offset { IntOffset(0, fabOffsetY.roundToPx()) }
+                        )
+                    }
+                },
+                // The scaffold stacks the snackbar above the FAB and draws it over the content.
+                // It moves with the FAB, which rises over the navigation bar drawn by the parent.
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
                         modifier = Modifier.offset { IntOffset(0, fabOffsetY.roundToPx()) }
-                    )
-                }
-            },
-            // The scaffold stacks the snackbar above the FAB and draws it over the content.
-            // It moves with the FAB, which rises over the navigation bar drawn by the parent.
-            snackbarHost = {
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier.offset { IntOffset(0, fabOffsetY.roundToPx()) }
-                ) { data ->
-                    WriteopiaSnackbar(snackbarData = data)
-                }
-            },
-            bottomBar = navigationBar
-        ) { paddingValues ->
-            // Add extra bottom padding when navigation bar is visible
-            val contentBottomPadding by animateDpAsState(
-                targetValue = if (isToolbarVisible) 80.dp else 0.dp,
-                animationSpec = tween(durationMillis = 300),
-                label = "contentBottomPadding"
-            )
-            val adjustedPaddingValues = PaddingValues(
-                start = paddingValues.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                top = paddingValues.calculateTopPadding(),
-                end = paddingValues.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                bottom = paddingValues.calculateBottomPadding() + contentBottomPadding
-            )
-
-            DraggableScreen {
-                Content(
-                    isDarkTheme = isDarkTheme,
-                    chooseNoteViewModel = chooseNoteViewModel,
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    loadNote = navigateToNote,
-                    selectionListener = chooseNoteViewModel::onDocumentSelected,
-                    paddingValues = adjustedPaddingValues,
-                    newNote = newNote,
-                    navigateToNotes = navigateToNotes,
-                    navigateToAncestor = navigateToAncestor,
-                    isWideLayout = isWideLayout,
-                    sideMenuContent = sideMenuContent,
-                    onEditPresentation = editPresentation,
-                    onPresentationOptions = { presentation -> presentationWithOptions = presentation },
-                    newPresentation = newPresentation,
+                    ) { data ->
+                        WriteopiaSnackbar(snackbarData = data)
+                    }
+                },
+                bottomBar = navigationBar
+            ) { paddingValues ->
+                // Add extra bottom padding when navigation bar is visible
+                val contentBottomPadding by animateDpAsState(
+                    targetValue = if (isToolbarVisible) 80.dp else 0.dp,
+                    animationSpec = tween(durationMillis = 300),
+                    label = "contentBottomPadding"
+                )
+                val adjustedPaddingValues = PaddingValues(
+                    start = paddingValues.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                    top = paddingValues.calculateTopPadding(),
+                    end = paddingValues.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                    bottom = paddingValues.calculateBottomPadding() + contentBottomPadding
                 )
 
-                val selected = chooseNoteViewModel.notesArrangement.toNumberDesktop()
+                DraggableScreen {
+                    Content(
+                        isDarkTheme = isDarkTheme,
+                        chooseNoteViewModel = chooseNoteViewModel,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        loadNote = navigateToNote,
+                        selectionListener = chooseNoteViewModel::onDocumentSelected,
+                        paddingValues = adjustedPaddingValues,
+                        newNote = newNote,
+                        navigateToNotes = navigateToNotes,
+                        navigateToAncestor = navigateToAncestor,
+                        isWideLayout = isWideLayout,
+                        sideMenuContent = sideMenuContent,
+                        onEditPresentation = editPresentation,
+                        onPresentationOptions = { presentation -> presentationWithOptions = presentation },
+                        newPresentation = newPresentation,
+                    )
 
-                MobileConfigurationsMenu(
-                    selected = selected,
-                    visibilityState = editState,
-                    outsideClick = chooseNoteViewModel::cancelEditMenu,
-                    staggeredGridOptionClick = chooseNoteViewModel::staggeredGridArrangementSelected,
-                    gridOptionClick = chooseNoteViewModel::gridArrangementSelected,
-                    listOptionClick = chooseNoteViewModel::listArrangementSelected,
-                    sortingSelected = chooseNoteViewModel::sortingSelected,
-                    sortingState = chooseNoteViewModel.orderByState,
-                    folderTitle = currentFolder?.title,
-                    onEditFolder = { actOnCurrentFolder(FolderAction::Edit) },
-                    onMoveFolder = { actOnCurrentFolder(FolderAction::Move) },
-                    onDeleteFolder = { actOnCurrentFolder(FolderAction::Delete) },
-                    // Closes the sheet for good: it would otherwise still be open on return.
-                    onOpenGraph = navigateToForceGraph?.let { navigate ->
-                        {
-                            chooseNoteViewModel.cancelEditMenu()
-                            navigate()
-                        }
-                    },
-                )
+                    val selected = chooseNoteViewModel.notesArrangement.toNumberDesktop()
 
-                presentationWithOptions?.let { presentation ->
-                    PresentationOptionsSheet(
-                        title = presentation.title,
-                        onDismissRequest = { presentationWithOptions = null },
-                        onEdit = {
-                            presentationWithOptions = null
-                            editPresentation(presentation.documentId, presentation.title)
-                        },
-                        onOpen = {
-                            presentationWithOptions = null
-                            runCatching { uriHandler.openUri(presentation.url) }
-                        },
-                        onCopyLink = {
-                            presentationWithOptions = null
-                            clipboard.setText(AnnotatedString(presentation.url))
-                        },
-                        onUnpublish = {
-                            presentationWithOptions = null
-                            presentationToUnpublish = presentation
+                    MobileConfigurationsMenu(
+                        selected = selected,
+                        visibilityState = editState,
+                        outsideClick = chooseNoteViewModel::cancelEditMenu,
+                        staggeredGridOptionClick = chooseNoteViewModel::staggeredGridArrangementSelected,
+                        gridOptionClick = chooseNoteViewModel::gridArrangementSelected,
+                        listOptionClick = chooseNoteViewModel::listArrangementSelected,
+                        sortingSelected = chooseNoteViewModel::sortingSelected,
+                        sortingState = chooseNoteViewModel.orderByState,
+                        folderTitle = currentFolder?.title,
+                        onEditFolder = { actOnCurrentFolder(FolderAction::Edit) },
+                        onMoveFolder = { actOnCurrentFolder(FolderAction::Move) },
+                        onDeleteFolder = { actOnCurrentFolder(FolderAction::Delete) },
+                        // Closes the sheet for good: it would otherwise still be open on return.
+                        onOpenGraph = navigateToForceGraph?.let { navigate ->
+                            {
+                                chooseNoteViewModel.cancelEditMenu()
+                                navigate()
+                            }
                         },
                     )
-                }
 
-                // Its link stops working for everyone, so it asks first.
-                presentationToUnpublish?.let { presentation ->
-                    AlertDialog(
-                        onDismissRequest = { presentationToUnpublish = null },
-                        title = { Text("Unpublish this presentation?") },
-                        text = { Text("The link of \"${presentation.title}\" will stop working for everyone who has it.") },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    presentationToUnpublish = null
-                                    chooseNoteViewModel.unpublishPresentation(presentation.documentId)
-                                }
-                            ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { presentationToUnpublish = null }) { Text("Cancel") }
-                        }
+                    presentationWithOptions?.let { presentation ->
+                        PresentationOptionsSheet(
+                            title = presentation.title,
+                            onDismissRequest = { presentationWithOptions = null },
+                            onEdit = {
+                                presentationWithOptions = null
+                                editPresentation(presentation.documentId, presentation.title)
+                            },
+                            onOpen = {
+                                presentationWithOptions = null
+                                runCatching { uriHandler.openUri(presentation.url) }
+                            },
+                            onCopyLink = {
+                                presentationWithOptions = null
+                                clipboard.setText(AnnotatedString(presentation.url))
+                            },
+                            onUnpublish = {
+                                presentationWithOptions = null
+                                presentationToUnpublish = presentation
+                            },
+                        )
+                    }
+
+                    // Its link stops working for everyone, so it asks first.
+                    presentationToUnpublish?.let { presentation ->
+                        AlertDialog(
+                            onDismissRequest = { presentationToUnpublish = null },
+                            title = { Text("Unpublish this presentation?") },
+                            text = { Text("The link of \"${presentation.title}\" will stop working for everyone who has it.") },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        presentationToUnpublish = null
+                                        chooseNoteViewModel.unpublishPresentation(presentation.documentId)
+                                    }
+                                ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { presentationToUnpublish = null }) { Text("Cancel") }
+                            }
+                        )
+                    }
+
+                    if (folderWithOptions != null) {
+                        FolderOptionsSheet(
+                            folderTitle = folderWithOptions.title,
+                            onDismissRequest = chooseNoteViewModel::stopEditingFolder,
+                            onEditFolder = { actOnFolderWithOptions(FolderAction::Edit) },
+                            onMoveFolder = { actOnFolderWithOptions(FolderAction::Move) },
+                            onDeleteFolder = { actOnFolderWithOptions(FolderAction::Delete) },
+                        )
+                    }
+
+                    when (val action = folderAction) {
+                        is FolderAction.Edit -> EditFolderSheet(
+                            folderEdit = action.folder,
+                            onDismissRequest = { folderAction = null },
+                            deleteFolder = deleteFolder,
+                            editFolder = chooseNoteViewModel::updateFolder,
+                            colorSize = TOUCH_COLOR_SIZE,
+                        )
+
+                        // The same picker as moving the selected documents. The folder and what's
+                        // inside it aren't offered: a folder can't go inside itself.
+                        is FolderAction.Move -> MoveSelectionSheet(
+                            loadFolders = chooseNoteViewModel::workspaceFolders,
+                            excludedIds = setOf(action.folder.id),
+                            currentParentId = action.folder.parentId,
+                            onMove = { parentId ->
+                                folderAction = null
+                                chooseNoteViewModel.moveFolder(action.folder.id, parentId)
+                            },
+                            onDismissRequest = { folderAction = null }
+                        )
+
+                        is FolderAction.Delete -> DeleteConfirmationDialog(
+                            onConfirmation = { deleteFolder(action.folder.id) },
+                            onCancel = { folderAction = null },
+                        )
+
+                        null -> {}
+                    }
+
+                    val showCreateFolderDialog by chooseNoteViewModel.showCreateFolderDialogState.collectAsState()
+
+                    if (showCreateFolderDialog) {
+                        CreateFolderDialog(
+                            onDismissRequest = chooseNoteViewModel::hideCreateFolderDialog,
+                            onCreate = chooseNoteViewModel::createFolderWithDetails,
+                            colorSize = TOUCH_COLOR_SIZE,
+                        )
+                    }
+
+                    val titlesToDelete by chooseNoteViewModel.titlesToDelete.collectAsState()
+
+                    if (titlesToDelete.isNotEmpty()) {
+                        DeleteConfirmationDialog(
+                            onConfirmation = chooseNoteViewModel::deleteSelectedNotes,
+                            onCancel = chooseNoteViewModel::cancelDeletion,
+                        )
+                    }
+
+                    NotesSelectionMenu(
+                        // Narrow, so it covers less of the notes: the actions scroll inside it.
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = 340.dp)
+                            .padding(
+                                start = 8.dp,
+                                end = 8.dp,
+                                top = 8.dp,
+                                bottom = contentBottomPadding + 32.dp
+                            ),
+                        visibilityState = hasSelectedNotes,
+                        onDelete = chooseNoteViewModel::requestPermissionToDeleteSelection,
+                        onCopy = chooseNoteViewModel::copySelectedNotes,
+                        onFavorite = chooseNoteViewModel::favoriteSelectedNotes,
+                        // Like the desktop, the AI action is picked before it runs.
+                        onSummary = if (selectionHasFolders) null else chooseNoteViewModel::showAiOptions,
+                        onClose = chooseNoteViewModel::clearSelection,
+                        onMove = chooseNoteViewModel::showMoveSelection,
+                        showCopy = !selectionHasFolders,
+                        shape = MaterialTheme.shapes.large
                     )
-                }
 
-                if (folderWithOptions != null) {
-                    FolderOptionsSheet(
-                        folderTitle = folderWithOptions.title,
-                        onDismissRequest = chooseNoteViewModel::stopEditingFolder,
-                        onEditFolder = { actOnFolderWithOptions(FolderAction::Edit) },
-                        onMoveFolder = { actOnFolderWithOptions(FolderAction::Move) },
-                        onDeleteFolder = { actOnFolderWithOptions(FolderAction::Delete) },
-                    )
-                }
+                    val showAiOptions by chooseNoteViewModel.showAiOptionsState.collectAsState()
 
-                when (val action = folderAction) {
-                    is FolderAction.Edit -> EditFolderSheet(
-                        folderEdit = action.folder,
-                        onDismissRequest = { folderAction = null },
-                        deleteFolder = deleteFolder,
-                        editFolder = chooseNoteViewModel::updateFolder,
-                        colorSize = TOUCH_COLOR_SIZE,
-                    )
+                    if (showAiOptions) {
+                        AiOptionsSheet(
+                            onSummarize = chooseNoteViewModel::summarizeDocuments,
+                            onDismiss = chooseNoteViewModel::hideAiOptions
+                        )
+                    }
 
-                    // The same picker as moving the selected documents. The folder and what's
-                    // inside it aren't offered: a folder can't go inside itself.
-                    is FolderAction.Move -> MoveSelectionSheet(
-                        loadFolders = chooseNoteViewModel::workspaceFolders,
-                        excludedIds = setOf(action.folder.id),
-                        currentParentId = action.folder.parentId,
-                        onMove = { parentId ->
-                            folderAction = null
-                            chooseNoteViewModel.moveFolder(action.folder.id, parentId)
-                        },
-                        onDismissRequest = { folderAction = null }
-                    )
+                    val showMoveSelection by chooseNoteViewModel.moveSelectionState.collectAsState()
 
-                    is FolderAction.Delete -> DeleteConfirmationDialog(
-                        onConfirmation = { deleteFolder(action.folder.id) },
-                        onCancel = { folderAction = null },
-                    )
+                    if (showMoveSelection) {
+                        val selectedNotes by chooseNoteViewModel.selectedNotes.collectAsState()
 
-                    null -> {}
-                }
-
-                val showCreateFolderDialog by chooseNoteViewModel.showCreateFolderDialogState.collectAsState()
-
-                if (showCreateFolderDialog) {
-                    CreateFolderDialog(
-                        onDismissRequest = chooseNoteViewModel::hideCreateFolderDialog,
-                        onCreate = chooseNoteViewModel::createFolderWithDetails,
-                        colorSize = TOUCH_COLOR_SIZE,
-                    )
-                }
-
-                val titlesToDelete by chooseNoteViewModel.titlesToDelete.collectAsState()
-
-                if (titlesToDelete.isNotEmpty()) {
-                    DeleteConfirmationDialog(
-                        onConfirmation = chooseNoteViewModel::deleteSelectedNotes,
-                        onCancel = chooseNoteViewModel::cancelDeletion,
-                    )
-                }
-
-                NotesSelectionMenu(
-                    // Narrow, so it covers less of the notes: the actions scroll inside it.
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .widthIn(max = 340.dp)
-                        .padding(
-                            start = 8.dp,
-                            end = 8.dp,
-                            top = 8.dp,
-                            bottom = contentBottomPadding + 32.dp
-                        ),
-                    visibilityState = hasSelectedNotes,
-                    onDelete = chooseNoteViewModel::requestPermissionToDeleteSelection,
-                    onCopy = chooseNoteViewModel::copySelectedNotes,
-                    onFavorite = chooseNoteViewModel::favoriteSelectedNotes,
-                    // Like the desktop, the AI action is picked before it runs.
-                    onSummary = if (selectionHasFolders) null else chooseNoteViewModel::showAiOptions,
-                    onClose = chooseNoteViewModel::clearSelection,
-                    onMove = chooseNoteViewModel::showMoveSelection,
-                    showCopy = !selectionHasFolders,
-                    shape = MaterialTheme.shapes.large
-                )
-
-                val showAiOptions by chooseNoteViewModel.showAiOptionsState.collectAsState()
-
-                if (showAiOptions) {
-                    AiOptionsSheet(
-                        onSummarize = chooseNoteViewModel::summarizeDocuments,
-                        onDismiss = chooseNoteViewModel::hideAiOptions
-                    )
-                }
-
-                val showMoveSelection by chooseNoteViewModel.moveSelectionState.collectAsState()
-
-                if (showMoveSelection) {
-                    val selectedNotes by chooseNoteViewModel.selectedNotes.collectAsState()
-
-                    MoveSelectionSheet(
-                        loadFolders = chooseNoteViewModel::workspaceFolders,
-                        excludedIds = selectedNotes,
-                        currentParentId = chooseNoteViewModel.currentFolderId,
-                        onMove = chooseNoteViewModel::moveSelectionTo,
-                        onDismissRequest = chooseNoteViewModel::hideMoveSelection
-                    )
+                        MoveSelectionSheet(
+                            loadFolders = chooseNoteViewModel::workspaceFolders,
+                            excludedIds = selectedNotes,
+                            currentParentId = chooseNoteViewModel.currentFolderId,
+                            onMove = chooseNoteViewModel::moveSelectionTo,
+                            onDismissRequest = chooseNoteViewModel::hideMoveSelection
+                        )
+                    }
                 }
             }
+
+            AddMenuCard(
+                state = addMenu,
+                newDocument = newNote,
+                newFolder = chooseNoteViewModel::newFolder,
+                newPresentation = newPresentation.takeIf { canCreatePresentation },
+            )
         }
     }
 }
@@ -629,27 +640,6 @@ private fun getUserInitials(userNameState: UserState<String>): String =
         is UserState.Loading -> ""
         is UserState.UserNotReturned -> "D"
     }
-
-@Composable
-private fun FloatingActionButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FloatingActionButton(
-        modifier = modifier.semantics {
-            testTag = ADD_NOTE_TEST_TAG
-        },
-        containerColor = MaterialTheme.colorScheme.primary,
-        onClick = onClick,
-        content = {
-            Icon(
-                imageVector = WrIcons.add,
-                contentDescription = "Add note"
-//                stringResource(R.string.add_note)
-            )
-        }
-    )
-}
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable

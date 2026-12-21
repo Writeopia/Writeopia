@@ -140,3 +140,8 @@ kotlin {
         }
     }
 }
+
+// `-Pwr.screenshots=<dir>` saves the screens of AddMenuUiTest there.
+tasks.withType<Test>().configureEach {
+    providers.gradleProperty("wr.screenshots").orNull?.let { systemProperty("wr.screenshots", it) }
+}
