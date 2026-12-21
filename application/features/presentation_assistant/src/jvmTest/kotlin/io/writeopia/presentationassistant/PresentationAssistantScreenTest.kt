@@ -71,7 +71,7 @@ class PresentationAssistantScreenTest {
         override fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate> =
             listOfNotNull(PresentationJobUpdate.Working("planning"), finish).let { flowOf(*it.toTypedArray()) }
 
-        override fun cancel(jobId: String) = Unit
+        override fun cancel(workspaceId: String, jobId: String) = Unit
     }
 
     private fun viewModel(

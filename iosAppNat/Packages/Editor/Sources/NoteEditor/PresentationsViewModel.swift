@@ -23,6 +23,10 @@ public final class PresentationsViewModel {
     /// slides come from the latest text.
     @ObservationIgnored private let beforeGenerate: () async -> Void
     @ObservationIgnored private var generationTask: Task<WebPresentation?, Never>?
+    /// The backend's job, once it took it, so Cancel stops it there too.
+    @ObservationIgnored private var jobId: String?
+    /// Cancel was pressed: a job the backend takes afterwards is stopped as soon as it is known.
+    @ObservationIgnored private var cancelRequested = false
 
     public init(
         documentId: String,
@@ -42,9 +46,12 @@ public final class PresentationsViewModel {
         isGenerating = true
         error = nil
         stage = WebPresentationJob.stageText(WebPresentationJob.Status.queued)
+        jobId = nil
+        cancelRequested = false
         // On iOS 26 the system keeps the app running when the person leaves it, and shows the
-        // progress; if it stops that, the following stops too (the page may still be published).
-        let continued = ContinuedPresentationWork.begin { [weak self] in self?.cancel() }
+        // progress; if it stops that, the following stops, not the job: the backend still makes
+        // it and its card comes with the documents menu.
+        let continued = ContinuedPresentationWork.begin { [weak self] in self?.stopFollowing() }
         var published = false
         defer {
             continued?.finish(success: published)
@@ -56,10 +63,14 @@ public final class PresentationsViewModel {
             do {
                 await beforeGenerate()
                 try Task.checkCancellation()
-                let page = try await generator.generatePresentation(documentId: documentId) { [weak self] status in
-                    self?.stage = WebPresentationJob.stageText(status)
-                    continued?.update(status)
-                }
+                let page = try await generator.generatePresentation(
+                    documentId: documentId,
+                    onStarted: { [weak self] id in self?.started(id) },
+                    onStage: { [weak self] status in
+                        self?.stage = WebPresentationJob.stageText(status)
+                        continued?.update(status)
+                    }
+                )
                 created = page
                 return page
             } catch is CancellationError {
@@ -79,9 +90,26 @@ public final class PresentationsViewModel {
         return page
     }
 
-    /// Stops waiting for the presentation. A page the backend already started writing may still
-    /// be published: it shows in the documents menu at the next sync.
+    /// Stops the presentation: the backend stops making it too. A page it was already publishing
+    /// still ends published: it shows in the documents menu.
     public func cancel() {
+        cancelRequested = true
         generationTask?.cancel()
+        if let jobId { stopOnBackend(jobId) }
+    }
+
+    /// Stops only waiting for it (the system ended the background work): the backend goes on.
+    func stopFollowing() {
+        generationTask?.cancel()
+    }
+
+    private func started(_ id: String) {
+        jobId = id
+        if cancelRequested { stopOnBackend(id) }
+    }
+
+    private func stopOnBackend(_ id: String) {
+        let generator = generator
+        Task { try? await generator.cancelPresentationJob(id: id) }
     }
 }

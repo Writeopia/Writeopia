@@ -75,12 +75,33 @@ public struct EditedSlide: Encodable, Equatable, Sendable {
 public protocol WebPresentationGenerating: AnyObject {
     /// The published page. The document must be on the backend (synced).
     func generatePresentation(documentId: String, onStage: @escaping (String) -> Void) async throws -> WebPresentation
+
+    /// The same, telling `onStarted` the id of the job once the backend took it, so it can be
+    /// stopped with `cancelPresentationJob`.
+    func generatePresentation(
+        documentId: String,
+        onStarted: @escaping (String) -> Void,
+        onStage: @escaping (String) -> Void
+    ) async throws -> WebPresentation
+
+    /// Asks the backend to stop the job: it publishes nothing, unless it was publishing already.
+    func cancelPresentationJob(id: String) async throws
 }
 
 public extension WebPresentationGenerating {
     func generatePresentation(documentId: String) async throws -> WebPresentation {
         try await generatePresentation(documentId: documentId, onStage: { _ in })
     }
+
+    func generatePresentation(
+        documentId: String,
+        onStarted: @escaping (String) -> Void,
+        onStage: @escaping (String) -> Void
+    ) async throws -> WebPresentation {
+        try await generatePresentation(documentId: documentId, onStage: onStage)
+    }
+
+    func cancelPresentationJob(id: String) async throws {}
 }
 
 /// The making of a presentation by the cloud AI, as the backend reports it (`WebPresentationJobApi`
@@ -191,20 +212,43 @@ public final class WebPresentationsAPI: WebPresentationPublishing, WebPresentati
     /// the task stops the reading; the job goes on on the backend, and its page shows in the
     /// documents menu if it finishes.
     public func generatePresentation(documentId: String, onStage: @escaping (String) -> Void) async throws -> WebPresentation {
+        try await generatePresentation(documentId: documentId, onStarted: { _ in }, onStage: onStage)
+    }
+
+    public func generatePresentation(
+        documentId: String,
+        onStarted: @escaping (String) -> Void,
+        onStage: @escaping (String) -> Void
+    ) async throws -> WebPresentation {
         var job: WebPresentationJob
+        let client = client
+        let path = "\(base)/document/\(documentId)/web-presentations/generate"
         do {
-            job = try await client.send(
-                .post,
-                "\(base)/document/\(documentId)/web-presentations/generate",
-                body: GenerateBody(folderId: nil)
-            )
+            // Not cancelled with the caller: a job the backend takes is then known, and a cancel
+            // meanwhile can stop it there (`onStarted`).
+            job = try await Task {
+                try await client.send(.post, path, body: GenerateBody(folderId: nil)) as WebPresentationJob
+            }.value
         } catch let error as APIError {
             throw Self.translateGeneration(error)
         }
+        onStarted(job.id)
+        try Task.checkCancellation()
 
         let presentation = try await follow(job, onStage: onStage)
         NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
         return presentation
+    }
+
+    /// Stops the job on the backend (`POST …/web-presentation-job/{id}/cancel`). A job already
+    /// publishing still ends published, and its card comes with the next listing.
+    public func cancelPresentationJob(id: String) async throws {
+        let job: WebPresentationJob = try await translated(presentationId: nil) {
+            try await client.send(.post, "\(base)/web-presentation-job/\(id)/cancel", query: [])
+        }
+        if job.status == WebPresentationJob.Status.done {
+            NotificationCenter.default.post(name: .webPresentationsChanged, object: nil)
+        }
     }
 
     /// Reads `job` every `pollInterval` until it is done (its presentation) or failed (its error).

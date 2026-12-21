@@ -32,6 +32,10 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlin.test.assertIs
 import io.writeopia.core.presentations.jobs.PresentationJobUpdate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -91,7 +95,7 @@ class PresentationsControllerTest {
             clientProvider = {
                 HttpClient(
                     MockEngine { request ->
-                        requests.add("${request.method.value} ${request.url.encodedPath}")
+                        synchronized(requests) { requests.add("${request.method.value} ${request.url.encodedPath}") }
                         val json = headersOf(HttpHeaders.ContentType, "application/json")
                         when {
                             request.method == HttpMethod.Get && failures > 0 -> {
@@ -245,7 +249,8 @@ class PresentationsControllerTest {
         val aiTasks = aiTasks()
         // The job stays at "writing" until released, like a slow AI.
         val holdDone = CompletableDeferred<Unit>()
-        val controller = controller(online, Tier.PREMIUM, api(holdDone = holdDone), aiTasks)
+        val requests = mutableListOf<String>()
+        val controller = controller(online, Tier.PREMIUM, api(requests, holdDone = holdDone), aiTasks)
 
         controller.generate()
 
@@ -264,6 +269,37 @@ class PresentationsControllerTest {
         controller.isGenerating.first { !it }
         assertNull(controller.created.value)
         assertNull(controller.error.value)
+        // Stopped on the backend too, not only no longer followed.
+        awaitRequest(requests, CANCEL_J1)
+    }
+
+    @Test
+    fun `cancelling from the dialog stops the job on the backend`() = runTest(UnconfinedTestDispatcher()) {
+        val aiTasks = aiTasks()
+        val requests = mutableListOf<String>()
+        val holdDone = CompletableDeferred<Unit>()
+        val controller = controller(online, Tier.PREMIUM, api(requests, holdDone = holdDone), aiTasks)
+
+        controller.generate()
+        aiTasks.tasks.first { tasks -> tasks.any { it.status == AiTaskStatus.RUNNING } }
+        controller.cancel()
+
+        assertFalse(controller.isGenerating.value)
+        awaitRequest(requests, CANCEL_J1)
+        assertEquals(1, requests.count { it == CANCEL_J1 }, "asked once")
+        holdDone.complete(Unit)
+        assertNull(controller.error.value)
+    }
+
+    /** The client sends on threads of its own: waits, in real time, for [request] to be sent. */
+    private suspend fun awaitRequest(requests: List<String>, request: String) = withContext(Dispatchers.Default) {
+        withTimeout(5_000) {
+            while (synchronized(requests) { request !in requests }) delay(10)
+        }
+    }
+
+    private companion object {
+        const val CANCEL_J1 = "POST /api/docs/workspace/w1/web-presentation-job/j1/cancel"
     }
 
     @Test
@@ -286,7 +322,8 @@ class PresentationsControllerTest {
     fun `a cancel before the generation even started leaves the button usable`() = runTest(UnconfinedTestDispatcher()) {
         // The listener is queued, not run: cancelled before its first line.
         val queued = StandardTestDispatcher(testScheduler)
-        val controller = controller(online, Tier.PREMIUM, dispatcher = queued)
+        val requests = mutableListOf<String>()
+        val controller = controller(online, Tier.PREMIUM, api(requests), dispatcher = queued)
 
         controller.generate()
         assertTrue(controller.isGenerating.value)
@@ -296,6 +333,8 @@ class PresentationsControllerTest {
         assertNull(controller.stage.value)
         advanceUntilIdle()
         assertFalse(controller.isGenerating.value)
+        // The job the start request got is stopped on the backend once it answers.
+        awaitRequest(requests, CANCEL_J1)
 
         // A new press starts a new generation.
         controller.openDialog()

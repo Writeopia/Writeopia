@@ -88,6 +88,30 @@ private func job(_ status: String, presentation: Bool = false, error: String? = 
         #expect(clock.waits == 4)
     }
 
+    @Test func cancellingAJobAsksTheBackendToStopIt() async throws {
+        let transport = ScriptedTransport([
+            .json(200, job("failed", error: "The presentation was cancelled.")),
+        ])
+
+        try await api(transport).cancelPresentationJob(id: "j1")
+
+        #expect(transport.requests.map { "\($0.httpMethod!) \($0.url!.path())" } == [
+            "POST /api/docs/workspace/w1/web-presentation-job/j1/cancel",
+        ])
+    }
+
+    @Test func theJobIsToldOnceTheBackendTookIt() async throws {
+        let transport = ScriptedTransport([
+            .json(202, job("queued")),
+            .json(200, job("done", presentation: true)),
+        ])
+        var started: [String] = []
+
+        _ = try await api(transport).generatePresentation(documentId: "d1", onStarted: { started.append($0) }, onStage: { _ in })
+
+        #expect(started == ["j1"])
+    }
+
     @Test func aFailedJobGivesItsReason() async {
         let transport = ScriptedTransport([
             .json(202, job("queued")),

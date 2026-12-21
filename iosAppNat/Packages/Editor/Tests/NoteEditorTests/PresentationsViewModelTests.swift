@@ -31,6 +31,44 @@ final class FakeWebGenerator: WebPresentationGenerating {
     }
 }
 
+/// A job the backend took that goes on until cancelled; `release` lets the backend answer the
+/// start request (the job is told only then).
+final class HoldingGenerator: WebPresentationGenerating {
+    private(set) var cancelled: [String] = []
+    private(set) var started = false
+    /// The start request is on its way.
+    private(set) var requested = false
+    var release = true
+
+    func generatePresentation(documentId: String, onStage: @escaping (String) -> Void) async throws -> WebPresentation {
+        try await generatePresentation(documentId: documentId, onStarted: { _ in }, onStage: onStage)
+    }
+
+    func generatePresentation(
+        documentId: String,
+        onStarted: @escaping (String) -> Void,
+        onStage: @escaping (String) -> Void
+    ) async throws -> WebPresentation {
+        requested = true
+        // Like the API: the start request isn't cancelled with the caller.
+        while !release { try? await Task.sleep(for: .milliseconds(5)) }
+        started = true
+        onStarted("j9")
+        try await Task.sleep(for: .seconds(60))
+        throw CancellationError()
+    }
+
+    func cancelPresentationJob(id: String) async throws {
+        cancelled.append(id)
+    }
+}
+
+private func eventually(_ condition: () -> Bool) async {
+    for _ in 0..<200 where !condition() {
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+}
+
 /// Publishes and generates, like `WebPresentationsAPI` in an online workspace.
 final class FakeWebPresentations: WebPresentationPublishing, WebPresentationGenerating {
     let generator = FakeWebGenerator()
@@ -91,6 +129,48 @@ final class FakeWebPresentations: WebPresentationPublishing, WebPresentationGene
         #expect(viewModel.error == "The document was not found on the server. Sync it and try again.")
         #expect(viewModel.created == nil)
         #expect(!viewModel.isGenerating)
+    }
+
+    @Test func cancelStopsTheJobOnTheBackend() async {
+        let generator = HoldingGenerator()
+        let viewModel = PresentationsViewModel(documentId: "d1", generator: generator)
+        let run = Task { await viewModel.generate() }
+        await eventually { generator.started }
+
+        viewModel.cancel()
+
+        #expect(await run.value == nil)
+        await eventually { !generator.cancelled.isEmpty }
+        #expect(generator.cancelled == ["j9"])
+        #expect(viewModel.error == nil)
+    }
+
+    @Test func aCancelBeforeTheBackendAnsweredStopsTheJobItTook() async {
+        let generator = HoldingGenerator()
+        generator.release = false
+        let viewModel = PresentationsViewModel(documentId: "d1", generator: generator)
+        let run = Task { await viewModel.generate() }
+        await eventually { generator.requested }
+
+        viewModel.cancel()
+        generator.release = true
+
+        #expect(await run.value == nil)
+        await eventually { !generator.cancelled.isEmpty }
+        #expect(generator.cancelled == ["j9"])
+    }
+
+    @Test func theSystemEndingTheBackgroundWorkOnlyStopsFollowing() async {
+        let generator = HoldingGenerator()
+        let viewModel = PresentationsViewModel(documentId: "d1", generator: generator)
+        let run = Task { await viewModel.generate() }
+        await eventually { generator.started }
+
+        viewModel.stopFollowing()
+
+        #expect(await run.value == nil)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(generator.cancelled.isEmpty, "the backend goes on making it")
     }
 
     @Test func aNewAttemptClearsTheLastError() async {

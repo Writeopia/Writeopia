@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** The presentation the interview concluded with: its title and what it covers. */
 data class PresentationBrief(val title: String, val brief: String)
@@ -86,7 +88,15 @@ class PresentationAssistantViewModel(
 
     private var lastError: String? = null
     private var generation: Job? = null
-    private var followedJobId: String? = null
+
+    /** The job of the last Create, if the backend took it; guarded by [ownership]. */
+    private var run: Run? = null
+    private val ownership = Mutex()
+
+    private class Run {
+        var job: StartedJob? = null
+        var cancelled = false
+    }
 
     /**
      * The workspace the assistant was opened in, with the folder it was given: the presentation
@@ -116,8 +126,7 @@ class PresentationAssistantViewModel(
     fun startOver(firstQuestion: InterviewQuestion) {
         generation?.cancel()
         generation = null
-        followedJobId?.let(follower::cancel)
-        followedJobId = null
+        stopJob()
         flow.start(firstQuestion)
     }
 
@@ -129,6 +138,8 @@ class PresentationAssistantViewModel(
         if (!isValid(edited.title, edited.brief)) return
 
         _state.value = PresentationAssistantUiState.Generating(edited, stage = null)
+        val run = Run()
+        this.run = run
 
         // Started and handed to the follower outside this view model: closing the assistant
         // while the request is on its way still leaves the job followed.
@@ -138,9 +149,15 @@ class PresentationAssistantViewModel(
                 return@async ResultData.Error(PresentationInterviewException(WORKSPACE_CHANGED))
             }
             when (val started = startJob(workspaceId, edited.title, edited.brief)) {
-                is ResultData.Complete -> {
+                // Followed and owned in one step: a start over meanwhile stops the job it took.
+                is ResultData.Complete -> ownership.withLock {
                     val job = started.data
-                    ResultData.Complete(job to follower.follow(job.workspaceId, job.jobId, GENERATION_DESCRIPTION))
+                    if (run.cancelled) {
+                        follower.cancel(job.workspaceId, job.jobId)
+                        return@withLock ResultData.Error()
+                    }
+                    run.job = job
+                    ResultData.Complete(follower.follow(job.workspaceId, job.jobId, GENERATION_DESCRIPTION))
                 }
 
                 is ResultData.Error -> ResultData.Error(started.exception)
@@ -150,16 +167,24 @@ class PresentationAssistantViewModel(
 
         generation = viewModelScope.launch {
             when (val result = handedOff.await()) {
-                is ResultData.Complete -> {
-                    val (job, updates) = result.data
-                    followedJobId = job.jobId
-                    updates.collect { update -> show(edited, update) }
-                }
+                is ResultData.Complete -> result.data.collect { update -> show(edited, update) }
 
                 is ResultData.Error ->
                     _state.value = PresentationAssistantUiState.GenerationFailed(edited, result.exception?.message)
 
                 else -> _state.value = PresentationAssistantUiState.GenerationFailed(edited, null)
+            }
+        }
+    }
+
+    /** Stops the job of the last Create, on the backend too, even one still being started. */
+    private fun stopJob() {
+        val run = run ?: return
+        this.run = null
+        handOffScope.launch {
+            ownership.withLock {
+                run.cancelled = true
+                run.job?.let { follower.cancel(it.workspaceId, it.jobId) }
             }
         }
     }

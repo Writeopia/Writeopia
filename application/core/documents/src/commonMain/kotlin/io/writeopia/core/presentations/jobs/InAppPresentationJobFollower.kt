@@ -10,6 +10,11 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.response.WebPresentationJobApi
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,6 +29,8 @@ class InAppPresentationJobFollower(
     private val api: WebPresentationsApi,
     private val repository: WebPresentationsRepository,
     private val aiTaskManager: AiTaskManager,
+    /** Where the backend is asked to stop a job: outlives the screen that cancelled it. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : PresentationJobFollower {
 
     /**
@@ -37,6 +44,9 @@ class InAppPresentationJobFollower(
     private class Following(val taskId: String, val attempt: Int) {
         val state = MutableStateFlow<PresentationJobUpdate>(PresentationJobUpdate.Working(WebPresentationJobStatus.QUEUED))
     }
+
+    /** The jobs the backend was asked to stop, so it is asked once. */
+    private val stopped = MutableStateFlow<Set<String>>(emptySet())
 
     override fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate> {
         var fresh: Following? = null
@@ -79,8 +89,14 @@ class InAppPresentationJobFollower(
         }
     }
 
-    override fun cancel(jobId: String) {
+    override fun cancel(workspaceId: String, jobId: String) {
         followed.value[jobId]?.let { aiTaskManager.cancelTask(it.taskId) }
+        stopOnBackend(workspaceId, jobId)
+    }
+
+    private fun stopOnBackend(workspaceId: String, jobId: String) {
+        val first = stopped.getAndUpdate { it + jobId }.contains(jobId).not()
+        if (first) scope.launch { api.cancelJob(workspaceId, jobId) }
     }
 
     private fun enqueue(
@@ -99,9 +115,17 @@ class InAppPresentationJobFollower(
         ) {
             // Followed from its id: the first read tells where it is.
             val started = WebPresentationJobApi(id = jobId, documentId = "", status = WebPresentationJobStatus.QUEUED)
-            val result = api.follow(workspaceId, started) { stage ->
-                aiTaskManager.updateTaskDescription(taskId, "$description: ${WebPresentationsApi.stageText(stage)}")
-                state.value = PresentationJobUpdate.Working(stage)
+            val result = try {
+                api.follow(workspaceId, started) { stage ->
+                    aiTaskManager.updateTaskDescription(taskId, "$description: ${WebPresentationsApi.stageText(stage)}")
+                    state.value = PresentationJobUpdate.Working(stage)
+                }
+            } catch (e: CancellationException) {
+                // Stopped from the AI tasks indicator: the backend stops making it too.
+                if (aiTaskManager.tasks.value.firstOrNull { it.id == taskId }?.status == AiTaskStatus.CANCELLED) {
+                    stopOnBackend(workspaceId, jobId)
+                }
+                throw e
             }
             when (result) {
                 is ResultData.Complete -> {

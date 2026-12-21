@@ -32,6 +32,10 @@ interface PresentationJobFollower {
      */
     fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate>
 
-    /** Stops following [jobId]. The backend may still publish it: it shows at the next sync. */
-    fun cancel(jobId: String)
+    /**
+     * Stops [jobId]: it is no longer followed, and the backend is asked to stop making it
+     * (`WebPresentationsApi.cancelJob`). A job the backend was already publishing still ends
+     * published: its card shows at the next sync.
+     */
+    fun cancel(workspaceId: String, jobId: String)
 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** A presentation the cloud AI is making or changing, as the apps follow it. */
 data class WebPresentationJob(
@@ -118,6 +119,7 @@ class WebPresentationJobs(
                     }
                 }
             }
+            track(id, job)
             return Start.Started(job(id, workspaceId)!!, job)
         }
     }
@@ -155,6 +157,7 @@ class WebPresentationJobs(
                     }
                 }
             }
+            track(id, job)
             return Start.Started(job(id, workspaceId)!!, job)
         }
     }
@@ -200,8 +203,32 @@ class WebPresentationJobs(
                     }
                 }
             }
+            track(id, job)
             return Start.Started(job(id, workspaceId)!!, job)
         }
+    }
+
+    /** The runs of this instance, by job id, so a cancel stops the AI at once. */
+    private val runs = ConcurrentHashMap<String, Job>()
+
+    private fun track(id: String, job: Job) {
+        runs[id] = job
+        job.invokeOnCompletion { runs.remove(id, job) }
+    }
+
+    /**
+     * Stops the job [id] for its author [userId]: an unfinished job ends failed ([CANCELLED]),
+     * its run here is cancelled, and a run on another instance stops at its next stage, like a
+     * stalled one. A job already publishing is left to finish (its page then stands). Null when
+     * the job isn't the person's or doesn't exist; else the job as it is now.
+     */
+    fun cancel(id: String, workspaceId: String, userId: String): WebPresentationJob? {
+        val job = job(id, workspaceId)?.takeIf { it.userId == userId } ?: return null
+        // Publishing: the page is being stored, stopping now could leave it without its row.
+        if (WebPresentationJobStatus.isFinal(job.status) || job.status == WebPresentationJobStatus.PUBLISHING) return job
+        fail(id, CANCELLED)
+        runs[id]?.cancel()
+        return job(id, workspaceId)
     }
 
     fun job(id: String, workspaceId: String): WebPresentationJob? =
@@ -239,7 +266,7 @@ class WebPresentationJobs(
                 }
             }
         } catch (e: Abandoned) {
-            logger.info("Web presentation job $id was abandoned (reported stalled); stopped")
+            logger.info("Web presentation job $id was abandoned (reported stalled or cancelled); stopped")
             return
         } catch (e: TimeoutCancellationException) {
             WebPresentationGenerator.Result.Error(TOO_LONG, "The job passed ${jobTimeoutMs / 1000} s")
@@ -287,6 +314,7 @@ class WebPresentationJobs(
 
         const val FAILED = "The AI could not make the presentation. Please try again."
         const val STALLED = "The presentation could not be finished. Please try again."
+        const val CANCELLED = "The presentation was cancelled."
         const val TOO_LONG = "The presentation took too long to make. Please try again."
         const val LIMIT_REACHED = "You reached today's limit of presentations. Try again tomorrow."
         const val EDIT_LIMIT_REACHED = "You reached today's limit of slide changes. Try again tomorrow."
