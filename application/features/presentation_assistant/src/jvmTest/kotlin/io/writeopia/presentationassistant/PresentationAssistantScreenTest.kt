@@ -86,7 +86,8 @@ class PresentationAssistantScreenTest {
                 sent += answers
                 queue.removeFirstOrNull()?.let { ResultData.Complete(it) } ?: ResultData.Error()
             },
-            startJob = { title, brief ->
+            currentWorkspace = { "w1" },
+            startJob = { _, title, brief ->
                 made += title to brief
                 ResultData.Complete(StartedJob("w1", "j1"))
             },

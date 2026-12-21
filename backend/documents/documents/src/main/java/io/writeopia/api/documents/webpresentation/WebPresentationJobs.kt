@@ -298,12 +298,20 @@ class WebPresentationJobs(
         /** What identifies a brief request among the person's jobs: a hash of what makes it. */
         internal fun briefKey(title: String, brief: String, folderId: String?): String {
             val digest = MessageDigest.getInstance("SHA-256")
-            listOf(title, brief, folderId.orEmpty()).forEach { part ->
+            // The folder as the generator reads it: " f " and "f" are the same request.
+            val folder = folderId?.trim()?.takeIf { it.isNotEmpty() } ?: WebPresentationsService.ROOT_FOLDER
+            listOf(title, brief, folder).forEach { part ->
                 // Each part with its length, so "ab"+"c" and "a"+"bc" differ.
                 digest.update("${part.length}:$part".toByteArray(Charsets.UTF_8))
             }
             return BRIEF_KEY_PREFIX + digest.digest().joinToString("") { "%02x".format(it) }
         }
+
+        /**
+         * True for an id a document job can't have: its row would read as a brief's. Refused
+         * when a document's presentation is asked for.
+         */
+        fun isBriefKey(documentId: String): Boolean = documentId.startsWith(BRIEF_KEY_PREFIX)
 
         internal fun documentIdOf(key: String): String =
             if (key.startsWith(BRIEF_KEY_PREFIX)) WebPresentationGenerator.NO_DOCUMENT else key

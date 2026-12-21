@@ -15,6 +15,7 @@ import java.util.UUID
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.assertNotEquals
@@ -125,6 +126,34 @@ class WebPresentationJobsTest {
         assertNotNull(otherFolder.running)
         assertEquals("", otherBrief.job.documentId)
         listOf(first, otherBrief, otherFolder).forEach { it.running!!.join() }
+    }
+
+    @Test
+    fun `the same folder written another way is the same request`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi())
+
+        val first = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = "folder-2")
+        )
+        val again = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = " folder-2 ")
+        )
+        val root = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = "  ")
+        )
+        val rootAgain = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+
+        assertEquals(first.job.id, again.job.id)
+        assertEquals(root.job.id, rootAgain.job.id)
+        listOf(first, root).forEach { it.running!!.join() }
+    }
+
+    @Test
+    fun `a document id shaped like a brief key is told apart`() {
+        assertTrue(WebPresentationJobs.isBriefKey(WebPresentationJobs.briefKey("Club", "A deck", null)))
+        assertFalse(WebPresentationJobs.isBriefKey("document-1"))
     }
 
     @Test

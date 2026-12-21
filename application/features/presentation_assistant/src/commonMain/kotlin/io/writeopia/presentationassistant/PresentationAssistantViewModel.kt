@@ -68,7 +68,10 @@ sealed interface PresentationAssistantUiState {
  */
 class PresentationAssistantViewModel(
     private val api: PresentationInterviewApi,
-    private val startJob: suspend (title: String, brief: String) -> ResultData<StartedJob>,
+    /** The workspace selected now (null when none). */
+    private val currentWorkspace: suspend () -> String?,
+    /** Starts the job in the workspace given: the one the assistant was opened in. */
+    private val startJob: suspend (workspaceId: String, title: String, brief: String) -> ResultData<StartedJob>,
     private val follower: PresentationJobFollower,
     private val languageTags: () -> List<String>,
     /**
@@ -84,6 +87,13 @@ class PresentationAssistantViewModel(
     private var lastError: String? = null
     private var generation: Job? = null
     private var followedJobId: String? = null
+
+    /**
+     * The workspace the assistant was opened in, with the folder it was given: the presentation
+     * goes there, or nowhere if another workspace was selected meanwhile (the folder belongs to
+     * this one).
+     */
+    private val openedIn = handOffScope.async { currentWorkspace() }
 
     private val flow = InterviewFlow<PresentationBrief>(
         scope = viewModelScope,
@@ -123,7 +133,11 @@ class PresentationAssistantViewModel(
         // Started and handed to the follower outside this view model: closing the assistant
         // while the request is on its way still leaves the job followed.
         val handedOff = handOffScope.async {
-            when (val started = startJob(edited.title, edited.brief)) {
+            val workspaceId = openedIn.await()
+            if (workspaceId == null || currentWorkspace() != workspaceId) {
+                return@async ResultData.Error(PresentationInterviewException(WORKSPACE_CHANGED))
+            }
+            when (val started = startJob(workspaceId, edited.title, edited.brief)) {
                 is ResultData.Complete -> {
                     val job = started.data
                     ResultData.Complete(job to follower.follow(job.workspaceId, job.jobId, GENERATION_DESCRIPTION))
@@ -200,6 +214,8 @@ class PresentationAssistantViewModel(
         const val MAX_TITLE_LENGTH = 80
         const val MAX_BRIEF_LENGTH = 4_000
         private const val GENERATION_DESCRIPTION = "Creating a presentation"
+        internal const val WORKSPACE_CHANGED =
+            "Another workspace was selected. Open the assistant again from the workspace the presentation is for."
 
         /**
          * What a field keeps of [text]: all of it while its trimmed length fits in [max] (the

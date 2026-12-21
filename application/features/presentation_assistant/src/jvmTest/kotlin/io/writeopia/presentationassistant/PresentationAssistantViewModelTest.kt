@@ -7,6 +7,7 @@ import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.jobs.PresentationJobFollower
 import io.writeopia.core.presentations.jobs.PresentationJobUpdate
 import io.writeopia.sdk.models.utils.ResultData
+import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,6 +37,8 @@ class PresentationAssistantViewModelTest {
     private val generated = mutableListOf<Pair<String, String>>()
     private var startResult: ResultData<StartedJob> = ResultData.Complete(StartedJob("w1", "j1"))
     private val follower = FakeFollower()
+    private var workspace: String? = "w1"
+    private val startedIn = mutableListOf<String>()
 
     /** Follows nothing: the test says how the job goes through [updates]. */
     private class FakeFollower : PresentationJobFollower {
@@ -73,7 +76,9 @@ class PresentationAssistantViewModelTest {
             sentAnswers += answers
             responses.removeFirstOrNull() ?: ResultData.Error()
         },
-        startJob = { title, brief ->
+        currentWorkspace = { workspace },
+        startJob = { workspaceId, title, brief ->
+            startedIn += workspaceId
             generated += title to brief
             startResult
         },
@@ -189,6 +194,50 @@ class PresentationAssistantViewModelTest {
             "The AI could not make the presentation.",
             assertIs<PresentationAssistantUiState.GenerationFailed>(viewModel.state.value).message
         )
+    }
+
+    @Test
+    fun `the job is handed to the follower even when the assistant closes right after Create`() = runTest(testDispatcher) {
+        responses += brief
+        val store = ViewModelStore()
+        val viewModel = viewModel().also { store.put("assistant", it) }
+        viewModel.start(first)
+        viewModel.answer("A talk")
+        advanceUntilIdle()
+
+        viewModel.create("Q3", "Eight slides for the board.")
+        // "Do in background" (or back) before the request was even sent.
+        store.clear()
+        advanceUntilIdle()
+
+        assertEquals("Q3" to "Eight slides for the board.", generated.single())
+        assertEquals(listOf("j1"), follower.followed)
+        assertTrue(follower.cancelled.isEmpty(), "closing the assistant doesn't stop the job")
+    }
+
+    @Test
+    fun `the presentation goes to the workspace the assistant was opened in, or nowhere`() = runTest(testDispatcher) {
+        responses += brief
+        val viewModel = viewModel()
+        viewModel.start(first)
+        viewModel.answer("A talk")
+        advanceUntilIdle()
+
+        // Another workspace selected meanwhile: its folder isn't the one given to the assistant.
+        workspace = "w2"
+        viewModel.create("Q3", "Eight slides for the board.")
+        advanceUntilIdle()
+
+        assertEquals(
+            PresentationAssistantViewModel.WORKSPACE_CHANGED,
+            assertIs<PresentationAssistantUiState.GenerationFailed>(viewModel.state.value).message
+        )
+        assertTrue(generated.isEmpty())
+
+        workspace = "w1"
+        viewModel.create("Q3", "Eight slides for the board.")
+        advanceUntilIdle()
+        assertEquals(listOf("w1"), startedIn)
     }
 
     @Test

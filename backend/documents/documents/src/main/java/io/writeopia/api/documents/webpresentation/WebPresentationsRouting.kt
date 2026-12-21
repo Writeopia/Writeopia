@@ -202,8 +202,11 @@ fun Routing.webPresentationsRoute(
                 )
                 return@runIfMember
             }
-            // Told at once, rather than after the job starts.
-            if (writeopiaDb.getDocumentWithContentById(documentId, workspaceId) == null) {
+            // Told at once, rather than after the job starts. An id shaped like a brief's job key
+            // would make its job read as having no document.
+            if (WebPresentationJobs.isBriefKey(documentId) ||
+                writeopiaDb.getDocumentWithContentById(documentId, workspaceId) == null
+            ) {
                 call.respond(
                     HttpStatusCode.NotFound,
                     PublishWebPresentationResponse(error = "The document was not found on the server. Sync it and try again.")

@@ -21,8 +21,8 @@ object PresentationAssistantInjector {
 
         PresentationAssistantViewModel(
             api = KtorPresentationInterviewApi(clientProvider = { connection.httpClient() }, baseUrl = connection.baseUrl()),
-            startJob = { title, brief ->
-                val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
+            currentWorkspace = { authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id },
+            startJob = { workspaceId, title, brief ->
                 when (
                     val started = presentationsApi.startFromBrief(
                         workspaceId = workspaceId,

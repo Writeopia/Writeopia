@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The Presentation button of the editor: the cloud AI writes a slide deck of the document as a
@@ -65,9 +67,20 @@ class PresentationsController(
     private val _created = MutableStateFlow<WebPresentation?>(null)
     private val _publishedPage = MutableStateFlow<WebPresentation?>(null)
     private val _stage = MutableStateFlow<String?>(null)
-    private var handOff: Job? = null
-    private var listening: Job? = null
-    private var followedJobId: String? = null
+
+    /** The generation under way, if any. Its job and cancellation are guarded by [ownership]. */
+    private var run: Run? = null
+    private val ownership = Mutex()
+
+    /** One press of "Create presentation". */
+    private class Run {
+        var handOff: Job? = null
+        var listening: Job? = null
+
+        /** The backend's job once taken, so a cancel stops its following. */
+        var jobId: String? = null
+        var cancelled = false
+    }
 
     /** True when the button should show: in an online workspace. */
     val isAvailable: StateFlow<Boolean> = _isAvailable.asStateFlow()
@@ -147,6 +160,8 @@ class PresentationsController(
         _stage.value = WebPresentationsApi.stageText(WebPresentationJobStatus.QUEUED)
 
         val documentId = documentId()
+        val run = Run()
+        this.run = run
 
         val handedOff = handOffScope.async {
             val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
@@ -160,34 +175,40 @@ class PresentationsController(
                 }
             }
             when (started) {
-                is ResultData.Complete -> {
+                // Followed and owned in one step, so a cancel can't fall in between and leave
+                // the job followed.
+                is ResultData.Complete -> ownership.withLock {
+                    if (run.cancelled) return@withLock ResultData.Error()
                     val job = started.data
-                    ResultData.Complete(job.id to follower.follow(workspaceId, job.id, GENERATION_DESCRIPTION))
+                    run.jobId = job.id
+                    ResultData.Complete(follower.follow(workspaceId, job.id, GENERATION_DESCRIPTION))
                 }
 
                 is ResultData.Error -> ResultData.Error(started.exception)
                 else -> ResultData.Error()
             }
         }
-        handOff = handedOff
+        run.handOff = handedOff
 
-        listening = scope.launch(dispatcher) {
+        run.listening = scope.launch(dispatcher) {
             try {
                 when (val result = handedOff.await()) {
-                    is ResultData.Complete -> {
-                        val (jobId, updates) = result.data
-                        followedJobId = jobId
-                        listen(updates)
-                    }
-
-                    is ResultData.Error -> _error.value = errorText(result.exception?.message)
+                    is ResultData.Complete -> listen(result.data)
+                    is ResultData.Error -> if (!run.cancelled) _error.value = errorText(result.exception?.message)
                     else -> _error.value = errorText(null)
                 }
             } finally {
-                _isGenerating.value = false
-                _stage.value = null
+                finish(run)
             }
         }
+    }
+
+    /** Back to idle, unless a later generation already took over. */
+    private fun finish(run: Run) {
+        if (this.run !== run) return
+        this.run = null
+        _isGenerating.value = false
+        _stage.value = null
     }
 
     private suspend fun listen(updates: Flow<PresentationJobUpdate>) {
@@ -196,7 +217,9 @@ class PresentationsController(
                 is PresentationJobUpdate.Working -> _stage.value = WebPresentationsApi.stageText(update.stage)
                 is PresentationJobUpdate.Done -> {
                     _created.value = update.presentation
-                    _publishedPage.value = update.presentation
+                    // Opened in the browser only while the dialog shows: after "Do in background"
+                    // the person is writing, the card and the notification tell it's done.
+                    if (_showDialog.value) _publishedPage.value = update.presentation
                 }
                 // No message: cancelled (from the notification or the indicator), nothing to say.
                 is PresentationJobUpdate.Failed -> _error.value = update.message?.let(::errorText)
@@ -211,11 +234,18 @@ class PresentationsController(
      * published: it shows in the documents menu at the next sync.
      */
     fun cancel() {
+        val run = run ?: return
         // Still starting: the request is dropped (a job the backend took anyway shows at the next sync).
-        handOff?.cancel()
-        followedJobId?.let(follower::cancel)
-        followedJobId = null
-        listening?.cancel()
+        run.handOff?.cancel()
+        run.listening?.cancel()
+        // Idle at once: the listener may be cancelled before it ever ran its cleanup.
+        finish(run)
+        handOffScope.launch {
+            ownership.withLock {
+                run.cancelled = true
+                run.jobId?.let(follower::cancel)
+            }
+        }
     }
 
     private companion object {

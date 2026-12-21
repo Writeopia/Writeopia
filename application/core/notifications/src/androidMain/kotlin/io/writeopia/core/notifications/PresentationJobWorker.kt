@@ -10,6 +10,7 @@ import io.writeopia.core.presentations.api.WebPresentationException
 import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.core.presentations.di.WebPresentationsInjector
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -53,7 +54,13 @@ class PresentationJobWorker(
                     WebPresentationJobStatus.DONE -> {
                         val presentation = WebPresentationsApi.presentationOf(job)
                             ?: return failed(notifications, jobId, null)
-                        WebPresentationsInjector.provideRepository().keep(presentation, workspaceId)
+                        // The result is told whatever happens to the local card (a sync brings it too).
+                        try {
+                            WebPresentationsInjector.provideRepository().keep(presentation, workspaceId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
                         WebPresentationsApi.changes.tryEmit(Unit)
                         notifications.done(jobId, presentation)
                         return Result.success(presentation.toData())
@@ -85,27 +92,24 @@ class PresentationJobWorker(
         const val KEY_ERROR = "error"
 
         private const val KEY_ID = "id"
-        private const val KEY_DOCUMENT_ID = "documentId"
         private const val KEY_TITLE = "title"
         private const val KEY_URL = "url"
-        private const val KEY_FOLDER_ID = "folderId"
-        private const val KEY_FAVORITE = "favorite"
-        private const val KEY_CREATED_AT = "createdAt"
-        private const val KEY_UPDATED_AT = "updatedAt"
+
+        /** WorkManager refuses output over 10 KB: the title is cut well below that. */
+        private const val MAX_TITLE_IN_OUTPUT = 300
 
         private const val POLL_INTERVAL_MS = 2_000L
         private const val MAX_MISSES = 3
         private const val GENERIC_ERROR = "Something went wrong. Please try again."
 
+        /**
+         * What the screen needs of the page (its id, title and link), bounded: the rest (folder,
+         * favorite) is in the local card.
+         */
         private fun WebPresentation.toData(): Data = workDataOf(
             KEY_ID to id,
-            KEY_DOCUMENT_ID to documentId,
-            KEY_TITLE to title,
+            KEY_TITLE to title.take(MAX_TITLE_IN_OUTPUT),
             KEY_URL to url,
-            KEY_FOLDER_ID to folderId,
-            KEY_FAVORITE to favorite,
-            KEY_CREATED_AT to createdAt,
-            KEY_UPDATED_AT to updatedAt,
         )
 
         /** The presentation a finished worker answered. */
@@ -113,13 +117,13 @@ class PresentationJobWorker(
             val id = data.getString(KEY_ID) ?: return null
             return WebPresentation(
                 id = id,
-                documentId = data.getString(KEY_DOCUMENT_ID).orEmpty(),
+                documentId = "",
                 title = data.getString(KEY_TITLE).orEmpty(),
                 url = data.getString(KEY_URL).orEmpty(),
-                updatedAt = data.getLong(KEY_UPDATED_AT, 0),
-                folderId = data.getString(KEY_FOLDER_ID) ?: WebPresentation.ROOT_FOLDER,
-                favorite = data.getBoolean(KEY_FAVORITE, false),
-                createdAt = data.getLong(KEY_CREATED_AT, 0),
+                updatedAt = 0,
+                folderId = WebPresentation.ROOT_FOLDER,
+                favorite = false,
+                createdAt = 0,
             )
         }
     }

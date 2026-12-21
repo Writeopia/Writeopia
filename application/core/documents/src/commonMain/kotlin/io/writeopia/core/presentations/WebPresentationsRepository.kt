@@ -109,9 +109,9 @@ class WebPresentationsRepository(
     /**
      * Keeps a presentation just published (a job of the cloud AI that ended), so its card shows
      * on this device right away, without waiting for a [sync]. A move or favorite made here and
-     * not sent yet stays.
+     * not sent yet stays. Waits for a sync under way, whose older list would delete the card.
      */
-    suspend fun keep(presentation: WebPresentation, workspaceId: String) {
+    suspend fun keep(presentation: WebPresentation, workspaceId: String) = syncLock.withLock {
         localLock.withLock {
             val mine = dao.byWorkspace(workspaceId).firstOrNull { it.id == presentation.id }
             dao.upsert(

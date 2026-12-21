@@ -9,10 +9,12 @@ import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.response.WebPresentationJobApi
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.flow.updateAndGet
 
 /**
  * Follows the job in the app, as a task of [aiTaskManager] (the AI tasks indicator of the
@@ -24,17 +26,37 @@ class InAppPresentationJobFollower(
     private val aiTaskManager: AiTaskManager,
 ) : PresentationJobFollower {
 
-    /** The jobs followed in this run of the app (a handful), so following again only listens. */
-    private val updates = mutableMapOf<String, MutableStateFlow<PresentationJobUpdate>>()
+    /**
+     * The jobs followed in this run of the app (a handful), so following again only listens.
+     * Swapped atomically: the editor and the assistant may follow at the same moment, and a job
+     * is enqueued only by the call whose state went in.
+     */
+    private val followed = MutableStateFlow<Map<String, Following>>(emptyMap())
+
+    /** One following of a job: its own task (a job followed again gets a new one). */
+    private class Following(val taskId: String, val attempt: Int) {
+        val state = MutableStateFlow<PresentationJobUpdate>(PresentationJobUpdate.Working(WebPresentationJobStatus.QUEUED))
+    }
 
     override fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate> {
-        val taskId = taskId(jobId)
-        val state = updates[jobId] ?: MutableStateFlow<PresentationJobUpdate>(
-            PresentationJobUpdate.Working(WebPresentationJobStatus.QUEUED)
-        ).also { state ->
-            updates[jobId] = state
-            enqueue(workspaceId, jobId, description, taskId, state)
+        var fresh: Following? = null
+        val after = followed.updateAndGet { all ->
+            val known = all[jobId]
+            if (known != null && !isOver(known)) {
+                all
+            } else {
+                // A job whose following failed or was stopped is followed again: the backend may
+                // still be making it (the same job, never a new one).
+                val attempt = (known?.attempt ?: 0) + 1
+                val following = Following(taskId(jobId, attempt), attempt)
+                fresh = following
+                all + (jobId to following)
+            }
         }
+        val following = after.getValue(jobId)
+        val taskId = following.taskId
+        val state = following.state
+        if (following === fresh) enqueue(workspaceId, jobId, description, taskId, state)
 
         // A task cancelled from the indicator ends without an update of its own.
         return combine(state, aiTaskManager.tasks) { update, tasks ->
@@ -47,8 +69,18 @@ class InAppPresentationJobFollower(
         }
     }
 
+    /** True when nothing follows the job anymore: its following failed, or its task was stopped. */
+    private fun isOver(following: Following): Boolean = when (following.state.value) {
+        is PresentationJobUpdate.Done -> false
+        is PresentationJobUpdate.Failed -> true
+        is PresentationJobUpdate.Working -> {
+            val task = aiTaskManager.tasks.value.firstOrNull { it.id == following.taskId }
+            task == null || task.status == AiTaskStatus.CANCELLED || task.status == AiTaskStatus.FAILED
+        }
+    }
+
     override fun cancel(jobId: String) {
-        aiTaskManager.cancelTask(taskId(jobId))
+        followed.value[jobId]?.let { aiTaskManager.cancelTask(it.taskId) }
     }
 
     private fun enqueue(
@@ -73,8 +105,15 @@ class InAppPresentationJobFollower(
             }
             when (result) {
                 is ResultData.Complete -> {
-                    repository.keep(result.data, workspaceId)
+                    // Published: the screen learns it whatever happens to the local card, which a
+                    // later sync also brings.
                     state.value = PresentationJobUpdate.Done(result.data)
+                    try {
+                        repository.keep(result.data, workspaceId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
                     Result.success(Unit)
                 }
 
@@ -90,7 +129,8 @@ class InAppPresentationJobFollower(
         return Result.failure(WebPresentationException(reason))
     }
 
-    private fun taskId(jobId: String) = "presentation-job-$jobId"
+    private fun taskId(jobId: String, attempt: Int) =
+        if (attempt == 1) "presentation-job-$jobId" else "presentation-job-$jobId-$attempt"
 
     private companion object {
         const val GENERIC_ERROR = "Something went wrong. Please try again."
