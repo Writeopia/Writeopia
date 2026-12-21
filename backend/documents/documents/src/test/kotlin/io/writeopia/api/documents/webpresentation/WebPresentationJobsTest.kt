@@ -107,6 +107,27 @@ class WebPresentationJobsTest {
     }
 
     @Test
+    fun `a different brief or folder is a job of its own`() = runTest(StandardTestDispatcher()) {
+        val jobs = jobs(ScriptedAi())
+
+        val first = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = null)
+        )
+        val otherBrief = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about chess clubs", folderId = null)
+        )
+        val otherFolder = assertIs<WebPresentationJobs.Start.Started>(
+            jobs.startFromBrief(workspaceId, "user-1", "Club", "A deck about clubs", folderId = "folder-2")
+        )
+
+        assertEquals(3, setOf(first.job.id, otherBrief.job.id, otherFolder.job.id).size)
+        assertNotNull(otherBrief.running)
+        assertNotNull(otherFolder.running)
+        assertEquals("", otherBrief.job.documentId)
+        listOf(first, otherBrief, otherFolder).forEach { it.running!!.join() }
+    }
+
+    @Test
     fun `brief jobs count in the daily limit of presentations`() = runTest(StandardTestDispatcher()) {
         val jobs = jobs(ScriptedAi(), dailyLimit = 1)
 

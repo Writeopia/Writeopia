@@ -139,7 +139,7 @@ private fun ColumnScope.Ready(
             WrTextField(
                 value = title,
                 onValueChange = {
-                    title = it.take(PresentationAssistantViewModel.MAX_TITLE_LENGTH)
+                    title = PresentationAssistantViewModel.limited(it, PresentationAssistantViewModel.MAX_TITLE_LENGTH)
                     invalid = false
                 },
                 isError = invalid && title.isBlank(),
@@ -153,7 +153,7 @@ private fun ColumnScope.Ready(
             DescriptionField(
                 value = text,
                 onValueChange = {
-                    text = it.take(PresentationAssistantViewModel.MAX_BRIEF_LENGTH)
+                    text = PresentationAssistantViewModel.limited(it, PresentationAssistantViewModel.MAX_BRIEF_LENGTH)
                     invalid = false
                 },
                 placeholder = WrStrings.paBrief(),

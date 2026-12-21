@@ -67,6 +67,8 @@ kotlin {
                 implementation(project(":application:core:ai_interview"))
                 // Makes the presentation from the brief (WebPresentationsApi).
                 implementation(project(":application:core:documents"))
+                // Runs the generation as an AI task, so it outlives the assistant.
+                implementation(project(":application:core:local_ai"))
 
                 implementation(compose.runtime)
                 implementation(compose.foundation)

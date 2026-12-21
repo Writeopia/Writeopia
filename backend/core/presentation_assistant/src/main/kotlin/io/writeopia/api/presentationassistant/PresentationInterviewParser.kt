@@ -13,8 +13,6 @@ import kotlinx.serialization.json.JsonObject
  */
 object PresentationInterviewParser {
 
-    private const val MIN_TITLE_LENGTH = 3
-
     fun parse(answer: String?, mustConclude: Boolean): PresentationInterviewResponse? {
         val element = InterviewJson.parseObject(answer) ?: return null
 
@@ -35,7 +33,7 @@ object PresentationInterviewParser {
             ?.takeIf { it.isNotEmpty() }
             ?: return null
         val title = element.string("title")?.trim()?.take(PresentationInterviewPrompt.MAX_TITLE_LENGTH)?.trim()
-            ?.takeIf { it.length >= MIN_TITLE_LENGTH }
+            ?.takeIf { it.isNotEmpty() }
             ?: return null
 
         return PresentationInterviewResponse(title = title, brief = brief)

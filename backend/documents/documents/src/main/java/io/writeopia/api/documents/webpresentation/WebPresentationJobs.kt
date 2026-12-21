@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
+import java.security.MessageDigest
 import java.util.UUID
 
 /** A presentation the cloud AI is making or changing, as the apps follow it. */
@@ -122,13 +123,15 @@ class WebPresentationJobs(
     }
 
     /**
-     * Starts making a presentation from a [brief] (the presentation assistant), with no document:
-     * the job's document id is empty. The person's unfinished brief job is answered instead of a
-     * new one, so a double click makes one presentation. Counts in the same daily limit.
+     * Starts making a presentation from a [brief] (the presentation assistant), with no document.
+     * The person's unfinished job for the same title, brief and folder is answered instead of a
+     * new one, so a double click makes one presentation; a different brief (or folder) is a job of
+     * its own, never answered with another's. The row keeps [briefKey] where a document job keeps
+     * its document id; the job reads as having no document. Counts in the same daily limit.
      */
     fun startFromBrief(workspaceId: String, userId: String, title: String, brief: String, folderId: String?): Start {
         synchronized(startLock) {
-            val documentId = WebPresentationGenerator.NO_DOCUMENT
+            val documentId = briefKey(title, brief, folderId)
             running(userId, documentId, workspaceId).firstOrNull()?.let { return Start.Started(it, null) }
 
             val time = now()
@@ -289,6 +292,22 @@ class WebPresentationJobs(
         const val EDIT_LIMIT_REACHED = "You reached today's limit of slide changes. Try again tomorrow."
         const val BUSY = "The slides of this presentation are being changed. Wait until that is done."
 
+        /** Marks the rows of brief jobs: real document ids never start with it. */
+        private const val BRIEF_KEY_PREFIX = "brief:"
+
+        /** What identifies a brief request among the person's jobs: a hash of what makes it. */
+        internal fun briefKey(title: String, brief: String, folderId: String?): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            listOf(title, brief, folderId.orEmpty()).forEach { part ->
+                // Each part with its length, so "ab"+"c" and "a"+"bc" differ.
+                digest.update("${part.length}:$part".toByteArray(Charsets.UTF_8))
+            }
+            return BRIEF_KEY_PREFIX + digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        internal fun documentIdOf(key: String): String =
+            if (key.startsWith(BRIEF_KEY_PREFIX)) WebPresentationGenerator.NO_DOCUMENT else key
+
         /** `WEB_PRESENTATIONS_PER_DAY`, [DEFAULT_DAILY_LIMIT] without it. */
         fun dailyLimitFromEnvironment(): Int =
             System.getenv("WEB_PRESENTATIONS_PER_DAY")?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_DAILY_LIMIT
@@ -302,7 +321,7 @@ class WebPresentationJobs(
 private fun Web_presentation_job_entity.toJob() = WebPresentationJob(
     id = id,
     workspaceId = workspace_id,
-    documentId = document_id,
+    documentId = WebPresentationJobs.documentIdOf(document_id),
     userId = user_id,
     kind = kind,
     status = status,

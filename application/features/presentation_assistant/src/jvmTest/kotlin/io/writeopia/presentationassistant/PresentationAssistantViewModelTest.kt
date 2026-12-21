@@ -1,10 +1,14 @@
 package io.writeopia.presentationassistant
 
+import io.writeopia.ai.task.AiTaskManager
+import io.writeopia.ai.task.AiTaskStatus
+import io.writeopia.ai.task.AiTaskType
 import io.writeopia.aiinterview.InterviewQuestion
 import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.app.dto.ai.PresentationInterviewResponse
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -30,6 +34,11 @@ class PresentationAssistantViewModelTest {
     private val generated = mutableListOf<Pair<String, String>>()
     private var generateResult: ResultData<MadePresentation> = ResultData.Complete(MadePresentation("Q3", "https://slides.test/p1"))
     private var hold: CompletableDeferred<Unit>? = null
+    private val tasks = AiTaskManager(
+        dispatcher = testDispatcher,
+        scope = CoroutineScope(testDispatcher),
+        autoRemoveDelayMs = 60_000,
+    )
 
     @BeforeTest
     fun setUp() {
@@ -53,6 +62,7 @@ class PresentationAssistantViewModelTest {
             generateResult
         },
         languageTags = { listOf("en") },
+        aiTaskManager = tasks,
     )
 
     private val brief = ResultData.Complete(PresentationInterviewResponse(title = "Q3", brief = "Eight slides for the board."))
@@ -125,6 +135,34 @@ class PresentationAssistantViewModelTest {
 
         viewModel.startOver(first)
         assertEquals(PresentationAssistantUiState.Asking(first, 1), viewModel.state.value)
+    }
+
+    @Test
+    fun `the generation is an AI task that outlives the assistant, and can be cancelled from it`() = runTest(testDispatcher) {
+        responses += brief
+        val viewModel = viewModel()
+        viewModel.start(first)
+        viewModel.answer("A talk")
+        advanceUntilIdle()
+
+        hold = CompletableDeferred()
+        viewModel.create("Q3", "Eight slides for the board.")
+        advanceUntilIdle()
+        val task = tasks.tasks.value.single()
+        assertEquals(AiTaskType.PRESENTATION, task.type)
+        assertEquals(AiTaskStatus.RUNNING, task.status)
+        assertEquals("Creating a presentation: Planning the presentation…", task.description)
+
+        tasks.cancelTask(task.id)
+        advanceUntilIdle()
+        assertIs<PresentationAssistantUiState.GenerationFailed>(viewModel.state.value)
+    }
+
+    @Test
+    fun `a field keeps a text whose trimmed length fits`() {
+        val title = " " + "a".repeat(PresentationAssistantViewModel.MAX_TITLE_LENGTH)
+        assertEquals(title, PresentationAssistantViewModel.limited(title, PresentationAssistantViewModel.MAX_TITLE_LENGTH))
+        assertEquals("abc", PresentationAssistantViewModel.limited("  abcd", 3))
     }
 
     @Test

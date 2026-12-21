@@ -48,11 +48,18 @@ class PresentationInterviewParserTest {
     }
 
     @Test
+    fun aShortTitleIsKept() {
+        val response = PresentationInterviewParser.parse("""{"type":"brief","title":" Q3 ","brief":"A deck"}""", false)
+
+        assertEquals("Q3", response?.title)
+    }
+
+    @Test
     fun unusableAnswersAreRefused() {
         assertNull(PresentationInterviewParser.parse("not json", mustConclude = false))
         assertNull(PresentationInterviewParser.parse("""{"type":"question","question":"Who?","options":["A"]}""", false))
         assertNull(PresentationInterviewParser.parse("""{"type":"brief","title":"Deck","brief":" "}""", false))
-        assertNull(PresentationInterviewParser.parse("""{"type":"brief","title":"D","brief":"A deck"}""", false))
+        assertNull(PresentationInterviewParser.parse("""{"type":"brief","title":"  ","brief":"A deck"}""", false))
         // A question when the interview must end is not an answer.
         assertNull(
             PresentationInterviewParser.parse("""{"type":"question","question":"Who?","options":["A","B"]}""", true)

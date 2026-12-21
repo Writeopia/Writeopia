@@ -32,6 +32,12 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.theme.WriteopiaTheme
 import java.io.File
 import javax.imageio.ImageIO
+import io.writeopia.ai.task.AiTaskManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -41,6 +47,18 @@ class PresentationAssistantScreenTest {
     private val sent = mutableListOf<List<InterviewAnswer>>()
     private val opened = mutableListOf<String>()
     private val made = mutableListOf<Pair<String, String>>()
+    private val defaultLocale = Locale.getDefault()
+
+    // The texts asserted are the English ones: the resources follow the default locale.
+    @BeforeTest
+    fun setUp() {
+        Locale.setDefault(Locale.ENGLISH)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Locale.setDefault(defaultLocale)
+    }
 
     private fun viewModel(vararg responses: PresentationInterviewResponse): PresentationAssistantViewModel {
         val queue = ArrayDeque(responses.toList())
@@ -54,6 +72,7 @@ class PresentationAssistantScreenTest {
                 ResultData.Complete(MadePresentation(title, "https://slides.test/p1"))
             },
             languageTags = { listOf("en") },
+            aiTaskManager = AiTaskManager(dispatcher = Dispatchers.Unconfined, scope = CoroutineScope(Dispatchers.Unconfined)),
         )
     }
 
