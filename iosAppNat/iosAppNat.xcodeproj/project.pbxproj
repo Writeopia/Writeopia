@@ -35,7 +35,6 @@
 		C10000000000000000000E01 /* Exceptions for "iosAppNat" folder in "iosAppNat" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"iOS-Info.plist",
 				"macOS-Info.plist",
 			);
 			target = 762AEF3A306878D000CD91D1 /* iosAppNat */;
@@ -397,8 +396,6 @@
 				ENABLE_PREVIEWS = YES;
 				"ENABLE_USER_SELECTED_FILES[sdk=macosx*]" = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
-				"INFOPLIST_FILE[sdk=iphoneos*]" = "iosAppNat/iOS-Info.plist";
-				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "iosAppNat/iOS-Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "iosAppNat/macOS-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Writeopia;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
@@ -453,8 +450,6 @@
 				ENABLE_PREVIEWS = YES;
 				"ENABLE_USER_SELECTED_FILES[sdk=macosx*]" = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
-				"INFOPLIST_FILE[sdk=iphoneos*]" = "iosAppNat/iOS-Info.plist";
-				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "iosAppNat/iOS-Info.plist";
 				"INFOPLIST_FILE[sdk=macosx*]" = "iosAppNat/macOS-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Writeopia;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
