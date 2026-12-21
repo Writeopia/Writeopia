@@ -645,6 +645,8 @@
   <string name="pa_generating">プレゼンテーションを作成中</string>
   <string name="pa_in_background">バックグラウンドで実行</string>
   <string name="pa_in_background_hint">アプリはそのまま使えます。完成したらお知らせします。</string>
+  <string name="add_menu_content">コンテンツ</string>
+  <string name="add_menu_organization">整理</string>
   <string name="pa_done_title">プレゼンテーションの準備ができました</string>
   <string name="pa_open">プレゼンテーションを開く</string>
   <string name="pa_done">完了</string>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
@@ -15,12 +16,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import io.writeopia.commonui.BarsDim
+import io.writeopia.commonui.LocalBarsDim
 import io.writeopia.theme.WriteopiaTheme
 import java.io.File
 import java.util.Locale
@@ -29,12 +33,15 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalSharedTransitionApi::class)
 class AddMenuUiTest {
 
     private val chosen = mutableListOf<String>()
+    private val barsDim = BarsDim()
     private val defaultLocale = Locale.getDefault()
 
     @BeforeTest
@@ -51,18 +58,20 @@ class AddMenuUiTest {
     private fun ComposeUiTest.show(withPresentation: Boolean) {
         setContent {
             WriteopiaTheme(darkTheme = false) {
-                val state = rememberAddMenuState()
-                Box(Modifier.size(390.dp, 760.dp)) {
-                    SharedTransitionLayout(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-                            AddMenuButton(state = state)
+                CompositionLocalProvider(LocalBarsDim provides barsDim) {
+                    val state = rememberAddMenuState()
+                    Box(Modifier.size(390.dp, 760.dp)) {
+                        SharedTransitionLayout(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
+                                AddMenuButton(state = state)
+                            }
+                            AddMenuCard(
+                                state = state,
+                                newDocument = { chosen += "document" },
+                                newFolder = { chosen += "folder" },
+                                newPresentation = { chosen += "presentation" }.takeIf { withPresentation },
+                            )
                         }
-                        AddMenuCard(
-                            state = state,
-                            newDocument = { chosen += "document" },
-                            newFolder = { chosen += "folder" },
-                            newPresentation = { chosen += "presentation" }.takeIf { withPresentation },
-                        )
                     }
                 }
             }
@@ -99,6 +108,14 @@ class AddMenuUiTest {
         onNodeWithTag("AddMenu.document").assertIsDisplayed()
         onNodeWithTag("AddMenu.folder").assertIsDisplayed()
         onNodeWithTag("AddMenu.presentation").assertIsDisplayed()
+        // Documents and presentations are content, folders organise them.
+        onNodeWithText("Content").assertIsDisplayed()
+        onNodeWithText("Organization").assertIsDisplayed()
+        assertTrue(
+            onNodeWithTag("AddMenu.presentation").getUnclippedBoundsInRoot().top <
+                onNodeWithText("Organization").getUnclippedBoundsInRoot().top,
+            "Presentation is under Content, above Organization",
+        )
         onNodeWithTag("addNote").assertDoesNotExist()
         screenshot("2-card")
         // Nothing is made until an option is chosen.
@@ -146,5 +163,37 @@ class AddMenuUiTest {
         onNodeWithTag("AddMenu.document").assertIsDisplayed()
         onNodeWithTag("AddMenu.folder").assertIsDisplayed()
         onNodeWithTag("AddMenu.presentation").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the bars of the app are dimmed with the screen and a tap on them closes the card`() = runComposeUiTest {
+        show(withPresentation = true)
+        settle()
+        assertNull(barsDim.onTap)
+
+        onNodeWithTag("addNote").performClick()
+        settle()
+        val onTap = assertNotNull(barsDim.onTap, "the navigation bar is dimmed while the card shows")
+
+        runOnIdle { onTap() }
+        settle()
+
+        onNodeWithTag("AddMenu.card").assertDoesNotExist()
+        assertNull(barsDim.onTap)
+        assertEquals(emptyList(), chosen)
+    }
+
+    @Test
+    fun framesForScreenshots() = runComposeUiTest {
+        if (System.getProperty("wr.screenshots") == null) return@runComposeUiTest
+        show(withPresentation = true)
+        settle()
+        mainClock.autoAdvance = false
+        onNodeWithTag("addNote").performClick()
+        listOf(16L, 48L, 110L).fold(0L) { at, t ->
+            mainClock.advanceTimeBy(t - at)
+            screenshot("frame-$t")
+            t
+        }
     }
 }

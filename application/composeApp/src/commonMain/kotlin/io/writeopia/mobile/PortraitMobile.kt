@@ -20,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +45,9 @@ import io.writeopia.common.utils.Destinations
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.common.utils.NotesNavigationType
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.commonui.BarsDim
+import io.writeopia.commonui.BarsDimOverlay
+import io.writeopia.commonui.LocalBarsDim
 import io.writeopia.commonui.LocalScrollAwareState
 import io.writeopia.commonui.rememberScrollAwareState
 import io.writeopia.drawing.di.DrawingInjection
@@ -63,6 +67,7 @@ import io.writeopia.documents.graph.di.DocumentsGraphInjection
 import io.writeopia.notemenu.di.NotesMenuInjection
 import io.writeopia.sdk.persistence.core.di.RepositoryInjector
 import io.writeopia.notemenu.navigation.NAVIGATION_PATH
+import io.writeopia.notemenu.ui.screen.menu.ADD_MENU_ANIMATION_MILLIS
 import io.writeopia.notemenu.navigation.NAVIGATION_TYPE
 import io.writeopia.notemenu.navigation.NoteMenuDestiny
 import io.writeopia.notemenu.navigation.navigateBackToNotes
@@ -121,12 +126,15 @@ fun PortraitMobile(
             // A screen just opened starts at its top, so its bars show, whatever the previous
             // screen was scrolled to.
             val navBackStackEntry by navController.currentBackStackEntryAsState()
+            // Lets a screen (the add menu of the phone) dim the navigation bar with itself.
+            val barsDim = remember { BarsDim() }
             LaunchedEffect(navBackStackEntry?.id) { scrollAwareState.show() }
 
             // In portrait the top bars fade away with the scroll, over the content (like the
             // YouTube app). The wide layout has no top bars over its lists.
             CompositionLocalProvider(
-                LocalScrollAwareState provides scrollAwareState.takeIf { !isWideScreen }
+                LocalScrollAwareState provides scrollAwareState.takeIf { !isWideScreen },
+                LocalBarsDim provides barsDim,
             ) {
                 Navigation(
                     isDarkTheme = colorTheme.isDarkTheme(),
@@ -201,78 +209,83 @@ fun PortraitMobile(
             )
 
             if (showBottomBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.background,
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .onSizeChanged { size -> navBarHeightPx = size.height }
                         .offset { IntOffset(0, offsetY.roundToPx()) }
                 ) {
-                    // The home and the favorites share the notes screen, so the route alone
-                    // can't tell them apart: the favorites are told by the navigation type.
-                    val isFavoritesScreen = navBackStackEntry
-                        ?.takeIf { entry -> entry.destination.route == NoteMenuDestiny.noteMenu() }
-                        ?.savedStateHandle
-                        ?.get<String?>(NAVIGATION_TYPE) == NotesNavigationType.FAVORITES.type
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ) {
+                        // The home and the favorites share the notes screen, so the route alone
+                        // can't tell them apart: the favorites are told by the navigation type.
+                        val isFavoritesScreen = navBackStackEntry
+                            ?.takeIf { entry -> entry.destination.route == NoteMenuDestiny.noteMenu() }
+                            ?.savedStateHandle
+                            ?.get<String?>(NAVIGATION_TYPE) == NotesNavigationType.FAVORITES.type
 
-                    // The selected icon is the accent pushed away from the bar background until it
-                    // reads well (the dynamic accent can be pale in light mode and dark in dark
-                    // mode), and the others are dimmed so the difference is clear.
-                    val barBackground = MaterialTheme.colorScheme.background
-                    val selectedIconColor = accentWithContrast(
-                        MaterialTheme.colorScheme.primary,
-                        barBackground
-                    )
-                    val unselectedIconColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6F)
-
-                    navigationItems.forEach { item ->
-                        val matchesRoute =
-                            currentDestination?.hierarchy?.any { destination ->
-                                destination.route?.let {
-                                    NavItemName.selectRoute(it)
-                                }?.value == item.navItemName.value
-                            } ?: false
-
-                        val isSelected = when (item.navItemName) {
-                            NavItemName.FAVORITES -> isFavoritesScreen
-                            NavItemName.HOME -> matchesRoute && !isFavoritesScreen
-                            else -> matchesRoute
-                        }
-
-                        val iconSize by animateDpAsState(
-                            targetValue = if (isSelected) 28.dp else 24.dp,
-                            animationSpec = tween(durationMillis = 200),
-                            label = "iconSize"
+                        // The selected icon is the accent pushed away from the bar background until it
+                        // reads well (the dynamic accent can be pale in light mode and dark in dark
+                        // mode), and the others are dimmed so the difference is clear.
+                        val barBackground = MaterialTheme.colorScheme.background
+                        val selectedIconColor = accentWithContrast(
+                            MaterialTheme.colorScheme.primary,
+                            barBackground
                         )
+                        val unselectedIconColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6F)
 
-                        NavigationBarItem(
-                            selected = isSelected,
-                            icon = {
-                                Icon(
-                                    imageVector = item.navItemName.iconForNavItem(),
-                                    contentDescription = item.navItemName.value,
-                                    modifier = Modifier.size(iconSize)
-                                )
-                            },
-                            onClick = {
-                                if (!isSelected) {
-                                    navController.navigateToItem(item.navItemName) {
-                                        popUpTo(navController.graph.findStartDestination().route!!) {
-                                            saveState = item.navItemName != NavItemName.SEARCH
+                        navigationItems.forEach { item ->
+                            val matchesRoute =
+                                currentDestination?.hierarchy?.any { destination ->
+                                    destination.route?.let {
+                                        NavItemName.selectRoute(it)
+                                    }?.value == item.navItemName.value
+                                } ?: false
+
+                            val isSelected = when (item.navItemName) {
+                                NavItemName.FAVORITES -> isFavoritesScreen
+                                NavItemName.HOME -> matchesRoute && !isFavoritesScreen
+                                else -> matchesRoute
+                            }
+
+                            val iconSize by animateDpAsState(
+                                targetValue = if (isSelected) 28.dp else 24.dp,
+                                animationSpec = tween(durationMillis = 200),
+                                label = "iconSize"
+                            )
+
+                            NavigationBarItem(
+                                selected = isSelected,
+                                icon = {
+                                    Icon(
+                                        imageVector = item.navItemName.iconForNavItem(),
+                                        contentDescription = item.navItemName.value,
+                                        modifier = Modifier.size(iconSize)
+                                    )
+                                },
+                                onClick = {
+                                    if (!isSelected) {
+                                        navController.navigateToItem(item.navItemName) {
+                                            popUpTo(navController.graph.findStartDestination().route!!) {
+                                                saveState = item.navItemName != NavItemName.SEARCH
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = item.navItemName != NavItemName.SEARCH
                                         }
-                                        launchSingleTop = true
-                                        restoreState = item.navItemName != NavItemName.SEARCH
                                     }
-                                }
-                            },
-                            colors = NavigationBarItemDefaults.colors()
-                                .copy(
-                                    selectedIconColor = selectedIconColor,
-                                    unselectedIconColor = unselectedIconColor,
-                                    selectedIndicatorColor = selectedIconColor.copy(alpha = 0.15F),
-                                )
-                        )
+                                },
+                                colors = NavigationBarItemDefaults.colors()
+                                    .copy(
+                                        selectedIconColor = selectedIconColor,
+                                        unselectedIconColor = unselectedIconColor,
+                                        selectedIndicatorColor = selectedIconColor.copy(alpha = 0.15F),
+                                    )
+                            )
+                        }
                     }
+
+                    BarsDimOverlay(barsDim, ADD_MENU_ANIMATION_MILLIS, Modifier.matchParentSize())
                 }
             }
 

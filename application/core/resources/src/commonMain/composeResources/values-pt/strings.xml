@@ -646,6 +646,8 @@
   <string name="pa_generating">Fazendo sua apresentação</string>
   <string name="pa_in_background">Fazer em segundo plano</string>
   <string name="pa_in_background_hint">Você pode continuar usando o app. Avisaremos quando estiver pronta.</string>
+  <string name="add_menu_content">Conteúdo</string>
+  <string name="add_menu_organization">Organização</string>
   <string name="pa_done_title">Sua apresentação está pronta</string>
   <string name="pa_open">Abrir apresentação</string>
   <string name="pa_done">Concluir</string>

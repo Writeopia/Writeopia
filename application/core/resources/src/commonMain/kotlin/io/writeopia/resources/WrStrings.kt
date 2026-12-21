@@ -28,6 +28,8 @@ import writeopia.application.core.resources.generated.resources.pa_start_over
 import writeopia.application.core.resources.generated.resources.pa_generating
 import writeopia.application.core.resources.generated.resources.pa_in_background
 import writeopia.application.core.resources.generated.resources.pa_in_background_hint
+import writeopia.application.core.resources.generated.resources.add_menu_content
+import writeopia.application.core.resources.generated.resources.add_menu_organization
 import writeopia.application.core.resources.generated.resources.pa_done_title
 import writeopia.application.core.resources.generated.resources.pa_open
 import writeopia.application.core.resources.generated.resources.pa_done
@@ -2517,6 +2519,12 @@ object WrStrings {
 
     @Composable
     fun paInBackgroundHint() = stringResource(Res.string.pa_in_background_hint)
+
+    @Composable
+    fun addMenuContent() = stringResource(Res.string.add_menu_content)
+
+    @Composable
+    fun addMenuOrganization() = stringResource(Res.string.add_menu_organization)
 
     @Composable
     fun paDoneTitle() = stringResource(Res.string.pa_done_title)

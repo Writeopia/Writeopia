@@ -645,6 +645,8 @@
   <string name="pa_generating">프레젠테이션을 만드는 중</string>
   <string name="pa_in_background">백그라운드에서 실행</string>
   <string name="pa_in_background_hint">앱을 계속 사용할 수 있어요. 완성되면 알려 드릴게요.</string>
+  <string name="add_menu_content">콘텐츠</string>
+  <string name="add_menu_organization">정리</string>
   <string name="pa_done_title">프레젠테이션이 준비되었습니다</string>
   <string name="pa_open">프레젠테이션 열기</string>
   <string name="pa_done">완료</string>
