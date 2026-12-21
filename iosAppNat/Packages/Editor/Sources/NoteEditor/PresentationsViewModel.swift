@@ -42,7 +42,12 @@ public final class PresentationsViewModel {
         isGenerating = true
         error = nil
         stage = WebPresentationJob.stageText(WebPresentationJob.Status.queued)
+        // On iOS 26 the system keeps the app running when the person leaves it, and shows the
+        // progress; if it stops that, the following stops too (the page may still be published).
+        let continued = ContinuedPresentationWork.begin { [weak self] in self?.cancel() }
+        var published = false
         defer {
+            continued?.finish(success: published)
             isGenerating = false
             stage = nil
             generationTask = nil
@@ -53,6 +58,7 @@ public final class PresentationsViewModel {
                 try Task.checkCancellation()
                 let page = try await generator.generatePresentation(documentId: documentId) { [weak self] status in
                     self?.stage = WebPresentationJob.stageText(status)
+                    continued?.update(status)
                 }
                 created = page
                 return page
@@ -68,7 +74,9 @@ public final class PresentationsViewModel {
             }
         }
         generationTask = task
-        return await task.value
+        let page = await task.value
+        published = page != nil
+        return page
     }
 
     /// Stops waiting for the presentation. A page the backend already started writing may still
