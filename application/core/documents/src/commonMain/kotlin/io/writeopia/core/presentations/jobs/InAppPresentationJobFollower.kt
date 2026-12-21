@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 
 /**
@@ -58,10 +59,11 @@ class InAppPresentationJobFollower(
         val state = following.state
         if (following === fresh) enqueue(workspaceId, jobId, description, taskId, state)
 
-        // A task cancelled from the indicator ends without an update of its own.
+        // A cancel is written in the state ([cancel], or the task's cancellation); this also
+        // covers a task cancelled before it ran. A task gone from the list is not a cancel: a
+        // finished one is removed too, and its removal can be seen before its Done.
         return combine(state, aiTaskManager.tasks) { update, tasks ->
-            val task = tasks.firstOrNull { it.id == taskId }
-            val cancelled = task == null || task.status == AiTaskStatus.CANCELLED
+            val cancelled = tasks.firstOrNull { it.id == taskId }?.status == AiTaskStatus.CANCELLED
             if (update is PresentationJobUpdate.Working && cancelled) PresentationJobUpdate.Failed(null) else update
         }.transformWhile { update ->
             emit(update)
@@ -80,7 +82,14 @@ class InAppPresentationJobFollower(
     }
 
     override fun cancel(jobId: String) {
-        followed.value[jobId]?.let { aiTaskManager.cancelTask(it.taskId) }
+        val following = followed.value[jobId] ?: return
+        following.state.stop()
+        aiTaskManager.cancelTask(following.taskId)
+    }
+
+    /** Ends a following still working as cancelled (a [PresentationJobUpdate.Failed] with no message). */
+    private fun MutableStateFlow<PresentationJobUpdate>.stop() {
+        update { if (it is PresentationJobUpdate.Working) PresentationJobUpdate.Failed(null) else it }
     }
 
     private fun enqueue(
@@ -99,9 +108,16 @@ class InAppPresentationJobFollower(
         ) {
             // Followed from its id: the first read tells where it is.
             val started = WebPresentationJobApi(id = jobId, documentId = "", status = WebPresentationJobStatus.QUEUED)
-            val result = api.follow(workspaceId, started) { stage ->
-                aiTaskManager.updateTaskDescription(taskId, "$description: ${WebPresentationsApi.stageText(stage)}")
-                state.value = PresentationJobUpdate.Working(stage)
+            val result = try {
+                api.follow(workspaceId, started) { stage ->
+                    aiTaskManager.updateTaskDescription(taskId, "$description: ${WebPresentationsApi.stageText(stage)}")
+                    // Never over an end: a stage read just before a cancel comes after it.
+                    state.update { if (it is PresentationJobUpdate.Working) PresentationJobUpdate.Working(stage) else it }
+                }
+            } catch (e: CancellationException) {
+                // Stopped from the AI tasks indicator.
+                state.stop()
+                throw e
             }
             when (result) {
                 is ResultData.Complete -> {
