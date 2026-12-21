@@ -278,6 +278,20 @@ class WebPresentationsApi(
             null
         }
 
+    /**
+     * Asks the backend to stop the job: it ends failed and publishes nothing, unless it was
+     * publishing already (then its page stands, and shows in the menu). Answers the job as it is
+     * after the request.
+     */
+    suspend fun cancelJob(workspaceId: String, jobId: String): ResultData<WebPresentationJobApi> = request {
+        val response = client.post("$baseUrl/${EndPoints.cancelWebPresentationJob(workspaceId, jobId)}")
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
+        val job = decodeOrNull<WebPresentationJobApi>(text) ?: throw WebPresentationException("Something went wrong. Please try again.")
+        if (job.status == WebPresentationJobStatus.DONE) changes.tryEmit(Unit)
+        job
+    }
+
     private suspend fun followJob(workspaceId: String, started: WebPresentationJobApi, onStage: (String) -> Unit): WebPresentation {
         var job = started
         var lastStage: String? = null

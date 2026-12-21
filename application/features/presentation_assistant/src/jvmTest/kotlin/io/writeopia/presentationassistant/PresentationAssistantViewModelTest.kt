@@ -54,7 +54,7 @@ class PresentationAssistantViewModelTest {
             }
         }
 
-        override fun cancel(jobId: String) {
+        override fun cancel(workspaceId: String, jobId: String) {
             cancelled += jobId
         }
     }
@@ -174,6 +174,7 @@ class PresentationAssistantViewModelTest {
         assertIs<PresentationAssistantUiState.Generating>(viewModel.state.value)
 
         viewModel.startOver(first)
+        advanceUntilIdle()
         assertEquals(listOf("j1"), follower.cancelled)
         assertEquals(PresentationAssistantUiState.Asking(first, 1), viewModel.state.value)
     }

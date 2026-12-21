@@ -358,6 +358,24 @@ fun Routing.webPresentationsRoute(
         }
     }
 
+    post("/${EndPoints.cancelWebPresentationJob()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val jobId = call.pathParameters["jobId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            // Only its author stops a job; another person's reads as missing.
+            val job = jobs?.cancel(jobId, workspaceId, userId)
+            if (job == null) {
+                call.respond(HttpStatusCode.NotFound, PublishWebPresentationResponse(error = "No such presentation job."))
+                return@runIfMember
+            }
+            val presentation = job.presentationId?.let { id -> writeopiaDb.webPresentation(id, workspaceId) }
+                ?.let { row -> row.toApi(row.id in service.favorites(userId, workspaceId)) }
+            call.respond(HttpStatusCode.OK, job.toApi(presentation))
+        }
+    }
+
     get("/${EndPoints.documentWebPresentations()}") {
         val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
         val workspaceId = call.pathParameters["workspaceId"].orEmpty()

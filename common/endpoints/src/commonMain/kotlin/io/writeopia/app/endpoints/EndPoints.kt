@@ -136,6 +136,13 @@ object EndPoints {
     fun webPresentationJob(workspaceId: String = "{workspaceId}", jobId: String = "{jobId}") =
         "api/docs/workspace/$workspaceId/web-presentation-job/$jobId"
 
+    /**
+     * Stops a job of [webPresentationJob] that hasn't ended (only its author): it ends failed and
+     * publishes nothing, unless it was publishing already. Answers the job as it is then.
+     */
+    fun cancelWebPresentationJob(workspaceId: String = "{workspaceId}", jobId: String = "{jobId}") =
+        "${webPresentationJob(workspaceId, jobId)}/cancel"
+
     /** Every presentation of a workspace written as a web page, for the documents menu. */
     fun workspaceWebPresentations(workspaceId: String = "{workspaceId}") =
         "api/docs/workspace/$workspaceId/web-presentations"

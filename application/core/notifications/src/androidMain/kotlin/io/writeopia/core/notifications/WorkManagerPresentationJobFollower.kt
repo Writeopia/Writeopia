@@ -9,10 +9,15 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import io.writeopia.core.presentations.di.WebPresentationsInjector
 import io.writeopia.core.presentations.jobs.PresentationJobFollower
 import io.writeopia.core.presentations.jobs.PresentationJobUpdate
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +35,7 @@ class WorkManagerPresentationJobFollower(context: Context) : PresentationJobFoll
 
     private val appContext = context.applicationContext
     private val workManager get() = WorkManager.getInstance(appContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate> {
         val request = OneTimeWorkRequestBuilder<PresentationJobWorker>()
@@ -56,9 +62,11 @@ class WorkManagerPresentationJobFollower(context: Context) : PresentationJobFoll
             }
     }
 
-    override fun cancel(jobId: String) {
+    override fun cancel(workspaceId: String, jobId: String) {
         workManager.cancelUniqueWork(workName(jobId))
         PresentationJobNotifications(appContext).cancel(jobId)
+        // The backend stops making it too (a worker stopped by the system, asleep, doesn't).
+        scope.launch { WebPresentationsInjector.provideApi().cancelJob(workspaceId, jobId) }
     }
 
     private fun update(info: WorkInfo): PresentationJobUpdate =

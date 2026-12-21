@@ -74,11 +74,11 @@ class PresentationsController(
 
     /** One press of "Create presentation". */
     private class Run {
-        var handOff: Job? = null
         var listening: Job? = null
 
-        /** The backend's job once taken, so a cancel stops its following. */
+        /** The backend's job once taken, so a cancel stops it. */
         var jobId: String? = null
+        var workspaceId: String? = null
         var cancelled = false
     }
 
@@ -178,9 +178,14 @@ class PresentationsController(
                 // Followed and owned in one step, so a cancel can't fall in between and leave
                 // the job followed.
                 is ResultData.Complete -> ownership.withLock {
-                    if (run.cancelled) return@withLock ResultData.Error()
                     val job = started.data
+                    // Cancelled while the request was on its way: the job the backend took stops.
+                    if (run.cancelled) {
+                        follower.cancel(workspaceId, job.id)
+                        return@withLock ResultData.Error()
+                    }
                     run.jobId = job.id
+                    run.workspaceId = workspaceId
                     ResultData.Complete(follower.follow(workspaceId, job.id, GENERATION_DESCRIPTION))
                 }
 
@@ -188,7 +193,6 @@ class PresentationsController(
                 else -> ResultData.Error()
             }
         }
-        run.handOff = handedOff
 
         run.listening = scope.launch(dispatcher) {
             try {
@@ -230,20 +234,21 @@ class PresentationsController(
     private fun errorText(message: String?): String = message?.takeIf { it.isNotBlank() } ?: GENERIC_ERROR
 
     /**
-     * Stops the generation in progress. A page the backend already started writing may still be
-     * published: it shows in the documents menu at the next sync.
+     * Stops the generation in progress, on the backend too. A page the backend was already
+     * publishing still ends published: it shows in the documents menu.
      */
     fun cancel() {
         val run = run ?: return
-        // Still starting: the request is dropped (a job the backend took anyway shows at the next sync).
-        run.handOff?.cancel()
         run.listening?.cancel()
         // Idle at once: the listener may be cancelled before it ever ran its cleanup.
         finish(run)
+        // The start request is left to answer: a job the backend took is then stopped too.
         handOffScope.launch {
             ownership.withLock {
                 run.cancelled = true
-                run.jobId?.let(follower::cancel)
+                val jobId = run.jobId
+                val workspaceId = run.workspaceId
+                if (jobId != null && workspaceId != null) follower.cancel(workspaceId, jobId)
             }
         }
     }

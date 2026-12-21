@@ -151,6 +151,46 @@ class WebPresentationJobsTest {
     }
 
     @Test
+    fun `a cancelled job ends at once and never publishes`() = runTest(StandardTestDispatcher()) {
+        val hold = CompletableDeferred<Unit>()
+        val jobs = jobs(ScriptedAi(), hold = hold)
+        val (job, running) = jobs.started()
+        // It runs up to reading the document, then waits there.
+        testScheduler.runCurrent()
+
+        val cancelled = assertNotNull(jobs.cancel(job.id, workspaceId, "user-1"))
+        assertEquals(WebPresentationJobStatus.FAILED, cancelled.status)
+        assertEquals(WebPresentationJobs.CANCELLED, cancelled.error)
+
+        // The run here is stopped: the AI isn't asked for anything more.
+        hold.complete(Unit)
+        running!!.join()
+        assertTrue(running.isCancelled)
+        assertEquals(WebPresentationJobStatus.FAILED, jobs.job(job.id, workspaceId)!!.status)
+        assertTrue(db.webPresentationsOfWorkspace(workspaceId).isEmpty())
+
+        // A new press makes a new job: the cancelled one is over.
+        assertNotEquals(job.id, jobs.started().job.id)
+    }
+
+    @Test
+    fun `only its author cancels a job, and an ended job stays as it is`() = runTest(StandardTestDispatcher()) {
+        val hold = CompletableDeferred<Unit>()
+        val jobs = jobs(ScriptedAi(), hold = hold)
+        val (job, running) = jobs.started()
+
+        assertNull(jobs.cancel(job.id, workspaceId, "user-2"))
+        assertNull(jobs.cancel("missing", workspaceId, "user-1"))
+        assertNull(jobs.cancel(job.id, "another-workspace", "user-1"))
+
+        hold.complete(Unit)
+        running!!.join()
+        val done = assertNotNull(jobs.cancel(job.id, workspaceId, "user-1"))
+        assertEquals(WebPresentationJobStatus.DONE, done.status)
+        assertNotNull(done.presentationId)
+    }
+
+    @Test
     fun `a document id shaped like a brief key is told apart`() {
         assertTrue(WebPresentationJobs.isBriefKey(WebPresentationJobs.briefKey("Club", "A deck", null)))
         assertFalse(WebPresentationJobs.isBriefKey("document-1"))

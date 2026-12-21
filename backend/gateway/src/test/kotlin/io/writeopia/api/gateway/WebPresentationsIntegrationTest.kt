@@ -197,6 +197,7 @@ class WebPresentationsIntegrationTest {
         val client = defaultClient()
 
         assertEquals(HttpStatusCode.NotFound, client.get("$base/web-presentation-job/missing").status)
+        assertEquals(HttpStatusCode.NotFound, client.post("$base/web-presentation-job/missing/cancel").status)
     }
 
     @Test
