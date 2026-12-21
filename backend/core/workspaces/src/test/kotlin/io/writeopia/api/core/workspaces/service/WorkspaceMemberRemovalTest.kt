@@ -3,6 +3,7 @@ package io.writeopia.api.core.workspaces.service
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.workspaces.configureTestPersistence
+import io.writeopia.api.core.workspaces.models.AddUserResult
 import io.writeopia.api.core.workspaces.service.WorkspaceService.ChangeRoleResult
 import io.writeopia.api.core.workspaces.service.WorkspaceService.RemoveMemberResult
 import io.writeopia.sdk.models.workspace.Role
@@ -25,6 +26,8 @@ class WorkspaceMemberRemovalTest {
     private val otherEditorId = "other-editor-${UUID.randomUUID()}"
     private val outsiderId = "outsider-${UUID.randomUUID()}"
     private val workspaceId = "workspace-${UUID.randomUUID()}"
+    private val emails = mutableMapOf<String, String>()
+    private val usernames = mutableMapOf<String, String>()
 
     @BeforeTest
     fun setUp() {
@@ -34,8 +37,8 @@ class WorkspaceMemberRemovalTest {
             db.insertUser(
                 id = id,
                 name = "User",
-                username = "user_${UUID.randomUUID()}",
-                email = "user-${UUID.randomUUID()}@example.com",
+                username = "user_${UUID.randomUUID()}".also { usernames[id] = it },
+                email = "user-${UUID.randomUUID()}@example.com".also { emails[id] = it },
                 password = "p",
                 salt = "s",
                 status = UserStatus.ACTIVE,
@@ -168,5 +171,101 @@ class WorkspaceMemberRemovalTest {
             "the second one to run is no longer an admin"
         )
         assertEquals(1L, db.workspaceToUserQueries.countAdminsInWorkspace(workspaceId).executeAsOne())
+    }
+
+    @Test
+    fun `the last admin can't demote themselves by adding themselves again by email`() {
+        val result = WorkspaceService.addUserToWorkspaceSecure(
+            username = emails.getValue(adminId),
+            workspaceId = workspaceId,
+            role = Role.EDITOR.value,
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.USER_ALREADY_IN_WORKSPACE, result)
+        assertEquals(Role.ADMIN.value, role(adminId))
+    }
+
+    @Test
+    fun `adding a member never changes the role of one already there`() {
+        val result = WorkspaceService.addUserToWorkspaceSecure(
+            username = emails.getValue(editorId),
+            workspaceId = workspaceId,
+            role = Role.ADMIN.value,
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.USER_ALREADY_IN_WORKSPACE, result)
+        assertEquals(Role.EDITOR.value, role(editorId))
+    }
+
+    @Test
+    fun `a new member is added with the role in its stored form`() {
+        val result = WorkspaceService.addUserToWorkspaceSecure(
+            username = usernames.getValue(outsiderId),
+            workspaceId = workspaceId,
+            role = "editor",
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.SUCCESS, result)
+        assertEquals(Role.EDITOR.value, role(outsiderId))
+    }
+
+    @Test
+    fun `an unknown role is refused when adding`() {
+        val result = WorkspaceService.addUserToWorkspaceSecure(
+            username = usernames.getValue(outsiderId),
+            workspaceId = workspaceId,
+            role = "OWNER",
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.INVALID_ROLE, result)
+        assertNull(role(outsiderId))
+    }
+
+    @Test
+    fun `the last admin changing their role to admin in another case stays an admin`() {
+        val result = WorkspaceService.changeMemberRole(adminId, adminId, workspaceId, "admin", db)
+
+        assertEquals(ChangeRoleResult.Changed, result)
+        assertEquals(Role.ADMIN.value, role(adminId))
+        assertEquals(1L, db.workspaceToUserQueries.countAdminsInWorkspace(workspaceId).executeAsOne())
+    }
+
+    @Test
+    fun `an unknown role is refused when changing a role`() {
+        assertEquals(
+            ChangeRoleResult.InvalidRole,
+            WorkspaceService.changeMemberRole(adminId, adminId, workspaceId, "OWNER", db)
+        )
+        assertEquals(Role.ADMIN.value, role(adminId))
+    }
+
+    @Test
+    fun `the admin-key route can't demote the last admin`() {
+        val result = WorkspaceService.addUserToWorkspaceAdmin(
+            username = usernames.getValue(adminId),
+            workspaceId = workspaceId,
+            role = Role.EDITOR.value,
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.LAST_ADMIN, result)
+        assertEquals(Role.ADMIN.value, role(adminId))
+    }
+
+    @Test
+    fun `the admin-key route changes the role of a member when another admin stays`() {
+        val result = WorkspaceService.addUserToWorkspaceAdmin(
+            username = usernames.getValue(editorId),
+            workspaceId = workspaceId,
+            role = "admin",
+            writeopiaDb = db
+        )
+
+        assertEquals(AddUserResult.SUCCESS, result)
+        assertEquals(Role.ADMIN.value, role(editorId))
     }
 }

@@ -115,60 +115,81 @@ object WorkspaceService {
         return workspaceId
     }
 
+    /**
+     * The stored form of [value]: one of [Role]'s values, whatever its case, or null for anything
+     * else. Every role written goes through it, because the admin checks in SQL compare with
+     * 'ADMIN' exactly: an "admin" stored as it came would be an admin to nobody.
+     */
+    fun canonicalRole(value: String): String? =
+        Role.entries.find { it.value.equals(value.trim(), ignoreCase = true) }?.value
+
+    /**
+     * Puts [username] (a username or an email) in [workspaceId] with [role], for the admin-key
+     * route. A member already there gets [role], but never when that would leave the workspace
+     * without an admin. Locked like [changeMemberRole].
+     */
     fun addUserToWorkspaceAdmin(
         username: String,
         workspaceId: String,
         role: String,
         writeopiaDb: WriteopiaDbBackend
-    ): Boolean {
-        val user = writeopiaDb.getUserByUsernameOrEmail(username)
-        val workspace = writeopiaDb.getWorkspaceById(workspaceId)
+    ): AddUserResult {
+        val newRole = canonicalRole(role) ?: return AddUserResult.INVALID_ROLE
 
-        if (user != null && workspace != null) {
-            writeopiaDb.insertUserInWorkspace(workspaceId, user.id, role)
-            return true
-        } else {
-            return false
+        return writeopiaDb.transactionWithResult {
+            writeopiaDb.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
+                ?: return@transactionWithResult AddUserResult.USER_NOT_FOUND
+            val user = writeopiaDb.getUserByUsernameOrEmail(username)
+                ?: return@transactionWithResult AddUserResult.USER_NOT_FOUND
+
+            if (demotesLastAdmin(writeopiaDb, workspaceId, user.id, newRole)) {
+                return@transactionWithResult AddUserResult.LAST_ADMIN
+            }
+
+            writeopiaDb.insertUserInWorkspace(workspaceId, user.id, newRole)
+            AddUserResult.SUCCESS
         }
     }
 
-    fun addUserToWorkspaceByUserId(
-        userId: String,
-        workspaceId: String,
-        role: String,
-        writeopiaDb: WriteopiaDbBackend
-    ) {
-        writeopiaDb.insertUserInWorkspace(workspaceId, userId, role)
-    }
-
-
+    /**
+     * Adds [username] (a username or an email) to [workspaceId] with [role]. Only adds: a member
+     * already there is refused whichever way they are named, since the insert would otherwise
+     * overwrite their role (and could demote the last admin, bypassing [changeMemberRole]).
+     */
     fun addUserToWorkspaceSecure(
-        workspaceOwnerId: String,
         username: String,
         workspaceId: String,
         role: String,
         writeopiaDb: WriteopiaDbBackend
     ): AddUserResult {
-        val ownerWorkspaces = writeopiaDb.getWorkspacesByUserId(workspaceOwnerId)
-        if (!ownerWorkspaces.any { it.id == workspaceId }) {
-            println("This user doesn't not have access to this workspace as admin")
-            // Note: This check is handled by runIfAdmin in the routing layer
-        }
+        val newRole = canonicalRole(role) ?: return AddUserResult.INVALID_ROLE
 
-        // Check if user already exists in the workspace
-        val existingUser = writeopiaDb.getUserInWorkspace(workspaceId, username)
-        if (existingUser != null) {
-            println("User with username $username is already in this workspace")
-            return AddUserResult.USER_ALREADY_IN_WORKSPACE
-        }
+        return writeopiaDb.transactionWithResult {
+            writeopiaDb.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
 
-        return writeopiaDb.getUserByUsernameOrEmail(username)?.id?.let { userId ->
-            writeopiaDb.insertUserInWorkspace(workspaceId, userId, role)
+            val userId = writeopiaDb.getUserByUsernameOrEmail(username)?.id
+                ?: return@transactionWithResult AddUserResult.USER_NOT_FOUND
+
+            if (writeopiaDb.getUserRoleInWorkspace(workspaceId, userId) != null) {
+                return@transactionWithResult AddUserResult.USER_ALREADY_IN_WORKSPACE
+            }
+
+            writeopiaDb.insertUserInWorkspace(workspaceId, userId, newRole)
             AddUserResult.SUCCESS
-        } ?: run {
-            println("User with username $username doesn't exist")
-            AddUserResult.USER_NOT_FOUND
         }
+    }
+
+    /** Whether giving [userId] [newRole] would leave [workspaceId] with no admin. */
+    private fun demotesLastAdmin(
+        writeopiaDb: WriteopiaDbBackend,
+        workspaceId: String,
+        userId: String,
+        newRole: String
+    ): Boolean {
+        val currentRole = writeopiaDb.getUserRoleInWorkspace(workspaceId, userId) ?: return false
+        return currentRole.equals(Role.ADMIN.value, ignoreCase = true) &&
+            newRole != Role.ADMIN.value &&
+            writeopiaDb.countAdminsInWorkspace(workspaceId) <= 1
     }
 
     sealed interface RemoveMemberResult {
@@ -229,6 +250,9 @@ object WorkspaceService {
 
         /** The user is the workspace's last admin: demoting them would leave it without one. */
         data object LastAdmin : ChangeRoleResult
+
+        /** The new role isn't one of [Role]'s. */
+        data object InvalidRole : ChangeRoleResult
     }
 
     /**
@@ -244,26 +268,28 @@ object WorkspaceService {
         writeopiaDb: WriteopiaDbBackend,
         /** Skips the requester's admin check, like runIfAdmin does in debug mode. */
         debugMode: Boolean = false
-    ): ChangeRoleResult =
-        writeopiaDb.transactionWithResult {
+    ): ChangeRoleResult {
+        val role = canonicalRole(newRole) ?: return ChangeRoleResult.InvalidRole
+
+        return writeopiaDb.transactionWithResult {
             writeopiaDb.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
 
             if (!debugMode && !writeopiaDb.isUserAdminInWorkspace(requesterId, workspaceId)) {
                 return@transactionWithResult ChangeRoleResult.Forbidden
             }
 
-            val currentRole = writeopiaDb.getUserRoleInWorkspace(workspaceId, userId)
-                ?: return@transactionWithResult ChangeRoleResult.NotMember
+            if (writeopiaDb.getUserRoleInWorkspace(workspaceId, userId) == null) {
+                return@transactionWithResult ChangeRoleResult.NotMember
+            }
 
-            val demoting = currentRole.equals(Role.ADMIN.value, ignoreCase = true) &&
-                !newRole.equals(Role.ADMIN.value, ignoreCase = true)
-            if (demoting && writeopiaDb.countAdminsInWorkspace(workspaceId) <= 1) {
+            if (demotesLastAdmin(writeopiaDb, workspaceId, userId, role)) {
                 return@transactionWithResult ChangeRoleResult.LastAdmin
             }
 
-            writeopiaDb.changeWorkspaceRoleForUser(workspaceId = workspaceId, userId = userId, newRole = newRole)
+            writeopiaDb.changeWorkspaceRoleForUser(workspaceId = workspaceId, userId = userId, newRole = role)
             ChangeRoleResult.Changed
         }
+    }
 
     suspend fun removeUserFromWorkspace(
         userId: String,

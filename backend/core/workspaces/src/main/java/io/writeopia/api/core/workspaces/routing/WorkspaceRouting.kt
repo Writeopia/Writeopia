@@ -4,6 +4,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
+import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -253,24 +254,13 @@ fun Routing.workspaceRoute(
 
         runIfAdmin(userId, workspaceId, writeopiaDb, debugMode) {
             val result = WorkspaceService.addUserToWorkspaceSecure(
-                workspaceOwnerId = userId,
                 username = username,
                 workspaceId = workspaceId,
                 role = role,
                 writeopiaDb = writeopiaDb
             )
 
-            when (result) {
-                AddUserResult.SUCCESS -> {
-                    call.respond(HttpStatusCode.OK, ServerResponse("User added to workspace"))
-                }
-                AddUserResult.USER_NOT_FOUND -> {
-                    call.respond(HttpStatusCode.NotFound, ServerResponse("User not found"))
-                }
-                AddUserResult.USER_ALREADY_IN_WORKSPACE -> {
-                    call.respond(HttpStatusCode.Conflict, ServerResponse("User is already in this workspace"))
-                }
-            }
+            respondAddUser(result)
         }
     }
 
@@ -286,11 +276,7 @@ fun Routing.workspaceRoute(
                 writeopiaDb = writeopiaDb
             )
 
-            if (result) {
-                call.respond(HttpStatusCode.OK, ServerResponse("User added to workspace"))
-            } else {
-                call.respond(HttpStatusCode.NotFound, ServerResponse("Not added"))
-            }
+            respondAddUser(result)
         }
     }
 
@@ -342,6 +328,9 @@ fun Routing.workspaceRoute(
                     status = HttpStatusCode.Conflict,
                     ServerResponse("Cannot change role: workspace must have at least one admin")
                 )
+
+            WorkspaceService.ChangeRoleResult.InvalidRole ->
+                call.respond(HttpStatusCode.BadRequest, ServerResponse("Unknown role"))
         }
     }
 
@@ -473,5 +462,27 @@ fun Routing.workspaceRoute(
             }
         }
         logger.info("[Export] ========== EXPORT REQUEST COMPLETED ==========")
+    }
+}
+
+private suspend fun RoutingContext.respondAddUser(result: AddUserResult) {
+    when (result) {
+        AddUserResult.SUCCESS ->
+            call.respond(HttpStatusCode.OK, ServerResponse("User added to workspace"))
+
+        AddUserResult.USER_NOT_FOUND ->
+            call.respond(HttpStatusCode.NotFound, ServerResponse("User not found"))
+
+        AddUserResult.USER_ALREADY_IN_WORKSPACE ->
+            call.respond(HttpStatusCode.Conflict, ServerResponse("User is already in this workspace"))
+
+        AddUserResult.INVALID_ROLE ->
+            call.respond(HttpStatusCode.BadRequest, ServerResponse("Unknown role"))
+
+        AddUserResult.LAST_ADMIN ->
+            call.respond(
+                status = HttpStatusCode.Conflict,
+                ServerResponse("Cannot change role: workspace must have at least one admin")
+            )
     }
 }
