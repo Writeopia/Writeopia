@@ -131,6 +131,7 @@
   <string name="terms_of_service">Servicevoorwaarden</string>
   <string name="terms_agree_and">en het</string>
   <string name="privacy_policy">Privacybeleid</string>
+  <string name="login_legal_notice">Door verder te gaan, bevestig je dat je onze %1$s en ons %2$s hebt gelezen en ermee akkoord gaat.</string>
   <string name="legal_load_error">Dit document kon niet worden geladen.</string>
   <string name="legal_effective">Geldig vanaf %1$s</string>
   <string name="jorney_starts">Je reis begint hier.</string>

@@ -33,6 +33,7 @@ import io.writeopia.auth.forgotpassword.ForgotPasswordNewPasswordScreen
 import io.writeopia.auth.menu.AuthMenuScreen
 import io.writeopia.auth.menu.AuthMenuViewModel
 import io.writeopia.auth.menu.ExternalSignUpDialog
+import io.writeopia.auth.register.LEGAL_TERMS
 import io.writeopia.auth.register.LegalDocumentDialog
 import io.writeopia.auth.paywall.PaywallScreen
 import io.writeopia.auth.register.RegisterPasswordScreen
@@ -319,6 +320,7 @@ fun NavGraphBuilder.authNavigation(
                     onExternalSignInFailed = authMenuViewModel::onExternalSignInFailed,
                     navigateToRegister = navController::navigateAuthRegister,
                     navigateToForgotPassword = navController::navigateToForgotPasswordEmail,
+                    onOpenTerms = { authMenuViewModel.openLegalDocument(LEGAL_TERMS) },
                     navigateUp = navController::navigateUp,
                     navigateNext = {
                         if (emailConfirmationRequired) {

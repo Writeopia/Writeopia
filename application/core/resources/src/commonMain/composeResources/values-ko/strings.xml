@@ -131,6 +131,7 @@
   <string name="terms_of_service">서비스 약관</string>
   <string name="terms_agree_and">및</string>
   <string name="privacy_policy">개인정보 처리방침</string>
+  <string name="login_legal_notice">계속하면 %1$s 및 %2$s을(를) 읽고 동의한 것으로 간주됩니다.</string>
   <string name="legal_load_error">이 문서를 불러올 수 없습니다.</string>
   <string name="legal_effective">시행일 %1$s</string>
   <string name="jorney_starts">여정은 여기서 시작됩니다.</string>

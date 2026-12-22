@@ -23,7 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,6 +88,8 @@ fun AuthMenuScreen(
     onExternalSignInFailed: (Throwable) -> Unit = {},
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
+    /** Shows the Terms of Service, from the notice under the sign-in buttons. */
+    onOpenTerms: () -> Unit = {},
     navigateUp: () -> Unit,
     navigateNext: () -> Unit,
     navigateToAccountDeletionPending: () -> Unit,
@@ -206,6 +215,7 @@ fun AuthMenuScreen(
                 onApple = { startExternal(ExternalProvider.APPLE) },
                 navigateToRegister = navigateToRegister,
                 navigateToForgotPassword = navigateToForgotPassword,
+                onOpenTerms = onOpenTerms,
             )
         }
     }
@@ -230,6 +240,7 @@ private fun ColumnScope.LoginForm(
     onApple: () -> Unit,
     navigateToRegister: () -> Unit,
     navigateToForgotPassword: () -> Unit,
+    onOpenTerms: () -> Unit,
 ) {
     // Tab follows the form, not the layout: "Forgot password?" sits in the password's label
     // row, above the field, so it would otherwise come between the email and the password.
@@ -337,6 +348,8 @@ private fun ColumnScope.LoginForm(
             )
         }
 
+        LoginLegalNotice(onOpenTerms = onOpenTerms)
+
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = WrSpacing.s100),
             horizontalArrangement = Arrangement.Center,
@@ -352,6 +365,53 @@ private fun ColumnScope.LoginForm(
         }
     }
 }
+
+/**
+ * "By continuing, you acknowledge that you have read and agree to our Terms of Service and
+ * Privacy Policy": the Terms open in the app's dialog, the Privacy Policy on writeopia.io.
+ */
+@Composable
+private fun LoginLegalNotice(onOpenTerms: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val linkStyle = TextLinkStyles(SpanStyle(color = WriteopiaTheme.palette.textLink))
+    val template = WrStrings.loginLegalNotice()
+    val terms = WrStrings.termsOfService()
+    val privacy = WrStrings.privacyPolicy()
+
+    val text = buildAnnotatedString {
+        // The translations place the two names where their grammar wants them.
+        var rest = template
+        while (rest.isNotEmpty()) {
+            val termsAt = rest.indexOf(TERMS_PLACEHOLDER).takeIf { it >= 0 } ?: Int.MAX_VALUE
+            val privacyAt = rest.indexOf(PRIVACY_PLACEHOLDER).takeIf { it >= 0 } ?: Int.MAX_VALUE
+            val next = minOf(termsAt, privacyAt)
+            if (next == Int.MAX_VALUE) {
+                append(rest)
+                break
+            }
+            append(rest.substring(0, next))
+            if (next == termsAt) {
+                withLink(LinkAnnotation.Clickable("terms", linkStyle) { onOpenTerms() }) { append(terms) }
+                rest = rest.substring(next + TERMS_PLACEHOLDER.length)
+            } else {
+                withLink(LinkAnnotation.Url(PRIVACY_POLICY_URL, linkStyle)) { append(privacy) }
+                rest = rest.substring(next + PRIVACY_PLACEHOLDER.length)
+            }
+        }
+    }
+
+    Text(
+        text = text,
+        style = WrTypography.bodySmall,
+        color = WriteopiaTheme.palette.textTertiary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = WrSpacing.s100).testTag("AuthMenu.legalNotice")
+    )
+}
+
+private const val TERMS_PLACEHOLDER = "%1\$s"
+private const val PRIVACY_PLACEHOLDER = "%2\$s"
+private const val PRIVACY_POLICY_URL = "https://writeopia.io/privacy"
 
 /** "Continue in your browser": shown on the desktop while Google's or Apple's page is open, in place of the form. */
 @Composable
