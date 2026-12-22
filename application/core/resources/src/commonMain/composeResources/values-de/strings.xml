@@ -484,7 +484,6 @@
   <string name="subscription_renews_on">Verlängert sich am %1$s</string>
   <string name="subscription_ends_on">Gekündigt. Premium bis %1$s</string>
   <string name="subscription_google_play">Bezahlt über Google Play</string>
-  <string name="subscription_manage_google_play">In Google Play verwalten</string>
   <string name="subscription_cancel">Abo kündigen</string>
   <string name="subscription_cancel_title">Abo kündigen?</string>
   <string name="subscription_cancel_message">Es verlängert sich nicht mehr. Du bleibst bis %1$s Premium, danach ist das Konto wieder kostenlos.</string>
@@ -492,6 +491,14 @@
   <string name="subscription_keep">Abo behalten</string>
   <string name="subscription_cancel_failed">Das Abo konnte nicht gekündigt werden. Bitte versuche es erneut.</string>
   <string name="subscription_load_failed">Das Abo konnte nicht geladen werden.</string>
+  <string name="subscription_manage">Abo verwalten</string>
+  <string name="subscription_active">Aktiv</string>
+  <string name="subscription_manage_payment">Zahlung verwalten</string>
+  <string name="subscription_manage_payment_failed">Die Zahlungsseite konnte nicht geöffnet werden. Bitte versuche es erneut.</string>
+  <string name="subscription_payment_history">Zahlungsverlauf</string>
+  <string name="subscription_no_payments">Noch keine Zahlungen.</string>
+  <string name="subscription_payments_failed">Die Zahlungen konnten nicht geladen werden.</string>
+  <string name="subscription_google_play_payments">Deine Google-Play-Zahlungen findest du in Google Play.</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">Du kannst beide haben und jederzeit unter Einstellungen › Konto wechseln.</string>
   <string name="ob_space_subtitle_mobile">Jederzeit unter Einstellungen › Konto wechseln.</string>

@@ -40,6 +40,15 @@ class StripeApiGatewayTest {
     }
 
     @Test
+    fun `the portal links back to the web app only when opened there`() {
+        val web = StripeApiGateway.portalSessionParams(config, "cus_1", CheckoutReturn.WEB).toMap()
+        val app = StripeApiGateway.portalSessionParams(config, "cus_1", CheckoutReturn.APP).toMap()
+
+        assertEquals(mapOf<String, Any>("customer" to "cus_1", "return_url" to config.returnUrl), web)
+        assertEquals(mapOf<String, Any>("customer" to "cus_1"), app)
+    }
+
+    @Test
     fun `a page opened from an app goes back to the app return page, and records it`() {
         val app = StripeApiGateway.checkoutSessionParams(config, "cus_1", "user-1", "BRL", CheckoutReturn.APP).toMap()
 

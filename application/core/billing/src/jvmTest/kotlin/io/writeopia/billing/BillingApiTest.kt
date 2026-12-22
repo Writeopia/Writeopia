@@ -10,6 +10,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.response.BillingPaymentResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentsResponse
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
@@ -82,6 +84,42 @@ class BillingApiTest {
             ),
             urls,
         )
+    }
+
+    @Test
+    fun `the payments are read with the languages and time zone`() = runTest {
+        var url: String? = null
+        val body = """{"payments":[{"id":"in_1","amountCents":2490,"currency":"BRL","amountText":"R$ 24,90",""" +
+            """"paidAt":1800000000000,"paidAtText":"15 de janeiro de 2027"}]}"""
+
+        val result = api(HttpStatusCode.OK, body) { url = it }.payments(listOf("pt-BR"), "UTC")
+
+        assertEquals("https://api.example.com/api/billing/payments?languages=pt-BR&timeZone=UTC", url)
+        val payment = BillingPaymentResponse("in_1", 2490, "BRL", "R$ 24,90", 1_800_000_000_000L, "15 de janeiro de 2027")
+        assertEquals(ResultData.Complete(BillingPaymentsResponse(listOf(payment))), result)
+    }
+
+    @Test
+    fun `the Stripe page is asked for an app, and missing without a Stripe customer`() = runTest {
+        var url: String? = null
+        var body: String? = null
+        val engine = MockEngine { request ->
+            url = request.url.toString()
+            body = request.body.toByteArray().decodeToString()
+            respond(
+                """{"url":"https://billing.stripe.com/p/session/1"}""",
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val api = BillingApi(HttpClient(engine) { install(ContentNegotiation) { json() } }, "https://api.example.com")
+
+        assertEquals(ResultData.Complete("https://billing.stripe.com/p/session/1"), api.portal())
+        assertEquals("https://api.example.com/api/billing/portal", url)
+        assertEquals("""{"returnTo":"app"}""", body)
+
+        val missing = api(HttpStatusCode.NotFound, "No subscription to manage").portal()
+        assertIs<NoStripeSubscription>((missing as ResultData.Error).exception)
     }
 
     @Test

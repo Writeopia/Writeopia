@@ -1,6 +1,7 @@
 package io.writeopia.api.core.billing
 
 import io.writeopia.api.core.billing.stripe.StripeEvent
+import io.writeopia.api.core.billing.stripe.StripeInvoice
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -454,6 +455,34 @@ class BillingServiceTest {
 
         db.googlePlaySubscriptionQueries.upsert("token-1", userId, "premium", "SUBSCRIPTION_STATE_CANCELED", expiry, 2L, 2L)
         assertEquals(BillingService.SubscriptionState("google_play", renews = false, periodEndMs = expiry), service.subscription(userId))
+    }
+
+    @Test
+    fun `of a Stripe and a Google Play subscription, the one that renews is reported`() {
+        val (userId, customerId) = userAtCheckout()
+        val expiry = System.currentTimeMillis() + 86_400_000L
+        stripe.putSubscription("sub_both", customerId, "active")
+        db.googlePlaySubscriptionQueries.upsert("token-both", userId, "premium", "SUBSCRIPTION_STATE_ACTIVE", expiry, 1L, 1L)
+        assertEquals("stripe", service.subscription(userId).source)
+
+        service.cancelSubscription(userId)
+        assertEquals(BillingService.SubscriptionState("google_play", renews = true, periodEndMs = expiry), service.subscription(userId))
+
+        db.googlePlaySubscriptionQueries.upsert("token-both", userId, "premium", "SUBSCRIPTION_STATE_CANCELED", expiry, 2L, 2L)
+        assertEquals("stripe", service.subscription(userId).source)
+    }
+
+    @Test
+    fun `the payments are the invoices that charged something, newest first`() {
+        assertEquals(emptyList(), service.payments(db.insertTestUser()))
+
+        val (userId, customerId) = userAtCheckout()
+        val old = StripeInvoice("in_1", 2490, "BRL", paidAt = 100)
+        val free = StripeInvoice("in_2", 0, "BRL", paidAt = 200)
+        val new = StripeInvoice("in_3", 2490, "BRL", paidAt = 300)
+        stripe.invoices[customerId] = listOf(old, free, new)
+
+        assertEquals(listOf(new, old), service.payments(userId))
     }
 
     private fun customerIdOf(userId: String) =

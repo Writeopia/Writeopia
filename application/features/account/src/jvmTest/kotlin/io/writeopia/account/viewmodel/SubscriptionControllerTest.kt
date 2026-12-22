@@ -44,6 +44,22 @@ class SubscriptionControllerTest {
     }
 
     @Test
+    fun `a refresh shows what changed, and keeps what is shown when it fails`() = runTest {
+        val controller = controller()
+        controller.refresh()
+        assertEquals(0, reads)
+
+        controller.load(signedIn = true)
+        readAnswer = ResultData.Error()
+        controller.refresh()
+        assertEquals(SubscriptionUiState.Shown(stripeRenewing), controller.state.value)
+
+        readAnswer = ResultData.Complete(stripeCancelled)
+        controller.refresh()
+        assertEquals(SubscriptionUiState.Shown(stripeCancelled), controller.state.value)
+    }
+
+    @Test
     fun `a free account shows nothing`() = runTest {
         readAnswer = ResultData.Complete(BillingSubscriptionResponse())
         val controller = controller()

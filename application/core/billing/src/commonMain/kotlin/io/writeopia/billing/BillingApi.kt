@@ -15,8 +15,10 @@ import io.ktor.http.isSuccess
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
+import io.writeopia.sdk.serialization.request.BillingPortalRequest
 import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
 import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentsResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import io.writeopia.sdk.serialization.response.BillingUrlResponse
@@ -122,7 +124,7 @@ class BillingApi(
     suspend fun subscription(
         languageTags: List<String>,
         timeZone: String,
-    ): ResultData<BillingSubscriptionResponse> = subscriptionCall("subscription") {
+    ): ResultData<BillingSubscriptionResponse> = stripeCall("subscription") {
         client.get("$baseUrl/${EndPoints.billingSubscription()}") { dateQuery(languageTags, timeZone) }
     }
 
@@ -134,17 +136,46 @@ class BillingApi(
     suspend fun cancelSubscription(
         languageTags: List<String>,
         timeZone: String,
-    ): ResultData<BillingSubscriptionResponse> = subscriptionCall("cancel subscription") {
+    ): ResultData<BillingSubscriptionResponse> = stripeCall("cancel subscription") {
         client.post("$baseUrl/${EndPoints.billingCancelSubscription()}") { dateQuery(languageTags, timeZone) }
     }
 
-    private suspend fun subscriptionCall(
+    /**
+     * What the signed-in user paid with Stripe, newest first, written by the backend for
+     * [languageTags] in [timeZone] like [subscription]. Google Play payments are not here.
+     */
+    suspend fun payments(
+        languageTags: List<String>,
+        timeZone: String,
+    ): ResultData<BillingPaymentsResponse> = stripeCall("payments") {
+        client.get("$baseUrl/${EndPoints.billingPayments()}") { dateQuery(languageTags, timeZone) }
+    }
+
+    /**
+     * The Stripe page where the signed-in user changes the card, sees the invoices and cancels,
+     * to open in the browser. The error is a [NoStripeSubscription] when they never paid with Stripe.
+     */
+    suspend fun portal(): ResultData<String> {
+        val result = stripeCall<BillingUrlResponse>("portal") {
+            client.post("$baseUrl/${EndPoints.billingPortal()}") {
+                contentType(ContentType.Application.Json)
+                setBody(BillingPortalRequest(returnTo = BillingCheckoutRequest.RETURN_TO_APP))
+            }
+        }
+        return when (result) {
+            is ResultData.Complete -> ResultData.Complete(result.data.url)
+            is ResultData.Error -> ResultData.Error(result.exception)
+            else -> ResultData.Error()
+        }
+    }
+
+    private suspend inline fun <reified T> stripeCall(
         name: String,
-        request: suspend () -> HttpResponse,
-    ): ResultData<BillingSubscriptionResponse> = try {
+        request: () -> HttpResponse,
+    ): ResultData<T> = try {
         val response = request()
         when {
-            response.status.isSuccess() -> ResultData.Complete(response.body<BillingSubscriptionResponse>())
+            response.status.isSuccess() -> ResultData.Complete(response.body<T>())
             response.status == HttpStatusCode.NotFound -> ResultData.Error(NoStripeSubscription())
             else -> ResultData.Error(Exception("$name failed: ${response.status}"))
         }

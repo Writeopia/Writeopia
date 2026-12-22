@@ -162,6 +162,8 @@ class AccountMenuKmpInjector private constructor(
             SubscriptionViewModel(
                 read = { billingApi.subscription(languages(), timeZone()) },
                 cancel = { billingApi.cancelSubscription(languages(), timeZone()) },
+                readPayments = { billingApi.payments(languages(), timeZone()) },
+                stripePageUrl = { billingApi.portal() },
             )
         }
 

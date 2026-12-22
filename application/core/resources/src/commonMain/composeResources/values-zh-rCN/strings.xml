@@ -484,7 +484,6 @@
   <string name="subscription_renews_on">将于 %1$s 续订</string>
   <string name="subscription_ends_on">已取消。高级版有效期至 %1$s</string>
   <string name="subscription_google_play">通过 Google Play 付费</string>
-  <string name="subscription_manage_google_play">在 Google Play 中管理</string>
   <string name="subscription_cancel">取消订阅</string>
   <string name="subscription_cancel_title">要取消订阅吗？</string>
   <string name="subscription_cancel_message">订阅将不再续订。高级版保留至 %1$s，之后账户将恢复为免费版。</string>
@@ -492,6 +491,14 @@
   <string name="subscription_keep">保留订阅</string>
   <string name="subscription_cancel_failed">无法取消订阅，请重试。</string>
   <string name="subscription_load_failed">无法加载订阅信息。</string>
+  <string name="subscription_manage">管理订阅</string>
+  <string name="subscription_active">有效</string>
+  <string name="subscription_manage_payment">管理付款</string>
+  <string name="subscription_manage_payment_failed">无法打开付款页面，请重试。</string>
+  <string name="subscription_payment_history">付款记录</string>
+  <string name="subscription_no_payments">暂无付款记录。</string>
+  <string name="subscription_payments_failed">无法加载付款记录。</string>
+  <string name="subscription_google_play_payments">您的 Google Play 付款记录可在 Google Play 中查看。</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">你可以同时拥有两者，并随时在 设置 › 账户 中切换。</string>
   <string name="ob_space_subtitle_mobile">随时在“设置 › 账户”中切换。</string>

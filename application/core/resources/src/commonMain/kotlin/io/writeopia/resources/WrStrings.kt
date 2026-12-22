@@ -175,7 +175,6 @@ import writeopia.application.core.resources.generated.resources.subscription_tit
 import writeopia.application.core.resources.generated.resources.subscription_renews_on
 import writeopia.application.core.resources.generated.resources.subscription_ends_on
 import writeopia.application.core.resources.generated.resources.subscription_google_play
-import writeopia.application.core.resources.generated.resources.subscription_manage_google_play
 import writeopia.application.core.resources.generated.resources.subscription_cancel
 import writeopia.application.core.resources.generated.resources.subscription_cancel_title
 import writeopia.application.core.resources.generated.resources.subscription_cancel_message
@@ -183,6 +182,14 @@ import writeopia.application.core.resources.generated.resources.subscription_can
 import writeopia.application.core.resources.generated.resources.subscription_keep
 import writeopia.application.core.resources.generated.resources.subscription_cancel_failed
 import writeopia.application.core.resources.generated.resources.subscription_load_failed
+import writeopia.application.core.resources.generated.resources.subscription_manage
+import writeopia.application.core.resources.generated.resources.subscription_active
+import writeopia.application.core.resources.generated.resources.subscription_manage_payment
+import writeopia.application.core.resources.generated.resources.subscription_manage_payment_failed
+import writeopia.application.core.resources.generated.resources.subscription_payment_history
+import writeopia.application.core.resources.generated.resources.subscription_no_payments
+import writeopia.application.core.resources.generated.resources.subscription_payments_failed
+import writeopia.application.core.resources.generated.resources.subscription_google_play_payments
 import writeopia.application.core.resources.generated.resources.accent_color
 import writeopia.application.core.resources.generated.resources.settings_workspace_content
 import writeopia.application.core.resources.generated.resources.settings_tags
@@ -2049,9 +2056,6 @@ object WrStrings {
     fun subscriptionGooglePlay() = stringResource(Res.string.subscription_google_play)
 
     @Composable
-    fun subscriptionManageGooglePlay() = stringResource(Res.string.subscription_manage_google_play)
-
-    @Composable
     fun subscriptionCancel() = stringResource(Res.string.subscription_cancel)
 
     @Composable
@@ -2071,6 +2075,30 @@ object WrStrings {
 
     @Composable
     fun subscriptionLoadFailed() = stringResource(Res.string.subscription_load_failed)
+
+    @Composable
+    fun subscriptionManage() = stringResource(Res.string.subscription_manage)
+
+    @Composable
+    fun subscriptionActive() = stringResource(Res.string.subscription_active)
+
+    @Composable
+    fun subscriptionManagePayment() = stringResource(Res.string.subscription_manage_payment)
+
+    @Composable
+    fun subscriptionManagePaymentFailed() = stringResource(Res.string.subscription_manage_payment_failed)
+
+    @Composable
+    fun subscriptionPaymentHistory() = stringResource(Res.string.subscription_payment_history)
+
+    @Composable
+    fun subscriptionNoPayments() = stringResource(Res.string.subscription_no_payments)
+
+    @Composable
+    fun subscriptionPaymentsFailed() = stringResource(Res.string.subscription_payments_failed)
+
+    @Composable
+    fun subscriptionGooglePlayPayments() = stringResource(Res.string.subscription_google_play_payments)
 
     // Onboarding, as the native apps.
 
