@@ -25,7 +25,9 @@ sealed interface MenuItemUi : Node, Traversable {
         override var depth: Int = 0,
         override val highlighted: Boolean,
         override val icon: MenuItem.Icon? = null,
-        val isSynced: Boolean
+        val isSynced: Boolean,
+        /** Epoch milliseconds; 0 when it is not known. */
+        val lastUpdatedAt: Long = 0,
     ) : MenuItemUi {
 
         override val id: String = documentId
@@ -54,6 +56,8 @@ sealed interface MenuItemUi : Node, Traversable {
         override var depth: Int = 0,
         override val highlighted: Boolean = false,
         override val icon: MenuItem.Icon? = null,
+        /** Epoch milliseconds; 0 when it is not known. */
+        val lastUpdatedAt: Long = 0,
     ) : MenuItemUi {
 
         override val id: String = documentId
