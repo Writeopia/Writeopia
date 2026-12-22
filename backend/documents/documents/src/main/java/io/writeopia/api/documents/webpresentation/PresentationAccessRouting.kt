@@ -83,7 +83,13 @@ fun Routing.presentationAccessRoute(
                 title = presentation.title,
                 url = pageOf(presentation.id),
             )
-            when (val result = access.share(item, call.receive<ShareItemRequest>().email, userId)) {
+            val email = call.receive<ShareItemRequest>().email
+            val result = access.share(item, email, userId) {
+                !writeopiaDb.isWorkspaceClosed(item.workspaceId, debug) &&
+                    (debug || writeopiaDb.isMember(userId, item.workspaceId)) &&
+                    writeopiaDb.webPresentation(item.id, item.workspaceId) != null
+            }
+            when (result) {
                 ItemAccessService.ShareResult.Shared -> call.respond(HttpStatusCode.OK, accessOf(presentation))
 
                 is ItemAccessService.ShareResult.Refused ->
@@ -113,9 +119,14 @@ fun Routing.presentationAccessRoute(
         val presentation = writeopiaDb.webPresentationOfAnyWorkspace(call.pathParameters["presentationId"].orEmpty())
             ?.takeUnless { writeopiaDb.isWorkspaceClosed(it.workspaceId, debug) }
         val shared = presentation?.let { access.accessOf(userId, ItemType.PRESENTATION, it.id) }
-        val mayOpen = presentation != null &&
-            (shared != null || presentation.published || writeopiaDb.isMember(userId, presentation.workspaceId))
-        val url = if (mayOpen) service.link(presentation.workspaceId, presentation.id) else null
+        val url = when {
+            presentation == null -> null
+            shared != null || writeopiaDb.isMember(userId, presentation.workspaceId) ->
+                service.link(presentation.workspaceId, presentation.id)
+            // Only the public link, never one to the private page: it may be unpublished meanwhile.
+            presentation.published -> presentation.url
+            else -> null
+        }
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         if (presentation == null || url == null) {

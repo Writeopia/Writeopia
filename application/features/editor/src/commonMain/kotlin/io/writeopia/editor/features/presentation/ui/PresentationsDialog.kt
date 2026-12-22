@@ -180,7 +180,7 @@ private fun CreatedPresentation(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Only the members of the workspace can open it",
+                text = "Click to open it in the browser",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

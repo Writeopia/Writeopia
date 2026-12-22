@@ -1,6 +1,7 @@
 package io.writeopia.api.documents.webpresentation
 
 import io.writeopia.api.documents.access.ItemType
+import io.writeopia.databse.transactionReadCommitted
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sql.WriteopiaDbBackend
 import io.writeopia.sql.Web_presentation_entity
@@ -65,7 +66,9 @@ internal fun WriteopiaDbBackend.webPresentationsOfWorkspace(workspaceId: String)
     webPresentationEntityQueries.selectByWorkspaceId(workspaceId).executeAsList().map { it.toRow() }
 
 internal fun WriteopiaDbBackend.deleteWebPresentation(id: String, workspaceId: String) {
-    transaction {
+    transactionReadCommitted {
+        // Takes turns with a share (ItemAccessService): one before it is deleted here, one after it is refused.
+        workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
         userPresentationFavoriteEntityQueries.deleteByPresentation(id)
         itemAccessEntityQueries.deleteByItem(ItemType.PRESENTATION.value, id, workspaceId)
         webPresentationEntityQueries.deleteById(id, workspaceId)

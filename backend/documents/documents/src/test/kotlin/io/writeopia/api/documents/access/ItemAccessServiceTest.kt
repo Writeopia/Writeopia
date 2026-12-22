@@ -4,6 +4,7 @@ import io.writeopia.api.documents.documents.configureTestPersistence
 import io.writeopia.api.documents.documents.repository.hardDeleteWorkspaceContents
 import io.writeopia.api.documents.documents.repository.sweepRemainingUserAccountData
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -42,7 +43,7 @@ class ItemAccessServiceTest {
     private fun item(id: String = "deck-$run") =
         SharedItem(type, id, workspaceId, title = "Roadmap", url = "https://app.test/shared/presentation/$id")
 
-    private fun share(email: String, item: SharedItem = item()) = service.share(item, email, ada)
+    private fun share(email: String, item: SharedItem = item()) = service.share(item, email, ada) { true }
 
     private fun people() = service.people(type, item().id, workspaceId).map { it.email }
 
@@ -100,6 +101,36 @@ class ItemAccessServiceTest {
 
         time += 24 * 60 * 60 * 1000L
         assertEquals(ItemAccessService.ShareResult.Shared, share("late-$run@example.com"))
+    }
+
+    @Test
+    fun `invitations sent at once from several workspaces keep to the limit`() {
+        repeat(ItemAccessService.MAX_INVITATIONS_A_DAY - 1) { share("p$it-$run@example.com") }
+
+        val results = (1..8).map { i ->
+            CompletableFuture.supplyAsync {
+                service.share(item().copy(workspaceId = "ws$i-$run", id = "deck$i-$run"), "q$i-$run@example.com", ada) { true }
+            }
+        }.map { it.get() }
+
+        assertEquals(1, results.count { it == ItemAccessService.ShareResult.Shared })
+    }
+
+    @Test
+    fun `the same person added twice at once is invited once`() {
+        db.workspaceEntityQueries.insert(workspaceId, "Workspace", null, null)
+
+        (1..8).map { CompletableFuture.supplyAsync { share("bob-$run@example.com") } }
+            .forEach { assertEquals(ItemAccessService.ShareResult.Shared, it.get()) }
+
+        assertEquals(1, db.itemInvitationEntityQueries.countByUser(ada, 0).executeAsOne())
+    }
+
+    @Test
+    fun `nothing is shared once the item or the membership is gone`() {
+        assertIs<ItemAccessService.ShareResult.Refused>(service.share(item(), "bob-$run@example.com", ada) { false })
+        assertTrue(people().isEmpty())
+        assertEquals(0, db.itemInvitationEntityQueries.countByUser(ada, 0).executeAsOne())
     }
 
     @Test

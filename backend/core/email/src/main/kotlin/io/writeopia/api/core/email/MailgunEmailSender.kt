@@ -45,14 +45,15 @@ internal class MailgunEmailSender(
             }
 
             if (response.status == HttpStatusCode.OK) {
-                logger.info("Email sent to $toEmail: $subject")
+                // No address nor subject in the logs: invitations go to people with no account.
+                logger.info("Email sent")
                 true
             } else {
-                logger.error("Failed to send email to $toEmail: ${response.status}")
+                logger.error("Failed to send email: ${response.status}")
                 false
             }
         } catch (e: Exception) {
-            logger.error("Error sending email to $toEmail: ${e.message}")
+            logger.error("Error sending email: ${e.message}")
             e.printStackTrace()
             false
         }

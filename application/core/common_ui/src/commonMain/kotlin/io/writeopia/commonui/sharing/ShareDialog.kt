@@ -79,7 +79,21 @@ fun ShareDialog(title: String, sharing: ItemSharing, onDismiss: () -> Unit) {
     fun invite() {
         val address = email.trim()
         if (address.isEmpty()) return
-        coroutineScope.launch { if (run { share(address) }) email = "" }
+        coroutineScope.launch {
+            // Another address may have been written meanwhile.
+            if (run { share(address) } && email.trim() == address) email = ""
+        }
+    }
+
+    fun changeVisibility(isPublic: Boolean) {
+        coroutineScope.launch {
+            run {
+                setPublic(isPublic).also { result ->
+                    // It may have changed even so: "Try again" reads it, instead of showing the old one.
+                    if (result !is ResultData.Complete) access = null
+                }
+            }
+        }
     }
 
     LaunchedEffect(sharing) { run { access() } }
@@ -104,14 +118,14 @@ fun ShareDialog(title: String, sharing: ItemSharing, onDismiss: () -> Unit) {
                         hint = "The members of the workspace, and the people you invite.",
                         selected = !current.isPublic,
                         enabled = !isWorking,
-                        onSelect = { coroutineScope.launch { run { setPublic(false) } } },
+                        onSelect = { changeVisibility(false) },
                     )
                     VisibilityOption(
                         text = "Anyone with the link",
                         hint = "No account needed.",
                         selected = current.isPublic,
                         enabled = !isWorking,
-                        onSelect = { coroutineScope.launch { run { setPublic(true) } } },
+                        onSelect = { changeVisibility(true) },
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 

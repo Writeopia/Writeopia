@@ -192,6 +192,12 @@ fun NotesCardsScreen(
     onDismissPresentationError: () -> Unit = {},
 ) {
     val contentPadding = notesContentPadding(contentTopPadding, contentBottomPadding)
+    // Kept here and not in the card, which is made again when its link changes with the sharing.
+    var presentationToShare by remember { mutableStateOf<MenuItemUi.PresentationUi?>(null) }
+
+    presentationToShare?.let { presentation ->
+        PresentationShareDialog(presentation, presentationSharing, onDismiss = { presentationToShare = null })
+    }
 
     if (presentationError != null) {
         AlertDialog(
@@ -253,7 +259,7 @@ fun NotesCardsScreen(
                                     onPresentationClick = onPresentationClick,
                                     onOpenPresentation = onOpenPresentation,
                                     onDeletePresentation = onDeletePresentation,
-                                    presentationSharing = presentationSharing,
+                                    onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
@@ -281,7 +287,7 @@ fun NotesCardsScreen(
                                     onPresentationClick = onPresentationClick,
                                     onOpenPresentation = onOpenPresentation,
                                     onDeletePresentation = onDeletePresentation,
-                                    presentationSharing = presentationSharing,
+                                    onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
@@ -308,7 +314,7 @@ fun NotesCardsScreen(
                                     onPresentationClick = onPresentationClick,
                                     onOpenPresentation = onOpenPresentation,
                                     onDeletePresentation = onDeletePresentation,
-                                    presentationSharing = presentationSharing,
+                                    onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
@@ -441,7 +447,7 @@ private fun LazyStaggeredGridNotes(
     /** "Open in the browser" of its menu, which opens it also while items are being selected. */
     onOpenPresentation: (String, String) -> Unit = onPresentationClick,
     onDeletePresentation: (String) -> Unit = {},
-    presentationSharing: (String) -> ItemSharing? = { null },
+    onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
@@ -500,7 +506,7 @@ private fun LazyStaggeredGridNotes(
                             onClick = onPresentationClick,
                             onOpen = onOpenPresentation,
                             onDelete = onDeletePresentation,
-                            sharingOf = presentationSharing,
+                            onShare = onSharePresentation,
                             onEdit = onEditPresentation,
                             onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
@@ -554,7 +560,7 @@ private fun LazyGridNotes(
     /** "Open in the browser" of its menu, which opens it also while items are being selected. */
     onOpenPresentation: (String, String) -> Unit = onPresentationClick,
     onDeletePresentation: (String) -> Unit = {},
-    presentationSharing: (String) -> ItemSharing? = { null },
+    onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
@@ -613,7 +619,7 @@ private fun LazyGridNotes(
                             onClick = onPresentationClick,
                             onOpen = onOpenPresentation,
                             onDelete = onDeletePresentation,
-                            sharingOf = presentationSharing,
+                            onShare = onSharePresentation,
                             onEdit = onEditPresentation,
                             onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
@@ -666,7 +672,7 @@ private fun LazyColumnNotes(
     /** "Open in the browser" of its menu, which opens it also while items are being selected. */
     onOpenPresentation: (String, String) -> Unit = onPresentationClick,
     onDeletePresentation: (String) -> Unit = {},
-    presentationSharing: (String) -> ItemSharing? = { null },
+    onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
@@ -729,7 +735,7 @@ private fun LazyColumnNotes(
                                 onClick = onPresentationClick,
                                 onOpen = onOpenPresentation,
                                 onDelete = onDeletePresentation,
-                                sharingOf = presentationSharing,
+                                onShare = onSharePresentation,
                                 onEdit = onEditPresentation,
                                 onOptions = onPresentationOptions,
                                 onDragIconClick = { onDragIconClick(menuItem.documentId) },
@@ -1222,7 +1228,7 @@ private fun PresentationItem(
     onClick: (String, String) -> Unit,
     onOpen: (String, String) -> Unit,
     onDelete: (String) -> Unit,
-    sharingOf: (String) -> ItemSharing?,
+    onShare: (MenuItemUi.PresentationUi) -> Unit,
     onEdit: (String, String) -> Unit,
     onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1231,7 +1237,6 @@ private fun PresentationItem(
     asRow: Boolean = false,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    var isSharing by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     val backgroundColor = WriteopiaTheme.colorScheme.cardBg
 
@@ -1268,7 +1273,7 @@ private fun PresentationItem(
                     text = { Text("Share") },
                     onClick = {
                         showMenu = false
-                        isSharing = true
+                        onShare(presentationUi)
                     }
                 )
                 DropdownMenuItem(
@@ -1379,9 +1384,6 @@ private fun PresentationItem(
         }
     }
 
-    if (isSharing) {
-        PresentationShareDialog(presentationUi, sharingOf, onDismiss = { isSharing = false })
-    }
     if (isDeleting) {
         PresentationDeleteDialog(presentationUi, onDismiss = { isDeleting = false }, onDelete = onDelete)
     }

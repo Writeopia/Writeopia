@@ -1,6 +1,7 @@
 package io.writeopia.api.documents.access
 
 import io.writeopia.api.core.auth.repository.insertOutboxEvent
+import io.writeopia.databse.transactionReadCommitted
 import io.writeopia.pubsub.ITEM_ACCESS_AGGREGATE_TYPE
 import io.writeopia.pubsub.ItemSharedEventPayload
 import io.writeopia.pubsub.UserEventTopics
@@ -47,34 +48,40 @@ class ItemAccessService(
 
     /**
      * Lets the person of [email] open [item], and invites them by email. Nothing is written or sent
-     * for someone who already may.
+     * for someone who already may. [mayShare] is asked once no membership change nor deletion of the
+     * workspace can slip in: whether [userId] is still a member and the item still exists.
      */
-    fun share(item: SharedItem, email: String, userId: String): ShareResult {
+    fun share(item: SharedItem, email: String, userId: String, mayShare: () -> Boolean): ShareResult {
         val address = email.trim().lowercase()
         if (address.length > MAX_EMAIL_LENGTH || !EMAIL_REGEX.matches(address)) {
             return ShareResult.Refused("Enter a valid email address.")
         }
 
-        return writeopiaDb.transactionWithResult {
-            // One share of a workspace at a time, so the counts below hold.
+        return writeopiaDb.transactionReadCommitted {
+            // One share of a workspace at a time, so the people below are counted right.
             writeopiaDb.workspaceEntityQueries.lockWorkspace(item.workspaceId).executeAsOneOrNull()
+            if (!mayShare()) {
+                return@transactionReadCommitted ShareResult.Refused("This can't be shared anymore.")
+            }
 
             if (writeopiaDb.workspaceToUserQueries.isEmailInWorkspace(item.workspaceId, address).executeAsOne()) {
-                return@transactionWithResult ShareResult.Refused("$address is already a member of this workspace.")
+                return@transactionReadCommitted ShareResult.Refused("$address is already a member of this workspace.")
             }
 
             val people = people(item.type, item.id, item.workspaceId)
-            if (people.any { it.email == address }) return@transactionWithResult ShareResult.Shared
+            if (people.any { it.email == address }) return@transactionReadCommitted ShareResult.Shared
             if (people.size >= MAX_PEOPLE) {
-                return@transactionWithResult ShareResult.Refused("At most $MAX_PEOPLE people can be added.")
+                return@transactionReadCommitted ShareResult.Refused("At most $MAX_PEOPLE people can be added.")
             }
 
+            // The limit is of the person, in all their workspaces: one invitation of theirs at a time.
+            writeopiaDb.userEntityQueries.lockBillingById(userId).executeAsOneOrNull()
             val time = now()
             val yesterday = time - DAY_MILLIS
             writeopiaDb.itemInvitationEntityQueries.deleteOlder(userId, yesterday)
             val invitations = writeopiaDb.itemInvitationEntityQueries.countByUser(userId, yesterday).executeAsOne()
             if (invitations >= MAX_INVITATIONS_A_DAY) {
-                return@transactionWithResult ShareResult.TooManyInvitations(
+                return@transactionReadCommitted ShareResult.TooManyInvitations(
                     "You sent $MAX_INVITATIONS_A_DAY invitations in the last day. Try again tomorrow."
                 )
             }
