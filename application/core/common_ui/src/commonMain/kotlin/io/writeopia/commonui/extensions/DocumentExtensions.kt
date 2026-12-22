@@ -48,7 +48,8 @@ fun MenuItem.toUiCard(
             isFavorite = favorite,
             highlighted = highlighted,
             icon = icon,
-            isSynced = lastSyncedAt?.let { synced -> lastUpdatedAt <= synced } ?: false
+            isSynced = lastSyncedAt?.let { synced -> lastUpdatedAt <= synced } ?: false,
+            lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
         )
 
         is PresentationMenuItem -> MenuItemUi.PresentationUi(
@@ -60,6 +61,7 @@ fun MenuItem.toUiCard(
             url = url,
             workspaceId = workspaceId,
             highlighted = highlighted,
+            lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
         )
 
         else -> throw IllegalArgumentException("MenuItemUi could not me created")
