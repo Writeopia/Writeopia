@@ -652,4 +652,7 @@
   <string name="pa_open">打开演示文稿</string>
   <string name="pa_done">完成</string>
   <string name="pa_title_rules">请填写标题和描述</string>
+  <string name="list_section_folders">文件夹</string>
+  <string name="list_section_documents">文档</string>
+  <string name="list_section_presentations">演示文稿</string>
 </resources>

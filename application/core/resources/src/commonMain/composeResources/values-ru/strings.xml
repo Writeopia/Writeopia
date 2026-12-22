@@ -655,4 +655,7 @@
   <string name="pa_open">Открыть презентацию</string>
   <string name="pa_done">Готово</string>
   <string name="pa_title_rules">Введите название и описание</string>
+  <string name="list_section_folders">Папки</string>
+  <string name="list_section_documents">Документы</string>
+  <string name="list_section_presentations">Презентации</string>
 </resources>

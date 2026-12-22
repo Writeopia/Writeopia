@@ -653,4 +653,7 @@
   <string name="pa_open">Open presentation</string>
   <string name="pa_done">Done</string>
   <string name="pa_title_rules">Write a title and a description</string>
+  <string name="list_section_folders">Folders</string>
+  <string name="list_section_documents">Documents</string>
+  <string name="list_section_presentations">Presentations</string>
 </resources>

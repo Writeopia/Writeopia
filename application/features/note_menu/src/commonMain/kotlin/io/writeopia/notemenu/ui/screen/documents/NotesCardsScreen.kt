@@ -61,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -78,7 +79,9 @@ import io.writeopia.commonui.IconsPicker
 import io.writeopia.commonui.buttons.CommonButton
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.core.configuration.models.NotesArrangement
+import io.writeopia.notemenu.ui.dto.NotesSectionType
 import io.writeopia.notemenu.ui.dto.NotesUi
+import io.writeopia.notemenu.ui.dto.toSections
 import io.writeopia.notemenu.ui.screen.FolderSharedKeys
 import io.writeopia.notemenu.utils.minimalNoteCardWidth
 import io.writeopia.resources.WrStrings
@@ -646,6 +649,8 @@ private fun LazyColumnNotes(
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
+    val sections = remember(documents) { documents.toSections() }
+
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -667,58 +672,84 @@ private fun LazyColumnNotes(
                 }
             }
 
-            itemsIndexed(
-                documents,
-                key = { _, menuItem -> menuItem.hashCode() }
-            ) { i, menuItem ->
-                when (menuItem) {
-                    is MenuItemUi.DocumentUi -> {
-                        DocumentItem(
-                            menuItem,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            onDocumentClick,
-                            selectionListener,
-                            previewDrawers(isDarkTheme),
-                            position = i,
-                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
-                            modifier = Modifier.animateItem()
-                        )
-                    }
+            sections.forEach { section ->
+                item(key = "section_${section.type}") {
+                    SectionTitle(section.type, modifier = Modifier.animateItem())
+                }
 
-                    is MenuItemUi.PresentationUi -> {
-                        PresentationItem(
-                            presentationUi = menuItem,
-                            selectionListener = selectionListener,
-                            position = i,
-                            onClick = onPresentationClick,
-                            onUnpublish = onUnpublishPresentation,
-                            onEdit = onEditPresentation,
-                            onOptions = onPresentationOptions,
-                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
+                itemsIndexed(
+                    section.items,
+                    key = { _, menuItem -> menuItem.hashCode() }
+                ) { i, menuItem ->
+                    when (menuItem) {
+                        is MenuItemUi.DocumentUi -> {
+                            DocumentItem(
+                                menuItem,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                onDocumentClick,
+                                selectionListener,
+                                previewDrawers(isDarkTheme),
+                                position = section.startPosition + i,
+                                onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
 
-                    is MenuItemUi.FolderUi -> {
-                        FolderItem(
-                            menuItem,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            folderClick = folderClick,
-                            selectionListener = selectionListener,
-                            moveRequest = moveRequest,
-                            changeIcon = { id, icon, tint ->
-                                changeIcon(id, icon, tint, IconChange.FOLDER)
-                            },
-                            position = i,
-                            editFolder = editFolder,
-                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
-                        )
+                        is MenuItemUi.PresentationUi -> {
+                            PresentationItem(
+                                presentationUi = menuItem,
+                                selectionListener = selectionListener,
+                                position = section.startPosition + i,
+                                onClick = onPresentationClick,
+                                onUnpublish = onUnpublishPresentation,
+                                onEdit = onEditPresentation,
+                                onOptions = onPresentationOptions,
+                                onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+
+                        is MenuItemUi.FolderUi -> {
+                            FolderItem(
+                                menuItem,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                folderClick = folderClick,
+                                selectionListener = selectionListener,
+                                moveRequest = moveRequest,
+                                changeIcon = { id, icon, tint ->
+                                    changeIcon(id, icon, tint, IconChange.FOLDER)
+                                },
+                                position = section.startPosition + i,
+                                editFolder = editFolder,
+                                onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            )
+                        }
                     }
                 }
             }
         }
+    )
+}
+
+@Composable
+private fun SectionTitle(type: NotesSectionType, modifier: Modifier = Modifier) {
+    val title = when (type) {
+        NotesSectionType.FOLDERS -> WrStrings.listSectionFolders()
+        NotesSectionType.DOCUMENTS -> WrStrings.listSectionDocuments()
+        NotesSectionType.PRESENTATIONS -> WrStrings.listSectionPresentations()
+    }
+
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = WriteopiaTheme.colorScheme.textLighter,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp)
+            .semantics { heading() }
     )
 }
 

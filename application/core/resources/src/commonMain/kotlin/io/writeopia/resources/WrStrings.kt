@@ -634,6 +634,9 @@ import writeopia.application.core.resources.generated.resources.header_discard
 import writeopia.application.core.resources.generated.resources.header_image_failed
 import writeopia.application.core.resources.generated.resources.header_image_cost
 import writeopia.application.core.resources.generated.resources.header_image_save_failed
+import writeopia.application.core.resources.generated.resources.list_section_documents
+import writeopia.application.core.resources.generated.resources.list_section_folders
+import writeopia.application.core.resources.generated.resources.list_section_presentations
 
 object WrStrings {
 
@@ -2545,4 +2548,13 @@ object WrStrings {
 
     @Composable
     fun paTitleRules() = stringResource(Res.string.pa_title_rules)
+
+    @Composable
+    fun listSectionFolders() = stringResource(Res.string.list_section_folders)
+
+    @Composable
+    fun listSectionDocuments() = stringResource(Res.string.list_section_documents)
+
+    @Composable
+    fun listSectionPresentations() = stringResource(Res.string.list_section_presentations)
 }

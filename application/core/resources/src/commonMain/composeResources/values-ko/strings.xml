@@ -652,4 +652,7 @@
   <string name="pa_open">프레젠테이션 열기</string>
   <string name="pa_done">완료</string>
   <string name="pa_title_rules">제목과 설명을 입력하세요</string>
+  <string name="list_section_folders">폴더</string>
+  <string name="list_section_documents">문서</string>
+  <string name="list_section_presentations">프레젠테이션</string>
 </resources>

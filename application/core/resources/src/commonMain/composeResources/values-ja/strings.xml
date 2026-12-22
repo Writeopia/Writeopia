@@ -652,4 +652,7 @@
   <string name="pa_open">プレゼンテーションを開く</string>
   <string name="pa_done">完了</string>
   <string name="pa_title_rules">タイトルと説明を入力してください</string>
+  <string name="list_section_folders">フォルダ</string>
+  <string name="list_section_documents">ドキュメント</string>
+  <string name="list_section_presentations">プレゼンテーション</string>
 </resources>
