@@ -15,6 +15,17 @@
         android:theme="@style/Theme.Writeopia"
         android:usesCleartextTraffic="true"
         tools:targetApi="33">
+
+        <!-- Crash reports are only for connected workspaces: Firebase isn't started with the app,
+             CrashReporting starts it once one is selected. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="false" />
+
         <activity
             android:name=".navigation.NavigationActivity"
             android:windowSoftInputMode="adjustResize"

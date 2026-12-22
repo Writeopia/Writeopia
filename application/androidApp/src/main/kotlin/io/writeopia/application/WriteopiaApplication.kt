@@ -7,6 +7,7 @@ import io.writeopia.auth.core.di.setupBearerTokenHandler
 import io.writeopia.core.notifications.AiTaskNotifier
 import io.writeopia.core.notifications.WorkManagerPresentationJobFollower
 import io.writeopia.core.presentations.jobs.PresentationJobs
+import io.writeopia.crash.CrashReporting
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
 import io.writeopia.persistence.room.DatabaseConfigAndroid
 import io.writeopia.persistence.room.WriteopiaApplicationDatabase
@@ -21,6 +22,9 @@ class WriteopiaApplication : Application() {
         // Initialize Room database first
         val database = WriteopiaApplicationDatabase.database(DatabaseConfigAndroid.roomBuilder(this))
         WriteopiaRoomInjector.init(database)
+
+        // Crash reports, only while a connected workspace is selected
+        CrashReporting(this, database.workspaceDao()).start()
 
         // Initialize secure token storage (depends on Room being ready)
         AuthCoreInjectionNeo.initialize(this)
