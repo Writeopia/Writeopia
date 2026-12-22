@@ -131,6 +131,7 @@
   <string name="terms_of_service">服务条款</string>
   <string name="terms_agree_and">和</string>
   <string name="privacy_policy">隐私政策</string>
+  <string name="login_legal_notice">继续即表示您已阅读并同意我们的%1$s和%2$s。</string>
   <string name="legal_load_error">无法加载此文档。</string>
   <string name="legal_effective">生效日期 %1$s</string>
   <string name="jorney_starts">你的旅程从这里开始。</string>

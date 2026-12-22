@@ -360,6 +360,7 @@ import writeopia.application.core.resources.generated.resources.terms_agree_pref
 import writeopia.application.core.resources.generated.resources.terms_of_service
 import writeopia.application.core.resources.generated.resources.terms_agree_and
 import writeopia.application.core.resources.generated.resources.privacy_policy
+import writeopia.application.core.resources.generated.resources.login_legal_notice
 import writeopia.application.core.resources.generated.resources.legal_load_error
 import writeopia.application.core.resources.generated.resources.legal_effective
 import writeopia.application.core.resources.generated.resources.paywall_title
@@ -987,6 +988,13 @@ object WrStrings {
 
     @Composable
     fun privacyPolicy() = stringResource(Res.string.privacy_policy)
+
+    /**
+     * "By continuing, you acknowledge… our %1$s and %2$s.", unformatted: %1$s is the Terms of
+     * Service and %2$s the Privacy Policy, which the caller turns into links.
+     */
+    @Composable
+    fun loginLegalNotice() = stringResource(Res.string.login_legal_notice)
 
     @Composable
     fun legalLoadError() = stringResource(Res.string.legal_load_error)

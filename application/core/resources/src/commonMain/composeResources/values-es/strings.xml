@@ -131,6 +131,7 @@
   <string name="terms_of_service">Términos del Servicio</string>
   <string name="terms_agree_and">y la</string>
   <string name="privacy_policy">Política de Privacidad</string>
+  <string name="login_legal_notice">Al continuar, confirmas que has leído y aceptas nuestros %1$s y nuestra %2$s.</string>
   <string name="legal_load_error">No se pudo cargar este documento.</string>
   <string name="legal_effective">En vigor desde %1$s</string>
   <string name="jorney_starts">Tu viaje empieza aquí.</string>

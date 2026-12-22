@@ -131,6 +131,7 @@
   <string name="terms_of_service">Nutzungsbedingungen</string>
   <string name="terms_agree_and">und der</string>
   <string name="privacy_policy">Datenschutzerklärung</string>
+  <string name="login_legal_notice">Indem du fortfährst, bestätigst du, dass du unsere %1$s und unsere %2$s gelesen hast und ihnen zustimmst.</string>
   <string name="legal_load_error">Dieses Dokument konnte nicht geladen werden.</string>
   <string name="legal_effective">Gültig ab %1$s</string>
   <string name="jorney_starts">Deine Reise beginnt hier.</string>

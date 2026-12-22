@@ -131,6 +131,7 @@
   <string name="terms_of_service">Условия использования</string>
   <string name="terms_agree_and">и</string>
   <string name="privacy_policy">Политику конфиденциальности</string>
+  <string name="login_legal_notice">Продолжая, вы подтверждаете, что прочитали и принимаете наши %1$s и %2$s.</string>
   <string name="legal_load_error">Не удалось загрузить документ.</string>
   <string name="legal_effective">Действует с %1$s</string>
   <string name="jorney_starts">Ваше путешествие начинается здесь.</string>
