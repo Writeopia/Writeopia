@@ -145,20 +145,4 @@ class WebPresentationsRepositoryTest {
         assertEquals(setOf("p2"), cards().keys)
         assertTrue(remote.none { it.id == "p1" })
     }
-
-    @Test
-    fun `unpublishing takes the public link off the card, publishing puts it back`() = runTest {
-        suspend fun url() = repository.listen("w1").first().first { it.id == "p1" }.url
-        repository.sync("w1")
-
-        assertTrue(repository.setPublished("p1", false, "w1").isSuccess)
-        assertEquals("", url())
-
-        assertTrue(repository.setPublished("p1", true, "w1").isSuccess)
-        assertEquals("https://slides.test/p1", url())
-
-        online = false
-        assertTrue(repository.setPublished("p1", false, "w1").isFailure)
-        assertEquals("https://slides.test/p1", url())
-    }
 }

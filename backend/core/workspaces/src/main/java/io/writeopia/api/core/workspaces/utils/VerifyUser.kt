@@ -10,6 +10,10 @@ import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("VerifyUser")
 
+/** Whether [userId] is a member of [workspaceId], for a route that isn't only for members. */
+fun WriteopiaDbBackend.isMember(userId: String, workspaceId: String): Boolean =
+    isUserInWorkspace(userId, workspaceId)
+
 suspend fun RoutingContext.runIfMember(
     userId: String,
     workspaceId: String,

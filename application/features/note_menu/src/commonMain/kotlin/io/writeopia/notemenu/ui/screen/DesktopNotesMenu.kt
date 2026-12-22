@@ -144,7 +144,7 @@ fun DesktopNotesMenu(
                         },
                         onOpenPresentation = openPresentation,
                         onDeletePresentation = chooseNoteViewModel::deletePresentation,
-                        onPublishPresentation = chooseNoteViewModel::publishPresentation,
+                        presentationSharing = chooseNoteViewModel::presentationSharing,
                         onEditPresentation = chooseNoteViewModel::editPresentation,
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,

@@ -1,6 +1,7 @@
 package io.writeopia.editor.features.presentation.viewmodel
 
 import io.writeopia.auth.core.manager.AuthRepository
+import io.writeopia.commonui.sharing.ItemSharing
 import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationDocumentNotFound
 import io.writeopia.core.presentations.api.WebPresentationsApi
@@ -31,7 +32,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * The Presentation button of the editor: the cloud AI writes a slide deck of the document as a
- * web page and the backend keeps it, private until the person publishes it. The deck then lives in the documents menu, as a card in
+ * web page and the backend keeps it, private until the person shares it. The deck then lives in the documents menu, as a card in
  * the folder of the document; the editor only makes it, it doesn't list the decks made before.
  *
  * Online workspaces only (the backend writes and publishes the page); a free account is shown the
@@ -67,7 +68,6 @@ class PresentationsController(
     private val _created = MutableStateFlow<WebPresentation?>(null)
     private val _publishedPage = MutableStateFlow<WebPresentation?>(null)
     private val _stage = MutableStateFlow<String?>(null)
-    private val _isPublishing = MutableStateFlow(false)
 
     /** The generation under way, if any. Its job and cancellation are guarded by [ownership]. */
     private var run: Run? = null
@@ -98,9 +98,6 @@ class PresentationsController(
 
     /** The page just made, to open in the browser. Cleared by [consumePublishedPage]. */
     val publishedPage: StateFlow<WebPresentation?> = _publishedPage.asStateFlow()
-
-    /** Whether [publishCreated] is under way. */
-    val isPublishing: StateFlow<Boolean> = _isPublishing.asStateFlow()
 
     init {
         refresh()
@@ -152,24 +149,9 @@ class PresentationsController(
     suspend fun link(id: String, publicUrl: String): ResultData<String> =
         api.link(authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id, id, publicUrl)
 
-    /** Makes the presentation just made public, so anyone with its link opens it. */
-    fun publishCreated() {
-        val presentation = _created.value ?: return
-        if (!_isPublishing.compareAndSet(expect = false, update = true)) return
-        _error.value = null
-        scope.launch(dispatcher) {
-            try {
-                val workspaceId = authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
-                when (val result = api.setPublished(workspaceId, presentation.id, published = true)) {
-                    // Unless another one was made meanwhile.
-                    is ResultData.Complete -> _created.compareAndSet(presentation, result.data)
-                    is ResultData.Error -> _error.value = errorText(result.exception?.message)
-                    else -> _error.value = errorText(null)
-                }
-            } finally {
-                _isPublishing.value = false
-            }
-        }
+    /** Who may open the presentation just made, for its Share dialog. */
+    fun sharing(presentationId: String): ItemSharing = api.sharing(presentationId) {
+        authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id
     }
 
     fun consumePublishedPage() {

@@ -9,6 +9,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.writeopia.api.core.communication.CommunicationResult
+import io.writeopia.api.core.communication.ItemSharedCommunication
 import io.writeopia.api.core.communication.SignUpCommunication
 
 /**
@@ -17,7 +18,10 @@ import io.writeopia.api.core.communication.SignUpCommunication
  * so Cloud Run rejects any request without that identity's token before it reaches this code,
  * like the account-deletion event routes of auth, documents and media.
  */
-fun Application.configureRouting(signUpCommunication: SignUpCommunication) {
+fun Application.configureRouting(
+    signUpCommunication: SignUpCommunication,
+    itemSharedCommunication: ItemSharedCommunication,
+) {
     routing {
         get("/health") {
             call.respondText("OK")
@@ -26,6 +30,12 @@ fun Application.configureRouting(signUpCommunication: SignUpCommunication) {
         // Push subscription of the user-signed-up topic.
         post("/api/communication/internal/events/user-signed-up") {
             val result = signUpCommunication.onSignedUpPush(call.receiveText())
+            call.respond(result.toStatus())
+        }
+
+        // Push subscription of the item-shared topic.
+        post("/api/communication/internal/events/item-shared") {
+            val result = itemSharedCommunication.onItemSharedPush(call.receiveText())
             call.respond(result.toStatus())
         }
     }

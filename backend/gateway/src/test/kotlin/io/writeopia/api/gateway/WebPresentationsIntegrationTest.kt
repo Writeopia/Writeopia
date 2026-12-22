@@ -23,9 +23,12 @@ import io.writeopia.sdk.serialization.data.WebPresentationSlideApi
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateBriefWebPresentationRequest
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
+import io.writeopia.sdk.serialization.request.ShareItemRequest
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentRequest
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
+import io.writeopia.sdk.serialization.response.ItemAccessResponse
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
+import io.writeopia.sdk.serialization.response.SharedPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
 import io.writeopia.sdk.serialization.response.WebPresentationLinkResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
@@ -114,6 +117,65 @@ class WebPresentationsIntegrationTest {
             client.get("$base/document/$documentId/web-presentations").body<WebPresentationsResponse>()
                 .presentations.isEmpty()
         )
+    }
+
+    @Test
+    fun `a presentation opens for the people it is shared with, and no one else`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+        val run = UUID.randomUUID().toString()
+        val guest = "guest-$run"
+        db.userEntityQueries.insertUser(
+            guest, "Guest", guest, 1, "$guest@example.com", "", "", null, null, "FREE", "ACTIVE",
+        )
+        val guestToken = listOf("""{"alg":"none"}""", """{"userId":"$guest"}""").joinToString(".", postfix = ".sig") {
+            Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray())
+        }
+        val deck = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "Shared", html = page))
+        }.body<PublishWebPresentationResponse>().presentation!!
+        val access = "$base/web-presentation/${deck.id}/access"
+
+        suspend fun open(token: String?) = client.get("/api/docs/shared/presentation/${deck.id}") {
+            token?.let { header("X-Forwarded-Authorization", "Bearer $it") }
+        }
+        suspend fun share(email: String) = client.post(access) {
+            contentType(ContentType.Application.Json)
+            setBody(ShareItemRequest(email))
+        }
+
+        val before = client.get(access).body<ItemAccessResponse>()
+        assertEquals("workspace", before.visibility)
+        assertTrue(before.link.endsWith("/shared/presentation/${deck.id}"))
+        assertTrue(before.people.isEmpty())
+        assertEquals(HttpStatusCode.NotFound, open(guestToken).status)
+
+        assertEquals(HttpStatusCode.BadRequest, share("not an email").status)
+        val person = share("$guest@example.com").body<ItemAccessResponse>().people.single()
+
+        val opened = open(guestToken)
+        assertEquals("no-store", opened.headers[HttpHeaders.CacheControl])
+        val shared = opened.body<SharedPresentationResponse>()
+        assertEquals("Shared", shared.title)
+        assertEquals(page, client.get(shared.url.substring(shared.url.indexOf("/api/"))).bodyAsText())
+        assertEquals(HttpStatusCode.NotFound, open(sameUser).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/presentation/${deck.id}").status)
+
+        val public = client.setPublished(deck.id, true)
+        assertEquals(public.url, client.get(access).body<ItemAccessResponse>().link)
+        assertEquals("public", client.get(access).body<ItemAccessResponse>().visibility)
+        assertEquals(public.url, open(sameUser).body<SharedPresentationResponse>().url)
+        client.setPublished(deck.id, false)
+
+        assertTrue(client.delete("$access/${person.id}").body<ItemAccessResponse>().people.isEmpty())
+        assertEquals(HttpStatusCode.NotFound, open(guestToken).status)
+
+        share("$guest@example.com")
+        client.delete("$base/web-presentation/${deck.id}")
+        assertEquals(HttpStatusCode.NotFound, open(guestToken).status)
+        assertEquals(HttpStatusCode.NotFound, client.get(access).status)
+        assertTrue(db.itemAccessEntityQueries.selectByItem("presentation", deck.id, workspaceId).executeAsList().isEmpty())
     }
 
     @Test

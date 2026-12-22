@@ -28,5 +28,7 @@ class UserEventsPubsubContractTest {
         assertEquals("user-signed-up", UserEventTopics.SIGNED_UP)
         assertEquals("UserSignedUp", UserEventTypes.SIGNED_UP)
         assertEquals("user", USER_AGGREGATE_TYPE)
+        assertEquals("item-shared", UserEventTopics.ITEM_SHARED)
+        assertEquals("ItemShared", UserEventTypes.ITEM_SHARED)
     }
 }

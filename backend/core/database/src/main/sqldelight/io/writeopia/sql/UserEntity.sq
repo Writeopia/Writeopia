@@ -145,7 +145,8 @@ WHERE id = ? AND status != 'DELETION_PENDING';
 -- account type from all the subscriptions (Stripe and Google Play), so two of them never decide
 -- at once, and before it records a subscription, so the account deletion (which sets status) and
 -- the recording take turns. Lock order: billing_customer, then this row, then
--- google_play_subscription.
+-- google_play_subscription. Sharing an item takes it too, after the workspace row, to count the
+-- invitations of the user.
 lockBillingById:
 SELECT account_type, status
 FROM user_entity

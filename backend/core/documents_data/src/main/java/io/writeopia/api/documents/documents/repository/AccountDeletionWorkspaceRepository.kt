@@ -69,6 +69,7 @@ fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
     this.webPresentationEntityQueries.deleteByWorkspaceId(workspaceId)
     this.webPresentationJobEntityQueries.deleteByWorkspaceId(workspaceId)
     this.userPresentationFavoriteEntityQueries.deleteByWorkspace(workspaceId)
+    this.itemAccessEntityQueries.deleteByWorkspace(workspaceId)
     this.folderEntityQueries.deleteByWorkspace(workspaceId)
     this.documentTagLinkEntityQueries.deleteByWorkspace(workspaceId)
     this.documentTagEntityQueries.deleteByWorkspace(workspaceId)
@@ -100,6 +101,9 @@ fun WriteopiaDbBackend.removeUserFromWorkspaceContents(userId: String, workspace
 fun WriteopiaDbBackend.sweepRemainingUserAccountData(userId: String) {
     this.userFavoriteEntityQueries.deleteByUser(userId)
     this.userPresentationFavoriteEntityQueries.deleteByUser(userId)
+    // What was shared with this person; what they shared stays with its workspace.
+    this.itemAccessEntityQueries.deleteByEmailOfUser(userId)
+    this.itemInvitationEntityQueries.deleteByUser(userId)
     this.workspaceTutorialStatusQueries.deleteByUser(userId)
     this.userLegalAcceptanceQueries.deleteByUser(userId)
 }

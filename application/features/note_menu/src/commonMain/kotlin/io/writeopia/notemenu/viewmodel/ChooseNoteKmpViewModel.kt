@@ -4,6 +4,7 @@ package io.writeopia.notemenu.viewmodel
 
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.collectLatest
+import io.writeopia.commonui.sharing.ItemSharing
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -132,13 +133,8 @@ internal class ChooseNoteKmpViewModel(
         }
     }
 
-    override fun publishPresentation(id: String, published: Boolean) {
-        viewModelScope.launch(Dispatchers.Default) {
-            notesUseCase.publishPresentation(id, published, getWorkspaceId()).onFailure { error ->
-                _presentationError.value = error.message
-            }
-        }
-    }
+    override fun presentationSharing(id: String): ItemSharing? =
+        webPresentationsApi?.sharing(id, workspaceId = ::getWorkspaceId)
 
     override suspend fun presentationLink(id: String, publicUrl: String): ResultData<String> =
         webPresentationsApi?.link(getWorkspaceId(), id, publicUrl) ?: super.presentationLink(id, publicUrl)
