@@ -23,9 +23,19 @@ import kotlinx.coroutines.launch
 fun rememberPresentationOpener(
     link: suspend (id: String, publicUrl: String) -> ResultData<String>,
 ): (id: String, publicUrl: String) -> Unit {
+    val currentLink by rememberUpdatedState(link)
+    val openLink = rememberLinkOpener()
+
+    return remember(openLink) {
+        { id, publicUrl -> openLink { currentLink(id, publicUrl) } }
+    }
+}
+
+/** Opens in the browser the link of a presentation that the function given answers. */
+@Composable
+fun rememberLinkOpener(): (link: suspend () -> ResultData<String>) -> Unit {
     val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
-    val currentLink by rememberUpdatedState(link)
     var error by remember { mutableStateOf<String?>(null) }
 
     error?.let { message ->
@@ -38,10 +48,12 @@ fun rememberPresentationOpener(
     }
 
     return remember(uriHandler, coroutineScope) {
-        { id, publicUrl ->
+        { link ->
             coroutineScope.launch {
-                when (val result = currentLink(id, publicUrl)) {
+                when (val result = link()) {
+                    // Without the reason, which may have the temporary link in it.
                     is ResultData.Complete -> runCatching { uriHandler.openUri(result.data) }
+                        .onFailure { error = "The browser could not be opened." }
                     is ResultData.Error -> error = result.exception?.message ?: "Writeopia could not reach its server."
                     else -> Unit
                 }

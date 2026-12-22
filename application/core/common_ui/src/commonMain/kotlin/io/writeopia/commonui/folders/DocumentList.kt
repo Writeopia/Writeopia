@@ -55,8 +55,7 @@ fun LazyListScope.documentList(
     moveRequest: (MenuItemUi, String) -> Unit,
     expandFolder: (String) -> Unit,
     changeIcon: (String, String, Int, IconChange) -> Unit,
-    /** Opens a presentation: its id and its public link (empty while private). */
-    openPresentation: (String, String) -> Unit,
+    openPresentation: (MenuItemUi.PresentationUi) -> Unit,
     /** Opens an item in a new tab (id, title, is a folder); null where there are no tabs. */
     openInNewTab: ((String, String, Boolean) -> Unit)? = null,
 ) {
@@ -84,7 +83,7 @@ fun LazyListScope.documentList(
                 PresentationRow(
                     item,
                     position = Rank.at(i),
-                    open = { openPresentation(item.id, item.url) },
+                    open = { openPresentation(item) },
                     modifier = itemModifier
                 )
             }

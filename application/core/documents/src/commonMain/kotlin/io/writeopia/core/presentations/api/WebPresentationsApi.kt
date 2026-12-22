@@ -102,9 +102,7 @@ class WebPresentationsApi(
         presentationId: String? = null,
         folderId: String? = null,
     ): ResultData<WebPresentation> = request {
-        if (workspaceId == Workspace.disconnectedWorkspace().id) {
-            throw WebPresentationException("The offline workspace can't have presentations.")
-        }
+        requireOnline(workspaceId)
         val response = client.post("$baseUrl/${EndPoints.documentWebPresentations(workspaceId, documentId)}") {
             contentType(ContentType.Application.Json)
             // Encoded here, so the call doesn't depend on the plugins of the client.
@@ -158,9 +156,7 @@ class WebPresentationsApi(
         documentId: String,
         folderId: String? = null,
     ): ResultData<WebPresentationJobApi> = request {
-        if (workspaceId == Workspace.disconnectedWorkspace().id) {
-            throw WebPresentationException("The offline workspace can't have presentations.")
-        }
+        requireOnline(workspaceId)
         val response = client.post("$baseUrl/${EndPoints.generateWebPresentation(workspaceId, documentId)}") {
             contentType(ContentType.Application.Json)
             setBody(
@@ -206,9 +202,7 @@ class WebPresentationsApi(
         brief: String,
         folderId: String? = null,
     ): ResultData<WebPresentationJobApi> = request {
-        if (workspaceId == Workspace.disconnectedWorkspace().id) {
-            throw WebPresentationException("The offline workspace can't have presentations.")
-        }
+        requireOnline(workspaceId)
         val response = client.post("$baseUrl/${EndPoints.generateBriefWebPresentation(workspaceId)}") {
             contentType(ContentType.Application.Json)
             setBody(
@@ -440,19 +434,38 @@ class WebPresentationsApi(
     }
 
     /**
-     * Where to open the presentation: its [publicUrl], or while it is private (blank) a temporary
-     * link, for this person only and not to be kept.
+     * Where to open the presentation: its public link, or while it is private a temporary one, for
+     * this person only and not to be kept. Asks the backend even with a [publicUrl], which another
+     * member may have unpublished; it is only used when the backend doesn't answer.
      */
     suspend fun link(workspaceId: String, presentationId: String, publicUrl: String = ""): ResultData<String> = request {
-        if (publicUrl.isNotBlank()) return@request publicUrl
+        requireOnline(workspaceId)
+        try {
+            memberLink(workspaceId, presentationId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: WebPresentationNotFound) {
+            throw e
+        } catch (e: Exception) {
+            publicUrl.ifBlank { throw e }
+        }
+    }
+
+    private suspend fun memberLink(workspaceId: String, presentationId: String): String {
         val response = client.get("$baseUrl/${EndPoints.webPresentationLink(workspaceId, presentationId)}")
         val text = response.bodyAsText()
         if (response.status == HttpStatusCode.NotFound) {
             throw WebPresentationNotFound("The presentation was not found. It may have been deleted.")
         }
         if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
-        decodeOrNull<WebPresentationLinkResponse>(text)?.url
+        return decodeOrNull<WebPresentationLinkResponse>(text)?.url
             ?: throw WebPresentationException("Something went wrong. Please try again.")
+    }
+
+    private fun requireOnline(workspaceId: String) {
+        if (workspaceId == Workspace.disconnectedWorkspace().id) {
+            throw WebPresentationException("The offline workspace can't have presentations.")
+        }
     }
 
     /** Makes the presentation public at its link, or private again. */
@@ -472,6 +485,7 @@ class WebPresentationsApi(
         favorite: Boolean? = null,
         published: Boolean? = null,
     ): ResultData<WebPresentation> = request {
+        requireOnline(workspaceId)
         val response = client.put("$baseUrl/${EndPoints.webPresentation(workspaceId, presentationId)}") {
             contentType(ContentType.Application.Json)
             setBody(

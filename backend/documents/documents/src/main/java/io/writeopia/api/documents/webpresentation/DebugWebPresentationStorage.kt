@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class DebugWebPresentationStorage(
     private val baseUrl: String = System.getenv("WRITEOPIA_DEBUG_BASE_URL") ?: "http://localhost:8080",
+    private val now: () -> Long = System::currentTimeMillis,
 ) : WebPresentationStorage {
 
     private class Page(val workspaceId: String, val html: ByteArray)
@@ -19,8 +20,10 @@ class DebugWebPresentationStorage(
     private val pages = ConcurrentHashMap<String, Page>()
     private val publicPages = ConcurrentHashMap<String, Page>()
 
-    /** The presentation each key opens. */
-    private val keys = ConcurrentHashMap<String, String>()
+    private class Key(val presentationId: String, val expiresAt: Long)
+
+    /** What opens the private pages, for an hour like the signed links of the bucket. */
+    private val keys = ConcurrentHashMap<String, Key>()
 
     override suspend fun store(workspaceId: String, presentationId: String, html: ByteArray) {
         pages[presentationId] = Page(workspaceId, html)
@@ -39,7 +42,8 @@ class DebugWebPresentationStorage(
 
     override suspend fun temporaryUrl(workspaceId: String, presentationId: String): String {
         val key = UUID.randomUUID().toString()
-        keys[key] = presentationId
+        keys.values.removeIf { it.expiresAt <= now() }
+        keys[key] = Key(presentationId, expiresAt = now() + KEY_DURATION_MS)
         return "${publicUrl(workspaceId, presentationId)}?key=$key"
     }
 
@@ -59,5 +63,11 @@ class DebugWebPresentationStorage(
     override suspend fun publicPage(presentationId: String): ByteArray? = publicPages[presentationId]?.html
 
     override suspend fun temporaryPage(presentationId: String, key: String): ByteArray? =
-        if (keys[key] == presentationId) pages[presentationId]?.html else null
+        keys[key]
+            ?.takeIf { it.presentationId == presentationId && now() < it.expiresAt }
+            ?.let { pages[presentationId]?.html }
+
+    private companion object {
+        const val KEY_DURATION_MS = 60 * 60 * 1000L
+    }
 }

@@ -719,6 +719,7 @@ private fun Content(
                 onPresentationClick = { id, url ->
                     if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
                 },
+                onOpenPresentation = openPresentation,
                 onDeletePresentation = chooseNoteViewModel::deletePresentation,
                 onPublishPresentation = chooseNoteViewModel::publishPresentation,
                 onEditPresentation = onEditPresentation,
