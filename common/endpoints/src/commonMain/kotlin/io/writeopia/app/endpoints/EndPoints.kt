@@ -15,6 +15,9 @@ object EndPoints {
     /** POST the Stripe Customer Portal where the signed-in user manages the subscription. */
     fun billingPortal() = "api/billing/portal"
 
+    /** GET what the signed-in user paid with Stripe, newest first. */
+    fun billingPayments() = "api/billing/payments"
+
     /** GET who pays the signed-in user's subscription and whether it renews. */
     fun billingSubscription() = "api/billing/subscription"
 

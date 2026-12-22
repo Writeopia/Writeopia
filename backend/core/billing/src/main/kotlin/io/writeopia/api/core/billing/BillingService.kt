@@ -4,6 +4,7 @@ import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
 import io.writeopia.api.core.billing.stripe.CHECKOUT_PAGE_VERSION
 import io.writeopia.api.core.billing.stripe.StripeEvent
 import io.writeopia.api.core.billing.stripe.StripeGateway
+import io.writeopia.api.core.billing.stripe.StripeInvoice
 import io.writeopia.api.core.billing.stripe.StripePrice
 import io.writeopia.api.core.billing.stripe.StripeSubscription
 import io.writeopia.sdk.models.user.Tier
@@ -148,19 +149,33 @@ class BillingService(
      */
     fun subscription(userId: String): SubscriptionState {
         val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
-        customer?.let { stripe.listSubscriptions(it.stripe_customer_id).stripeState() }?.let { return it }
+        val stripeState = customer?.let { stripe.listSubscriptions(it.stripe_customer_id).stripeState() }
+        if (stripeState?.renews == true) return stripeState
 
         val now = clock()
         val play = db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList()
             .filter { PlaySubscriptionState.grantsPremium(it.state, it.expiry_time, now) }
             .maxByOrNull { it.expiry_time ?: 0 }
-            ?: return SubscriptionState.NONE
+            ?.let {
+                SubscriptionState(
+                    source = SubscriptionState.GOOGLE_PLAY,
+                    renews = it.state != PlaySubscriptionState.CANCELED,
+                    periodEndMs = it.expiry_time,
+                )
+            }
 
-        return SubscriptionState(
-            source = SubscriptionState.GOOGLE_PLAY,
-            renews = play.state != PlaySubscriptionState.CANCELED,
-            periodEndMs = play.expiry_time,
-        )
+        // The one still charging the user is the one to show: a cancelled Stripe subscription must
+        // not hide a Google Play one that renews.
+        return play?.takeIf { it.renews } ?: stripeState ?: play ?: SubscriptionState.NONE
+    }
+
+    /** What the user paid with Stripe, newest first; empty when they never went to Checkout. */
+    fun payments(userId: String): List<StripeInvoice> {
+        val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull() ?: return emptyList()
+        return stripe.listPaidInvoices(customer.stripe_customer_id)
+            // Nothing was charged: a free trial, or a promotion code for the whole price.
+            .filter { it.amountPaid > 0 }
+            .sortedByDescending { it.paidAt }
     }
 
     /**
@@ -226,9 +241,9 @@ class BillingService(
     }
 
     /** A Customer Portal page for the user; null when they never went to Checkout. */
-    fun portal(userId: String): String? =
+    fun portal(userId: String, returnTo: CheckoutReturn = CheckoutReturn.WEB): String? =
         db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
-            ?.let { customer -> stripe.createPortalSession(customer.stripe_customer_id) }
+            ?.let { customer -> stripe.createPortalSession(customer.stripe_customer_id, returnTo) }
 
     /**
      * The user asked to delete their account: their Stripe customer is deleted, which cancels

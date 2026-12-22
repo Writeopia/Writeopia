@@ -484,7 +484,6 @@
   <string name="subscription_renews_on">Wordt verlengd op %1$s</string>
   <string name="subscription_ends_on">Opgezegd. Premium tot %1$s</string>
   <string name="subscription_google_play">Betaald via Google Play</string>
-  <string name="subscription_manage_google_play">Beheren in Google Play</string>
   <string name="subscription_cancel">Abonnement opzeggen</string>
   <string name="subscription_cancel_title">Je abonnement opzeggen?</string>
   <string name="subscription_cancel_message">Het wordt niet meer verlengd. Je blijft premium tot %1$s, daarna is het account weer gratis.</string>
@@ -492,6 +491,14 @@
   <string name="subscription_keep">Abonnement behouden</string>
   <string name="subscription_cancel_failed">Het abonnement kon niet worden opgezegd. Probeer het opnieuw.</string>
   <string name="subscription_load_failed">Het abonnement kon niet worden geladen.</string>
+  <string name="subscription_manage">Abonnement beheren</string>
+  <string name="subscription_active">Actief</string>
+  <string name="subscription_manage_payment">Betaling beheren</string>
+  <string name="subscription_manage_payment_failed">Kan de betaalpagina niet openen. Probeer het opnieuw.</string>
+  <string name="subscription_payment_history">Betalingsgeschiedenis</string>
+  <string name="subscription_no_payments">Nog geen betalingen.</string>
+  <string name="subscription_payments_failed">Kan de betalingen niet laden.</string>
+  <string name="subscription_google_play_payments">Je Google Play-betalingen staan in Google Play.</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">Je kunt beide hebben en altijd wisselen via Instellingen › Account.</string>
   <string name="ob_space_subtitle_mobile">Wissel altijd via Instellingen › Account.</string>

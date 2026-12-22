@@ -42,8 +42,15 @@ interface StripeGateway {
      */
     fun customerCurrency(customerId: String): String?
 
-    /** A Customer Portal page where [customerId] manages the subscription: answers its url. */
-    fun createPortalSession(customerId: String): String
+    /**
+     * A Customer Portal page where [customerId] manages the subscription: answers its url. It
+     * links back to the web app only for [CheckoutReturn.WEB]: the browser an app opens it in
+     * isn't signed in there.
+     */
+    fun createPortalSession(customerId: String, returnTo: CheckoutReturn = CheckoutReturn.WEB): String
+
+    /** The latest paid invoices of [customerId] (at most 100), those of zero included. */
+    fun listPaidInvoices(customerId: String): List<StripeInvoice>
 
     /**
      * Deletes the Stripe customer: Stripe cancels their subscriptions at once and forgets their
@@ -113,6 +120,14 @@ data class StripeSubscription(
     val renews: Boolean
         get() = cancelAt == null || (currentPeriodEnd != null && cancelAt > currentPeriodEnd)
 }
+
+/**
+ * A paid invoice.
+ *
+ * @property amountPaid In the minor unit of [currency] (ISO 4217, upper case).
+ * @property paidAt Epoch seconds.
+ */
+data class StripeInvoice(val id: String, val amountPaid: Long, val currency: String, val paidAt: Long)
 
 /**
  * @property defaultCurrency ISO 4217, upper case.

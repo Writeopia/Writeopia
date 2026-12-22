@@ -484,7 +484,6 @@
   <string name="subscription_renews_on">%1$sに更新</string>
   <string name="subscription_ends_on">キャンセル済み。%1$sまでプレミアム</string>
   <string name="subscription_google_play">Google Play でお支払い</string>
-  <string name="subscription_manage_google_play">Google Play で管理</string>
   <string name="subscription_cancel">サブスクリプションをキャンセル</string>
   <string name="subscription_cancel_title">サブスクリプションをキャンセルしますか？</string>
   <string name="subscription_cancel_message">今後は更新されません。%1$sまではプレミアムのままで、その後アカウントは無料プランに戻ります。</string>
@@ -492,6 +491,14 @@
   <string name="subscription_keep">サブスクリプションを続ける</string>
   <string name="subscription_cancel_failed">サブスクリプションをキャンセルできませんでした。もう一度お試しください。</string>
   <string name="subscription_load_failed">サブスクリプションを読み込めませんでした。</string>
+  <string name="subscription_manage">サブスクリプションを管理</string>
+  <string name="subscription_active">有効</string>
+  <string name="subscription_manage_payment">お支払いを管理</string>
+  <string name="subscription_manage_payment_failed">お支払いページを開けませんでした。もう一度お試しください。</string>
+  <string name="subscription_payment_history">お支払い履歴</string>
+  <string name="subscription_no_payments">お支払いはまだありません。</string>
+  <string name="subscription_payments_failed">お支払い履歴を読み込めませんでした。</string>
+  <string name="subscription_google_play_payments">Google Play でのお支払いは Google Play で確認できます。</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">両方を持つことができ、設定 › アカウントからいつでも切り替えられます。</string>
   <string name="ob_space_subtitle_mobile">設定 › アカウントからいつでも切り替えられます。</string>

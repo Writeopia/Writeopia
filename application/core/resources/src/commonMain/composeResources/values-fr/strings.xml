@@ -484,7 +484,6 @@
   <string name="subscription_renews_on">Renouvellement le %1$s</string>
   <string name="subscription_ends_on">Annulé. Premium jusqu\'au %1$s</string>
   <string name="subscription_google_play">Payé via Google Play</string>
-  <string name="subscription_manage_google_play">Gérer dans Google Play</string>
   <string name="subscription_cancel">Annuler l\'abonnement</string>
   <string name="subscription_cancel_title">Annuler votre abonnement ?</string>
   <string name="subscription_cancel_message">Il ne sera plus renouvelé. Vous restez premium jusqu\'au %1$s, puis le compte redevient gratuit.</string>
@@ -492,6 +491,14 @@
   <string name="subscription_keep">Garder l\'abonnement</string>
   <string name="subscription_cancel_failed">Impossible d\'annuler l\'abonnement. Veuillez réessayer.</string>
   <string name="subscription_load_failed">Impossible de charger l\'abonnement.</string>
+  <string name="subscription_manage">Gérer l\'abonnement</string>
+  <string name="subscription_active">Actif</string>
+  <string name="subscription_manage_payment">Gérer le paiement</string>
+  <string name="subscription_manage_payment_failed">Impossible d\'ouvrir la page de paiement. Veuillez réessayer.</string>
+  <string name="subscription_payment_history">Historique des paiements</string>
+  <string name="subscription_no_payments">Aucun paiement pour le moment.</string>
+  <string name="subscription_payments_failed">Impossible de charger les paiements.</string>
+  <string name="subscription_google_play_payments">Vos paiements Google Play sont affichés dans Google Play.</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">Vous pouvez avoir les deux et changer à tout moment dans Réglages › Compte.</string>
   <string name="ob_space_subtitle_mobile">Changez à tout moment dans Réglages › Compte.</string>

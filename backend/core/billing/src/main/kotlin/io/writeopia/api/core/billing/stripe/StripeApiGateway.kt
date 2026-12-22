@@ -6,6 +6,7 @@ import com.stripe.model.Subscription
 import com.stripe.model.checkout.Session
 import com.stripe.net.RequestOptions
 import com.stripe.param.CustomerCreateParams
+import com.stripe.param.InvoiceListParams
 import com.stripe.param.PriceRetrieveParams
 import com.stripe.param.SubscriptionListParams
 import com.stripe.param.SubscriptionUpdateParams
@@ -65,13 +66,24 @@ class StripeApiGateway(
     override fun customerCurrency(customerId: String): String? =
         client.v1().customers().retrieve(customerId).currency?.uppercase()
 
-    override fun createPortalSession(customerId: String): String {
-        val params = PortalSessionParams.builder()
+    override fun createPortalSession(customerId: String, returnTo: CheckoutReturn): String =
+        client.v1().billingPortal().sessions().create(portalSessionParams(config, customerId, returnTo)).url
+
+    override fun listPaidInvoices(customerId: String): List<StripeInvoice> {
+        val params = InvoiceListParams.builder()
             .setCustomer(customerId)
-            .setReturnUrl(config.returnUrl)
+            .setStatus(InvoiceListParams.Status.PAID)
+            .setLimit(100L)
             .build()
 
-        return client.v1().billingPortal().sessions().create(params).url
+        return client.v1().invoices().list(params).data.map { invoice ->
+            StripeInvoice(
+                id = invoice.id,
+                amountPaid = invoice.amountPaid ?: 0,
+                currency = invoice.currency.uppercase(),
+                paidAt = invoice.statusTransitions?.paidAt ?: invoice.created,
+            )
+        }
     }
 
     override fun deleteCustomer(customerId: String) {
@@ -127,6 +139,15 @@ class StripeApiGateway(
         const val USER_ID_METADATA = "userId"
         const val CHECKOUT_VERSION_METADATA = "checkoutVersion"
         const val CHECKOUT_RETURN_METADATA = "checkoutReturn"
+
+        internal fun portalSessionParams(
+            config: BillingConfig,
+            customerId: String,
+            returnTo: CheckoutReturn,
+        ): PortalSessionParams = PortalSessionParams.builder()
+            .setCustomer(customerId)
+            .apply { if (returnTo == CheckoutReturn.WEB) setReturnUrl(config.returnUrl) }
+            .build()
 
         /**
          * The Checkout page of a subscription in [currency]. The billing address is always asked
