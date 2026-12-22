@@ -13,8 +13,10 @@ class FolderEntity(
     @ColumnInfo(name = "title") val title: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "last_updated_at") val lastUpdatedAt: Long,
+    @ColumnInfo(name = "last_synced_at") val lastSyncedAt: Long? = null,
     @ColumnInfo(name = "workspace_id") val workspaceId: String,
     @ColumnInfo(name = "favorite") val favorite: Boolean = false,
     @ColumnInfo(name = "icon") val icon: String,
     @ColumnInfo(name = "icon_tint") val iconTint: Long,
+    @ColumnInfo(name = "deleted", defaultValue = "0") val deleted: Boolean = false,
 )

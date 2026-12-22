@@ -1,0 +1,1 @@
+{{sharedBy}} shared a {{itemType}} with you

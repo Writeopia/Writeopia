@@ -2,30 +2,34 @@ package io.writeopia.auth.core.di
 
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
-import io.writeopia.auth.core.manager.SqlDelightAuthRepository
-import io.writeopia.di.AppConnectionInjection
+import io.writeopia.auth.core.manager.TokenCacheClearingAuthRepository
+import io.writeopia.auth.core.repository.EncryptedAuthRepository
+import io.writeopia.auth.core.token.TokenManager
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
 import io.writeopia.sql.WriteopiaDb
 import io.writeopia.sqldelight.di.WriteopiaDbInjector
 
 actual class AuthCoreInjectionNeo(
     private val writeopiaDb: WriteopiaDb? = WriteopiaDbInjector.singleton()?.database,
-    private val appConnectionInjection: AppConnectionInjection = AppConnectionInjection.singleton(),
-    private val connectionInjector: WriteopiaConnectionInjector =
-        WriteopiaConnectionInjector.singleton()
 ) {
 
     private val authRepository: AuthRepository by lazy {
-        SqlDelightAuthRepository(writeopiaDb)
+        TokenCacheClearingAuthRepository(EncryptedAuthRepository(writeopiaDb))
+    }
+
+    private val tokenManager: TokenManager by lazy {
+        TokenManager(authRepository, ::provideAuthApi)
     }
 
     actual fun provideAuthRepository(): AuthRepository = authRepository
 
     actual fun provideAuthApi(): AuthApi =
         AuthApi(
-            client = appConnectionInjection.provideHttpClient(),
-            baseUrl = connectionInjector.baseUrl()
+            clientProvider = { WriteopiaConnectionInjector.singleton().httpClient() },
+            baseUrl = WriteopiaConnectionInjector.getBaseUrl()
         )
+
+    actual fun provideTokenManager(): TokenManager = tokenManager
 
     actual companion object {
         private var instance: AuthCoreInjectionNeo? = null

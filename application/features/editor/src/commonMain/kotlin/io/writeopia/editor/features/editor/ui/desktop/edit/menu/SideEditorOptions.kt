@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,23 +52,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.writeopia.commonui.buttons.verticalPaddingCommonButton
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.writeopia.common.utils.collections.inBatches
 import io.writeopia.common.utils.colors.highlightColors
 import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.file.fileChooserLoad
 import io.writeopia.common.utils.file.fileChooserSave
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.editor.configuration.ui.DocumentIconPicker
+import io.writeopia.editor.features.editor.ui.ai.AiOptionsTabs
+import io.writeopia.editor.features.editor.ui.ai.AiQuickActions
+import io.writeopia.editor.features.editor.ui.tags.DocumentTagChipsRow
+import io.writeopia.editor.features.editor.viewmodel.AiTargetMode
 import io.writeopia.editor.features.editor.viewmodel.SideMenuTab
 import io.writeopia.model.Font
 import io.writeopia.resources.WrStrings
+import io.writeopia.sdk.models.document.DocumentTag
+import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.story.Tag
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.ui.icons.WrSdkIcons
 import io.writeopia.ui.model.SelectionMetadata
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private const val MENU_WIDTH = 300
@@ -82,32 +95,46 @@ fun SideEditorOptions(
     isFavorite: StateFlow<Boolean>,
     selectedMetadataState: StateFlow<Set<SelectionMetadata>>,
     sideMenuTabState: StateFlow<SideMenuTab>,
+    hasSelectedLinesState: StateFlow<Boolean>,
     boldClick: (Span) -> Unit,
     setEditable: () -> Unit,
     checkItemClick: () -> Unit,
     listItemClick: () -> Unit,
     codeBlockClick: () -> Unit,
+    spreadsheetClick: () -> Unit = {},
     highLightBlockClick: () -> Unit,
     cardBlockClick: () -> Unit,
     onPresentationClick: () -> Unit,
+    showPresentation: Boolean = false,
     changeFontFamily: (Font) -> Unit,
     addImage: (String) -> Unit,
+    onImagePickRequest: (() -> Unit)? = null,
     exportJson: (String) -> Unit,
     exportMarkdown: (String) -> Unit,
-    moveToRoot: () -> Unit,
     moveToClick: () -> Unit,
-    askAiBySelection: () -> Unit,
-    aiSummary: () -> Unit,
-    aiActionPoints: () -> Unit,
-    aiFaq: () -> Unit,
-    aiTags: () -> Unit,
+    aiCommand: (String) -> Unit,
+    aiSummary: (AiTargetMode) -> Unit,
+    aiActionPoints: (AiTargetMode) -> Unit,
+    aiFaq: (AiTargetMode) -> Unit,
+    aiTags: (AiTargetMode) -> Unit,
     addPage: () -> Unit,
+    addPageCard: () -> Unit,
     deleteDocument: () -> Unit,
     toggleFavorite: () -> Unit,
     selectModel: (String) -> Unit,
     changeSideMenuTab: (SideMenuTab) -> Unit,
     titleClick: (Tag) -> Unit,
-    onDrawingClick: () -> Unit = {}
+    onDrawingClick: () -> Unit = {},
+    onPublishClick: () -> Unit = {},
+    documentTagsState: StateFlow<List<DocumentTag>> = MutableStateFlow(emptyList()),
+    onViewTagsClick: () -> Unit = {},
+    onAddTagClick: () -> Unit = {},
+    onRemoveTagClick: (String) -> Unit = {},
+    documentIconState: StateFlow<MenuItem.Icon?> = MutableStateFlow(null),
+    onDocumentIconSelect: (String, Int) -> Unit = { _, _ -> },
+    onRemoveDocumentIcon: () -> Unit = {},
+    /** Opens the search inside the document, like Cmd/Ctrl+F. */
+    onSearchClick: () -> Unit = {},
 ) {
     val menuType by sideMenuTabState.collectAsState()
 
@@ -152,9 +179,16 @@ fun SideEditorOptions(
                                 setEditable,
                                 fontStyleSelected(),
                                 moveToClick,
-                                moveToRoot,
                                 deleteDocument,
-                                toggleFavorite
+                                toggleFavorite,
+                                documentTagsState = documentTagsState,
+                                onViewTagsClick = onViewTagsClick,
+                                onAddTagClick = onAddTagClick,
+                                onRemoveTagClick = onRemoveTagClick,
+                                documentIconState = documentIconState,
+                                onDocumentIconSelect = onDocumentIconSelect,
+                                onRemoveDocumentIcon = onRemoveDocumentIcon,
+                                onSearchClick = onSearchClick,
                             )
                         }
 
@@ -166,10 +200,16 @@ fun SideEditorOptions(
                                 checkItemClick,
                                 listItemClick,
                                 codeBlockClick,
+                                spreadsheetClick = {
+                                    changeSideMenuTab(SideMenuTab.NONE)
+                                    spreadsheetClick()
+                                },
                                 highLightBlockClick,
                                 cardBlockClick,
                                 addImage,
+                                onImagePickRequest,
                                 addPage,
+                                addPageCard,
                                 titleClick,
                                 onDrawingClick = {
                                     changeSideMenuTab(SideMenuTab.NONE)
@@ -182,19 +222,27 @@ fun SideEditorOptions(
                             Actions(
                                 exportJson,
                                 exportMarkdown,
+                                onPublishClick,
                             )
                         }
 
                         SideMenuTab.AI -> {
+                            val platform = LocalPlatform.current
+                            // Desktop uses Local AI with model selection
+                            // Web uses GenAI (Gemini) without model selection
+                            val showModelSelection = platform != PlatformType.WEB
+
                             AiOptions(
                                 currentModel = currentModel,
                                 models = models,
-                                askAiBySelection = askAiBySelection,
+                                hasSelectedLinesState = hasSelectedLinesState,
+                                aiCommand = aiCommand,
                                 aiSummary = aiSummary,
                                 aiActionPoints = aiActionPoints,
                                 aiFaq = aiFaq,
                                 aiTags = aiTags,
-                                selectModel = selectModel
+                                selectModel = selectModel,
+                                showModelSelection = showModelSelection
                             )
                         }
 
@@ -206,6 +254,8 @@ fun SideEditorOptions(
             }
 
             Spacer(modifier = Modifier.width(4.dp))
+
+            val currentPlatform = LocalPlatform.current
 
             Column(
                 modifier = Modifier.border(
@@ -299,6 +349,26 @@ fun SideEditorOptions(
                     tint = tint(SideMenuTab.AI)
                 )
 
+                if (showPresentation) {
+                    Spacer(modifier = Modifier.height(spacing))
+
+                    Icon(
+                        imageVector = WrIcons.play,
+                        contentDescription = "Presentation",
+                        modifier = Modifier
+                            .padding(horizontal = spacing)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.background)
+                            .clickable {
+                                changeSideMenuTab(SideMenuTab.NONE)
+                                onPresentationClick()
+                            }
+                            .size(40.dp)
+                            .padding(9.dp),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(spacing))
 
                 Icon(
@@ -336,11 +406,21 @@ private fun PageOptions(
     setEditable: () -> Unit,
     selectedState: StateFlow<Font>,
     moveButtonClick: () -> Unit,
-    moveToRoot: () -> Unit,
     deleteDocument: () -> Unit,
     toggleFavorite: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    documentTagsState: StateFlow<List<DocumentTag>> = MutableStateFlow(emptyList()),
+    onViewTagsClick: () -> Unit = {},
+    onAddTagClick: () -> Unit = {},
+    onRemoveTagClick: (String) -> Unit = {},
+    documentIconState: StateFlow<MenuItem.Icon?> = MutableStateFlow(null),
+    onDocumentIconSelect: (String, Int) -> Unit = { _, _ -> },
+    onRemoveDocumentIcon: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
 ) {
+    val currentPlatform = LocalPlatform.current
+    var showIconPicker by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier.border(
             1.dp,
@@ -348,27 +428,61 @@ private fun PageOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
-        Title("Font")
-        Spacer(modifier = Modifier.height(4.dp))
-        FontOptions(changeFontFamily, selectedState)
+        // Hide font options for web platform
+        if (currentPlatform != PlatformType.WEB) {
+            Title("Font")
+            Spacer(modifier = Modifier.height(4.dp))
+            FontOptions(changeFontFamily, selectedState)
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        Title(WrStrings.documentTagsTitle())
+        Spacer(modifier = Modifier.height(6.dp))
+
+        DocumentTagsSection(
+            documentTagsState = documentTagsState,
+            isEditableState = isEditableState,
+            onViewTagsClick = onViewTagsClick,
+            onAddTagClick = onAddTagClick,
+            onRemoveTagClick = onRemoveTagClick,
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Title("Actions")
         Spacer(modifier = Modifier.height(6.dp))
 
-        FavoriteButton(isFavorite = isFavoriteState, toggleFavorite)
+        FavoriteButton(isFavorite = isFavoriteState, toggleFavorite, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(4.dp))
 
-        LockButton(isEditableState, setEditable)
+        LockButton(isEditableState, setEditable, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(4.dp))
 
-        MoveToButton(moveButtonClick)
+        MoveToButton(moveButtonClick, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(4.dp))
 
-        MoveToHomeButton(moveToRoot)
+        SearchButton(onSearchClick, modifier = Modifier.fillMaxWidth())
+        Spacer(modifier = Modifier.height(4.dp))
+
+        DocumentIconButton(
+            isOpen = showIconPicker,
+            clickListener = { showIconPicker = !showIconPicker },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Opens in place: the side menu is a popup, a second one on top of it can't take clicks
+        AnimatedVisibility(showIconPicker) {
+            DocumentIconPicker(
+                documentIconState = documentIconState,
+                onIconSelect = onDocumentIconSelect,
+                onRemoveIcon = onRemoveDocumentIcon,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
 
         TextButton(
@@ -380,8 +494,60 @@ private fun PageOptions(
     }
 }
 
+/**
+ * The tags of the document as chips, each removable, with a button to see them with their
+ * explanations and one to add a tag from the catalogue, by hand or by the AI.
+ */
 @Composable
-private fun Title(text: String) {
+private fun DocumentTagsSection(
+    documentTagsState: StateFlow<List<DocumentTag>>,
+    isEditableState: StateFlow<Boolean>,
+    onViewTagsClick: () -> Unit,
+    onAddTagClick: () -> Unit,
+    onRemoveTagClick: (String) -> Unit,
+) {
+    val tags by documentTagsState.collectAsState()
+    val isEditable by isEditableState.collectAsState()
+
+    if (tags.isEmpty()) {
+        Text(
+            text = WrStrings.documentTagsNone(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+        )
+    } else {
+        DocumentTagChipsRow(
+            tags = tags,
+            removable = isEditable,
+            onRemove = onRemoveTagClick,
+            onMoreClick = onViewTagsClick,
+            testTagPrefix = SIDE_MENU_TAGS_TAG,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+    }
+
+    TextButton(
+        text = WrStrings.documentTagsView(),
+        modifier = Modifier.fillMaxWidth().testTag("$SIDE_MENU_TAGS_TAG.view"),
+        paddingValues = smallButtonPadding(),
+        onClick = onViewTagsClick
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+
+    TextButton(
+        text = WrStrings.documentTagsAdd(),
+        modifier = Modifier.fillMaxWidth().testTag("$SIDE_MENU_TAGS_TAG.add"),
+        paddingValues = smallButtonPadding(),
+        enabled = isEditable,
+        onClick = onAddTagClick
+    )
+}
+
+const val SIDE_MENU_TAGS_TAG = "SideMenuTags"
+
+@Composable
+internal fun Title(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
@@ -599,10 +765,11 @@ private fun DecorationCommands(commands: Iterable<DecorationButton>) {
 }
 
 @Composable
-private fun TextButton(
+internal fun TextButton(
     modifier: Modifier = Modifier,
     text: String,
     highlight: Boolean = false,
+    enabled: Boolean = true,
     paddingValues: PaddingValues = PaddingValues(
         horizontal = 8.dp,
         vertical = 8.dp
@@ -612,12 +779,19 @@ private fun TextButton(
     onClick: () -> Unit,
 ) {
     val shape = MaterialTheme.shapes.medium
+    val alpha = if (enabled) 1f else 0.4f
 
     Text(
         modifier = modifier
             .padding(start = 2.dp, end = 2.dp, bottom = 3.dp)
             .clip(shape)
-            .clickable(onClick = onClick)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
             .border(
                 width = 1.dp,
                 color = if (highlight) {
@@ -637,10 +811,78 @@ private fun TextButton(
             )
             .padding(paddingValues),
         text = text,
-        color = MaterialTheme.colorScheme.onBackground,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = alpha),
         style = textStyle,
         fontWeight = fontWeight,
         textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+internal fun targetModeLabel(targetMode: AiTargetMode): String = when (targetMode) {
+    AiTargetMode.DOCUMENT -> WrStrings.document()
+    AiTargetMode.SELECTED_LINES -> WrStrings.selectedLines()
+    AiTargetMode.CURSOR -> WrStrings.cursor()
+}
+
+// Mobile has no mouse-precision clicking, so AI buttons get more vertical padding and a
+// larger font than the compact desktop side panel.
+@Composable
+internal fun aiButtonPadding(): PaddingValues =
+    if (LocalPlatform.current.isMobile()) {
+        PaddingValues(horizontal = 10.dp, vertical = 14.dp)
+    } else {
+        smallButtonPadding()
+    }
+
+@Composable
+internal fun aiButtonTextStyle(): TextStyle =
+    if (LocalPlatform.current.isMobile()) {
+        MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+    } else {
+        buttonsTextStyle()
+    }
+
+@Composable
+internal fun AiTargetButton(
+    text: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(6.dp)
+    val backgroundColor = if (isSelected) {
+        WriteopiaTheme.colorScheme.optionsSelector
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val borderColor = if (isSelected) {
+        WriteopiaTheme.colorScheme.optionsSelector
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val isMobile = LocalPlatform.current.isMobile()
+
+    Text(
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = onClick)
+            .border(
+                width = 1.dp,
+                color = borderColor,
+                shape = shape
+            )
+            .background(
+                color = backgroundColor,
+                shape = shape
+            )
+            .padding(horizontal = 6.dp, vertical = if (isMobile) 14.dp else 6.dp),
+        text = text,
+        color = MaterialTheme.colorScheme.onBackground,
+        style = if (isMobile) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelSmall,
+        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+        textAlign = TextAlign.Center,
+        maxLines = 1
     )
 }
 
@@ -650,94 +892,123 @@ private fun InsertCommand(
     checkItemClick: () -> Unit,
     listItemClick: () -> Unit,
     codeBlockClick: () -> Unit,
+    spreadsheetClick: () -> Unit,
 ) {
     val selectedMetadata by selectedMetadataState.collectAsState()
 
-    Row(modifier = Modifier.horizontalOptionsRow()) {
-        val shapeLeft = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)
+    Column {
+        // Row 1: Checkbox, List
+        Row(modifier = Modifier.horizontalOptionsRow()) {
+            val shapeLeft = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)
+            val shapeRight = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)
 
-        Icon(
-            imageVector = WrSdkIcons.checkbox,
-            contentDescription = "Check box",
-            modifier = Modifier.weight(1F)
-                .border(
-                    width = 1.dp,
-                    shape = shapeLeft,
-                    color = if (selectedMetadata.contains(SelectionMetadata.CHECK_ITEM)) {
-                        WriteopiaTheme.colorScheme.optionsSelector
-                    } else {
-                        Color.Transparent
-                    }
-                )
-                .background(
-                    color = if (selectedMetadata.contains(SelectionMetadata.CHECK_ITEM)) {
-                        WriteopiaTheme.colorScheme.optionsSelector
-                    } else {
-                        Color.Transparent
-                    },
-                    shape = shapeLeft
-                )
-                .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
-                .size(32.dp)
-                .clickable(onClick = checkItemClick)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            tint = MaterialTheme.colorScheme.onBackground
-        )
+            Icon(
+                imageVector = WrSdkIcons.checkbox,
+                contentDescription = "Check box",
+                modifier = Modifier.weight(1F)
+                    .border(
+                        width = 1.dp,
+                        shape = shapeLeft,
+                        color = if (selectedMetadata.contains(SelectionMetadata.CHECK_ITEM)) {
+                            WriteopiaTheme.colorScheme.optionsSelector
+                        } else {
+                            Color.Transparent
+                        }
+                    )
+                    .background(
+                        color = if (selectedMetadata.contains(SelectionMetadata.CHECK_ITEM)) {
+                            WriteopiaTheme.colorScheme.optionsSelector
+                        } else {
+                            Color.Transparent
+                        },
+                        shape = shapeLeft
+                    )
+                    .clip(shapeLeft)
+                    .size(32.dp)
+                    .clickable(onClick = checkItemClick)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
 
-        Icon(
-            imageVector = WrSdkIcons.list,
-            contentDescription = "List item",
-            modifier = Modifier.weight(1F)
-                .border(
-                    width = 1.dp,
-                    color = if (selectedMetadata.contains(SelectionMetadata.UNORDERED_LIST_ITEM)) {
-                        WriteopiaTheme.colorScheme.optionsSelector
-                    } else {
-                        Color.Transparent
-                    }
-                )
-                .background(
-                    color = if (selectedMetadata.contains(SelectionMetadata.UNORDERED_LIST_ITEM)) {
-                        WriteopiaTheme.colorScheme.optionsSelector
-                    } else {
-                        Color.Transparent
-                    },
-                )
-                .size(32.dp)
-                .clickable(onClick = listItemClick)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            tint = MaterialTheme.colorScheme.onBackground
-        )
+            Icon(
+                imageVector = WrSdkIcons.list,
+                contentDescription = "List item",
+                modifier = Modifier.weight(1F)
+                    .border(
+                        width = 1.dp,
+                        shape = shapeRight,
+                        color = if (selectedMetadata.contains(SelectionMetadata.UNORDERED_LIST_ITEM)) {
+                            WriteopiaTheme.colorScheme.optionsSelector
+                        } else {
+                            Color.Transparent
+                        }
+                    )
+                    .background(
+                        color = if (selectedMetadata.contains(SelectionMetadata.UNORDERED_LIST_ITEM)) {
+                            WriteopiaTheme.colorScheme.optionsSelector
+                        } else {
+                            Color.Transparent
+                        },
+                        shape = shapeRight
+                    )
+                    .clip(shapeRight)
+                    .size(32.dp)
+                    .clickable(onClick = listItemClick)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+        }
 
-        val shapeRight = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)
+        Spacer(modifier = Modifier.height(4.dp))
 
-        Icon(
-            imageVector = WrIcons.code,
-            contentDescription = "Code block",
-            modifier = Modifier.weight(1F)
-                .border(
-                    width = 1.dp,
-                    shape = shapeRight,
-                    color = if (selectedMetadata.contains(SelectionMetadata.CODE_BLOCK)) {
-                        WriteopiaTheme.colorScheme.optionsSelector
-                    } else {
-                        Color.Transparent
-                    }
-                )
-                .background(
-                    color = if (selectedMetadata.contains(SelectionMetadata.CODE_BLOCK)) {
-                        WriteopiaTheme.colorScheme.optionsSelector
-                    } else {
-                        Color.Transparent
-                    },
-                    shape = shapeRight
-                )
-                .clip(shapeRight)
-                .size(32.dp)
-                .clickable(onClick = codeBlockClick)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            tint = MaterialTheme.colorScheme.onBackground
-        )
+        // Row 2: Code, Spreadsheet
+        Row(modifier = Modifier.horizontalOptionsRow()) {
+            val shapeLeft = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)
+            val shapeRight = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)
+
+            Icon(
+                imageVector = WrIcons.code,
+                contentDescription = "Code block",
+                modifier = Modifier.weight(1F)
+                    .border(
+                        width = 1.dp,
+                        shape = shapeLeft,
+                        color = if (selectedMetadata.contains(SelectionMetadata.CODE_BLOCK)) {
+                            WriteopiaTheme.colorScheme.optionsSelector
+                        } else {
+                            Color.Transparent
+                        }
+                    )
+                    .background(
+                        color = if (selectedMetadata.contains(SelectionMetadata.CODE_BLOCK)) {
+                            WriteopiaTheme.colorScheme.optionsSelector
+                        } else {
+                            Color.Transparent
+                        },
+                        shape = shapeLeft
+                    )
+                    .clip(shapeLeft)
+                    .size(32.dp)
+                    .clickable(onClick = codeBlockClick)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+
+            Icon(
+                imageVector = WrIcons.spreadsheet,
+                contentDescription = "Spreadsheet",
+                modifier = Modifier.weight(1F)
+                    .background(
+                        color = Color.Transparent,
+                        shape = shapeRight
+                    )
+                    .clip(shapeRight)
+                    .size(32.dp)
+                    .clickable(onClick = spreadsheetClick)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+        }
     }
 }
 
@@ -760,7 +1031,12 @@ internal fun FontOptions(
     val selected by selectedState.collectAsState()
 
     val currentPlatform = LocalPlatform.current
-    val buttonPadding = if (currentPlatform.isMobile()) 8.dp else 4.dp
+    // On mobile the buttons are as tall as the lock button above them
+    val buttonPadding = if (currentPlatform.isMobile()) {
+        PaddingValues(horizontal = 8.dp, vertical = verticalPaddingCommonButton().dp)
+    } else {
+        PaddingValues(4.dp)
+    }
 
     mapOf(
         Font.SYSTEM.label to FontFamily.Default,
@@ -803,10 +1079,13 @@ private fun TextOptions(
     checkItemClick: () -> Unit,
     listItemClick: () -> Unit,
     codeBlockClick: () -> Unit,
+    spreadsheetClick: () -> Unit,
     highLightBlockClick: () -> Unit,
     cardBlockClick: () -> Unit,
     addImage: (String) -> Unit,
+    onImagePickRequest: (() -> Unit)? = null,
     addPage: () -> Unit,
+    addPageCard: () -> Unit,
     titleClick: (Tag) -> Unit,
     onDrawingClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -818,6 +1097,7 @@ private fun TextOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
         val selectedMetadata by selectedMetadataState.collectAsState()
@@ -839,7 +1119,7 @@ private fun TextOptions(
 
         Title(WrStrings.insert())
         Spacer(modifier = Modifier.height(4.dp))
-        InsertCommand(selectedMetadataState, checkItemClick, listItemClick, codeBlockClick)
+        InsertCommand(selectedMetadataState, checkItemClick, listItemClick, codeBlockClick, spreadsheetClick)
         Spacer(modifier = Modifier.height(8.dp))
 
         Title(WrStrings.decoration())
@@ -869,7 +1149,11 @@ private fun TextOptions(
                 WrIcons.image,
                 modifier = Modifier.weight(1F)
             ) {
-                fileChooserLoad("")?.let(addImage)
+                if (onImagePickRequest != null) {
+                    onImagePickRequest()
+                } else {
+                    fileChooserLoad("")?.let(addImage)
+                }
             }
             IconAndText(
                 WrStrings.drawing(),
@@ -883,7 +1167,20 @@ private fun TextOptions(
 
         Title(WrStrings.links())
         Spacer(modifier = Modifier.height(4.dp))
-        IconAndText(WrStrings.page(), WrSdkIcons.linkPage, click = addPage)
+        Row {
+            IconAndText(
+                WrStrings.pageLink(),
+                WrSdkIcons.linkPage,
+                modifier = Modifier.weight(1F),
+                click = addPage
+            )
+            IconAndText(
+                WrStrings.pageCard(),
+                WrIcons.pageStyle,
+                modifier = Modifier.weight(1F),
+                click = addPageCard
+            )
+        }
     }
 }
 
@@ -891,8 +1188,11 @@ private fun TextOptions(
 private fun Actions(
     exportJson: (String) -> Unit,
     exportMarkdown: (String) -> Unit,
+    onPublishClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val currentPlatform = LocalPlatform.current
+
     Column(
         modifier = modifier.border(
             1.dp,
@@ -900,46 +1200,65 @@ private fun Actions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
-        Title(WrStrings.export())
+        // Hide export options for web platform
+        if (currentPlatform != PlatformType.WEB) {
+            Title(WrStrings.export())
 
-        Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-        Row {
-            TextButton(
-                text = WrStrings.json(),
-                modifier = Modifier.weight(1F),
-                paddingValues = smallButtonPadding()
-            ) {
-                fileChooserSave()?.let {
-                    exportJson(it)
+            Row {
+                TextButton(
+                    text = WrStrings.json(),
+                    modifier = Modifier.weight(1F),
+                    paddingValues = smallButtonPadding()
+                ) {
+                    fileChooserSave()?.let {
+                        exportJson(it)
+                    }
+                }
+
+                TextButton(
+                    text = WrStrings.markdown(),
+                    modifier = Modifier.weight(1F),
+                    paddingValues = smallButtonPadding()
+                ) {
+                    fileChooserSave()?.let(exportMarkdown)
                 }
             }
 
-            TextButton(
-                text = WrStrings.markdown(),
-                modifier = Modifier.weight(1F),
-                paddingValues = smallButtonPadding()
-            ) {
-                fileChooserSave()?.let(exportMarkdown)
-            }
+            Spacer(modifier = Modifier.height(12.dp))
         }
+
+        Title(WrStrings.publish())
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        TextButton(
+            text = WrStrings.publishToWeb(),
+            modifier = Modifier.fillMaxWidth(),
+            paddingValues = smallButtonPadding(),
+            onClick = onPublishClick
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
 @Composable
-private fun AiOptions(
+internal fun AiOptions(
     currentModel: Flow<String>,
     models: Flow<List<String>>,
+    hasSelectedLinesState: StateFlow<Boolean>,
     selectModel: (String) -> Unit,
-    askAiBySelection: () -> Unit,
-    aiSummary: () -> Unit,
-    aiActionPoints: () -> Unit,
-    aiFaq: () -> Unit,
-    aiTags: () -> Unit,
+    aiSummary: (AiTargetMode) -> Unit,
+    aiActionPoints: (AiTargetMode) -> Unit,
+    aiFaq: (AiTargetMode) -> Unit,
+    aiTags: (AiTargetMode) -> Unit,
+    aiCommand: (String) -> Unit,
+    showModelSelection: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -949,97 +1268,87 @@ private fun AiOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
-        Title(WrStrings.askAi())
+        val targetModes = listOf(AiTargetMode.DOCUMENT, AiTargetMode.SELECTED_LINES, AiTargetMode.CURSOR)
 
-        Spacer(modifier = Modifier.height(4.dp))
+        // On desktop and web the free command has a field at the bottom of the editor, so the
+        // panel holds the quick actions only. A tablet in landscape has no such field: it keeps
+        // the command tab, like the sheet of the phone.
+        if (LocalPlatform.current.isMobile()) {
+            AiOptionsTabs(
+                hasSelectedLinesState = hasSelectedLinesState,
+                availableTargetModes = targetModes,
+                fixedTargetMode = null,
+                aiSummary = aiSummary,
+                aiActionPoints = aiActionPoints,
+                aiFaq = aiFaq,
+                aiTags = aiTags,
+                aiCommand = aiCommand,
+            )
+        } else {
+            Title(WrStrings.askAi())
 
-        TextButton(
-            modifier = Modifier.fillMaxWidth(),
-            text = "Prompt",
-            paddingValues = smallButtonPadding(),
-            onClick = askAiBySelection
-        )
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Spacer(modifier = Modifier.height(2.dp))
-
-        TextButton(
-            modifier = Modifier.fillMaxWidth(),
-            text = WrStrings.summary(),
-            paddingValues = smallButtonPadding(),
-            onClick = aiSummary
-        )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        TextButton(
-            modifier = Modifier.fillMaxWidth(),
-            text = WrStrings.actionPoints(),
-            paddingValues = smallButtonPadding(),
-            onClick = aiActionPoints
-        )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        TextButton(
-            modifier = Modifier.fillMaxWidth(),
-            text = "FAQ",
-            paddingValues = smallButtonPadding(),
-            onClick = aiFaq
-        )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        TextButton(
-            modifier = Modifier.fillMaxWidth(),
-            text = "Tags",
-            paddingValues = smallButtonPadding(),
-            onClick = aiTags
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val currentModelValue by currentModel.collectAsState(WrStrings.noModelsFound())
-
-        Title(WrStrings.aiModel())
-
-        var showModels by remember {
-            mutableStateOf(false)
+            AiQuickActions(
+                hasSelectedLinesState = hasSelectedLinesState,
+                availableTargetModes = targetModes,
+                fixedTargetMode = null,
+                aiSummary = aiSummary,
+                aiActionPoints = aiActionPoints,
+                aiFaq = aiFaq,
+                aiTags = aiTags,
+            )
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        // Model selection is only shown for desktop (Local AI)
+        // Web uses GenAI with server-side model configuration
+        if (showModelSelection) {
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            text = currentModelValue,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(4.dp).clickable {
-                showModels = !showModels
+            val currentModelValue by currentModel.collectAsState(WrStrings.noModelsFound())
+
+            Title(WrStrings.aiModel())
+
+            var showModels by remember {
+                mutableStateOf(false)
             }
-        )
 
-        val modelsValue by models.collectAsState(emptyList())
+            Spacer(modifier = Modifier.height(2.dp))
 
-        DropdownMenu(
-            expanded = showModels,
-            onDismissRequest = { showModels = false },
-            modifier = Modifier.background(MaterialTheme.colorScheme.background),
-            offset = DpOffset(y = 6.dp, x = 6.dp)
-        ) {
-            modelsValue.forEach { model ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = model,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    },
-                    onClick = {
-                        selectModel(model)
-                    }
-                )
+            Text(
+                text = currentModelValue,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(4.dp).clickable {
+                    showModels = !showModels
+                }
+            )
+
+            val modelsValue by models.collectAsState(emptyList())
+
+            DropdownMenu(
+                expanded = showModels,
+                onDismissRequest = { showModels = false },
+                modifier = Modifier.background(MaterialTheme.colorScheme.background),
+                offset = DpOffset(y = 6.dp, x = 6.dp)
+            ) {
+                modelsValue.forEach { model ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = model,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        },
+                        onClick = {
+                            selectModel(model)
+                        }
+                    )
+                }
             }
         }
 
@@ -1059,6 +1368,7 @@ private fun DrawingOptions(
             MaterialTheme.shapes.medium
         ).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
             .width(MENU_WIDTH.dp)
+            .verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
     ) {
         Title(WrStrings.drawing())
@@ -1079,7 +1389,7 @@ private fun buttonsTextStyle() =
     MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
 
 @Composable
-private fun smallButtonPadding() = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+private fun smallButtonPadding() = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
 
 private data class DecorationButton(
     val text: String,

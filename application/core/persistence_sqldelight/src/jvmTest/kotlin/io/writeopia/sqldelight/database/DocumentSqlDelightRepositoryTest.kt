@@ -24,6 +24,46 @@ class DocumentSqlDelightRepositoryTest {
     }
 
     @Test
+    fun saveAndLoadDocumentWithTags() = runTest {
+        createDb().saveAndLoadDocumentWithTags()
+    }
+
+    @Test
+    fun savingAgainReplacesTags() = runTest {
+        createDb().savingAgainReplacesTags()
+    }
+
+    @Test
+    fun metadataSaveKeepsTags() = runTest {
+        createDb().metadataSaveKeepsTags()
+    }
+
+    @Test
+    fun deletedStepLeavesATombstoneAndNeverComesBack() = runTest {
+        createDb().deletedStepLeavesATombstoneAndNeverComesBack()
+    }
+
+    @Test
+    fun stepsDeletedElsewhereGoWithoutTombstone() = runTest {
+        createDb().stepsDeletedElsewhereGoWithoutTombstone()
+    }
+
+    @Test
+    fun aFavoriteChangedHereStaysPendingUntilTheBackendHasIt() = runTest {
+        createDb().aFavoriteChangedHereStaysPendingUntilTheBackendHasIt()
+    }
+
+    @Test
+    fun stepTimestampsAreKept() = runTest {
+        createDb().stepTimestampsAreKept()
+    }
+
+    @Test
+    fun aDocumentWithMoreStepsThanOneQueryCanBindIsSaved() = runTest {
+        createDb().aDocumentWithMoreStepsThanOneQueryCanBindIsSaved()
+    }
+
+    @Test
     fun saveAndLoadADocumentWithContent() = runTest {
         val documentRepositoryTests: DocumentRepositoryTests = createDb()
         documentRepositoryTests.saveAndLoadADocumentWithContent()

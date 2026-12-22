@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.multiplatform.compiler)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {
@@ -53,7 +54,8 @@ kotlin {
                 implementation(project(":application:core:models"))
                 implementation(project(":application:core:documents"))
                 implementation(project(":application:core:common_ui"))
-                implementation(project(":application:core:ollama"))
+                implementation(project(":application:core:local_ai"))
+                implementation(project(":application:core:genai"))
                 implementation(project(":application:core:connection"))
                 implementation(project(":application:core:configuration"))
                 implementation(project(":application:features:editor"))
@@ -63,6 +65,8 @@ kotlin {
                 implementation(project(":application:features:search"))
                 implementation(project(":application:features:documents_graph"))
                 implementation(project(":application:features:drawing"))
+                implementation(project(":application:features:claude_code"))
+                implementation(project(":common:endpoints"))
 
                 implementation(libs.ktor.client.logging)
                 implementation(libs.ktor.client.core)
@@ -74,6 +78,8 @@ kotlin {
                 implementation(libs.material.icons.core)
 
                 implementation(libs.compose.navigation)
+                implementation(libs.lifecycle.viewmodel.compose)
+                implementation(libs.kotlinx.serialization.json)
             }
         }
 
@@ -81,6 +87,7 @@ kotlin {
             dependencies {
                 implementation(compose("org.jetbrains.compose.ui:ui-test-junit4"))
                 implementation(project(":application:core:common_ui_tests"))
+                implementation(libs.kotlin.test)
             }
         }
 

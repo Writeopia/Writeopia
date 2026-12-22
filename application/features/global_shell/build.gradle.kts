@@ -62,13 +62,17 @@ kotlin {
                 implementation(project(":application:core:models"))
                 implementation(project(":application:core:common_ui"))
                 implementation(project(":application:core:documents"))
-                implementation(project(":application:core:ollama"))
+                implementation(project(":application:core:local_ai"))
                 implementation(project(":application:core:resources"))
                 implementation(project(":application:core:configuration"))
                 implementation(project(":application:core:persistence_sqldelight"))
                 implementation(project(":application:core:connection"))
 
                 implementation(project(":application:features:note_menu"))
+                implementation(project(":application:features:account"))
+                implementation(project(":application:core:genai"))
+                implementation(project(":application:core:ai"))
+                implementation(project(":common:endpoints"))
 
                 implementation(libs.kotlinx.serialization.json)
                 //
@@ -93,6 +97,14 @@ kotlin {
         val jvmMain by getting {
             dependencies {
                 runtimeOnly(libs.kotlinx.coroutines.swing)
+            }
+        }
+
+        val jvmTest by getting {
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.mockk)
             }
         }
     }

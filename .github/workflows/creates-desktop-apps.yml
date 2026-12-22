@@ -9,23 +9,25 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
-          distribution: adopt
+          distribution: zulu
           java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
       - name: Generate windows app
         run: ./gradlew packageReleaseMsi
       - name: upload unsigned artifact
         id: upload-unsigned-artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Writeopia-windows
           path: application/composeApp/build/compose/binaries/main-release/msi
       - id: optional_step_id
         name: Sign Windows app
-        uses: signpath/github-action-submit-signing-request@v2.2
+        uses: signpath/github-action-submit-signing-request@v3.3
         with:
           api-token: '${{ secrets.SIGN_PATH_API_TOKEN }}'
           organization-id: '${{ secrets.SIGN_PATH_ORG_ID }}'
@@ -39,79 +41,18 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
-          distribution: adopt
+          distribution: zulu
           java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
       - name: Generate linux app
         run: ./gradlew packageReleaseDeb
       - name: Upload App
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Writeopia-deb
           path: application/composeApp/build/compose/binaries/main-release/deb/
-  notarize_mac_os:
-    name: Notarize Mac OS app
-    runs-on: macos-latest
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: adopt
-          java-version: '21'
-      - name: import certs
-        uses: apple-actions/import-codesign-certs@v3
-        with:
-          p12-file-base64: ${{ secrets.CERTIFICATES_P12 }}
-          p12-password: ${{ secrets.CERTIFICATES_P12_PASSWORD }}
-      - name: Generate signed mac app
-        run: ./gradlew packageReleaseDmg --no-daemon
-        env:
-          SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
-      - name: Notarize
-        run: xcrun  notarytool submit application/composeApp/build/compose/binaries/main-release/dmg/Writeopia-1.0.0.dmg --wait  --apple-id $APPLE_ID_NOTARIZATION --password $NOTARIZATION_PASSWORD --team-id $APPSTORE_TEAM_ID
-        env:
-          APPLE_ID_NOTARIZATION: ${{ secrets.APPLE_ID_NOTARIZATION }}
-          APPSTORE_TEAM_ID: ${{ secrets.APPSTORE_TEAM_ID }}
-          NOTARIZATION_PASSWORD: ${{ secrets.NOTARIZATION_PASSWORD }}
-      - name: Upload App
-        uses: actions/upload-artifact@v4
-        with:
-          name: Writeopia-macos
-          path: application/composeApp/build/compose/binaries/main-release/dmg/Writeopia-1.0.0.dmg
-  notarize_mac_os_intel:
-    name: Notarize Mac OS app - Intel
-    runs-on: macos-13
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-          architecture: 'x64'
-      - name: import certs
-        uses: apple-actions/import-codesign-certs@v3
-        with:
-          p12-file-base64: ${{ secrets.CERTIFICATES_P12 }}
-          p12-password: ${{ secrets.CERTIFICATES_P12_PASSWORD }}
-      - name: Generate signed mac app
-        run: ./gradlew packageReleaseDmg -Pcompose.desktop.macos.arch=x64 --no-daemon
-        env:
-          SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
-      - name: Notarize
-        run: xcrun notarytool submit application/composeApp/build/compose/binaries/main-release/dmg/Writeopia-1.0.0.dmg --wait --apple-id $APPLE_ID_NOTARIZATION --password $NOTARIZATION_PASSWORD --team-id $APPSTORE_TEAM_ID
-        env:
-          APPLE_ID_NOTARIZATION: ${{ secrets.APPLE_ID_NOTARIZATION }}
-          APPSTORE_TEAM_ID: ${{ secrets.APPSTORE_TEAM_ID }}
-          NOTARIZATION_PASSWORD: ${{ secrets.NOTARIZATION_PASSWORD }}
-      - name: Upload App
-        uses: actions/upload-artifact@v4
-        with:
-          name: Writeopia-macos-intel
-          path: application/composeApp/build/compose/binaries/main-release/dmg/Writeopia-1.0.0.dmg

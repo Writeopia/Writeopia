@@ -3,6 +3,20 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.multiplatform.compiler)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.firebase.crashlytics) apply false
+}
+
+// google-services.json isn't in the repository. Without it (pull requests, forks) the app builds
+// with no Firebase configuration and crash reports stay off.
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+    apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
+
+    // Debug builds don't send crash reports: io.writeopia.debug isn't an app of the Firebase
+    // project, and this task would fail looking for it.
+    tasks.matching { it.name == "processDebugGoogleServices" }.configureEach { enabled = false }
 }
 
 android {
@@ -10,14 +24,14 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        val baseUrl = "https://writeopia.dev"
+        val baseUrl = "https://writeopia.io"
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
 
         applicationId = "io.writeopia"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 63
-        versionName = "0.50.0"
+        versionCode = 75
+        versionName = "0.62.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +48,9 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            resValue("string", "app_name", "Writeopia Debug")
         }
         release {
             // Todo: Re enable the minification and fix R8 bugs
@@ -42,7 +59,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules-android.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            // Falls back to debug signing when the release keys aren't available (local
+            // builds), so the baseline profile can be generated on any machine.
+            signingConfig = if (System.getenv("WR_ANDROID_SIGNING_STORE_PASSWORD") != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            resValue("string", "app_name", "Writeopia")
         }
     }
     compileOptions {
@@ -64,10 +88,19 @@ android {
 
     buildFeatures {
         buildConfig = true
+        resValues = true
     }
 }
 
+baselineProfile {
+    // Profiles are generated on demand and checked in; don't regenerate on every release build.
+    automaticGenerationDuringBuild = false
+}
+
 dependencies {
+    baselineProfile(project(":application:baselineprofile"))
+    implementation(libs.androidx.profileinstaller)
+
     implementation(project(":application:composeApp"))
     implementation(project(":writeopia_ui"))
     implementation(project(":writeopia"))
@@ -78,6 +111,11 @@ dependencies {
     implementation(project(":application:core:utils"))
     implementation(project(":application:core:theme"))
     implementation(project(":application:core:models"))
+    implementation(project(":application:core:documents"))
+    implementation(project(":application:core:auth_core"))
+    implementation(project(":application:core:genai"))
+    implementation(project(":application:features:writing_agent"))
+    implementation(project(":application:core:notifications"))
 
     implementation(project(":application:features:editor"))
     implementation(project(":application:features:note_menu"))
@@ -98,4 +136,9 @@ dependencies {
     implementation(libs.ktor.client.logging)
     implementation(libs.activity.compose)
     implementation(libs.material)
+
+    implementation(project.dependencies.platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
+
+    testImplementation(kotlin("test-junit"))
 }

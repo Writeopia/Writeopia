@@ -15,11 +15,13 @@ fun FolderCommonEntity.toModel(itemCount: Long): Folder =
         title = title,
         createdAt = Instant.fromEpochMilliseconds(createdAt),
         lastUpdatedAt = Instant.fromEpochMilliseconds(lastUpdatedAt),
+        lastSyncedAt = lastSyncedAt?.let(Instant::fromEpochMilliseconds),
         workspaceId = workspaceId,
         favorite = favorite,
         // Assuming itemCount is not stored in the entity
         itemCount = itemCount,
         icon = icon.let { MenuItem.Icon(it, iconTint.toInt()) },
+        deleted = deleted,
     )
 
 fun Folder.toRoomEntity(): FolderCommonEntity =
@@ -29,8 +31,10 @@ fun Folder.toRoomEntity(): FolderCommonEntity =
         title = title,
         createdAt = createdAt.toEpochMilliseconds(),
         lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
+        lastSyncedAt = lastSyncedAt?.toEpochMilliseconds(),
         workspaceId = workspaceId,
         favorite = favorite,
         icon = icon?.label ?: "",
-        iconTint = icon?.tint?.toLong() ?: 0L
+        iconTint = icon?.tint?.toLong() ?: 0L,
+        deleted = deleted
     )

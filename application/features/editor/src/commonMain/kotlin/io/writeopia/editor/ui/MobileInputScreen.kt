@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -37,6 +39,7 @@ import io.writeopia.sdk.models.span.Span
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.ui.model.SelectionMetadata
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -50,9 +53,16 @@ internal fun MobileInputScreen(
     canUndoState: StateFlow<Boolean>,
     canRedoState: StateFlow<Boolean>,
     onDrawingClick: () -> Unit = {},
+    onImageClick: () -> Unit = {},
+    onSpreadsheetClick: () -> Unit = {},
+    onAiClick: () -> Unit = {},
+    onIndentClick: () -> Unit = {},
+    onOutdentClick: () -> Unit = {},
+    isWorkspaceOfflineState: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     val canUndo by canUndoState.collectAsState()
     val canRedo by canRedoState.collectAsState()
+    val isWorkspaceOffline by isWorkspaceOfflineState.collectAsState()
 
     val buttonColor = MaterialTheme.colorScheme.onPrimary
     val disabledColor = Color.LightGray
@@ -79,10 +89,27 @@ internal fun MobileInputScreen(
 
                 Row(
                     modifier = Modifier
-                        .align(Alignment.Center)
+                        .align(Alignment.CenterStart)
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (!isWorkspaceOffline) {
+                        Icon(
+                            modifier = Modifier
+                                .clip(buttonShape)
+                                .clickable {
+                                    onAiClick()
+                                }
+                                .padding(iconPadding),
+                            imageVector = WrIcons.ai,
+                            contentDescription = "AI",
+                            tint = buttonColor
+                        )
+
+                        Spacer(modifier = Modifier.width(15.dp))
+                    }
+
                     val boldBgColor = if (metadata.contains(SelectionMetadata.BOLD)) {
                         WriteopiaTheme.colorScheme.optionsSelector
                     } else {
@@ -178,6 +205,30 @@ internal fun MobileInputScreen(
                     Icon(
                         modifier = Modifier
                             .clip(buttonShape)
+                            .clickable { onOutdentClick() }
+                            .padding(iconPadding),
+                        imageVector = WrIcons.outdent,
+                        contentDescription = "Outdent",
+                        tint = buttonColor
+                    )
+
+                    Spacer(modifier = Modifier.width(15.dp))
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(buttonShape)
+                            .clickable { onIndentClick() }
+                            .padding(iconPadding),
+                        imageVector = WrIcons.indent,
+                        contentDescription = "Indent",
+                        tint = buttonColor
+                    )
+
+                    Spacer(modifier = Modifier.width(15.dp))
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(buttonShape)
                             .clickable {
                                 onDrawingClick()
                             }
@@ -187,7 +238,35 @@ internal fun MobileInputScreen(
                         tint = buttonColor
                     )
 
-                    Spacer(modifier = Modifier.weight(1F))
+                    Spacer(modifier = Modifier.width(15.dp))
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(buttonShape)
+                            .clickable {
+                                onImageClick()
+                            }
+                            .padding(iconPadding),
+                        imageVector = WrIcons.image,
+                        contentDescription = "Image",
+                        tint = buttonColor
+                    )
+
+                    Spacer(modifier = Modifier.width(15.dp))
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(buttonShape)
+                            .clickable {
+                                onSpreadsheetClick()
+                            }
+                            .padding(iconPadding),
+                        imageVector = WrIcons.spreadsheet,
+                        contentDescription = "Spreadsheet",
+                        tint = buttonColor
+                    )
+
+                    Spacer(modifier = Modifier.width(15.dp))
 
                     Icon(
                         modifier = Modifier

@@ -1,3 +1,4 @@
+import org.jetbrains.compose.compose
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -69,13 +70,15 @@ kotlin {
                 implementation(project(":application:core:theme"))
                 implementation(project(":application:core:documents"))
                 implementation(project(":application:core:resources"))
-                implementation(project(":application:core:ollama"))
+                implementation(project(":application:core:local_ai"))
+                implementation(project(":application:core:ai"))
                 implementation(project(":application:core:configuration"))
                 implementation(project(":application:core:connection"))
                 implementation(project(":application:core:forcegraph"))
 
                 implementation(project(":application:features:account"))
-                implementation(project(":application:features:onboarding"))
+                // The "+" menu's Presentation opens its assistant.
+                implementation(project(":application:features:presentation_assistant"))
 
                 //
 
@@ -126,6 +129,9 @@ kotlin {
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.mockk)
+                implementation(libs.ktor.client.mock)
+                implementation(compose("org.jetbrains.compose.ui:ui-test-junit4"))
+                implementation(compose.desktop.currentOs)
             }
         }
 
@@ -133,4 +139,9 @@ kotlin {
             implementation(libs.room.runtime)
         }
     }
+}
+
+// `-Pwr.screenshots=<dir>` saves the screens of AddMenuUiTest there.
+tasks.withType<Test>().configureEach {
+    providers.gradleProperty("wr.screenshots").orNull?.let { systemProperty("wr.screenshots", it) }
 }

@@ -37,7 +37,7 @@ kotlin {
         iosSimulatorArm64()
     ).forEach { iosTarget ->
         iosTarget.binaries.framework {
-            baseName = "WriteopiaFolders"
+            baseName = "WriteopiaCoreDocuments"
             isStatic = true
         }
     }
@@ -47,6 +47,8 @@ kotlin {
             dependencies {
                 implementation(project(":writeopia"))
                 implementation(project(":writeopia_models"))
+                implementation(project(":tutorials"))
+                implementation(project(":writeopia_ui"))
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":plugins:writeopia_serialization"))
                 implementation(project(":plugins:writeopia_network"))
@@ -60,6 +62,8 @@ kotlin {
                 implementation(project(":application:core:configuration"))
                 implementation(project(":application:core:connection"))
                 implementation(project(":common:endpoints"))
+                // Presentation jobs followed in the app run as AI tasks.
+                implementation(project(":application:core:local_ai"))
 
                 implementation(libs.kotlinx.coroutines.core)
                 //
@@ -73,6 +77,7 @@ kotlin {
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.mockk)
+                implementation(libs.ktor.client.mock)
             }
         }
     }

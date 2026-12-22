@@ -1,6 +1,7 @@
 package io.writeopia.navigation.notes
 
 import androidx.navigation.NavController
+import androidx.navigation.NavOptionsBuilder
 import io.writeopia.common.utils.Destinations
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.common.utils.encoding.encodeForNavigation
@@ -31,13 +32,24 @@ fun NavController.navigateToNoteMobile(id: String, title: String) {
     }
 }
 
-fun NavController.navigateToAccount() {
-    navigate(Destinations.ACCOUNT.id)
+/**
+ * Opens a document found by the words inside it, with the in-document search active on [query]:
+ * the matches highlighted and the first one scrolled to. Navigates even when the document is
+ * already open, so the search applies.
+ */
+fun NavController.navigateToNoteWithSearch(documentId: String, title: String, query: String) {
+    navigate(
+        "${Destinations.EDITOR.id}/$documentId/${title.encodeForNavigation()}?searchQuery=${query.encodeForNavigation()}"
+    )
+}
+
+fun NavController.navigateToAccount(builder: NavOptionsBuilder.() -> Unit = {}) {
+    navigate(Destinations.ACCOUNT.id, builder)
 }
 
 fun NavController.navigateToFolder(navigation: NotesNavigation) {
     when (navigation) {
-        is NotesNavigation.Folder -> {
+        is NotesNavigation.Folder, is NotesNavigation.Tag -> {
             val id = this.currentBackStackEntry?.savedStateHandle?.get<String?>(NAVIGATION_PATH)
 
             if (id != navigation.id) {
@@ -61,7 +73,7 @@ fun NavController.navigateToFolder(navigation: NotesNavigation) {
 
 fun NavController.navigateToFolderDesktop(navigation: NotesNavigation) {
     when (navigation) {
-        is NotesNavigation.Folder -> {
+        is NotesNavigation.Folder, is NotesNavigation.Tag -> {
             val id = this.currentBackStackEntry?.savedStateHandle?.get<String?>(NAVIGATION_PATH)
 
             if (id != navigation.id) {
@@ -85,7 +97,7 @@ fun NavController.navigateToFolderDesktop(navigation: NotesNavigation) {
 
 fun NavController.navigateToFolderMobile(navigation: NotesNavigation) {
     when (navigation) {
-        is NotesNavigation.Folder -> {
+        is NotesNavigation.Folder, is NotesNavigation.Tag -> {
             this.navigate(
                 "${Destinations.CHOOSE_NOTE.id}/${navigation.navigationType.type}/${navigation.id}",
             )

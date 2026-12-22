@@ -3,6 +3,7 @@ package io.writeopia.features.search.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.features.search.repository.SearchRepository
+import io.writeopia.features.search.repository.mergeSearchItems
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,8 +31,9 @@ class SearchKmpViewModel(
             .debounce(500)
             .flatMapLatest(searchRepository::searchNotesAndFoldersRemotely)
 
-        combine(localFlow, remoteFlow) { local, remote -> local + remote }
-            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        combine(localFlow, remoteFlow) { local, remote ->
+            mergeSearchItems(local, remote)
+        }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     }
 
     override fun init() {}

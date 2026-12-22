@@ -73,23 +73,42 @@ class FolderRepositorySqlDelight(
             }
         }
 
+    override suspend fun listenForFavoriteFolders(workspaceId: String): Flow<List<Folder>> =
+        folderDao.listenForFavoriteFolders(workspaceId).map { folders ->
+            folders.map { (folderEntity, count) -> folderEntity.toModel(count) }
+        }
+
     override suspend fun stopListeningForFoldersByParentId(parentId: String, workspaceId: String) {
         folderDao.removeListening(parentId, workspaceId)
     }
 
     override suspend fun localOutDatedFolders(workspaceId: String): List<Folder> =
-        getFoldersForWorkspace(workspaceId)
+        folderDao.selectOutdatedByWorkspaceId(workspaceId)
 
-    override suspend fun deleteFolderById(folderId: String) {
-        folderDao.deleteFolder(folderId)
+    override suspend fun deleteFolderById(folderId: String, workspaceId: String) {
+        folderDao.deleteFolder(folderId, workspaceId)
     }
 
-    override suspend fun deleteFolderByParent(folderId: String) {
-        folderDao.deleteFolderByParent(folderId)
+    override suspend fun deleteFolderByParent(folderId: String, workspaceId: String) {
+        folderDao.deleteFolderByParent(folderId, workspaceId)
     }
+
+    override suspend fun hardDeleteFolderById(folderId: String, workspaceId: String) {
+        folderDao.hardDeleteFolder(folderId, workspaceId)
+    }
+
+    override suspend fun getSoftDeletedFolders(workspaceId: String): List<Folder> =
+        folderDao.getSoftDeletedFolders(workspaceId)
 
     override suspend fun refreshFolders() {
         folderDao.refreshFolders()
+    }
+
+    override suspend fun getContentSyncedAt(folderId: String, workspaceId: String): Instant? =
+        folderDao.getContentSyncedAt(folderId, workspaceId)?.let(Instant::fromEpochMilliseconds)
+
+    override suspend fun setContentSyncedAt(folderId: String, workspaceId: String, contentSyncedAt: Instant) {
+        folderDao.setContentSyncedAt(folderId, workspaceId, contentSyncedAt.toEpochMilliseconds())
     }
 
     override suspend fun moveToFolder(documentId: String, parentId: String) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.ALLOW_BACKEND
 import io.writeopia.common.utils.configuration.LocalPlatform
+import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
 
@@ -37,6 +38,7 @@ fun SettingsPanel(
     aiScreen: @Composable () -> Unit,
     teamsScreen: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onVersionEasterEgg: () -> Unit = {},
 ) {
     var pageState by remember {
         mutableStateOf(if (ALLOW_BACKEND) SettingsPage.ACCOUNT else SettingsPage.APPEARANCE)
@@ -56,18 +58,19 @@ fun SettingsPanel(
                 pageState = page
             }
 
-            if (currentPlatform.isDesktop()) {
+            if (currentPlatform == PlatformType.DESKTOP) {
                 SettingsButton("AI", SettingsPage.AI, pageState) { page ->
                     pageState = page
                 }
+            }
 
-                SettingsButton(
-                    WrStrings.workspaceName(),
-                    SettingsPage.DIRECTORY,
-                    pageState
-                ) { page ->
-                    pageState = page
-                }
+            // The header pictures and the tags of the workspace, plus its local folder on desktop.
+            SettingsButton(
+                WrStrings.workspaceName(),
+                SettingsPage.DIRECTORY,
+                pageState
+            ) { page ->
+                pageState = page
             }
 
             SettingsButton(WrStrings.teams(), SettingsPage.TEAMS, pageState) { page ->
@@ -76,7 +79,11 @@ fun SettingsPanel(
 
             Spacer(modifier = Modifier.height(40.dp))
 
-            Text(WrStrings.version(), style = MaterialTheme.typography.labelSmall)
+            Text(
+                WrStrings.version(),
+                modifier = Modifier.repeatedClick(onReached = onVersionEasterEgg),
+                style = MaterialTheme.typography.labelSmall
+            )
         }
 
         VerticalDivider(modifier = Modifier.fillMaxHeight(), thickness = 1.dp, color = Color.Blue)

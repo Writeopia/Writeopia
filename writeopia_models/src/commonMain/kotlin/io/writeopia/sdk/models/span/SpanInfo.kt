@@ -12,16 +12,21 @@ data class SpanInfo private constructor(
 ) {
 
     operator fun plus(spanInfo: SpanInfo) =
-        if (spanInfo.span == spanInfo.span) {
+        if (hasSameIdentity(spanInfo)) {
             val minStart = min(this.start, spanInfo.start)
             val maxEnd = max(this.end, spanInfo.end)
 
             this.copy(start = minStart, end = maxEnd)
         } else {
             throw IllegalArgumentException(
-                "The spans being summed are not the same. Span1: ${this.span.label}, Span2: ${spanInfo.span.label}"
+                "The spans being summed are not the same. " +
+                    "Span1: ${this.span.label} (${this.extra}), " +
+                    "Span2: ${spanInfo.span.label} (${spanInfo.extra})"
             )
         }
+
+    fun hasSameIdentity(spanInfo: SpanInfo): Boolean =
+        span == spanInfo.span && extra == spanInfo.extra
 
     fun changeSize(amount: Int): SpanInfo = this.copy(end = end + amount)
 
@@ -32,9 +37,13 @@ data class SpanInfo private constructor(
     fun isBefore(position: Int) = position < start
 
     /**
-     *  Serialize the object as a string: "start:end:span"
+     *  Serialize the object as a string: "start:end:span" or "start:end:span:extra"
      */
-    fun toText(): String = "$start:$end:${span.toText()}:$extra"
+    fun toText(): String = if (extra != null) {
+        "$start:$end:${span.toText()}:$extra"
+    } else {
+        "$start:$end:${span.toText()}"
+    }
 
     fun size() = abs(end - start)
 
@@ -91,12 +100,18 @@ data class SpanInfo private constructor(
 
         fun fromString(serialized: String): SpanInfo {
             val parts = serialized.split(":")
-            require(parts.size == 3 || parts.size == 4) { "Invalid serialized format" }
+            require(parts.size >= 3) { "Invalid serialized format" }
 
             val start = parts[0].toIntOrNull() ?: error("Invalid start value")
             val end = parts[1].toIntOrNull() ?: error("Invalid end value")
             val span = Span.textFromString(parts[2])
-            val extra = if (parts.size >= 4) parts[3] else null
+            // Join remaining parts with ":" to handle URLs that contain colons
+            val extra = if (parts.size >= 4) {
+                val extraValue = parts.drop(3).joinToString(":")
+                if (extraValue == "null") null else extraValue
+            } else {
+                null
+            }
 
             return SpanInfo(start, end, span, extra)
         }
@@ -130,6 +145,7 @@ enum class Span(val label: String) {
     HIGHLIGHT_GREEN("HIGHLIGHT_GREEN"),
     HIGHLIGHT_RED("HIGHLIGHT_RED"),
     LINK("LINK"),
+    COMMENT("COMMENT"),
     NONE("");
 
     fun toText() = this.label

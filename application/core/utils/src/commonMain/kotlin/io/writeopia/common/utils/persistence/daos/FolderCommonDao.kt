@@ -12,13 +12,38 @@ interface FolderCommonDao {
 
     suspend fun getFoldersForWorkspace(workspaceId: String): List<Folder>
 
+    /** Folders changed locally since they were last sent to the backend, or never sent. */
+    suspend fun getOutdatedFoldersForWorkspace(workspaceId: String): List<Folder>
+
     suspend fun getLastUpdated(): List<Folder>
 
-    suspend fun getFolderByParentId(id: String): List<Folder>
+    suspend fun getFolderByParentId(id: String, workspaceId: String): List<Folder>
 
-    fun listenForFolderByParentId(id: String): Flow<List<Folder>>
+    fun listenForFolderByParentId(id: String, workspaceId: String): Flow<List<Folder>>
 
-    suspend fun deleteById(id: String): Int
+    fun listenForFavoriteFolders(workspaceId: String): Flow<List<Folder>>
 
-    suspend fun deleteByParentId(id: String): Int
+    /**
+     * Soft delete: marks folder as deleted but keeps in database (scoped to workspace).
+     */
+    suspend fun deleteById(id: String, workspaceId: String, lastUpdatedAt: Long): Int
+
+    suspend fun deleteByParentId(id: String, workspaceId: String, lastUpdatedAt: Long): Int
+
+    /**
+     * Hard delete: permanently removes folder from database (scoped to workspace).
+     * Use this after backend has confirmed the deletion.
+     */
+    suspend fun hardDeleteById(id: String, workspaceId: String): Int
+
+    /**
+     * Get all soft-deleted folders for a workspace.
+     * Use this to find folders that need to be synced to backend for deletion.
+     */
+    suspend fun getSoftDeletedByWorkspace(workspaceId: String): List<Folder>
+
+    /** When this device last received the contents of the folder, in epoch milliseconds. */
+    suspend fun getContentSyncedAt(folderId: String, workspaceId: String): Long?
+
+    suspend fun setContentSyncedAt(folderId: String, workspaceId: String, contentSyncedAt: Long)
 }

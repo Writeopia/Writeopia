@@ -23,6 +23,10 @@ class SqlDelightDaoInjector(
                 documentSqlDao = DocumentSqlDao(
                     documentEntityQueries,
                     storyStepEntityQueries,
+                    commentEntityQueries,
+                    documentTagLinkEntityQueries,
+                    storyStepTombstoneEntityQueries,
+                    pendingFavoriteEntityQueries,
                 )
 
                 documentSqlDao

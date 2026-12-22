@@ -1,0 +1,29 @@
+-- The local copy of the presentations Claude Code published (web pages): what the documents menu
+-- needs to show and open their cards offline, never the page itself. pending_*: changed here and
+-- not yet sent to the backend.
+CREATE TABLE webPresentationEntity (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  folder_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  pending_folder INTEGER NOT NULL DEFAULT 0,
+  pending_favorite INTEGER NOT NULL DEFAULT 0
+);
+
+selectByWorkspace:
+SELECT *
+FROM webPresentationEntity
+WHERE workspace_id = ?;
+
+insert:
+INSERT OR REPLACE INTO webPresentationEntity(id, workspace_id, document_id, folder_id, title, url, favorite, created_at, updated_at, pending_folder, pending_favorite)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteById:
+DELETE FROM webPresentationEntity
+WHERE id = ?;

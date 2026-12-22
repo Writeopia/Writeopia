@@ -25,7 +25,9 @@ sealed interface MenuItemUi : Node, Traversable {
         override var depth: Int = 0,
         override val highlighted: Boolean,
         override val icon: MenuItem.Icon? = null,
-        val isSynced: Boolean
+        val isSynced: Boolean,
+        /** Epoch milliseconds; 0 when it is not known. */
+        val lastUpdatedAt: Long = 0,
     ) : MenuItemUi {
 
         override val id: String = documentId
@@ -39,12 +41,43 @@ sealed interface MenuItemUi : Node, Traversable {
         override fun getNodes(): List<Node> = emptyList()
     }
 
+    /**
+     * A presentation Claude Code published: selected, favorited and moved like a document, opened
+     * in the browser instead of the editor. [url] is its public link, empty while it is private.
+     */
+    data class PresentationUi(
+        override val documentId: String,
+        override val title: String,
+        override val selected: Boolean,
+        override val isFavorite: Boolean,
+        override val parentId: String,
+        val url: String,
+        val workspaceId: String,
+        override var depth: Int = 0,
+        override val highlighted: Boolean = false,
+        override val icon: MenuItem.Icon? = null,
+        /** Epoch milliseconds; 0 when it is not known. */
+        val lastUpdatedAt: Long = 0,
+    ) : MenuItemUi {
+
+        override val id: String = documentId
+
+        val isPublished: Boolean get() = url.isNotBlank()
+
+        override fun addNotes(nodes: List<Node>) {
+            throw IllegalStateException("A PresentationUi doesn't contain other items. Use FolderUi")
+        }
+
+        override fun getNodes(): List<Node> = emptyList()
+    }
+
     data class FolderUi(
         override val documentId: String,
         override val title: String,
         override val selected: Boolean = false,
         override val isFavorite: Boolean = false,
         val itemsCount: Long = 0,
+        val lastUpdatedAt: Long = 0,
         override val parentId: String = "root",
         val expanded: Boolean = false,
         override var depth: Int = 0,

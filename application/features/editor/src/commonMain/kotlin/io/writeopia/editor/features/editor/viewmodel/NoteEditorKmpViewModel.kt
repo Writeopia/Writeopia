@@ -1,20 +1,32 @@
-@file:OptIn(ExperimentalTime::class)
+@file:OptIn(ExperimentalTime::class, ExperimentalCoroutinesApi::class)
 
 package io.writeopia.editor.features.editor.viewmodel
 
+import io.writeopia.claudecode.ClaudeCodeBridge
+import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.writeopia.OllamaRepository
+import io.writeopia.LocalAiRepository
+import io.writeopia.ai.AiClients
+import io.writeopia.ai.AiCommand
+import io.writeopia.ai.HeaderImages
+import io.writeopia.ai.UiConfigurationAiProviderStore
+import io.writeopia.ai.task.AiTaskManager
+import io.writeopia.ai.task.AiTaskType
 import io.writeopia.auth.core.manager.AuthRepository
-import io.writeopia.common.utils.collections.toNodeTree
+import io.writeopia.genai.repository.GenAiRepository
+import io.writeopia.core.folders.api.DocumentsApi
+import io.writeopia.core.folders.sync.ContentLoadActivity
+import io.writeopia.core.folders.sync.DocumentSyncService
+import io.writeopia.core.presentations.api.WebPresentationsApi
+import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
 import io.writeopia.common.utils.file.SaveImage
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.common.utils.toList
-import io.writeopia.commonui.dtos.MenuItemUi
-import io.writeopia.commonui.extensions.toFolderUi
-import io.writeopia.core.folders.repository.InDocumentSearchRepository
+import io.writeopia.core.folders.repository.folder.DocumentLoadUseCase
 import io.writeopia.core.folders.repository.folder.FolderRepository
+import io.writeopia.core.folders.repository.tag.DocumentTagRepository
 import io.writeopia.editor.features.editor.copy.CopyManager
 import io.writeopia.editor.features.search.FindInText
 import io.writeopia.editor.model.EditState
@@ -26,19 +38,34 @@ import io.writeopia.sdk.export.DocumentToJson
 import io.writeopia.sdk.export.DocumentToMarkdown
 import io.writeopia.sdk.export.DocumentWriter
 import io.writeopia.sdk.model.action.Action
+import io.writeopia.sdk.model.story.Selection
 import io.writeopia.sdk.model.story.StoryState
+import io.writeopia.sdk.models.comment.Comment
+import io.writeopia.sdk.models.comment.CommentConversation
 import io.writeopia.sdk.models.document.Document
+import io.writeopia.sdk.models.document.DocumentTag
+import io.writeopia.sdk.models.document.Folder
+import io.writeopia.sdk.models.document.MenuItem
+import io.writeopia.sdk.models.document.PendingFavorite
 import io.writeopia.sdk.models.files.ExternalFile
 import io.writeopia.sdk.models.id.GenerateId
 import io.writeopia.sdk.models.span.Span
 import io.writeopia.sdk.models.span.SpanInfo
+import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.story.Tag
+import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
+import io.writeopia.sdk.persistence.core.sync.DocumentSyncManager
 import io.writeopia.sdk.persistence.core.tracker.OnUpdateDocumentTracker
 import io.writeopia.sdk.repository.DocumentRepository
+import io.writeopia.sdk.serialization.request.LinkCardDescriptionRequest
+import io.writeopia.sdk.serialization.request.StoryStepSyncRequest
+import io.writeopia.sdk.serialization.response.StoryStepSyncResponse
 import io.writeopia.sdk.serialization.extensions.toApi
+import io.writeopia.sdk.serialization.extensions.toModel
+import io.writeopia.ui.model.LinkCardCreation
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sdk.serialization.request.wrapInRequest
 import io.writeopia.sdk.sharededition.SharedEditionManager
@@ -51,27 +78,42 @@ import io.writeopia.ui.manager.WriteopiaStateManager
 import io.writeopia.ui.model.DrawState
 import io.writeopia.ui.model.SelectionMetadata
 import io.writeopia.ui.utils.Spans
+import io.writeopia.writingagent.actions.WriteopiaActionExecutor
+import io.writeopia.writingagent.folders.WriteopiaDocumentFolders
+import io.writeopia.writingagent.tags.WriteopiaDocumentTags
+import io.writeopia.app.dto.writingagent.TagCreateRequest
+import io.writeopia.writingagent.api.WritingAgentApi
+import io.writeopia.writingagent.controller.WritingAgentController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import io.writeopia.ui.model.EquationEvent
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlin.concurrent.Volatile
+import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 class NoteEditorKmpViewModel(
@@ -83,22 +125,146 @@ class NoteEditorKmpViewModel(
     private val documentToMarkdown: DocumentToMarkdown = DocumentToMarkdown,
     private val documentToJson: DocumentToJson = DocumentToJson(),
     private val folderRepository: FolderRepository,
-    private val ollamaRepository: OllamaRepository? = null,
+    private val localAiRepository: LocalAiRepository? = null,
+    private val genAiRepository: GenAiRepository? = null,
     private val workspaceConfigRepository: WorkspaceConfigRepository,
     private val keyboardEventFlow: Flow<KeyboardEvent>,
     private val copyManager: CopyManager,
     private val authRepository: AuthRepository,
-    private val inDocumentSearchRepository: InDocumentSearchRepository,
-    private val drawingSaveEvents: SharedFlow<DrawingSaveEvent>? = null
+    private val drawingSaveEvents: SharedFlow<DrawingSaveEvent>? = null,
+    private val documentSyncManager: DocumentSyncManager = DocumentSyncManager.singleton(),
+    private val documentLoadUseCase: DocumentLoadUseCase? = null,
+    private val storyStepSyncApi: (suspend (StoryStepSyncRequest) -> StoryStepSyncResponse)? = null,
+    private val documentsApi: DocumentsApi? = null,
+    /** Sends the favorites changed here; null where there is no backend. */
+    private val documentSyncService: DocumentSyncService? = null,
+    private val aiTaskManager: AiTaskManager = AiTaskManager.singleton(),
+    /** Picks the AI that answers, local or cloud, following the choice of the user in the settings. */
+    private val aiClients: AiClients = AiClients(
+        localAiRepository = localAiRepository,
+        genAiRepository = genAiRepository,
+        authRepository = authRepository,
+        providerStore = UiConfigurationAiProviderStore(uiConfigurationRepository),
+    ),
+    webPresentationsApi: WebPresentationsApi? = null,
+    private val writingAgentApi: WritingAgentApi? = null,
+    private val writingAgentStartsCollapsed: Boolean = false,
+    /** The workspace tag catalogue. Null where the app has no tags. */
+    private val documentTagRepository: DocumentTagRepository? = null,
+    /** The header pictures of the cloud; null when it can't answer right now. */
+    private val resolveHeaderImages: suspend () -> HeaderImages? = { aiClients.headerImages() },
 ) : NoteEditorViewModel,
     ViewModel(),
     BackstackInform by writeopiaManager,
     BackstackHandler by writeopiaManager {
 
+    /**
+     * The Presentation button: the cloud AI writes a deck of the document as a web page, which
+     * then lives in the documents menu. Online workspaces only.
+     */
+    override val presentations: PresentationsController? = webPresentationsApi?.let { api ->
+        PresentationsController(
+            scope = viewModelScope,
+            documentId = { writeopiaManager.documentInfo.value.id },
+            authRepository = authRepository,
+            api = api,
+        )
+    }
+
+    /**
+     * The writing agent, which only asks the backend with a session in an online workspace. The
+     * text it generates comes from the AI the user picked, like the other AI commands.
+     */
+    override val writingAgent: WritingAgentController? = writingAgentApi?.let { api ->
+        WritingAgentController(
+            scope = viewModelScope,
+            api = api,
+            startCollapsed = writingAgentStartsCollapsed,
+            storyFlow = writeopiaManager.currentStory,
+            documentIdFlow = writeopiaManager.documentInfo.map { info -> info.id },
+            documentTitle = { writeopiaManager.documentInfo.value.title },
+            executor = WriteopiaActionExecutor(
+                manager = writeopiaManager,
+                resolveAi = { aiClients.resolve(authRepository.getUser().id) },
+                // Only the cloud draws; without it the picker opens.
+                resolveImageAi = { aiClients.imageGenerator() },
+                addImage = { path, position -> addImage(path, position) },
+                aiTaskManager = aiTaskManager,
+                // The same prefix as the editor's own AI tasks, so Escape cancels these too.
+                taskIdPrefix = { "editor-${writeopiaManager.documentInfo.value.id}" },
+            ),
+            // A document created in the root folder is offered a folder when it opens.
+            folders = WriteopiaDocumentFolders(
+                documentId = { writeopiaManager.documentInfo.value.id },
+                documentParentId = { writeopiaManager.getDocument().parentId },
+                resolveWorkspaceId = { (authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()).id },
+                folderRepository = folderRepository,
+                moveDocument = { id, folderId -> documentRepository.moveToFolder(documentId = id, parentId = folderId) },
+                resolveAi = { aiClients.resolve(authRepository.getUser().id) },
+                aiTaskManager = aiTaskManager,
+                taskIdPrefix = { "editor-${writeopiaManager.documentInfo.value.id}" },
+            ),
+            // A document without tags is offered some from the workspace catalogue.
+            tags = documentTagRepository?.let { tagRepository ->
+                WriteopiaDocumentTags(
+                    documentTagIds = { writeopiaManager.documentTagIds.value },
+                    workspaceId = { (authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()).id },
+                    tagRepository = tagRepository,
+                    api = api,
+                    addToDocument = writeopiaManager::addDocumentTag,
+                    sendTag = { tag -> sendTagToBackend(tag) },
+                )
+            },
+            isEnabled = { !writeopiaManager.documentInfo.value.isLocked && aiClients.isCloudAiReady() },
+        ).also { it.start() }
+    }
+
+    /**
+     * Sends a tag of the catalogue to the backend right away and marks it synced on success. When
+     * it fails, the workspace sync sends it later.
+     */
+    private suspend fun sendTagToBackend(tag: DocumentTag) {
+        val api = documentsApi ?: return
+        val repository = documentTagRepository ?: return
+        if (tag.workspaceId == Workspace.disconnectedWorkspace().id) return
+
+        if (api.sendTags(listOf(tag), tag.workspaceId) is ResultData.Complete) {
+            repository.upsertTag(tag.copy(lastSyncedAt = Clock.System.now()))
+        }
+    }
+
     init {
+        // While Claude Code writes, the writing agent stays quiet: no suggestions, no offers. The
+        // first value counts too: Claude opens editors while AI mode is already on.
+        viewModelScope.launch(Dispatchers.Default) {
+            ClaudeCodeBridge.aiMode.map { mode -> mode.isOn }.distinctUntilChanged().collect { aiModeOn ->
+                val agent = writingAgent ?: return@collect
+                if (aiModeOn) {
+                    agent.stop()
+                    agent.dismiss()
+                } else {
+                    agent.start()
+                }
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.Default) {
+            writeopiaManager.linkCardCreated.collect { creation ->
+                launch { describeLinkCard(creation) }
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.Default) {
+            writeopiaManager.equationEvents.collect { event ->
+                when (event) {
+                    is EquationEvent.Edit -> equationsController.edit(event.step, event.position)
+                    is EquationEvent.Render -> launch { equationsController.render(event.position, event.step.text ?: "") }
+                }
+            }
+        }
+
         viewModelScope.launch(Dispatchers.Default) {
             keyboardEventFlow
-                .onEach { delay(60) }
                 .collect { event ->
                     when (event) {
                         KeyboardEvent.LOCAL_SAVE -> {
@@ -115,12 +281,18 @@ class NoteEditorKmpViewModel(
                         }
 
                         KeyboardEvent.AI_QUESTION -> {
-                            askAiBySelection()
+                            // Keyboard shortcut uses CURSOR mode by default
+                            askAiWithMode(AiTargetMode.CURSOR)
                         }
 
                         KeyboardEvent.CANCEL -> {
                             writeopiaManager.clearSelection()
                             hideSearch()
+                            // Cancel any running AI tasks for this document
+                            val docId = documentId.value
+                            if (docId.isNotEmpty()) {
+                                aiTaskManager.cancelTasksByPrefix("editor-$docId")
+                            }
                             aiJob?.cancel()
                         }
 
@@ -140,13 +312,19 @@ class NoteEditorKmpViewModel(
                             writeopiaManager.addListItem()
                         }
 
+                        KeyboardEvent.FONT_LARGER -> increaseFontSize()
+
+                        KeyboardEvent.FONT_SMALLER -> decreaseFontSize()
+
+                        KeyboardEvent.FONT_RESET -> resetFontSize()
+
                         else -> {}
                     }
                 }
         }
 
         viewModelScope.launch {
-            ollamaRepository?.refreshConfiguration(authRepository.getUser().id)
+            localAiRepository?.refreshConfiguration(authRepository.getUser().id)
         }
 
         // Subscribe to drawing save events to update in-memory state
@@ -201,13 +379,30 @@ class NoteEditorKmpViewModel(
             hasLines || hasTextSelection
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
 
+    override val isWorkspaceOffline: StateFlow<Boolean> =
+        authRepository.listenForWorkspace()
+            .map { workspace -> workspace.id == Workspace.disconnectedWorkspace().id }
+            .stateIn(viewModelScope, SharingStarted.Lazily, false)
+
 //    val selectionOfText = writeopiaManager.
 
-    private val findsOfSearch: Flow<Set<Int>> =
-        combine(writeopiaManager.documentInfo, searchText) { info, query ->
-            info.id to query
-        }.map { (documentId, query) ->
-            inDocumentSearchRepository.searchInDocument(query, documentId)
+    /**
+     * The positions of the steps holding the words of the search, read from what is drawn: the
+     * text as it is now, saved or not, on every platform. The full-text index of the steps is
+     * for the global search; here a document is at most a few hundred steps.
+     */
+    private val findsOfSearch: Flow<Set<String>> =
+        combine(writeopiaManager.toDraw, searchText) { drawState, query ->
+            if (query.isBlank()) {
+                emptySet()
+            } else {
+                drawState.stories
+                    .filter { drawStory ->
+                        val text = drawStory.storyStep.text
+                        !text.isNullOrEmpty() && FindInText.findInText(text, query).isNotEmpty()
+                    }
+                    .mapTo(mutableSetOf()) { drawStory -> drawStory.position }
+            }
         }
 
     /**
@@ -228,10 +423,13 @@ class NoteEditorKmpViewModel(
             emptySet()
         )
 
+    override val commentConversations: StateFlow<Map<String, List<Comment>>> =
+        writeopiaManager.commentConversations
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val aiConfigState = authRepository.listenForUser()
         .flatMapConcat { user ->
-            ollamaRepository?.listenForConfiguration(user.id) ?: MutableStateFlow(null)
+            localAiRepository?.listenForConfiguration(user.id) ?: MutableStateFlow(null)
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -243,7 +441,7 @@ class NoteEditorKmpViewModel(
     override val models: StateFlow<List<String>> = aiConfigState
         .filterNotNull()
         .flatMapLatest { config ->
-            ollamaRepository?.listenToModels(config.url)
+            localAiRepository?.listenToModels(config.url)
                 ?: MutableStateFlow(ResultData.Complete(ModelsResponse(emptyList())))
         }.map {
             when (it) {
@@ -264,7 +462,9 @@ class NoteEditorKmpViewModel(
     private val _shouldGoToNextScreen = MutableStateFlow(false)
     override val shouldGoToNextScreen = _shouldGoToNextScreen.asStateFlow()
 
-    private val expandedFolders = MutableStateFlow(setOf<String>())
+    // The document's folder once moved from the editor: the loaded document still has the old one.
+    @Volatile
+    private var movedToFolderId: String? = null
 
     override val isEditState: StateFlow<EditState> by lazy {
         writeopiaManager.onEditPositions.map { set ->
@@ -296,6 +496,118 @@ class NoteEditorKmpViewModel(
     private val _sideMenuTabState = MutableStateFlow(SideMenuTab.NONE)
     override val sideMenuTabState: StateFlow<SideMenuTab> = _sideMenuTabState.asStateFlow()
 
+    private val _showPublishDialog = MutableStateFlow(false)
+    override val showPublishDialog: StateFlow<Boolean> = _showPublishDialog.asStateFlow()
+
+    override val workspaceTags: StateFlow<List<DocumentTag>> =
+        writeopiaManager.workspaceIdFlow
+            .flatMapLatest { workspaceId ->
+                documentTagRepository?.listenForTags(workspaceId) ?: flowOf(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    override val documentTags: StateFlow<List<DocumentTag>> =
+        combine(writeopiaManager.documentTagIds, workspaceTags) { ids, tags ->
+            tags.filter { tag -> tag.id in ids }
+        }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    private val _showTagsDialog = MutableStateFlow(false)
+    override val showTagsDialog: StateFlow<Boolean> = _showTagsDialog.asStateFlow()
+
+    private val _showAddTagDialog = MutableStateFlow(false)
+    override val showAddTagDialog: StateFlow<Boolean> = _showAddTagDialog.asStateFlow()
+
+    private val _canSuggestTagWithAi = MutableStateFlow(false)
+    override val canSuggestTagWithAi: StateFlow<Boolean> = _canSuggestTagWithAi.asStateFlow()
+
+    private val _aiTagDraft = MutableStateFlow<AiTagDraft>(AiTagDraft.Idle)
+    override val aiTagDraft: StateFlow<AiTagDraft> = _aiTagDraft.asStateFlow()
+
+    override fun showTagsDialog() {
+        _showTagsDialog.value = true
+    }
+
+    override fun hideTagsDialog() {
+        _showTagsDialog.value = false
+    }
+
+    override fun showAddTagDialog() {
+        _aiTagDraft.value = AiTagDraft.Idle
+        _showAddTagDialog.value = true
+        viewModelScope.launch(Dispatchers.Default) {
+            _canSuggestTagWithAi.value = writingAgentApi != null && aiClients.isCloudAiReady()
+        }
+    }
+
+    override fun hideAddTagDialog() {
+        _showAddTagDialog.value = false
+        _aiTagDraft.value = AiTagDraft.Idle
+    }
+
+    override fun addTagToDocument(tagId: String) {
+        writeopiaManager.addDocumentTag(tagId)
+        _showAddTagDialog.value = false
+    }
+
+    override fun removeTagFromDocument(tagId: String) {
+        writeopiaManager.removeDocumentTag(tagId)
+    }
+
+    override fun createTag(name: String, description: String) {
+        val repository = documentTagRepository ?: return
+        if (name.isBlank()) return
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val workspaceId = (authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()).id
+            val tag = DocumentTag.create(name, description, workspaceId)
+
+            repository.upsertTag(tag)
+            writeopiaManager.addDocumentTag(tag.id)
+            hideAddTagDialog()
+            sendTagToBackend(tag)
+        }
+    }
+
+    override fun suggestTagWithAi() {
+        val api = writingAgentApi ?: return
+        if (_aiTagDraft.value is AiTagDraft.Loading) return
+
+        _aiTagDraft.value = AiTagDraft.Loading
+        viewModelScope.launch(Dispatchers.Default) {
+            val request = TagCreateRequest(
+                documentTitle = writeopiaManager.documentInfo.value.title,
+                documentText = writeopiaManager.getDocumentText().take(WritingAgentController.DOCUMENT_TEXT_LIMIT),
+                existingTagNames = workspaceTags.value.map { it.name },
+            )
+
+            val draft = when (val result = api.createTag(request)) {
+                is ResultData.Complete ->
+                    if (result.data.error == null && result.data.name.isNotBlank()) {
+                        AiTagDraft.Ready(result.data.name, result.data.description)
+                    } else {
+                        AiTagDraft.Failed
+                    }
+
+                else -> AiTagDraft.Failed
+            }
+
+            if (_aiTagDraft.value is AiTagDraft.Loading) _aiTagDraft.value = draft
+        }
+    }
+
+    override fun clearAiTagDraft() {
+        _aiTagDraft.value = AiTagDraft.Idle
+    }
+
+    private val _isDocumentPublished = MutableStateFlow(false)
+    override val isDocumentPublished: StateFlow<Boolean> = _isDocumentPublished.asStateFlow()
+
+    private val _publishLoading = MutableStateFlow(false)
+    override val publishLoading: StateFlow<Boolean> = _publishLoading.asStateFlow()
+
+    private val _showPremiumDialog = MutableStateFlow(false)
+    override val showPremiumDialog: StateFlow<Boolean> = _showPremiumDialog.asStateFlow()
+
     /**
      * This property defines if the document is favorite
      */
@@ -304,33 +616,69 @@ class NoteEditorKmpViewModel(
         .map { info -> !info.isFavorite }
         .stateIn(viewModelScope, started = SharingStarted.WhileSubscribed(), initialValue = false)
 
+    /**
+     * An icon saved elsewhere (the side menu, a sync) reaches the open editor. The first value
+     * is the one the document was loaded with; only later changes are taken.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun listenForSavedIcon() {
+        viewModelScope.launch(Dispatchers.Default) {
+            documentId
+                .filter { id -> id.isNotEmpty() }
+                .flatMapLatest { id ->
+                    documentRepository.listenForDocumentInfoById(id)
+                        .filterNotNull()
+                        .map { info -> info.icon }
+                        .distinctUntilChanged()
+                        .drop(1)
+                }
+                .collect(writeopiaManager::setDocumentIcon)
+        }
+    }
+
+    override val documentIcon: StateFlow<MenuItem.Icon?> = writeopiaManager
+        .documentInfo
+        .map { info -> info.icon }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, started = SharingStarted.Eagerly, initialValue = null)
+
+    // Here, after [documentId] and [documentIcon]: an init block runs in the order of the
+    // class, and the listener starts on another thread right away.
+    init {
+        listenForSavedIcon()
+    }
+
     private var aiJob: Job? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val toDrawWithDecoration: StateFlow<DrawState> by lazy {
-        val infoFlow = documentId.flatMapLatest(documentRepository::listenForDocumentInfoById)
-
         val toDraw = combine(
             writeopiaManager.toDraw,
             findsOfSearch,
             searchText,
             showSearch,
             _currentSearchIndexState
-        ) { drawState, finds, query, showSearch, currentSearchIndex ->
-            if (finds.isEmpty() && showSearch) return@combine drawState.copy(focus = null)
-            if (finds.isEmpty()) return@combine drawState
-
-            val mutableStories = drawState.stories.toMutableList()
-            val activeFindPosition =
-                if (finds.size > currentSearchIndex) finds.elementAt(currentSearchIndex) else null
-            _totalSearchResultsState.value = finds.size
-
-            if (activeFindPosition != null) {
-                writeopiaManager.scrollToPosition(activeFindPosition)
+        ) { drawState, findsSet, query, showSearch, currentSearchIndex ->
+            if (findsSet.isEmpty()) {
+                _totalSearchResultsState.value = 0
+                return@combine if (showSearch) drawState.copy(focus = null) else drawState
             }
 
+            // Sorted, the way searchInDocument counts them, so the active match is the same one.
+            val finds = findsSet.sorted()
+            val mutableStories = drawState.stories.toMutableList()
+            // An edit can take matches away: the active one stays within the ones left.
+            val activeIndex = currentSearchIndex.coerceIn(0, finds.lastIndex)
+            if (activeIndex != currentSearchIndex) _currentSearchIndexState.value = activeIndex
+            val activeFindPosition = finds[activeIndex]
+            _totalSearchResultsState.value = finds.size
+
+            val activeIndexInDraw = mutableStories.indexOfFirst { it.position == activeFindPosition }
+            if (activeIndexInDraw != -1) writeopiaManager.scrollToPosition(activeIndexInDraw)
+
             finds.forEach { position ->
-                val realPosition = minOf(position * 2, mutableStories.lastIndex)
+                val realPosition = mutableStories.indexOfFirst { it.position == position }
+                if (realPosition == -1) return@forEach
                 val toDraw = mutableStories[realPosition]
                 val story = toDraw.storyStep
 
@@ -356,14 +704,13 @@ class NoteEditorKmpViewModel(
             drawState.copy(stories = mutableStories, focus = null)
         }
 
-        toDraw.flatMapLatest { drawState ->
-            infoFlow.map { info -> drawState to info }
-        }.map { (drawState, info) ->
-            val imageVector = info?.icon
+        // The icon of the editor's own state: a choice made here shows before it is saved.
+        combine(toDraw, documentIcon) { drawState, icon ->
+            val imageVector = icon
                 ?.label
                 ?.let(WrIcons::fromName)
 
-            val tint = info?.icon?.tint
+            val tint = icon?.tint
 
             val newStories = drawState.stories
                 .map { drawStory ->
@@ -390,35 +737,6 @@ class NoteEditorKmpViewModel(
 
     private val _documentToShareInfo = MutableStateFlow<ShareDocument?>(null)
     override val documentToShareInfo: StateFlow<ShareDocument?> = _documentToShareInfo.asStateFlow()
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    override val listenForFolders: StateFlow<List<MenuItemUi.FolderUi>> =
-        authRepository.listenForWorkspace()
-            .flatMapLatest { workspace ->
-                combine(
-                    expandedFolders,
-                    folderRepository.listenForFoldersByParentId(
-                        "root",
-                        workspace.id
-                    ),
-                ) { expanded, map ->
-                    val folderUiMap = map.mapValues { (_, item) ->
-                        item.map {
-                            it.toFolderUi(expanded = expanded.contains(it.id))
-                        }
-                    }
-
-                    folderUiMap
-                        .toNodeTree(
-                            MenuItemUi.FolderUi.root(),
-                            filterPredicate = { menuItemUi ->
-                                menuItemUi.expanded
-                            }
-                        )
-                        .toList()
-                        .filter { it.id != "root" }
-                }
-            }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     override fun changeSideMenu(tab: SideMenuTab) {
         _sideMenuTabState.value = tab
@@ -451,6 +769,92 @@ class NoteEditorKmpViewModel(
     override fun onHeaderClick() {
         if (!isEditable.value) return
         _editHeader.value = true
+        loadHeaderImages()
+    }
+
+    private val headerImagesController = HeaderImagesController(
+        scope = viewModelScope,
+        resolveHeaderImages = resolveHeaderImages,
+        workspaceId = { authRepository.getWorkspace()?.id },
+        documentTitle = { writeopiaManager.documentInfo.value.title },
+        documentText = { writeopiaManager.getDocumentText().take(WritingAgentController.DOCUMENT_TEXT_LIMIT) },
+        onApproved = ::onHeaderImageSelection,
+    )
+
+    override val headerImages: StateFlow<HeaderImagesState> = headerImagesController.state
+
+    /** The pictures of the workspace, fetched again each time the header menu opens. */
+    private fun loadHeaderImages() {
+        headerImagesController.load()
+    }
+
+    override fun onHeaderImageInstructions(instructions: String) {
+        headerImagesController.setInstructions(instructions)
+    }
+
+    override fun generateHeaderImage() {
+        if (!isEditable.value) return
+        headerImagesController.generate()
+    }
+
+    override suspend fun drawHeaderImage(instructions: String): Result<String> {
+        val source = resolveHeaderImages()
+            ?: return Result.failure(
+                Exception(
+                    "Header pictures are drawn by the Writeopia cloud: sign in to an online workspace with cloud AI to use them."
+                )
+            )
+        val workspaceId = authRepository.getWorkspace()?.id
+            ?: return Result.failure(Exception("Writeopia has no workspace open."))
+        val title = writeopiaManager.currentStory.value.stories.values
+            .firstOrNull { step -> step.type == StoryTypes.TITLE.type }
+            ?.text
+            ?: writeopiaManager.documentInfo.value.title
+        val text = writeopiaManager.getDocumentText().take(WritingAgentController.DOCUMENT_TEXT_LIMIT)
+
+        val url = when (val drawn = source.generate(workspaceId, title, text, instructions)) {
+            is ResultData.Complete -> drawn.data
+            is ResultData.Error -> return Result.failure(
+                Exception("The cloud AI drew no picture: ${drawn.exception?.message ?: "no reason given"}")
+            )
+            else -> return Result.failure(Exception("The cloud AI drew no picture."))
+        }
+
+        return when (val saved = source.save(workspaceId, url)) {
+            is ResultData.Complete -> Result.success(url)
+            is ResultData.Error -> Result.failure(
+                Exception("The picture could not be kept with the workspace: ${saved.exception?.message ?: "no reason given"}")
+            )
+            else -> Result.failure(Exception("The picture could not be kept with the workspace."))
+        }
+    }
+
+    override fun approveHeaderImage() {
+        if (!isEditable.value) return
+        headerImagesController.approve()
+    }
+
+    override fun discardHeaderImage() {
+        headerImagesController.discard()
+    }
+
+    /** A picture in the header replaces its color: the header has one or the other. */
+    override fun onHeaderImageSelection(url: String?) {
+        if (!isEditable.value) return
+
+        writeopiaManager.currentStory.value.stories[Rank.at(0)]?.let { storyStep ->
+            val action = Action.StoryStateChange(
+                storyStep = storyStep.copy(
+                    url = url,
+                    decoration = storyStep.decoration.copy(
+                        backgroundColor = if (url != null) null else storyStep.decoration.backgroundColor
+                    )
+                ),
+                position = Rank.at(0),
+                preserveFocus = true
+            )
+            writeopiaManager.changeStoryState(action)
+        }
     }
 
     override fun createNewDocument(documentId: String, title: String) {
@@ -459,54 +863,233 @@ class NoteEditorKmpViewModel(
         }
 
         writeopiaManager.newDocument(documentId, title, parentFolder = parentFolderId)
-        writeopiaManager.saveOnStoryChanges(OnUpdateDocumentTracker(documentRepository))
-        writeopiaManager.liveSync(sharedEditionManager)
+
+        // Use global sync manager for syncing - continues even after ViewModel is cleared
+        documentSyncManager.registerForDbSync(
+            documentId = documentId,
+            documentEditionFlow = writeopiaManager.documentEditionState,
+            workspaceIdFlow = writeopiaManager.workspaceIdFlow,
+            commentConversationsFlow = writeopiaManager.commentConversations,
+            documentTagIdsFlow = writeopiaManager.documentTagIds,
+            documentTracker = OnUpdateDocumentTracker(documentRepository)
+        )
+
+        // Also register for backend sync if the API is available and the workspace is connected
+        viewModelScope.launch(Dispatchers.Default) {
+            if (!isWorkspaceDisconnected()) {
+                storyStepSyncApi?.let { syncApi ->
+                    documentSyncManager.registerForBackendSync(
+                        documentId = documentId,
+                        documentEditionFlow = writeopiaManager.documentEditionState,
+                        workspaceIdFlow = writeopiaManager.workspaceIdFlow,
+                        syncApi = syncApi,
+                        onServerUpdate = { steps, _ -> applyServerLinkCards(documentId, steps) }
+                    )
+                }
+            }
+        }
+
+//        writeopiaManager.liveSync(sharedEditionManager)
     }
 
+    /**
+     * Opens the document: the copy in the database is shown right away, then the backend copy
+     * is fetched and merged into it. [ContentLoadActivity] holds while both run, so the side
+     * menu shows a spinner by its folders until the content is final.
+     */
     override fun loadDocument(documentId: String) {
         if (writeopiaManager.isInitialized()) return
 
         viewModelScope.launch(Dispatchers.Default) {
-            val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+            ContentLoadActivity.track { openDocument(documentId) }
+        }
+    }
 
-            val document =
-                documentRepository.loadDocumentById(documentId, workspace.id)
+    private suspend fun openDocument(documentId: String) {
+        val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+        val isDisconnected = workspace.id == Workspace.disconnectedWorkspace().id
 
-            if (document != null) {
-                writeopiaManager.loadDocument(document)
-                writeopiaManager.saveOnStoryChanges(
-                    OnUpdateDocumentTracker(
-                        documentRepository,
-                        onStoryStepUpdate = { storyStep, position ->
-                            inDocumentSearchRepository.insertForFts(storyStep, documentId, position.toDouble())
-                        },
-                        onDocumentUpdate = { document ->
-                            document.content
-                                .forEach { (position, storyStep) ->
-                                    inDocumentSearchRepository.insertForFts(
-                                        storyStep,
-                                        documentId,
-                                        position.toDouble()
-                                    )
-                                }
-                        }
-                    )
+        // Step 1: Load from local database immediately (fast path)
+        val localDocument = documentRepository.loadDocumentById(documentId, workspace.id)
+
+        if (localDocument != null) {
+            writeopiaManager.loadDocument(localDocument)
+            registerForSync(documentId, isDisconnected)
+            // Set initial published state from local document
+            _isDocumentPublished.value = localDocument.published
+        }
+
+        // Step 2: If online, fetch from backend in background and merge
+        if (!isDisconnected && documentLoadUseCase != null) {
+            documentLoadUseCase.fetchAndMergeFromBackend(
+                documentId = documentId,
+                workspaceId = workspace.id,
+                onMergeComplete = { mergedDocument ->
+                    // Update the document in the manager with merged content
+                    writeopiaManager.updateDocument(mergedDocument)
+                    // Update published state from merged document
+                    _isDocumentPublished.value = mergedDocument.published
+
+                    // Register for sync if this is the first load (backend-only document)
+                    if (localDocument == null) {
+                        registerForSync(documentId, isDisconnected)
+                    }
+                }
+            )
+        }
+
+        // Step 3: Fetch document metadata from API if online. A failure here (airplane
+        // mode, backend down) must not take the editor down: the local document is shown.
+        if (!isDisconnected && documentsApi != null) {
+            try {
+                // Fetch favorite status from backend
+                val docResult = documentsApi.getDocumentById(documentId, workspace.id)
+                if (docResult is ResultData.Complete) {
+                    writeopiaManager.setFavorite(docResult.data.favorite)
+                }
+
+                // Fetch published status
+                val publishedResult = documentsApi.isDocumentPublished(documentId, workspace.id)
+                if (publishedResult is ResultData.Complete) {
+                    _isDocumentPublished.value = publishedResult.data
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("error loading document metadata: ${e.message}")
+            }
+        }
+    }
+
+    private fun registerForSync(documentId: String, isDisconnected: Boolean) {
+        // Use global sync manager for syncing - continues even after ViewModel is cleared
+        documentSyncManager.registerForDbSync(
+            documentId = documentId,
+            documentEditionFlow = writeopiaManager.documentEditionState,
+            workspaceIdFlow = writeopiaManager.workspaceIdFlow,
+            commentConversationsFlow = writeopiaManager.commentConversations,
+            documentTagIdsFlow = writeopiaManager.documentTagIds,
+            documentTracker = OnUpdateDocumentTracker(documentRepository)
+        )
+
+        // Also register for backend sync if the API is available and the workspace is connected
+        if (!isDisconnected) {
+            storyStepSyncApi?.let { syncApi ->
+                documentSyncManager.registerForBackendSync(
+                    documentId = documentId,
+                    documentEditionFlow = writeopiaManager.documentEditionState,
+                    workspaceIdFlow = writeopiaManager.workspaceIdFlow,
+                    syncApi = syncApi,
+                    onServerUpdate = { steps, _ -> applyServerLinkCards(documentId, steps) }
                 )
             }
         }
     }
 
+    /**
+     * Asks the backend to describe the page of a link card that was just pasted. The card is
+     * already in the editor; this only fills in its description. The request runs as an AI
+     * task, so the tasks panel shows it while it is pending and says when it fails.
+     *
+     * The backend saves the description in the card first; then the document is synced from
+     * the time of the request on, which brings the described card to the editor and the local
+     * database.
+     */
+    private suspend fun describeLinkCard(creation: LinkCardCreation) {
+        val api = documentsApi ?: return
+        val syncApi = storyStepSyncApi ?: return
+        if (isWorkspaceDisconnected()) return
+
+        val workspaceId = authRepository.getWorkspace()?.id ?: return
+        val documentId = writeopiaManager.documentInfo.value.id
+        val url = creation.storyStep.url ?: return
+
+        aiTaskManager.enqueueTask(
+            id = "editor-$documentId-link-${creation.storyStep.id}",
+            type = AiTaskType.LINK_DESCRIPTION,
+            description = "Describing $url..."
+        ) {
+            val requestTimestamp = Clock.System.now().toEpochMilliseconds()
+
+            val described = api.describeLinkCard(
+                documentId = documentId,
+                workspaceId = workspaceId,
+                request = LinkCardDescriptionRequest(
+                    storyStep = creation.storyStep.toApi(creation.position),
+                    position = creation.position,
+                    requestTimestamp = requestTimestamp
+                )
+            )
+
+            if (described !is ResultData.Complete) {
+                return@enqueueTask Result.failure(Exception("The link could not be described"))
+            }
+
+            // The backend has the description now: a sync from just before the request returns it.
+            val response = syncApi(
+                StoryStepSyncRequest(
+                    documentId = documentId,
+                    workspaceId = workspaceId,
+                    lastSyncTimestamp = requestTimestamp - 1,
+                    requestTimestamp = Clock.System.now().toEpochMilliseconds(),
+                    changes = emptyList(),
+                    deletions = emptyList()
+                )
+            )
+
+            val synced = response.updatedSteps.map { stepApi -> stepApi.position to stepApi.toModel() }
+            applyServerLinkCards(documentId, synced)
+
+            Result.success(Unit)
+        }
+    }
+
+    /**
+     * Puts the link cards the backend described into the open document and the local database.
+     * Only cards that still have no description here are touched: anything else the user may
+     * be editing is left alone.
+     */
+    private suspend fun applyServerLinkCards(documentId: String, steps: List<Pair<String, StoryStep>>) {
+        val stories = writeopiaManager.currentStory.value.stories
+
+        steps.forEach { (_, serverStep) ->
+            if (serverStep.type.number != StoryTypes.LINK_CARD.type.number) return@forEach
+            if (serverStep.text.isNullOrBlank()) return@forEach
+
+            val local = stories.entries.firstOrNull { (_, step) -> step.id == serverStep.id }
+                ?: return@forEach
+            if (!local.value.text.isNullOrBlank()) return@forEach
+
+            val described = local.value.copy(
+                text = serverStep.text,
+                url = serverStep.url ?: local.value.url,
+                lastUpdatedAt = serverStep.lastUpdatedAt
+            )
+
+            if (writeopiaManager.applyServerStoryStep(described)) {
+                documentRepository.saveStoryStep(described, local.key, documentId)
+            }
+        }
+    }
+
+    private suspend fun isWorkspaceDisconnected(): Boolean {
+        val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+        return workspace.id == Workspace.disconnectedWorkspace().id
+    }
+
     override fun onHeaderColorSelection(color: Int?) {
         if (!isEditable.value) return
 
-        writeopiaManager.currentStory.value.stories[0.0]?.let { storyStep ->
+        writeopiaManager.currentStory.value.stories[Rank.at(0)]?.let { storyStep ->
+            // A color, or none, takes the place of the picture of the header.
             val action = Action.StoryStateChange(
                 storyStep = storyStep.copy(
+                    url = null,
                     decoration = storyStep.decoration.copy(
                         backgroundColor = color
                     )
                 ),
-                position = 0.0,
+                position = Rank.at(0),
                 preserveFocus = true
             )
             writeopiaManager.changeStoryState(action)
@@ -528,6 +1111,16 @@ class NoteEditorKmpViewModel(
         writeopiaManager.onCodeBlockClicked()
     }
 
+    override fun onIndentClick() {
+        if (!isEditable.value) return
+        writeopiaManager.indent()
+    }
+
+    override fun onOutdentClick() {
+        if (!isEditable.value) return
+        writeopiaManager.outdent()
+    }
+
     override fun toggleHighLightBlock() {
         if (!isEditable.value) return
         writeopiaManager.toggleHighLightBlock()
@@ -542,6 +1135,40 @@ class NoteEditorKmpViewModel(
         _editHeader.value = false
     }
 
+    // Equations: the "..." dialog of a drawing and the LaTeX dialog of an equation.
+
+    private val equationsController = EquationsController(
+        scope = viewModelScope,
+        resolveEquations = { aiClients.equations() },
+        isEditable = { isEditable.value },
+        stepAt = { position -> writeopiaManager.currentStory.value.stories[position] },
+        positionOf = { stepId ->
+            writeopiaManager.currentStory.value.stories.entries.firstOrNull { (_, step) -> step.id == stepId }?.key
+        },
+        setEquation = writeopiaManager::setEquation,
+        enqueueTask = { id, description, execution ->
+            aiTaskManager.enqueueTask(id = id, type = AiTaskType.EQUATION, description = description, execution = execution)
+        },
+        taskIdPrefix = { "editor-${writeopiaManager.documentInfo.value.id}" },
+    )
+
+    override val drawingOptions: StateFlow<DrawingOptionsState?> = equationsController.drawingOptions
+    override val convertingDrawingIds: StateFlow<Set<String>> = equationsController.convertingDrawingIds
+    override val equationEdition: StateFlow<EquationEditionState?> = equationsController.edition
+
+    override fun onDrawingOptionsClick(step: StoryStep, position: String) =
+        equationsController.openDrawingOptions(step, position)
+
+    override fun dismissDrawingOptions() = equationsController.dismissDrawingOptions()
+
+    override fun convertDrawingToEquation() = equationsController.convertDrawing()
+
+    override fun onEquationLatexChange(latex: String) = equationsController.onLatexChange(latex)
+
+    override fun saveEquation() = equationsController.saveEdition()
+
+    override fun dismissEquationEdition() = equationsController.dismissEdition()
+
     override fun onMoreOptionsClick() {
         _showGlobalMenu.value = !_showGlobalMenu.value
     }
@@ -555,7 +1182,19 @@ class NoteEditorKmpViewModel(
     }
 
     override fun onViewModelCleared() {
+        // Cancel any running AI tasks for this document
+        val docId = documentId.value
+        if (docId.isNotEmpty()) {
+            aiTaskManager.cancelTasksByPrefix("editor-$docId")
+        }
+        aiJob?.cancel()
+        writingAgent?.stop()
         writeopiaManager.onClear()
+    }
+
+    override fun onCleared() {
+        onViewModelCleared()
+        super.onCleared()
     }
 
     override fun clearSelections() {
@@ -577,12 +1216,95 @@ class NoteEditorKmpViewModel(
         }
     }
 
+    override fun createComment(text: String): CommentConversation? =
+        writeopiaManager.createComment(text)
+
+    override fun createComment(text: String, target: Selection): CommentConversation? =
+        writeopiaManager.createComment(text, target)
+
+    override fun addComment(conversationId: String, text: String): Comment? =
+        writeopiaManager.addComment(conversationId, text)
+
+    override fun getCommentConversationAtCursor(): CommentConversation? =
+        writeopiaManager.getCommentConversationAtCursor()
+
+    override fun getCommentConversationAtSelection(): CommentConversation? =
+        writeopiaManager.getCommentConversationAtSelection()
+
+    override fun deleteComment(conversationId: String, commentId: String): Boolean =
+        writeopiaManager.deleteComment(conversationId, commentId)
+
+    override fun deleteCommentConversation(conversationId: String): Boolean =
+        writeopiaManager.deleteCommentConversation(conversationId)
+
     override fun toggleEditable() {
         writeopiaManager.toggleLockDocument()
     }
 
+    // Saved with the document's metadata, like the lock: the title draws it once it is saved.
+    override fun changeDocumentIcon(label: String, tint: Int) {
+        writeopiaManager.changeDocumentIcon(MenuItem.Icon(label, tint))
+    }
+
+    override fun removeDocumentIcon() {
+        writeopiaManager.changeDocumentIcon(null)
+    }
+
+    /** The favorite request in flight, so the next one goes after it with the latest state. */
+    private var favoriteSyncJob: Job? = null
+
     override fun toggleFavorite() {
         writeopiaManager.toggleFavoriteDocument()
+
+        val info = writeopiaManager.documentInfo.value
+        val previous = favoriteSyncJob
+        favoriteSyncJob = viewModelScope.launch(Dispatchers.Default) {
+            // The record first, whatever happens to the screen: the sync takes it from there.
+            withContext(NonCancellable) { recordFavoriteChange(info.id, info.isFavorite) }
+            // One request at a time, or two quick toggles could reach the backend in the wrong
+            // order. The record is the user's last word either way.
+            previous?.join()
+            sendPendingFavorites()
+        }
+    }
+
+    /**
+     * The backend keeps the favorite documents per user, behind their own endpoint: the
+     * favorite saved with the document's metadata doesn't reach it. The change is recorded for
+     * the sync ([PendingFavorite]) and sent right away; what can't be sent stays recorded, and
+     * the next sync sends it instead of taking the backend's favorite for the document.
+     */
+    private suspend fun recordFavoriteChange(documentId: String, favorite: Boolean) {
+        val workspace = authRepository.getWorkspace() ?: return
+        if (workspace.id == Workspace.disconnectedWorkspace().id) return
+
+        documentRepository.savePendingFavorites(
+            listOf(PendingFavorite(documentId, workspace.id, favorite, Clock.System.now().toEpochMilliseconds()))
+        )
+    }
+
+    private suspend fun sendPendingFavorites() {
+        val syncService = documentSyncService ?: return
+        if (!authRepository.isLoggedIn()) return
+        if (authRepository.getUser().tier != Tier.PREMIUM) return
+
+        val workspace = authRepository.getWorkspace() ?: return
+        syncService.sendPendingFavorites(workspace.id)
+    }
+
+    private val _fontScale = MutableStateFlow(EditorFontScale.DEFAULT)
+    override val fontScale: StateFlow<Float> = _fontScale.asStateFlow()
+
+    override fun increaseFontSize() {
+        _fontScale.update(EditorFontScale::larger)
+    }
+
+    override fun decreaseFontSize() {
+        _fontScale.update(EditorFontScale::smaller)
+    }
+
+    override fun resetFontSize() {
+        _fontScale.value = EditorFontScale.DEFAULT
     }
 
     override fun changeFontFamily(font: Font) {
@@ -593,7 +1315,7 @@ class NoteEditorKmpViewModel(
         }
     }
 
-    override fun addImage(imagePath: String) {
+    override fun addImage(imagePath: String, position: String?) {
         viewModelScope.launch(Dispatchers.Default) {
             val path = workspaceConfigRepository
                 .loadWorkspacePath(authRepository.getUser().id)
@@ -604,7 +1326,7 @@ class NoteEditorKmpViewModel(
                     )
                 } ?: imagePath
 
-            writeopiaManager.addImage(path)
+            writeopiaManager.addImage(path, position)
         }
     }
 
@@ -620,78 +1342,60 @@ class NoteEditorKmpViewModel(
         }
     }
 
-    override fun expandFolder(folderId: String) {
-        val expanded = expandedFolders.value
-        if (expanded.contains(folderId)) {
-            viewModelScope.launch(Dispatchers.Default) {
-                expandedFolders.value = expanded - folderId
-            }
-        } else {
-            viewModelScope.launch {
-                val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
-                folderRepository.listenForFoldersByParentId(
-                    folderId,
-                    workspace.id
-                )
-                expandedFolders.value = expanded + folderId
-            }
-        }
+    override suspend fun workspaceFolders(): List<Folder> {
+        val workspace = authRepository.getWorkspace() ?: Workspace.disconnectedWorkspace()
+        return folderRepository.getFoldersForWorkspace(workspace.id)
     }
+
+    override fun documentFolderId(): String = movedToFolderId ?: writeopiaManager.getDocument().parentId
 
     override fun moveToFolder(folderId: String) {
         viewModelScope.launch(Dispatchers.Default) {
             documentRepository.moveToFolder(documentId = documentId.value, parentId = folderId)
+            // Only once saved: a failed move leaves the folder the document is still in.
+            movedToFolderId = folderId
         }
     }
 
-    override fun moveToRootFolder() {
-        viewModelScope.launch(Dispatchers.Default) {
-            documentRepository.moveToFolder(documentId = documentId.value, parentId = "root")
-        }
+    override fun askAiWithMode(targetMode: AiTargetMode) {
+        documentAi(targetMode, AiCommand.PROMPT)
     }
 
-    override fun askAiBySelection() {
-        if (ollamaRepository == null) return
-
-        aiJob = viewModelScope.launch(Dispatchers.Default) {
-            PromptService.promptBySelection(
-                authRepository.getUser().id,
-                writeopiaManager,
-                ollamaRepository
-            )
-        }
+    override fun aiSummary(targetMode: AiTargetMode) {
+        documentAi(targetMode, AiCommand.SUMMARY)
     }
 
-    override fun aiSummary() {
-        if (ollamaRepository == null) return
-
-        documentPrompt(ollamaRepository::streamSummary)
+    override fun aiActionPoints(targetMode: AiTargetMode) {
+        documentAi(targetMode, AiCommand.ACTION_POINTS)
     }
 
-    override fun aiActionPoints() {
-        if (ollamaRepository == null) return
-
-        documentPrompt(ollamaRepository::streamActionsPoints)
+    override fun aiFaq(targetMode: AiTargetMode) {
+        documentAi(targetMode, AiCommand.FAQ)
     }
 
-    override fun aiFaq() {
-        if (ollamaRepository == null) return
-
-        documentPrompt(ollamaRepository::streamFaq)
+    override fun aiTags(targetMode: AiTargetMode) {
+        documentAi(targetMode, AiCommand.TAGS)
     }
 
-    override fun aiTags() {
-        if (ollamaRepository == null) return
-
-        documentPrompt(ollamaRepository::streamTags)
-    }
-
-    override fun aiSection(position: Double) {
-        if (ollamaRepository == null) return
-
+    override fun aiSection(position: String) {
         val sectionText = writeopiaManager.getStory(position)?.text ?: return
 
-        viewModelScope.launch(Dispatchers.Default) {
+        val docId = documentId.value
+        val taskId = "editor-$docId-${GenerateId.generate()}"
+        val answerPosition = writeopiaManager.positionAfter(position)
+
+        aiTaskManager.enqueueTask(
+            id = taskId,
+            type = AiTaskType.TEXT_GENERATION,
+            description = "Generating section..."
+        ) {
+            val ai = aiClients.resolve(authRepository.getUser().id)
+
+            if (ai == null) {
+                PromptService.noAiAvailableAt(answerPosition, writeopiaManager)
+                return@enqueueTask Result.failure(Exception(PromptService.NO_AI_MESSAGE))
+            }
+
             val prompt =
                 """
                 Create a document section for a document.
@@ -702,13 +1406,66 @@ class NoteEditorKmpViewModel(
 
                 Use the language of the text. Do not add titles. Create contect for this section: $sectionText
                 """
+
             PromptService.prompt(
-                userId = authRepository.getUser().id,
                 prompt = prompt,
-                writeopiaManager,
-                ollamaRepository,
-                position + 0.001
+                writeopiaManager = writeopiaManager,
+                streamFn = { text -> ai.stream(AiCommand.PROMPT, text) },
+                promptPosition = answerPosition
             )
+            Result.success(Unit)
+        }
+    }
+
+    override fun aiCommand(command: String) {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty()) return
+
+        val docId = documentId.value
+        val taskId = "editor-$docId-${GenerateId.generate()}"
+
+        aiTaskManager.enqueueTask(
+            id = taskId,
+            type = AiTaskType.TEXT_GENERATION,
+            description = "Running command..."
+        ) {
+            val ai = aiClients.resolve(authRepository.getUser().id)
+
+            if (ai == null) {
+                PromptService.noAiAvailable(AiCommandService.answerTarget(writeopiaManager), writeopiaManager)
+                return@enqueueTask Result.failure(Exception(PromptService.NO_AI_MESSAGE))
+            }
+
+            AiCommandService.run(trimmed, writeopiaManager, ai)
+        }
+    }
+
+    /**
+     * Runs [command] over the text [targetMode] points to, with the AI the user picked. The answer
+     * streams into the document right after that text.
+     */
+    private fun documentAi(targetMode: AiTargetMode, command: AiCommand) {
+        val docId = documentId.value
+        val taskId = "editor-$docId-${GenerateId.generate()}"
+
+        aiTaskManager.enqueueTask(
+            id = taskId,
+            type = AiTaskType.TEXT_GENERATION,
+            description = "Generating text..."
+        ) {
+            val ai = aiClients.resolve(authRepository.getUser().id)
+
+            if (ai == null) {
+                PromptService.noAiAvailable(targetMode, writeopiaManager)
+                return@enqueueTask Result.failure(Exception(PromptService.NO_AI_MESSAGE))
+            }
+
+            PromptService.documentPrompt(
+                targetMode = targetMode,
+                writeopiaManager = writeopiaManager,
+                streamFn = { text -> ai.stream(command, text) }
+            )
+            Result.success(Unit)
         }
     }
 
@@ -718,20 +1475,30 @@ class NoteEditorKmpViewModel(
         }
     }
 
+    override fun addPageCard() {
+        viewModelScope.launch(Dispatchers.Default) {
+            writeopiaManager.addLinkToDocument(asCard = true)
+        }
+    }
+
     override fun copySelection() {
         if (!writeopiaManager.isOnSelection) return
 
         val lineBreak = buildAnnotatedString { append("\n") }
 
+        // A link to a document has no text: its title is what gets copied.
         val annotatedString = writeopiaManager.getSelectedStories()
-            .filter { storyStep -> storyStep.text != null }
-            .map { storyStep ->
-                val text = storyStep.text ?: ""
-
-                Spans.createStringWithSpans(text, storyStep.spans, isDarkTheme)
-            }.reduce { acc, annotatedString ->
+            .mapNotNull { storyStep ->
+                val link = storyStep.documentLink
+                when {
+                    link != null -> buildAnnotatedString { append(link.title ?: storyStep.text.orEmpty()) }
+                    storyStep.text != null ->
+                        Spans.createStringWithSpans(storyStep.text!!, storyStep.spans, isDarkTheme)
+                    else -> null
+                }
+            }.reduceOrNull { acc, annotatedString ->
                 acc + lineBreak + annotatedString
-            }
+            } ?: return
 
         copyManager.copy(annotatedString)
     }
@@ -741,13 +1508,27 @@ class NoteEditorKmpViewModel(
         deleteSelection()
     }
 
-    override fun deleteDocument() {
+    override fun deleteDocument(onDeleted: () -> Unit) {
         viewModelScope.launch(Dispatchers.Default) {
-            documentRepository.deleteDocument(writeopiaManager.getDocument())
+            val document = writeopiaManager.getDocument()
+            // The editor stays open until the document is gone: leaving it clears this
+            // ViewModel, which would cancel the deletion.
+            try {
+                documentRepository.deleteDocument(document, document.workspaceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("error deleting document: ${e.message}")
+                return@launch
+            }
+
+            withContext(Dispatchers.Main) {
+                onDeleted()
+            }
         }
     }
 
-    override fun receiveExternalFile(files: List<ExternalFile>, position: Double) {
+    override fun receiveExternalFile(files: List<ExternalFile>, position: String) {
         viewModelScope.launch(Dispatchers.Default) {
             val newFiles = workspaceConfigRepository
                 .loadWorkspacePath(authRepository.getUser().id)
@@ -768,12 +1549,12 @@ class NoteEditorKmpViewModel(
     }
 
     override fun selectModel(model: String) {
-        if (ollamaRepository != null) {
+        if (localAiRepository != null) {
             viewModelScope.launch {
                 val userId = authRepository.getUser().id
 
-                ollamaRepository.saveOllamaSelectedModel(userId, model)
-                ollamaRepository.refreshConfiguration(userId)
+                localAiRepository.saveLocalAiSelectedModel(userId, model)
+                localAiRepository.refreshConfiguration(userId)
             }
         }
     }
@@ -832,19 +1613,6 @@ class NoteEditorKmpViewModel(
     override fun titleClick(tag: Tag) {
         viewModelScope.launch(Dispatchers.Default) {
             writeopiaManager.addTitle(tag)
-        }
-    }
-
-    private fun documentPrompt(promptFn: (String, String, String) -> Flow<ResultData<String>>) {
-        if (ollamaRepository == null) return
-
-        aiJob = viewModelScope.launch(Dispatchers.Default) {
-            PromptService.documentPrompt(
-                userId = authRepository.getUser().id,
-                promptFn,
-                writeopiaManager,
-                ollamaRepository
-            )
         }
     }
 
@@ -907,12 +1675,94 @@ class NoteEditorKmpViewModel(
             val document = writeopiaManager.currentDocument.stateIn(this).value
 
             if (document != null && story.value.stories.noContent()) {
-                documentRepository.deleteDocument(document)
+                documentRepository.deleteDocument(document, document.workspaceId)
             }
 
             withContext(Dispatchers.Main) {
                 onComplete()
             }
         }
+    }
+
+    override fun showPublishDialog() {
+        viewModelScope.launch(Dispatchers.Default) {
+            // Check if user is on free tier
+            val user = authRepository.getUser()
+            if (user.tier != Tier.PREMIUM) {
+                _showPremiumDialog.value = true
+                return@launch
+            }
+
+            _showPublishDialog.value = true
+            // Fetch current publish status from server
+            val docId = documentId.value
+            if (docId.isNotEmpty() && documentsApi != null) {
+                val workspaceId = authRepository.getWorkspace()?.id ?: return@launch
+                if (workspaceId == Workspace.disconnectedWorkspace().id) return@launch
+                val result = documentsApi.isDocumentPublished(docId, workspaceId)
+                if (result is ResultData.Complete) {
+                    _isDocumentPublished.value = result.data
+                }
+            }
+        }
+    }
+
+    override fun hidePublishDialog() {
+        _showPublishDialog.value = false
+    }
+
+    override fun hidePremiumDialog() {
+        _showPremiumDialog.value = false
+    }
+
+    override fun publishDocument() {
+        viewModelScope.launch(Dispatchers.Default) {
+            _publishLoading.value = true
+            try {
+                val docId = documentId.value
+                if (docId.isNotEmpty() && documentsApi != null) {
+                    val workspaceId = authRepository.getWorkspace()?.id ?: return@launch
+                    if (workspaceId == Workspace.disconnectedWorkspace().id) return@launch
+                    val result = documentsApi.publishDocument(docId, workspaceId)
+                    if (result is ResultData.Complete) {
+                        _isDocumentPublished.value = true
+                    }
+                }
+            } finally {
+                _publishLoading.value = false
+            }
+        }
+    }
+
+    override fun unpublishDocument() {
+        viewModelScope.launch(Dispatchers.Default) {
+            _publishLoading.value = true
+            try {
+                val docId = documentId.value
+                if (docId.isNotEmpty() && documentsApi != null) {
+                    val workspaceId = authRepository.getWorkspace()?.id ?: return@launch
+                    if (workspaceId == Workspace.disconnectedWorkspace().id) return@launch
+                    val result = documentsApi.unpublishDocument(docId, workspaceId)
+                    if (result is ResultData.Complete) {
+                        _isDocumentPublished.value = false
+                    }
+                }
+            } finally {
+                _publishLoading.value = false
+            }
+        }
+    }
+
+    override fun copyPublishLink() {
+        val docId = documentId.value
+        if (docId.isNotEmpty()) {
+            val url = "https://app.writeopia.io/site/$docId"
+            copyManager.copyText(url)
+        }
+    }
+
+    override fun onAddSpreadsheetClick(columnCount: Int) {
+        if (!isEditable.value) return
+        writeopiaManager.addSpreadsheet(columnCount)
     }
 }

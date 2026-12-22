@@ -8,9 +8,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.navigation.NavController
 import io.writeopia.commonui.dtos.MenuItemUi
-import io.writeopia.controller.OllamaConfigController
+import io.writeopia.controller.LocalAiConfigController
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.common.utils.NotesNavigation
+import io.writeopia.notemenu.navigation.navigateBackToNotes
+import io.writeopia.notemenu.navigation.navigateToPresentationEdit
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -19,7 +21,7 @@ actual fun NotesMenuScreen(
     isDarkTheme: Boolean,
     folderId: String,
     chooseNoteViewModel: ChooseNoteViewModel,
-    ollamaConfigController: OllamaConfigController?,
+    localAiConfigController: LocalAiConfigController?,
     navigationController: NavController,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -34,10 +36,14 @@ actual fun NotesMenuScreen(
     nestedScrollConnection: NestedScrollConnection?,
     isToolbarVisible: Boolean,
     navigationBar: @Composable () -> Unit,
+    isWideLayout: Boolean,
+    sideMenuContent: @Composable () -> Unit,
+    onNewPresentation: (() -> Unit)?,
     modifier: Modifier
 ) {
     MobileChooseNoteScreen(
         isDarkTheme = isDarkTheme,
+        folderId = folderId,
         chooseNoteViewModel = chooseNoteViewModel,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
@@ -45,9 +51,17 @@ actual fun NotesMenuScreen(
         newNote = onNewNoteClick,
         navigateToAccount = onAccountClick,
         navigateToNotes = navigateToFolders,
+        navigateBack = { navigationController.navigateUp() },
         nestedScrollConnection = nestedScrollConnection,
         isToolbarVisible = isToolbarVisible,
         navigationBar = navigationBar,
+        isWideLayout = isWideLayout,
+        sideMenuContent = sideMenuContent,
+        onCurrentFolderDeleted = { navigationController.popBackStack() },
+        navigateToAncestor = navigationController::navigateBackToNotes,
+        navigateToForceGraph = onForceGraphSelected,
+        navigateToPresentationEdit = navigationController::navigateToPresentationEdit,
+        newPresentation = onNewPresentation,
         modifier = modifier,
     )
 }

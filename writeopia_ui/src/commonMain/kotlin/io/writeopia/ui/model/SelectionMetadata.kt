@@ -23,7 +23,7 @@ enum class SelectionMetadata {
             return when (storyType) {
                 StoryTypes.CHECK_ITEM -> CHECK_ITEM
                 StoryTypes.UNORDERED_LIST_ITEM -> UNORDERED_LIST_ITEM
-                StoryTypes.DOCUMENT_LINK -> DOCUMENT_LINK
+                StoryTypes.DOCUMENT_LINK, StoryTypes.DOCUMENT_CARD -> DOCUMENT_LINK
                 StoryTypes.CODE_BLOCK -> CODE_BLOCK
                 else -> null
             }

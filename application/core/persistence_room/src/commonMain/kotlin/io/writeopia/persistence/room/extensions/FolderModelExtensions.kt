@@ -10,10 +10,12 @@ fun FolderEntity.toCommonEntity(): FolderCommonEntity {
         title = this.title,
         createdAt = this.createdAt,
         lastUpdatedAt = this.lastUpdatedAt,
+        lastSyncedAt = this.lastSyncedAt,
         workspaceId = this.workspaceId,
         favorite = this.favorite,
         icon = this.icon,
         iconTint = this.iconTint,
+        deleted = this.deleted,
     )
 }
 
@@ -24,9 +26,11 @@ fun FolderCommonEntity.toEntity(): FolderEntity {
         title = this.title,
         createdAt = this.createdAt,
         lastUpdatedAt = this.lastUpdatedAt,
+        lastSyncedAt = this.lastSyncedAt,
         workspaceId = this.workspaceId,
         favorite = this.favorite,
         icon = this.icon,
         iconTint = this.iconTint,
+        deleted = this.deleted,
     )
 }

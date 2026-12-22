@@ -10,8 +10,7 @@ class UiConfigurationMemoryRepository : UiConfigurationRepository {
     private var uiConfiguration = MutableStateFlow(
         UiConfiguration(
             userId = "disconnected_user",
-            colorThemeOption = ColorThemeOption.SYSTEM,
-            sideMenuWidth = 500F
+            colorThemeOption = ColorThemeOption.SYSTEM
         )
     )
 

@@ -12,7 +12,7 @@ import io.writeopia.sdk.models.story.TagInfo
 import io.writeopia.ui.manager.WriteopiaStateManager
 
 class TextCommandHandler(
-    private val commandsMap: Map<String, (StoryStep, Double) -> Unit>,
+    private val commandsMap: Map<String, (StoryStep, String) -> Unit>,
     private val excludeTypes: Set<Int> = setOf(StoryTypes.TITLE.type.number),
     private val trie: Trie = Trie()
 ) {
@@ -21,21 +21,34 @@ class TextCommandHandler(
         commandsMap.keys.forEach { trie.insert(it) }
     }
 
-    fun handleCommand(text: String, step: StoryStep, position: Double): Boolean {
-        if (excludeTypes.contains(step.type.number) || !text.contains(' ')) return false
+    /**
+     * Whether [text] is, as a whole, a command (e.g. "[]", "---" or "## ").
+     */
+    fun isExactCommand(text: String, step: StoryStep): Boolean =
+        !excludeTypes.contains(step.type.number) && trie.search(text)
 
-        val textArray = text.split(" ")
-        if (textArray.isEmpty()) return false
+    fun handleCommand(text: String, step: StoryStep, position: String): Boolean {
+        if (excludeTypes.contains(step.type.number)) return false
 
-        val command = textArray[0]
-        val hasCommand = trie.search(command)
+        val command = findCommand(text) ?: return false
+        commandsMap[command]!!.invoke(step.copy(text = text), position)
+        return true
+    }
 
-        return if (hasCommand) {
-            commandsMap[command]!!.invoke(step.copy(text = text), position)
-            true
-        } else {
-            false
-        }
+    /**
+     * The command [text] starts with: the whole text ("---"), the text up to and including its
+     * first space ("## " of "## Heading"), or the first word ("---" of "--- "). A command whose
+     * text ends with a space is only found once that space is typed, so "#" and "##" stay plain
+     * text while "###" is being written.
+     */
+    private fun findCommand(text: String): String? {
+        if (trie.search(text)) return text
+
+        val space = text.indexOf(' ')
+        if (space < 0) return null
+
+        return listOf(text.substring(0, space + 1), text.substring(0, space))
+            .firstOrNull(trie::search)
     }
 
     companion object {

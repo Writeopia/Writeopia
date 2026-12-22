@@ -1,0 +1,14 @@
+<resources>
+    <string name="ai_tasks_channel_name">AI tasks</string>
+    <string name="ai_tasks_channel_description">Progress of summaries and other AI tasks running in the background</string>
+    <string name="ai_task_queued">Waiting…</string>
+    <string name="ai_task_running">Running…</string>
+    <string name="ai_task_done">Done</string>
+    <string name="ai_task_failed">Failed</string>
+    <string name="ai_task_cancel">Cancel</string>
+    <string name="presentation_job_title">Creating a presentation</string>
+    <string name="presentation_job_waiting">Waiting for the connection…</string>
+    <string name="presentation_job_done">Your presentation is ready</string>
+    <string name="presentation_job_done_text">Tap to open it</string>
+    <string name="presentation_job_failed">The presentation could not be made</string>
+</resources>

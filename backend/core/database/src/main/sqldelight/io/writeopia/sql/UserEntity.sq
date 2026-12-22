@@ -1,11 +1,16 @@
 CREATE TABLE user_entity (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  username TEXT NOT NULL UNIQUE,
   created_at BIGINT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password TEXT NOT NULL,
   salt TEXT NOT NULL,
-  enabled BOOLEAN NOT NULL
+  confirmation_code TEXT,
+  confirmation_code_expiry BIGINT,
+  account_type TEXT NOT NULL DEFAULT 'FREE',
+  -- EMAIL_CONFIRMATION_PENDING | ACTIVE | DELETION_PENDING - see UserStatus in the app repo.
+  status TEXT NOT NULL DEFAULT 'EMAIL_CONFIRMATION_PENDING'
 );
 
 selectUserByEmail:
@@ -14,11 +19,25 @@ FROM user_entity
 WHERE email = ?
 LIMIT 1;
 
-selectEnabledUserByEmail:
+selectUserByUsernameOrEmail:
 SELECT *
 FROM user_entity
-WHERE email = ? AND enabled = TRUE
+WHERE username = ? OR email = ?
 LIMIT 1;
+
+userExistsByUsernameOrEmail:
+SELECT EXISTS(
+  SELECT 1
+  FROM user_entity
+  WHERE username = ? OR email = ?
+);
+
+usernameExists:
+SELECT EXISTS(
+  SELECT 1
+  FROM user_entity
+  WHERE username = ?
+);
 
 selectUserById:
 SELECT *
@@ -27,10 +46,10 @@ WHERE id = ?
 LIMIT 1;
 
 insertUser:
-INSERT INTO user_entity(id, name, created_at, email, password, salt, enabled)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO user_entity(id, name, username, created_at, email, password, salt, confirmation_code, confirmation_code_expiry, account_type, status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO
-UPDATE SET id=excluded.id, name=excluded.name, created_at=excluded.created_at, email=excluded.email, password=excluded.password, salt=excluded.salt, enabled=excluded.enabled;
+UPDATE SET id=excluded.id, name=excluded.name, username=excluded.username, created_at=excluded.created_at, email=excluded.email, password=excluded.password, salt=excluded.salt, confirmation_code=excluded.confirmation_code, confirmation_code_expiry=excluded.confirmation_code_expiry, account_type=excluded.account_type, status=excluded.status;
 
 deleteUser:
 DELETE
@@ -42,13 +61,94 @@ DELETE
 FROM user_entity
 WHERE email = ?;
 
+-- "Enable" = mark the account confirmed/usable. Named enableUserByEmail/disableUserByEmail
+-- (rather than e.g. setStatusActive) to match the admin routes and client API that already
+-- call these by name - see AdminRouting.kt.
 enableUserByEmail:
 UPDATE user_entity
-SET enabled = TRUE
+SET status = 'ACTIVE'
 WHERE email = ?;
+
+-- Atomically enables the account and clears its confirmation code in one statement, but only
+-- if it isn't pending deletion. Used by the email-confirmation flow so there's no window
+-- between checking the status and applying the update where a concurrent deletion could sneak
+-- in. Returns 0 rows affected if the account is DELETION_PENDING - see EmailRouting.kt.
+confirmEmailIfNotPendingDeletion:
+UPDATE user_entity
+SET status = 'ACTIVE', confirmation_code = NULL, confirmation_code_expiry = NULL
+WHERE email = ? AND status != 'DELETION_PENDING';
 
 disableUserByEmail:
 UPDATE user_entity
-SET enabled = FALSE
+SET status = 'EMAIL_CONFIRMATION_PENDING'
 WHERE email = ?;
 
+updateConfirmationCode:
+UPDATE user_entity
+SET confirmation_code = ?, confirmation_code_expiry = ?
+WHERE email = ?;
+
+clearConfirmationCode:
+UPDATE user_entity
+SET confirmation_code = NULL, confirmation_code_expiry = NULL
+WHERE email = ?;
+
+selectConfirmationCodeByEmail:
+SELECT confirmation_code, confirmation_code_expiry
+FROM user_entity
+WHERE email = ?
+LIMIT 1;
+
+
+searchUsersByUsernameNotInWorkspace:
+SELECT user_entity.id, user_entity.name, user_entity.username
+FROM user_entity
+LEFT JOIN workspace_to_user
+  ON workspace_to_user.workspace_id = ? AND workspace_to_user.user_id = user_entity.id
+WHERE user_entity.username ILIKE '%' || ? || '%' ESCAPE '\'
+  AND user_entity.status = 'ACTIVE'
+  AND workspace_to_user.user_id IS NULL
+ORDER BY user_entity.username ASC
+LIMIT ?
+OFFSET ?;
+
+selectAccountTypeById:
+SELECT account_type
+FROM user_entity
+WHERE id = ?
+LIMIT 1;
+
+updateAccountType:
+UPDATE user_entity
+SET account_type = ?
+WHERE id = ?;
+
+updatePassword:
+UPDATE user_entity
+SET password = ?, salt = ?
+WHERE id = ?;
+
+selectStatusById:
+SELECT status
+FROM user_entity
+WHERE id = ?
+LIMIT 1;
+
+-- Idempotent: a no-op UPDATE (0 rows affected) if the user is already DELETION_PENDING.
+setStatusPendingDeletion:
+UPDATE user_entity
+SET status = 'DELETION_PENDING'
+WHERE id = ? AND status != 'DELETION_PENDING';
+
+
+-- The user row, locked until the end of the transaction: billing takes it before it decides the
+-- account type from all the subscriptions (Stripe and Google Play), so two of them never decide
+-- at once, and before it records a subscription, so the account deletion (which sets status) and
+-- the recording take turns. Lock order: billing_customer, then this row, then
+-- google_play_subscription. Sharing an item takes it too, after the workspace row, to count the
+-- invitations of the user.
+lockBillingById:
+SELECT account_type, status
+FROM user_entity
+WHERE id = ?
+FOR UPDATE;

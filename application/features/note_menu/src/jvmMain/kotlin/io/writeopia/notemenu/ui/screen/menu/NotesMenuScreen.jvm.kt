@@ -20,9 +20,10 @@ import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.graphics.Color
 import androidx.navigation.NavController
 import io.writeopia.commonui.dtos.MenuItemUi
-import io.writeopia.controller.OllamaConfigController
+import io.writeopia.controller.LocalAiConfigController
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.common.utils.NotesNavigation
+import io.writeopia.notemenu.navigation.navigateBackToNotes
 import io.writeopia.notemenu.ui.screen.DesktopNotesMenu
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 import io.writeopia.sdk.models.files.ExternalFile
@@ -36,7 +37,7 @@ actual fun NotesMenuScreen(
     isDarkTheme: Boolean,
     folderId: String,
     chooseNoteViewModel: ChooseNoteViewModel,
-    ollamaConfigController: OllamaConfigController?,
+    localAiConfigController: LocalAiConfigController?,
     navigationController: NavController,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -51,8 +52,13 @@ actual fun NotesMenuScreen(
     nestedScrollConnection: NestedScrollConnection?,
     isToolbarVisible: Boolean,
     navigationBar: @Composable () -> Unit,
+    isWideLayout: Boolean,
+    sideMenuContent: @Composable () -> Unit,
+    onNewPresentation: (() -> Unit)?,
     modifier: Modifier
 ) {
+    // Desktop already renders its own permanent side menu via DesktopApp,
+    // so isWideLayout/sideMenuContent are not used here.
     var onDropEvent by remember {
         mutableStateOf(false)
     }
@@ -73,13 +79,15 @@ actual fun NotesMenuScreen(
         isDarkTheme = isDarkTheme,
         folderId = folderId,
         chooseNoteViewModel = chooseNoteViewModel,
-        ollamaConfigController = ollamaConfigController,
+        localAiConfigController = localAiConfigController,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
         onNewNoteClick = onNewNoteClick,
         onNoteClick = onNoteClick,
         navigateToNotes = navigateToFolders,
         navigateToForceGraph = onForceGraphSelected,
+        navigateToAncestor = navigationController::navigateBackToNotes,
+        newPresentation = onNewPresentation,
 //        addFolder = addFolder,
 //        editFolder = editFolder,
         modifier = modifier.background(background).dragAndDropTarget(

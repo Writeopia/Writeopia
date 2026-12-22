@@ -1,14 +1,25 @@
 package io.writeopia.api.geteway
 
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.server.application.Application
-import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
-import io.ktor.server.plugins.cors.routing.CORS
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleJwksTokenVerifier
+import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleHttpCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleJwksTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
+import io.writeopia.api.core.auth.utils.AccountAllowlist
+import io.writeopia.api.core.auth.utils.AppleSignInEnv
+import io.writeopia.api.core.auth.utils.GoogleOAuthEnv
 import io.writeopia.api.core.auth.utils.installAuth
+import io.writeopia.api.core.server.configureSerialization
+import io.writeopia.api.core.server.installCORS
+import io.writeopia.api.embeddings.Embedder
+import io.writeopia.api.embeddings.EmbeddingStore
 import io.writeopia.connection.logger
+import io.writeopia.databse.configurePersistence
 import io.writeopia.plugins.configureEditorSockets
 import io.writeopia.sql.WriteopiaDbBackend
 
@@ -23,26 +34,39 @@ fun main() {
 }
 
 fun Application.module(
-    writeopiaDb: WriteopiaDbBackend? = configurePersistence(),
+    writeopiaDb: WriteopiaDbBackend? = null,
     useAi: Boolean = System.getenv("WRITEOPIA_USE_AI")?.toBoolean() ?: false,
     debugMode: Boolean = System.getenv("WRITEOPIA_DEBUG_MODE")?.toBoolean() ?: false,
-    adminKey: String? = System.getenv("ADMIN_KEY")
+    stagingMode: Boolean = System.getenv("WRITEOPIA_STAGING_MODE")?.toBoolean() ?: false,
+    adminKey: String? = System.getenv("ADMIN_KEY"),
+    /** The embeddings to use instead of Gemini + pgvector from the environment; tests pass fakes. */
+    embedder: Embedder? = null,
+    embeddingStore: EmbeddingStore? = null,
+    googleTokenVerifier: GoogleTokenVerifier = GoogleJwksTokenVerifier(GoogleOAuthEnv.allowedClientIds()),
+    googleCodeExchanger: GoogleCodeExchanger = GoogleHttpCodeExchanger(GoogleOAuthEnv.clientSecrets()),
+    appleTokenVerifier: AppleTokenVerifier = AppleJwksTokenVerifier(AppleSignInEnv.allowedClientIds()),
+    appleAuthorization: AppleAuthorizationClient = AppleSignInEnv.authorizationClient(),
+    allowlist: AccountAllowlist = AccountAllowlist.fromEnv(stagingMode),
 ) {
-    logger.info("debug: $debugMode")
-    installCORS()
+    val db = writeopiaDb ?: configurePersistence()
+    logger.info("debug: $debugMode, staging: $stagingMode")
+    logger.info("Sign-up and sign-in: $allowlist")
+    installCORS(stagingMode)
     installAuth()
-    configureRouting(writeopiaDb, useAi, debugMode = debugMode, adminKey = adminKey)
+    configureRouting(
+        db,
+        useAi,
+        debugMode = debugMode,
+        adminKey = adminKey,
+        embedder = embedder,
+        embeddingStore = embeddingStore,
+        googleTokenVerifier = googleTokenVerifier,
+        googleCodeExchanger = googleCodeExchanger,
+        appleTokenVerifier = appleTokenVerifier,
+        appleAuthorization = appleAuthorization,
+        allowlist = allowlist,
+    )
     configureSerialization()
     configureEditorSockets()
     configureHTTP()
-}
-
-fun Application.installCORS() {
-    install(CORS) {
-        allowHost("writeopia.io", schemes = listOf("https"))
-        allowHeader(HttpHeaders.ContentType)
-        allowHeader("X-Admin-KEY")
-        allowMethod(HttpMethod.Post)
-        allowMethod(HttpMethod.Options)
-    }
 }

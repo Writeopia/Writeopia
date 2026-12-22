@@ -1,0 +1,51 @@
+-- Who, outside a workspace, may open one of its items (view only). item_type is "presentation" or
+-- "document". A person is known by email, in lower case: they may have no account yet, and get in
+-- once they have one with this email confirmed. Whether the item is public is in its own table.
+-- Mirrored in docker/postgres/init.sql and WriteopiaScripts2/db-migrations/item_access/.
+CREATE TABLE item_access_entity (
+  id TEXT PRIMARY KEY,
+  item_type TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  invited_by TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  UNIQUE (item_type, item_id, email)
+);
+
+selectByItem:
+SELECT *
+FROM item_access_entity
+WHERE item_type = ? AND item_id = ? AND workspace_id = ?
+ORDER BY created_at, email;
+
+-- The access of a signed-in user: only while the account is active (its email confirmed).
+selectForUser:
+SELECT item_access_entity.*
+FROM item_access_entity
+JOIN user_entity ON lower(user_entity.email) = item_access_entity.email
+WHERE item_access_entity.item_type = ? AND item_access_entity.item_id = ?
+  AND user_entity.id = ? AND user_entity.status = 'ACTIVE'
+LIMIT 1;
+
+insert:
+INSERT INTO item_access_entity(id, item_type, item_id, workspace_id, email, invited_by, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (item_type, item_id, email) DO NOTHING;
+
+deleteById:
+DELETE FROM item_access_entity
+WHERE id = ? AND item_type = ? AND item_id = ? AND workspace_id = ?;
+
+deleteByItem:
+DELETE FROM item_access_entity
+WHERE item_type = ? AND item_id = ? AND workspace_id = ?;
+
+deleteByWorkspace:
+DELETE FROM item_access_entity
+WHERE workspace_id = ?;
+
+-- What was shared with an account that is being deleted; its user_entity row still exists then.
+deleteByEmailOfUser:
+DELETE FROM item_access_entity
+WHERE email IN (SELECT lower(user_entity.email) FROM user_entity WHERE user_entity.id = ?);

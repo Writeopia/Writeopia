@@ -1,0 +1,24 @@
+-- One row per invitation email a user had sent in the last day, only to limit how many
+-- (ItemAccessService). Older rows go when the user invites again.
+-- Mirrored in docker/postgres/init.sql and WriteopiaScripts2/db-migrations/item_access/.
+CREATE TABLE item_invitation_entity (
+  user_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL
+);
+
+insert:
+INSERT INTO item_invitation_entity(user_id, created_at)
+VALUES (?, ?);
+
+countByUser:
+SELECT COUNT(*)
+FROM item_invitation_entity
+WHERE user_id = ? AND created_at > ?;
+
+deleteOlder:
+DELETE FROM item_invitation_entity
+WHERE user_id = ? AND created_at <= ?;
+
+deleteByUser:
+DELETE FROM item_invitation_entity
+WHERE user_id = ?;

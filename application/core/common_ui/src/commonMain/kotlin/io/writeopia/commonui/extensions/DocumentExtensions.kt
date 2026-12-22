@@ -6,6 +6,7 @@ import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.document.Document
 import io.writeopia.sdk.models.document.MenuItem
+import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.sdk.preview.PreviewParser
 import kotlin.time.ExperimentalTime
 
@@ -20,6 +21,7 @@ fun Folder.toFolderUi(
         selected = selected,
         isFavorite = favorite,
         itemsCount = itemCount,
+        lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
         expanded = expanded,
         parentId = parentId,
         highlighted = highlighted,
@@ -46,7 +48,20 @@ fun MenuItem.toUiCard(
             isFavorite = favorite,
             highlighted = highlighted,
             icon = icon,
-            isSynced = lastSyncedAt?.let { synced -> lastUpdatedAt <= synced } ?: false
+            isSynced = lastSyncedAt?.let { synced -> lastUpdatedAt <= synced } ?: false,
+            lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
+        )
+
+        is PresentationMenuItem -> MenuItemUi.PresentationUi(
+            documentId = id,
+            title = title,
+            selected = selected,
+            isFavorite = favorite,
+            parentId = parentId,
+            url = url,
+            workspaceId = workspaceId,
+            highlighted = highlighted,
+            lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
         )
 
         else -> throw IllegalArgumentException("MenuItemUi could not me created")

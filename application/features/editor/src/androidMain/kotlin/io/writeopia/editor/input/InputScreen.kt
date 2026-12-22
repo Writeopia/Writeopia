@@ -20,6 +20,12 @@ internal fun InputScreen(
     canUndoState: StateFlow<Boolean>,
     canRedoState: StateFlow<Boolean>,
     onDrawingClick: () -> Unit = {},
+    onImageClick: () -> Unit = {},
+    onSpreadsheetClick: () -> Unit = {},
+    onAiClick: () -> Unit = {},
+    onIndentClick: () -> Unit = {},
+    onOutdentClick: () -> Unit = {},
+    isWorkspaceOfflineState: StateFlow<Boolean>,
 ) {
     MobileInputScreen(
         modifier = modifier,
@@ -31,5 +37,11 @@ internal fun InputScreen(
         canUndoState = canUndoState,
         canRedoState = canRedoState,
         onDrawingClick = onDrawingClick,
+        onImageClick = onImageClick,
+        onSpreadsheetClick = onSpreadsheetClick,
+        onAiClick = onAiClick,
+        onIndentClick = onIndentClick,
+        onOutdentClick = onOutdentClick,
+        isWorkspaceOfflineState = isWorkspaceOfflineState,
     )
 }

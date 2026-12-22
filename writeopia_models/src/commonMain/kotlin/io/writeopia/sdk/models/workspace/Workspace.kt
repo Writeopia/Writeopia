@@ -10,8 +10,10 @@ data class Workspace(
     val userId: String,
     val name: String,
     val lastSync: Instant,
+    val lastEventSync: Long = 0L,
     val selected: Boolean,
-    val role: String
+    val role: String,
+    val documentCount: Int = 0,
 ) {
     companion object {
         fun disconnectedWorkspace() = Workspace(
@@ -19,8 +21,10 @@ data class Workspace(
             userId = "disconnected_user",
             name = "Offline workspace",
             lastSync = Instant.DISTANT_PAST,
+            lastEventSync = 0L,
             selected = true,
-            role = Role.ADMIN.value
+            role = Role.ADMIN.value,
+            documentCount = 0,
         )
     }
 }

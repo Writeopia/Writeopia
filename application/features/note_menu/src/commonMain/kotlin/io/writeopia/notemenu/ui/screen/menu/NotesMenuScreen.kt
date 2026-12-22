@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.navigation.NavController
 import io.writeopia.commonui.dtos.MenuItemUi
-import io.writeopia.controller.OllamaConfigController
+import io.writeopia.controller.LocalAiConfigController
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
@@ -19,7 +19,7 @@ expect fun NotesMenuScreen(
     isDarkTheme: Boolean,
     folderId: String,
     chooseNoteViewModel: ChooseNoteViewModel,
-    ollamaConfigController: OllamaConfigController? = null,
+    localAiConfigController: LocalAiConfigController? = null,
     navigationController: NavController,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -34,5 +34,9 @@ expect fun NotesMenuScreen(
     nestedScrollConnection: NestedScrollConnection? = null,
     isToolbarVisible: Boolean = true,
     navigationBar: @Composable () -> Unit,
+    isWideLayout: Boolean = false,
+    sideMenuContent: @Composable () -> Unit = {},
+    /** The "+" menu's Presentation: opens the presentation assistant; null hides it. */
+    onNewPresentation: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 )

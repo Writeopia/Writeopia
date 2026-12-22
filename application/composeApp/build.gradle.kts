@@ -22,10 +22,6 @@ kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_21)
         }
-
-        withDeviceTestBuilder {
-            sourceSetTreeName = "test"
-        }
     }
 
     listOf(
@@ -60,7 +56,6 @@ kotlin {
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":plugins:writeopia_serialization"))
                 implementation(project(":plugins:writeopia_network"))
-                implementation(project(":plugins:writeopia_presentation"))
 
                 implementation(project(":application:common_flows:wide_screen_common"))
                 implementation(project(":application:core:persistence_bridge"))
@@ -68,6 +63,7 @@ kotlin {
                 implementation(project(":application:core:theme"))
                 implementation(project(":application:core:models"))
                 implementation(project(":application:core:resources"))
+                implementation(project(":application:core:local_ai"))
                 implementation(project(":application:features:documents_graph"))
                 implementation(project(":application:features:note_menu"))
                 implementation(project(":application:features:editor"))
@@ -89,20 +85,11 @@ kotlin {
             dependencies {
                 implementation(project(":plugins:writeopia_persistence_core"))
                 implementation(project(":application:core:models"))
-                implementation(project(":plugins:writeopia_presentation"))
+                implementation(project(":application:core:genai"))
+                implementation(project(":application:features:writing_agent"))
+                implementation(project(":application:features:claude_code"))
+                implementation(project(":application:features:update"))
                 implementation(compose.desktop.currentOs)
-            }
-        }
-
-        val androidDeviceTest by getting {
-            dependencies {
-                implementation(project(":application:core:common_ui_tests"))
-                implementation(project(":application:core:theme"))
-
-                implementation(libs.kotlin.test)
-                implementation(libs.androidx.espresso.core)
-
-                implementation(libs.androidx.compose.test)
             }
         }
 
@@ -128,12 +115,15 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "io.writeopia.desktop.MainDesktopKt"
+        // Lets the app set its window class on Linux (setLinuxWindowClass), so the dock
+        // shows the launcher's icon and name.
+        jvmArgs("--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Writeopia"
             packageVersion = "1.0.0"
-            modules("java.sql")
+            modules("java.sql", "jdk.httpserver")
 
             val iconsRoot = project.file("./src/jvmMain/resources/images")
 
@@ -160,6 +150,7 @@ compose.desktop {
             linux {
                 packageVersion = "0.47.0"
                 iconFile.set(iconsRoot.resolve("icon-linux.png"))
+                appCategory = "Office"
             }
 
             windows {

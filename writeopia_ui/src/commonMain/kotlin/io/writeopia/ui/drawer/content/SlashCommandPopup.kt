@@ -1,6 +1,5 @@
 package io.writeopia.ui.drawer.content
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,17 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.CropSquare
-import androidx.compose.material.icons.outlined.FormatListBulleted
-import androidx.compose.material.icons.outlined.HighlightAlt
+import io.writeopia.ui.icons.WrSdkIcons
 import io.writeopia.sdk.models.command.CommandFactory
 import io.writeopia.sdk.models.command.CommandInfo
 import io.writeopia.sdk.models.command.CommandTrigger
 import io.writeopia.sdk.models.command.TypeInfo
+import io.writeopia.sdk.models.story.Decoration
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.story.Tag
 import io.writeopia.sdk.models.story.TagInfo
@@ -53,21 +47,21 @@ data class SlashCommand(
     val description: String,
     val icon: ImageVector,
     val commandText: String,
-    val action: (position: Double) -> String?
+    val action: (position: String) -> String?
 )
 
 val defaultSlashCommands = listOf(
     SlashCommand(
         name = "Today",
         description = "Insert today's date",
-        icon = Icons.Outlined.CalendarToday,
+        icon = WrSdkIcons.calendar,
         commandText = "/today",
         action = { getCurrentDateFormatted() }
     ),
     SlashCommand(
         name = "Now",
         description = "Insert current date and time",
-        icon = Icons.Outlined.AccessTime,
+        icon = WrSdkIcons.clock,
         commandText = "/now",
         action = { getCurrentDateTimeFormatted() }
     )
@@ -81,13 +75,13 @@ val defaultSlashCommands = listOf(
  * @param onTagToggle Callback to toggle a tag (position, tagInfo, commandInfo)
  */
 fun createTypeCommands(
-    onTypeChange: (Double, TypeInfo, CommandInfo) -> Unit,
-    onTagToggle: (Double, TagInfo, CommandInfo) -> Unit
+    onTypeChange: (String, TypeInfo, CommandInfo) -> Unit,
+    onTagToggle: (String, TagInfo, CommandInfo) -> Unit
 ): List<SlashCommand> = listOf(
     SlashCommand(
         name = "Checkbox",
         description = "Change line to a checkbox",
-        icon = Icons.Outlined.CheckBox,
+        icon = WrSdkIcons.checkbox,
         commandText = "/checkbox",
         action = { position ->
             onTypeChange(
@@ -101,7 +95,7 @@ fun createTypeCommands(
     SlashCommand(
         name = "List",
         description = "Change line to a bullet list",
-        icon = Icons.Outlined.FormatListBulleted,
+        icon = WrSdkIcons.list,
         commandText = "/list",
         action = { position ->
             onTypeChange(
@@ -115,7 +109,7 @@ fun createTypeCommands(
     SlashCommand(
         name = "Box",
         description = "Change line to a highlight box",
-        icon = Icons.Outlined.HighlightAlt,
+        icon = WrSdkIcons.highlightBox,
         commandText = "/box",
         action = { position ->
             onTagToggle(
@@ -129,13 +123,27 @@ fun createTypeCommands(
     SlashCommand(
         name = "Card",
         description = "Change line to a card with borders",
-        icon = Icons.Outlined.CropSquare,
+        icon = WrSdkIcons.square,
         commandText = "/card",
         action = { position ->
             onTagToggle(
                 position,
                 TagInfo(Tag.CARD_BLOCK),
                 CommandInfo(CommandFactory.card(), CommandTrigger.CLICKED)
+            )
+            null
+        }
+    ),
+    SlashCommand(
+        name = "Divider",
+        description = "Change line to a divider",
+        icon = WrSdkIcons.divider,
+        commandText = "/divider",
+        action = { position ->
+            onTypeChange(
+                position,
+                TypeInfo(StoryTypes.DIVIDER.type, Decoration()),
+                CommandInfo(CommandFactory.divider(), CommandTrigger.CLICKED)
             )
             null
         }
@@ -164,8 +172,10 @@ fun SlashCommandPopup(
         modifier = modifier.width(280.dp),
         shape = RoundedCornerShape(8.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        // The background of the dialogs and sheets of the app, not `surface`, which the app's
+        // theme maps to the accent color.
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
         Column(
@@ -175,7 +185,7 @@ fun SlashCommandPopup(
                 text = "Commands",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
             )
 
@@ -201,14 +211,13 @@ private fun SlashCommandItem(
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.surface)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = command.icon,
             contentDescription = command.name,
-            tint = MaterialTheme.colorScheme.onPrimary,
+            tint = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(end = 12.dp)
         )
 
@@ -217,12 +226,12 @@ private fun SlashCommandItem(
                 text = command.name,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onPrimary
+                color = MaterialTheme.colorScheme.onBackground
             )
             Text(
                 text = command.description,
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onPrimary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

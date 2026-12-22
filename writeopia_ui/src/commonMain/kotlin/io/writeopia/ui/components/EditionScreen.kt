@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,15 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.outlined.FormatBold
-import androidx.compose.material.icons.outlined.FormatItalic
-import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +49,8 @@ import io.writeopia.sdk.models.story.Tag
 import io.writeopia.ui.icons.WrSdkIcons
 import io.writeopia.ui.model.SelectionMetadata
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
@@ -71,16 +69,22 @@ fun EditionScreen(
     codeBlockClick: () -> Unit = {},
     onBoxClick: () -> Unit = {},
     onCardClick: () -> Unit = {},
+    onAiClick: () -> Unit = {},
     onDelete: () -> Unit = {},
     onCopy: () -> Unit = {},
     onCut: () -> Unit = {},
     onAddPage: () -> Unit = {},
     onClose: () -> Unit = {},
-    titleClick: (Tag) -> Unit = {}
+    titleClick: (Tag) -> Unit = {},
+    isWorkspaceOfflineState: StateFlow<Boolean> = MutableStateFlow(false),
+    onAddPageCard: () -> Unit = {},
+    pageLinkLabel: String = "Page link",
+    pageCardLabel: String = "Page card",
 ) {
     val iconPadding = PaddingValues(vertical = 4.dp)
     val clipShape = MaterialTheme.shapes.medium
     val spaceWidth = 8.dp
+    val isWorkspaceOffline by isWorkspaceOfflineState.collectAsState()
 
     var showFontOptions by remember {
         mutableStateOf(false)
@@ -105,6 +109,21 @@ fun EditionScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()).weight(1F),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (!isWorkspaceOffline) {
+                    Icon(
+                        modifier = Modifier
+                            .clip(clipShape)
+                            .clickable(onClick = onAiClick)
+                            .size(iconSize)
+                            .padding(iconPadding),
+                        imageVector = WrSdkIcons.ai,
+                        contentDescription = "AI",
+                        tint = tint
+                    )
+
+                    Spacer(modifier = Modifier.width(spaceWidth))
+                }
+
                 Icon(
                     modifier = Modifier
                         .clip(clipShape)
@@ -113,9 +132,8 @@ fun EditionScreen(
                         }
                         .size(iconSize)
                         .padding(iconPadding),
-                    imageVector = Icons.Outlined.FormatBold,
+                    imageVector = WrSdkIcons.bold,
                     contentDescription = "BOLD",
-//            contentDescription = stringResource(R.string.delete),
                     tint = tint
                 )
 
@@ -127,9 +145,8 @@ fun EditionScreen(
                         }
                         .size(iconSize)
                         .padding(iconPadding),
-                    imageVector = Icons.Outlined.FormatItalic,
+                    imageVector = WrSdkIcons.italic,
                     contentDescription = "ITALIC",
-//            contentDescription = stringResource(R.string.delete),
                     tint = tint
                 )
 
@@ -143,9 +160,8 @@ fun EditionScreen(
                         }
                         .size(iconSize)
                         .padding(iconPadding),
-                    imageVector = Icons.Outlined.FormatUnderlined,
+                    imageVector = WrSdkIcons.underline,
                     contentDescription = "UNDERLINE",
-//            contentDescription = stringResource(R.string.delete),
                     tint = tint
                 )
 
@@ -185,7 +201,7 @@ fun EditionScreen(
                         .clickable(onClick = codeBlockClick)
                         .size(iconSize)
                         .padding(iconPadding),
-                    imageVector = Icons.Default.Code,
+                    imageVector = WrSdkIcons.code,
                     contentDescription = "Code block",
                     tint = tint
                 )
@@ -244,16 +260,40 @@ fun EditionScreen(
 
                 Spacer(modifier = Modifier.width(spaceWidth))
 
-                Icon(
-                    modifier = Modifier
-                        .clip(clipShape)
-                        .clickable(onClick = onAddPage)
-                        .size(iconSize)
-                        .padding(iconPadding),
-                    imageVector = WrSdkIcons.linkPage,
-                    contentDescription = "Link to page",
-                    tint = tint
-                )
+                Box {
+                    var showLinkOptions by remember { mutableStateOf(false) }
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(clipShape)
+                            .clickable { showLinkOptions = true }
+                            .size(iconSize)
+                            .padding(iconPadding),
+                        imageVector = WrSdkIcons.linkPage,
+                        contentDescription = "Link to page",
+                        tint = tint
+                    )
+
+                    DropdownMenu(
+                        expanded = showLinkOptions,
+                        onDismissRequest = { showLinkOptions = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(pageLinkLabel) },
+                            onClick = {
+                                showLinkOptions = false
+                                onAddPage()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(pageCardLabel) },
+                            onClick = {
+                                showLinkOptions = false
+                                onAddPageCard()
+                            }
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.width(spaceWidth))
 
@@ -276,7 +316,7 @@ fun EditionScreen(
                         .clickable(onClick = onCut)
                         .size(iconSize)
                         .padding(iconPadding),
-                    imageVector = Icons.Default.ContentCut,
+                    imageVector = WrSdkIcons.scissors,
                     contentDescription = "Cut",
                     tint = tint
                 )
@@ -289,9 +329,8 @@ fun EditionScreen(
                         .clickable(onClick = onDelete)
                         .size(iconSize)
                         .padding(iconPadding),
-                    imageVector = Icons.Default.DeleteOutline,
+                    imageVector = WrSdkIcons.delete,
                     contentDescription = "Delete",
-//            contentDescription = stringResource(R.string.delete),
                     tint = tint
                 )
 
@@ -509,9 +548,8 @@ fun EditionScreenForText(
                             }
                             .size(iconSize)
                             .padding(iconPadding),
-                        imageVector = Icons.Outlined.FormatBold,
+                        imageVector = WrSdkIcons.bold,
                         contentDescription = "BOLD",
-//            contentDescription = stringResource(R.string.delete),
                         tint = tint,
                     )
 
@@ -523,9 +561,8 @@ fun EditionScreenForText(
                             }
                             .size(iconSize)
                             .padding(iconPadding),
-                        imageVector = Icons.Outlined.FormatItalic,
+                        imageVector = WrSdkIcons.italic,
                         contentDescription = "ITALIC",
-//            contentDescription = stringResource(R.string.delete),
                         tint = tint
                     )
 
@@ -539,9 +576,8 @@ fun EditionScreenForText(
                             }
                             .size(iconSize)
                             .padding(iconPadding),
-                        imageVector = Icons.Outlined.FormatUnderlined,
+                        imageVector = WrSdkIcons.underline,
                         contentDescription = "UNDERLINE",
-//            contentDescription = stringResource(R.string.delete),
                         tint = tint
                     )
 
@@ -558,6 +594,47 @@ fun EditionScreenForText(
                         imageVector = WrSdkIcons.linkPage,
                         contentDescription = "Link to page",
                         tint = tint
+                    )
+
+                    Spacer(modifier = Modifier.width(spaceWidth))
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(clipShape)
+                            .clickable {
+                                onSpanClick(Span.HIGHLIGHT_YELLOW)
+                            }
+                            .size(iconSize)
+                            .padding(iconPadding),
+                        imageVector = WrSdkIcons.highlight,
+                        contentDescription = "Highlight Yellow",
+                        tint = Color(0xFFFFEB3B)
+                    )
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(clipShape)
+                            .clickable {
+                                onSpanClick(Span.HIGHLIGHT_GREEN)
+                            }
+                            .size(iconSize)
+                            .padding(iconPadding),
+                        imageVector = WrSdkIcons.highlight,
+                        contentDescription = "Highlight Green",
+                        tint = Color(0xFF4CAF50)
+                    )
+
+                    Icon(
+                        modifier = Modifier
+                            .clip(clipShape)
+                            .clickable {
+                                onSpanClick(Span.HIGHLIGHT_RED)
+                            }
+                            .size(iconSize)
+                            .padding(iconPadding),
+                        imageVector = WrSdkIcons.highlight,
+                        contentDescription = "Highlight Red",
+                        tint = Color(0xFFF44336)
                     )
 
 //            Spacer(modifier = Modifier.width(spaceWidth))

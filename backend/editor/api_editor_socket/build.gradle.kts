@@ -28,6 +28,7 @@ dependencies {
     implementation(libs.logback.classic)
     implementation(libs.ktor.client.logging)
 
+    implementation(project(":backend:core:server"))
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.json)

@@ -1,0 +1,86 @@
+-- The presentations the cloud AI is making or changing (WebPresentationJobs in the documents
+-- service): the work runs in the background and the apps follow it by its id. A job is kept a day.
+CREATE TABLE web_presentation_job_entity (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  -- generate: a new presentation of the document; slides: a slide added to or removed from the
+  -- presentation presentation_id.
+  kind TEXT NOT NULL DEFAULT 'generate',
+  -- queued, planning, writing, checking, fixing, publishing, done, failed
+  status TEXT NOT NULL,
+  -- The published presentation, once done; the presentation being changed, from the start, for slides.
+  presentation_id TEXT,
+  -- What went wrong, once failed: shown to the person as it is.
+  error TEXT,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE INDEX idx_web_presentation_job_user_document ON web_presentation_job_entity(user_id, document_id);
+CREATE INDEX idx_web_presentation_job_user_created ON web_presentation_job_entity(user_id, created_at);
+CREATE INDEX idx_web_presentation_job_presentation ON web_presentation_job_entity(presentation_id);
+
+insert:
+INSERT INTO web_presentation_job_entity(id, workspace_id, document_id, user_id, kind, status, presentation_id, error, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?);
+
+selectById:
+SELECT *
+FROM web_presentation_job_entity
+WHERE id = ? AND workspace_id = ?;
+
+-- Every job of a person making a presentation of a document that hasn't ended: two started at
+-- the same moment both show here, and the oldest is kept.
+selectAllActive:
+SELECT *
+FROM web_presentation_job_entity
+WHERE user_id = ? AND document_id = ? AND workspace_id = ? AND kind = 'generate' AND status NOT IN ('done', 'failed')
+ORDER BY created_at ASC, id ASC;
+
+-- Every change of the slides of a presentation that hasn't ended, whoever started it: one at a
+-- time, the oldest is kept.
+selectAllActiveOfPresentation:
+SELECT *
+FROM web_presentation_job_entity
+WHERE presentation_id = ? AND workspace_id = ? AND kind = 'slides' AND status NOT IN ('done', 'failed')
+ORDER BY created_at ASC, id ASC;
+
+-- The jobs of a kind a person started since a time, for the daily limits.
+countSince:
+SELECT COUNT(*)
+FROM web_presentation_job_entity
+WHERE user_id = ? AND kind = ? AND created_at >= ?;
+
+deleteById:
+DELETE
+FROM web_presentation_job_entity
+WHERE id = ?;
+
+-- A stage of a job still going: a job already ended stays as it is.
+updateStatus:
+UPDATE web_presentation_job_entity
+SET status = ?, updated_at = ?
+WHERE id = ? AND status NOT IN ('done', 'failed');
+
+-- Also after the job was reported stalled: the presentation was published after all.
+finish:
+UPDATE web_presentation_job_entity
+SET status = 'done', presentation_id = ?, updated_at = ?
+WHERE id = ?;
+
+fail:
+UPDATE web_presentation_job_entity
+SET status = 'failed', error = ?, updated_at = ?
+WHERE id = ? AND status NOT IN ('done', 'failed');
+
+deleteOlderThan:
+DELETE
+FROM web_presentation_job_entity
+WHERE created_at < ?;
+
+deleteByWorkspaceId:
+DELETE
+FROM web_presentation_job_entity
+WHERE workspace_id = ?;

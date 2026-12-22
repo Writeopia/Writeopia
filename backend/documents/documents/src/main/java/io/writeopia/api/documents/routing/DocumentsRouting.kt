@@ -3,40 +3,69 @@
 package io.writeopia.api.documents.routing
 
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receiveMultipart
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import io.writeopia.api.core.auth.routing.getUserId
-import io.writeopia.api.core.auth.utils.runIfMember
+import io.ktor.server.routing.put
+import io.writeopia.api.core.auth.utils.requirePremiumUserId
+import io.writeopia.api.core.auth.utils.requireUserId
+import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.api.documents.documents.DocumentsService
+import io.writeopia.api.documents.documents.LinkCardDescription
+import io.writeopia.api.documents.documents.TutorialsService
+import io.writeopia.api.documents.documents.service.WorkspaceDeletionService
+import io.writeopia.api.documents.documents.repository.allDocumentTagsByWorkspaceId
 import io.writeopia.api.documents.documents.repository.allFoldersByWorkspaceId
-import io.writeopia.api.documents.documents.repository.documentsDiffByFolder
-import io.writeopia.api.documents.documents.repository.documentsDiffByWorkspace
 import io.writeopia.api.documents.documents.repository.getDocumentsByParentId
+import io.writeopia.api.documents.documents.repository.getDocumentsPreviewByParentId
 import io.writeopia.api.documents.documents.repository.getFoldersByParentId
 import io.writeopia.api.documents.documents.repository.getIdsByParentId
+import io.writeopia.api.documents.documents.repository.getSyncEventsAfterTime
+import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
+import io.writeopia.api.embeddings.EmbeddingStore
+import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.backend.models.ImageStorageService
+import io.writeopia.backend.models.WebPresentationStorage
+import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.api.documents.webpresentation.presentationAccessRoute
+import io.writeopia.api.documents.webpresentation.webPresentationsRoute
 import io.writeopia.buckets.GcpBucketImageStorageService
 import io.writeopia.connection.ResultData
+import io.writeopia.connection.logger
 import io.writeopia.connection.map
 import io.writeopia.sdk.models.api.request.documents.FolderDiffRequest
+import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.serialization.extensions.toApi
 import io.writeopia.sdk.serialization.extensions.toModel
 import io.writeopia.sdk.serialization.json.SendDocumentsRequest
+import io.writeopia.sdk.serialization.json.SendDocumentTagsRequest
 import io.writeopia.sdk.serialization.json.SendFoldersRequest
 import io.writeopia.sdk.serialization.request.CloneDocumentsRequest
 import io.writeopia.sdk.serialization.request.CreateFolderRequest
 import io.writeopia.sdk.serialization.request.DeleteDocumentsRequest
+import io.writeopia.sdk.serialization.request.EventDiffRequest
 import io.writeopia.sdk.serialization.request.FavoriteDocumentRequest
+import io.writeopia.sdk.serialization.request.GenerateSummaryRequest
 import io.writeopia.sdk.serialization.request.ImageUploadRequest
+import io.writeopia.sdk.serialization.request.LinkCardDescriptionRequest
+import io.writeopia.sdk.serialization.request.MoveDocumentRequest
 import io.writeopia.sdk.serialization.request.MoveFolderRequest
+import io.writeopia.sdk.serialization.request.StoryStepSyncRequest
+import io.writeopia.sdk.serialization.request.DeleteStoryStepsRequest
+import io.writeopia.sdk.serialization.response.DeletedStoryStepsResponse
+import io.writeopia.sdk.serialization.request.UpdateFolderRequest
 import io.writeopia.sdk.serialization.request.UpsertDocumentRequest
 import io.writeopia.sdk.serialization.request.WorkspaceDiffRequest
+import io.writeopia.sdk.serialization.response.EventDiffResponse
 import io.writeopia.sdk.serialization.response.FolderContentResponse
+import io.writeopia.sdk.serialization.response.GenerateSummaryResponse
+import io.writeopia.sdk.serialization.response.LinkCardDescriptionResponse
+import io.writeopia.sdk.serialization.response.SearchResponse
+import io.writeopia.sdk.serialization.response.SyncEventApi
 import io.writeopia.sdk.serialization.response.WorkspaceDiffResponse
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlin.time.Clock
@@ -45,141 +74,351 @@ import kotlin.time.Instant
 
 //Todo: Add a check that only users or a workspace are allowed to interact with this endpoints.
 // They can only access the resources of the workspace
+// All authenticated endpoints require the user to be in the PREMIUM tier.
 fun Routing.documentsRoute(
     writeopiaDb: WriteopiaDbBackend,
     useAi: Boolean,
     debug: Boolean = false,
-    imageStorageService: ImageStorageService = GcpBucketImageStorageService
+    imageStorageService: ImageStorageService = GcpBucketImageStorageService,
+    genAiService: GenAiService? = null,
+    embeddingService: DocumentEmbeddingService? = null,
+    /** Where deletions take embeddings from, also while new ones aren't made. */
+    embeddingCleanupStore: EmbeddingStore? = embeddingService?.store,
+    webPresentationStorage: WebPresentationStorage = WebPresentationStorages.of(debug),
 ) {
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/document/{id}") {
-            val userId = getUserId() ?: ""
-            val id = call.pathParameters["id"] ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
+    // Presentations written as web pages (by Claude Code or the cloud AI), published to their own bucket.
+    webPresentationsRoute(writeopiaDb, webPresentationStorage, debug, genAiService)
+    // Who opens them, and the presentations shared with people outside the workspace.
+    presentationAccessRoute(writeopiaDb, webPresentationStorage, debug)
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                val document = DocumentsService.getDocumentById(id, workspaceId, writeopiaDb)
+    // Public site endpoint - no authentication required
+    get("/api/site/{documentId}") {
+        val documentId = call.pathParameters["documentId"] ?: ""
+        val document = DocumentsService.getPublishedDocument(documentId, writeopiaDb)
 
-                if (document != null) {
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = document.toApi()
-                    )
-                } else {
-                    call.respond(
-                        status = HttpStatusCode.NotFound,
-                        message = "No lead with id: $id"
-                    )
-                }
+        if (document != null) {
+            call.response.header("Cache-Control", "public, max-age=3600, s-maxage=86400")
+            call.respond(HttpStatusCode.OK, document.toApi())
+        } else {
+            call.respond(HttpStatusCode.NotFound, "Document not found or not published")
+        }
+    }
+
+    get("/api/docs/workspace/{workspaceId}/document/{id}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val id = call.pathParameters["id"] ?: ""
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val document = DocumentsService.getDocumentById(id, workspaceId, writeopiaDb)
+
+            if (document != null) {
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = document.toApi()
+                )
+            } else {
+                call.respond(
+                    status = HttpStatusCode.NotFound,
+                    message = "No lead with id: $id"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/document/title/{title}") {
-            val userId = getUserId() ?: ""
-            val title = call.pathParameters["title"] ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
+    get("/api/docs/workspace/{workspaceId}/document/title/{title}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val title = call.pathParameters["title"] ?: ""
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                val document = DocumentsService.getDocumentByTitle(title, workspaceId, writeopiaDb)
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val document = DocumentsService.getDocumentByTitle(title, workspaceId, writeopiaDb)
 
-                if (document != null) {
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = document.toApi()
-                    )
-                } else {
-                    call.respond(
-                        status = HttpStatusCode.NotFound,
-                        message = "No document with title: $title"
-                    )
-                }
+            if (document != null) {
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = document.toApi()
+                )
+            } else {
+                call.respond(
+                    status = HttpStatusCode.NotFound,
+                    message = "No document with title: $title"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/document/parent/{parentId}") {
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
+    get("/api/docs/workspace/{workspaceId}/document/parent/{parentId}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                val parentId = call.pathParameters["parentId"]!!
-                val documentList = writeopiaDb.getDocumentsByParentId(parentId)
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val parentId = call.pathParameters["parentId"]!!
+            val documentList = writeopiaDb.getDocumentsByParentId(parentId, workspaceId)
 
-                if (documentList.isNotEmpty()) {
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = documentList.map { it.toApi() }
-                    )
-                } else {
-                    call.respond(
-                        status = HttpStatusCode.NotFound,
-                        message = "No lead with id parent parentId: $parentId"
-                    )
-                }
+            logger.info("Documents by parent - parentId: $parentId, returning ${documentList.size} documents")
+
+            if (documentList.isNotEmpty()) {
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = documentList.map { it.toApi() }
+                )
+            } else {
+                call.respond(
+                    status = HttpStatusCode.NotFound,
+                    message = "No lead with id parent parentId: $parentId"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/document/parent/{id}") {
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-            val id = call.pathParameters["id"]!!
+    get("/api/docs/workspace/{workspaceId}/document/parent/{id}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val id = call.pathParameters["id"]!!
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                val ids = writeopiaDb.getIdsByParentId(id)
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val ids = writeopiaDb.getIdsByParentId(id, workspaceId)
 
-                if (ids.isNotEmpty()) {
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = ids
-                    )
-                } else {
-                    call.respond(
-                        status = HttpStatusCode.NotFound,
-                        message = "document id by parent with id: $id"
-                    )
-                }
+            if (ids.isNotEmpty()) {
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = ids
+                )
+            } else {
+                call.respond(
+                    status = HttpStatusCode.NotFound,
+                    message = "document id by parent with id: $id"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/document/search") {
-            val userId = getUserId() ?: ""
-            val query = call.queryParameters["q"]
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
+    get("/api/docs/workspace/{workspaceId}/document/search") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val query = call.queryParameters["q"]
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                if (query == null) {
-                    call.respond(HttpStatusCode.BadRequest)
-                } else {
-                    val result =
-                        DocumentsService.search(query, userId, writeopiaDb).map { resultData ->
-                            resultData.map { document -> document.toApi() }
-                        }
+        logger.info("Search request - query: '$query', userId: $userId, workspaceId: $workspaceId")
 
-                    if (result is ResultData.Complete) {
-                        call.respond(status = HttpStatusCode.OK, message = result.data)
-                    } else {
-                        call.respond(HttpStatusCode.InternalServerError)
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            if (query == null) {
+                logger.info("Search failed - query is null")
+                call.respond(HttpStatusCode.BadRequest)
+            } else {
+                val result =
+                    DocumentsService.search(query, workspaceId, writeopiaDb).map { resultData ->
+                        resultData.map { document -> document.toApi() }
                     }
+
+                if (result is ResultData.Complete) {
+                    logger.info("Search completed - returning ${result.data.size} documents")
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = SearchResponse(documents = result.data)
+                    )
+                } else {
+                    logger.error("Search failed - internal error")
+                    call.respond(HttpStatusCode.InternalServerError)
                 }
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/folder/{id}") {
-            val id = call.pathParameters["id"]!!
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
+    get("/api/docs/workspace/{workspaceId}/folder/{id}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val id = call.pathParameters["id"]!!
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                val folder = DocumentsService.getFolderById(id, workspaceId, writeopiaDb)
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val folder = DocumentsService.getFolderById(id, workspaceId, writeopiaDb)
+
+            if (folder != null) {
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = folder.toApi()
+                )
+            } else {
+                call.respond(
+                    status = HttpStatusCode.NotFound,
+                    message = "No lead with id: $id"
+                )
+            }
+        }
+    }
+
+    get("/api/docs/workspace/{workspaceId}/folder/{folderId}/path") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val folderId = call.pathParameters["folderId"]!!
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val path = DocumentsService.getFolderPath(folderId, workspaceId, writeopiaDb)
+
+            if (path.isNotEmpty()) {
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = path.map { folder -> folder.toApi() }
+                )
+            } else {
+                call.respond(
+                    status = HttpStatusCode.NotFound,
+                    message = "No folder with id: $folderId"
+                )
+            }
+        }
+    }
+
+    get("/api/docs/workspace/{workspaceId}/folder/{folderId}/contents") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val folderId = call.pathParameters["folderId"]!!
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val folders = writeopiaDb.getFoldersByParentId(folderId, workspaceId)
+                val documents = writeopiaDb.getDocumentsByParentId(folderId, workspaceId)
+
+                // Get user's favorite document IDs
+                val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
+                    userId, workspaceId, writeopiaDb
+                ).toSet()
+
+                // Set favorite status on each document
+                val documentsWithFavorites = documents.map { doc ->
+                    val isFavorite = userFavoriteIds.contains(doc.id)
+                    doc.copy(favorite = isFavorite)
+                }
+
+                logger.info(
+                    "Folder contents - folderId: $folderId, workspaceId: $workspaceId, " +
+                        "returning ${folders.size} subfolders and ${documentsWithFavorites.size} documents"
+                )
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = FolderContentResponse(
+                        folders = folders.map { it.toApi() },
+                        documents = documentsWithFavorites.map { it.toApi() },
+                        tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceId).map { it.toApi() },
+                    )
+                )
+            } catch (e: Exception) {
+                logger.error("Error loading folder contents - folderId: $folderId, workspaceId: $workspaceId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    // The contents of a folder for the web app: each document carries only its first story
+    // steps (7 unless `steps` says otherwise), enough for a preview. The full document is
+    // loaded when it is opened. Scoped to the workspace, the root included.
+    get("/api/docs/workspace/{workspaceId}/folder/{folderId}/contents/preview") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val folderId = call.pathParameters["folderId"]!!
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        val stepsParam = call.request.queryParameters["steps"]
+        val steps = stepsParam?.toIntOrNull() ?: DEFAULT_PREVIEW_STEPS
+        if ((stepsParam != null && stepsParam.toIntOrNull() == null) || steps !in 0..MAX_PREVIEW_STEPS) {
+            call.respond(
+                status = HttpStatusCode.BadRequest,
+                message = "steps must be a number from 0 to $MAX_PREVIEW_STEPS"
+            )
+            return@get
+        }
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val folders = writeopiaDb.getFoldersByParentId(folderId, workspaceId)
+                val documents = writeopiaDb.getDocumentsPreviewByParentId(folderId, workspaceId, steps)
+
+                val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
+                    userId, workspaceId, writeopiaDb
+                ).toSet()
+
+                val documentsWithFavorites = documents.map { doc ->
+                    doc.copy(favorite = userFavoriteIds.contains(doc.id))
+                }
+
+                logger.info(
+                    "Folder contents preview - folderId: $folderId, workspaceId: $workspaceId, steps: $steps, " +
+                        "returning ${folders.size} subfolders and ${documentsWithFavorites.size} documents"
+                )
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = FolderContentResponse(
+                        folders = folders.map { it.toApi() },
+                        documents = documentsWithFavorites.map { it.toApi() },
+                        tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceId).map { it.toApi() },
+                    )
+                )
+            } catch (e: Exception) {
+                logger.error(
+                    "Error loading folder contents preview - folderId: $folderId, workspaceId: $workspaceId",
+                    e
+                )
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<CreateFolderRequest>("/api/docs/workspace/{workspaceId}/folder/{parentFolderId}/create") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val parentFolderId = call.pathParameters["parentFolderId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val folder = DocumentsService.createFolder(
+                    parentFolderId = parentFolderId,
+                    title = request.title,
+                    workspaceId = workspaceId,
+                    icon = request.icon?.toModel(),
+                    writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService
+                )
+
+                call.respond(
+                    status = HttpStatusCode.Created,
+                    message = folder.toApi()
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    put<UpdateFolderRequest>("/api/docs/workspace/{workspaceId}/folder/{folderId}") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@put
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val folderId = call.pathParameters["folderId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val icon = request.icon?.let { iconApi ->
+                    MenuItem.Icon(iconApi.label, iconApi.tint)
+                }
+
+                val folder = DocumentsService.updateFolder(
+                    folderId = folderId,
+                    workspaceId = workspaceId,
+                    title = request.title,
+                    icon = icon,
+                    favorite = request.favorite,
+                    writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService
+                )
 
                 if (folder != null) {
                     call.respond(
@@ -189,495 +428,1002 @@ fun Routing.documentsRoute(
                 } else {
                     call.respond(
                         status = HttpStatusCode.NotFound,
-                        message = "No lead with id: $id"
+                        message = "Folder not found"
                     )
                 }
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/folder/{folderId}/contents") {
-            val folderId = call.pathParameters["folderId"]!!
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    val folders = writeopiaDb.getFoldersByParentId(folderId)
-                    val documents = writeopiaDb.getDocumentsByParentId(folderId)
-
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = FolderContentResponse(
-                            folders = folders.map { it.toApi() },
-                            documents = documents.map { it.toApi() }
-                        )
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
+    post<SendDocumentsRequest>("/api/docs/workspace/document") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = request.workspaceId
+        val documentList = request.documents.map { document ->
+            document.copy(workspaceId = workspaceId)
         }
-    }
 
-    authenticate("auth-jwt", optional = debug) {
-        post<CreateFolderRequest>("/api/workspace/{workspaceId}/folder/{parentFolderId}/create") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-            val parentFolderId = call.pathParameters["parentFolderId"] ?: ""
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    val folder = DocumentsService.createFolder(
-                        parentFolderId = parentFolderId,
-                        title = request.title,
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                if (documentList.isNotEmpty()) {
+                    val addedToHub = DocumentsService.receiveDocuments(
+                        documentList.map { document ->
+                            document
+                                .toModel()
+                                .copy(lastSyncedAt = Clock.System.now())
+                        },
                         workspaceId = workspaceId,
-                        writeopiaDb = writeopiaDb
+                        writeopiaDb,
+                        useAi,
+                        embeddingService
                     )
 
-                    call.respond(
-                        status = HttpStatusCode.Created,
-                        message = folder.toApi()
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post<SendDocumentsRequest>("/api/workspace/document") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = request.workspaceId
-            val documentList = request.documents.map { document ->
-                document.copy(workspaceId = workspaceId)
-            }
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    if (documentList.isNotEmpty()) {
-                        val addedToHub = DocumentsService.receiveDocuments(
-                            documentList.map { document ->
-                                document
-                                    .toModel()
-                                    .copy(lastSyncedAt = Clock.System.now())
-                            },
-                            workspaceId = workspaceId,
-                            writeopiaDb,
-                            useAi
-                        )
-
-                        if (addedToHub) {
-                            call.respond(
-                                status = HttpStatusCode.OK,
-                                message = "Accepted"
-                            )
-                        } else {
-                            call.respond(
-                                status = HttpStatusCode.InternalServerError,
-                                message = "It was not possible to add documents to AI HUB"
-                            )
-                        }
-                    } else {
+                    if (addedToHub) {
                         call.respond(
                             status = HttpStatusCode.OK,
-                            message = "Empty documents"
+                            message = "Accepted"
                         )
-                    }
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post<UpsertDocumentRequest>("/api/workspace/{workspaceId}/document/upsert") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    val documentModel = request.document
-                        .copy(workspaceId = workspaceId)
-                        .toModel()
-
-                    val upsertedDocument = DocumentsService.upsertDocument(
-                        document = documentModel,
-                        workspaceId = workspaceId,
-                        writeopiaDb = writeopiaDb,
-                        useAi = useAi
-                    )
-
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = upsertedDocument.toApi()
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post<SendFoldersRequest>("/api/workspace/folder") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = request.workspaceId
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    val folderList = request.folders.map { folder ->
-                        folder.copy(workspaceId = workspaceId)
-                    }
-
-                    if (folderList.isNotEmpty()) {
-                        val addedToHub = DocumentsService.receiveFolders(
-                            folderList.map { folder -> folder.toModel() },
-                            writeopiaDb,
-                        )
-
-                        if (addedToHub) {
-                            call.respond(
-                                status = HttpStatusCode.OK,
-                                message = "Accepted"
-                            )
-                        } else {
-                            call.respond(
-                                status = HttpStatusCode.InternalServerError,
-                                message = "It was not possible to add documents to AI HUB"
-                            )
-                        }
                     } else {
                         call.respond(
-                            status = HttpStatusCode.OK,
-                            message = "Empty documents"
+                            status = HttpStatusCode.InternalServerError,
+                            message = "It was not possible to add documents to AI HUB"
                         )
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post<FolderDiffRequest>("/api/workspace/document/folder/diff") { folderDiff ->
-            val userId = getUserId() ?: ""
-            val workspaceId = folderDiff.workspaceId
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    println("loading folder diff")
-                    println("user id: ${getUserId()}")
-                    println("last sync: ${Instant.fromEpochMilliseconds(folderDiff.lastFolderSync)}")
-
-                    val documents =
-                        writeopiaDb.documentsDiffByFolder(
-                            folderDiff.folderId,
-                            folderDiff.workspaceId,
-                            folderDiff.lastFolderSync
-                        )
-
-                    println("returning ${documents.count()} documents")
-
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = documents.map { document -> document.toApi() }
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post<WorkspaceDiffRequest>("/api/workspace/diff") { workspaceDiff ->
-            val userId = getUserId() ?: ""
-            val workspaceId = workspaceDiff.workspaceId
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    println("loading workspace diff")
-                    println("user id: ${getUserId()}")
-                    println("last sync: ${Instant.fromEpochMilliseconds(workspaceDiff.lastSync)}")
-
-                    val documents = writeopiaDb.documentsDiffByWorkspace(
-                        workspaceDiff.workspaceId,
-                        workspaceDiff.lastSync
-                    )
-                    val folders = writeopiaDb.allFoldersByWorkspaceId(workspaceDiff.workspaceId)
-
-                    println("returning ${documents.count()} documents and ${folders.count()} folders")
-
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = WorkspaceDiffResponse(
-                            folders.map { it.toApi() },
-                            documents.map { it.toApi() }
-                        )
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post("/api/workspace/{workspaceId}/document/upload-image") {
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                val multipart = call.receiveMultipart()
-
-                val imageUrl = imageStorageService.uploadImage(multipart, userId, debug)
-
-                if (imageUrl != null) {
-                    call.respond(HttpStatusCode.Created, ImageUploadRequest(imageUrl))
                 } else {
-                    call.respond(HttpStatusCode.BadRequest, "No image found in request")
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        delete("/api/workspace/{workspaceId}/folder/{folderId}") {
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-            val folderId = call.pathParameters["folderId"] ?: ""
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    // Verify folder exists and belongs to workspace
-                    val folder = DocumentsService.getFolderById(folderId, workspaceId, writeopiaDb)
-                    if (folder == null) {
-                        call.respond(
-                            status = HttpStatusCode.NotFound,
-                            message = "Folder not found"
-                        )
-                        return@runIfMember
-                    }
-
-                    DocumentsService.deleteFolder(folderId, writeopiaDb)
-
                     call.respond(
                         status = HttpStatusCode.OK,
-                        message = "Folder deleted successfully"
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
+                        message = "Empty documents"
                     )
                 }
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        post<DeleteDocumentsRequest>("/api/workspace/{workspaceId}/document/delete") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
+    post<UpsertDocumentRequest>("/api/docs/workspace/{workspaceId}/document/upsert") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    if (request.documentIds.isEmpty()) {
-                        call.respond(
-                            status = HttpStatusCode.BadRequest,
-                            message = "Document IDs list cannot be empty"
-                        )
-                        return@runIfMember
-                    }
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val documentModel = request.document
+                    .copy(workspaceId = workspaceId)
+                    .toModel()
 
-                    DocumentsService.deleteDocuments(request.documentIds, writeopiaDb)
+                val upsertedDocument = DocumentsService.upsertDocument(
+                    document = documentModel,
+                    workspaceId = workspaceId,
+                    writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService,
+                )
 
-                    call.respond(
-                        status = HttpStatusCode.OK,
-                        message = "Documents deleted successfully"
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
+                if (upsertedDocument == null) {
+                    call.respond(status = HttpStatusCode.NotFound, message = "Document not found")
+                    return@runIfMember
                 }
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = upsertedDocument.toApi()
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        post<MoveFolderRequest>("/api/workspace/{workspaceId}/folder/{folderId}/move") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-            val folderId = call.pathParameters["folderId"] ?: ""
+    post<SendFoldersRequest>("/api/docs/workspace/folder") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = request.workspaceId
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    // Verify folder exists and belongs to workspace
-                    val folder = DocumentsService.getFolderById(folderId, workspaceId, writeopiaDb)
-                    if (folder == null) {
-                        call.respond(
-                            status = HttpStatusCode.NotFound,
-                            message = "Folder not found"
-                        )
-                        return@runIfMember
-                    }
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val folderList = request.folders.map { folder ->
+                    folder.copy(workspaceId = workspaceId)
+                }
 
-                    val moved = DocumentsService.moveFolder(
-                        folderId,
-                        request.targetParentId,
-                        workspaceId,
-                        writeopiaDb
+                if (folderList.isNotEmpty()) {
+                    val addedToHub = DocumentsService.receiveFolders(
+                        folderList.map { folder -> folder.toModel() },
+                        writeopiaDb,
+                        embeddingService,
                     )
 
-                    if (moved) {
+                    if (addedToHub) {
                         call.respond(
                             status = HttpStatusCode.OK,
-                            message = "Folder moved successfully"
+                            message = "Accepted"
                         )
                     } else {
                         call.respond(
-                            status = HttpStatusCode.BadRequest,
-                            message = "Cannot move a folder into itself"
+                            status = HttpStatusCode.InternalServerError,
+                            message = "It was not possible to add documents to AI HUB"
                         )
                     }
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post<CloneDocumentsRequest>("/api/workspace/{workspaceId}/document/clone") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    if (request.documentIds.isEmpty()) {
-                        call.respond(
-                            status = HttpStatusCode.BadRequest,
-                            message = "Document IDs list cannot be empty"
-                        )
-                        return@runIfMember
-                    }
-
-                    val clonedDocuments = DocumentsService.cloneDocuments(
-                        documentIds = request.documentIds,
-                        workspaceId = workspaceId,
-                        writeopiaDb = writeopiaDb,
-                        useAi = useAi
-                    )
-
-                    call.respond(
-                        status = HttpStatusCode.Created,
-                        message = clonedDocuments.map { it.toApi() }
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
-                    )
-                }
-            }
-        }
-    }
-
-    authenticate("auth-jwt", optional = debug) {
-        post<FavoriteDocumentRequest>("/api/workspace/{workspaceId}/document/{documentId}/favorite") { request ->
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
-            val documentId = call.pathParameters["documentId"] ?: ""
-
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    // Verify document exists and belongs to workspace
-                    val document = DocumentsService.getDocumentById(documentId, workspaceId, writeopiaDb)
-                    if (document == null) {
-                        call.respond(
-                            status = HttpStatusCode.NotFound,
-                            message = "Document not found"
-                        )
-                        return@runIfMember
-                    }
-
-                    if (request.favorite) {
-                        DocumentsService.favoriteDocument(userId, documentId, workspaceId, writeopiaDb)
-                    } else {
-                        DocumentsService.unFavoriteDocument(userId, documentId, writeopiaDb)
-                    }
-
+                } else {
                     call.respond(
                         status = HttpStatusCode.OK,
-                        message = if (request.favorite) "Document favorited" else "Document unfavorited"
-                    )
-                } catch (e: Exception) {
-                    call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
+                        message = "Empty documents"
                     )
                 }
+            } catch (e: Exception) {
+                logger.error("Error receiving folders for workspace $workspaceId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
             }
         }
     }
 
-    authenticate("auth-jwt", optional = debug) {
-        get("/api/workspace/{workspaceId}/user/favorites") {
-            val userId = getUserId() ?: ""
-            val workspaceId = call.pathParameters["workspaceId"] ?: ""
+    post<SendDocumentTagsRequest>("/api/docs/workspace/tag") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = request.workspaceId
 
-            runIfMember(userId, workspaceId, writeopiaDb, debug) {
-                try {
-                    val favoriteIds = DocumentsService.getUserFavoriteDocumentIds(
-                        userId,
-                        workspaceId,
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val tags = request.tags
+                    .filter { tag -> tag.id.isNotBlank() }
+                    .map { tag -> tag.copy(workspaceId = workspaceId).toModel() }
+
+                DocumentsService.receiveDocumentTags(tags, writeopiaDb)
+
+                logger.info("Received ${tags.size} tags for workspace $workspaceId")
+
+                call.respond(status = HttpStatusCode.OK, message = "Accepted")
+            } catch (e: Exception) {
+                logger.error("Error receiving tags for workspace $workspaceId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<FolderDiffRequest>("/api/docs/workspace/document/folder/diff") { folderDiff ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = folderDiff.workspaceId
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                logger.info(
+                    "Folder diff request - folderId: ${folderDiff.folderId}, userId: $userId, " +
+                        "workspaceId: $workspaceId, " +
+                        "lastSync: ${Instant.fromEpochMilliseconds(folderDiff.lastFolderSync)}, " +
+                        "orderBy: ${folderDiff.orderBy}"
+                )
+
+                val documents =
+                    DocumentsService.getDocumentsDiffByFolder(
+                        folderDiff.folderId,
+                        folderDiff.workspaceId,
+                        folderDiff.lastFolderSync,
+                        folderDiff.orderBy,
                         writeopiaDb
                     )
 
+                // Get subfolders for this folder
+                val subfolders = writeopiaDb.getFoldersByParentId(folderDiff.folderId, workspaceId)
+
+                // Get user's favorite document IDs
+                val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
+                    userId, workspaceId, writeopiaDb
+                ).toSet()
+
+                // Set favorite status on each document
+                val documentsWithFavorites = documents.map { doc ->
+                    doc.copy(favorite = userFavoriteIds.contains(doc.id))
+                }
+
+                logger.info(
+                    "Folder diff - folderId: ${folderDiff.folderId}, returning ${subfolders.size} subfolders " +
+                        "and ${documentsWithFavorites.size} documents " +
+                        "(${userFavoriteIds.size} user favorites)"
+                )
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = FolderContentResponse(
+                        folders = subfolders.map { it.toApi() },
+                        documents = documentsWithFavorites.map { document -> document.toApi() },
+                        tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceId).map { it.toApi() },
+                    )
+                )
+            } catch (e: Exception) {
+                logger.error(
+                    "Error loading folder diff - folderId: ${folderDiff.folderId}, workspaceId: $workspaceId",
+                    e
+                )
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<WorkspaceDiffRequest>("/api/docs/workspace/diff") { workspaceDiff ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = workspaceDiff.workspaceId
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                logger.info(
+                    "Workspace diff request - userId: $userId, workspaceId: $workspaceId, " +
+                        "lastSync: ${Instant.fromEpochMilliseconds(workspaceDiff.lastSync)}, " +
+                        "orderBy: ${workspaceDiff.orderBy}"
+                )
+
+                val documents = DocumentsService.getDocumentsDiffByWorkspace(
+                    workspaceDiff.workspaceId,
+                    workspaceDiff.lastSync,
+                    workspaceDiff.orderBy,
+                    writeopiaDb
+                )
+                val folders = writeopiaDb.allFoldersByWorkspaceId(workspaceDiff.workspaceId)
+                val tags = writeopiaDb.allDocumentTagsByWorkspaceId(workspaceDiff.workspaceId)
+
+                // The favorite is per user, not the column of the document (which holds
+                // whatever the last client to send it had): like the folder diff, each
+                // document carries this user's.
+                val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
+                    userId, workspaceId, writeopiaDb
+                ).toSet()
+                val documentsWithFavorites = documents.map { doc ->
+                    doc.copy(favorite = userFavoriteIds.contains(doc.id))
+                }
+
+                logger.info(
+                    "Workspace diff - workspaceId: $workspaceId, returning ${documents.size} documents, " +
+                        "${folders.size} folders and ${tags.size} tags"
+                )
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = WorkspaceDiffResponse(
+                        folders = folders.map { it.toApi() },
+                        documents = documentsWithFavorites.map { it.toApi() },
+                        tags = tags.map { it.toApi() },
+                    )
+                )
+            } catch (e: Exception) {
+                logger.error("Error loading workspace diff - workspaceId: $workspaceId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post("/api/docs/workspace/{workspaceId}/document/upload-image") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val multipart = call.receiveMultipart()
+
+            val imageUrl = imageStorageService.uploadImage(multipart, userId, debug)
+
+            if (imageUrl != null) {
+                call.respond(HttpStatusCode.Created, ImageUploadRequest(imageUrl))
+            } else {
+                call.respond(HttpStatusCode.BadRequest, "No image found in request")
+            }
+        }
+    }
+
+    // Deletes the workspace with everything in it, for every member (the danger zone of the
+    // settings). Admins only; any signed-in user, premium or not, may delete what they own.
+    delete("/api/docs/workspace/{workspaceId}") {
+        val userId = call.requireUserId(debug) ?: return@delete
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        val result = WorkspaceDeletionService.deleteWorkspace(
+            userId = userId,
+            workspaceId = workspaceId,
+            writeopiaDb = writeopiaDb,
+            embeddingStore = embeddingCleanupStore,
+            webPresentationStorage = webPresentationStorage,
+        )
+
+        when (result) {
+            WorkspaceDeletionService.Result.Deleted -> {
+                logger.info("[WorkspaceDeletion] workspace $workspaceId deleted by user $userId")
+                call.respond(HttpStatusCode.NoContent)
+            }
+
+            WorkspaceDeletionService.Result.Forbidden ->
+                call.respond(HttpStatusCode.Forbidden, "Only an admin of the workspace can delete it.")
+        }
+    }
+
+    delete("/api/docs/workspace/{workspaceId}/folder/{folderId}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@delete
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val folderId = call.pathParameters["folderId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                // Verify folder exists and belongs to workspace
+                val folder = DocumentsService.getFolderById(folderId, workspaceId, writeopiaDb)
+                if (folder == null) {
+                    call.respond(
+                        status = HttpStatusCode.NotFound,
+                        message = "Folder not found"
+                    )
+                    return@runIfMember
+                }
+
+                DocumentsService.deleteFolder(folderId, workspaceId, userId, writeopiaDb, embeddingService)
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = "Folder deleted successfully"
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<DeleteDocumentsRequest>("/api/docs/workspace/{workspaceId}/document/delete") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                if (request.documentIds.isEmpty()) {
+                    call.respond(
+                        status = HttpStatusCode.BadRequest,
+                        message = "Document IDs list cannot be empty"
+                    )
+                    return@runIfMember
+                }
+
+                DocumentsService.deleteDocuments(request.documentIds, workspaceId, userId, writeopiaDb, embeddingService)
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = "Documents deleted successfully"
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<MoveFolderRequest>("/api/docs/workspace/{workspaceId}/folder/{folderId}/move") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val folderId = call.pathParameters["folderId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                // Verify folder exists and belongs to workspace
+                val folder = DocumentsService.getFolderById(folderId, workspaceId, writeopiaDb)
+                if (folder == null) {
+                    call.respond(
+                        status = HttpStatusCode.NotFound,
+                        message = "Folder not found"
+                    )
+                    return@runIfMember
+                }
+
+                val moved = DocumentsService.moveFolder(
+                    folderId,
+                    request.targetParentId,
+                    workspaceId,
+                    userId,
+                    writeopiaDb,
+                    embeddingService
+                )
+
+                if (moved) {
                     call.respond(
                         status = HttpStatusCode.OK,
-                        message = favoriteIds
+                        message = "Folder moved successfully"
                     )
-                } catch (e: Exception) {
+                } else {
                     call.respond(
-                        status = HttpStatusCode.InternalServerError,
-                        message = "${e.message}"
+                        status = HttpStatusCode.BadRequest,
+                        message = "Cannot move a folder into itself"
                     )
                 }
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
             }
+        }
+    }
+
+    post<CloneDocumentsRequest>("/api/docs/workspace/{workspaceId}/document/clone") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                if (request.documentIds.isEmpty()) {
+                    call.respond(
+                        status = HttpStatusCode.BadRequest,
+                        message = "Document IDs list cannot be empty"
+                    )
+                    return@runIfMember
+                }
+
+                val clonedDocuments = DocumentsService.cloneDocuments(
+                    documentIds = request.documentIds,
+                    workspaceId = workspaceId,
+                    writeopiaDb = writeopiaDb,
+                    useAi = useAi,
+                    embeddingService = embeddingService
+                )
+
+                call.respond(
+                    status = HttpStatusCode.Created,
+                    message = clonedDocuments.map { it.toApi() }
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<GenerateSummaryRequest>("/api/docs/workspace/{workspaceId}/document/generate-summary") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            // Check if GenAI service is provided
+            if (genAiService == null) {
+                call.respond(
+                    status = HttpStatusCode.ServiceUnavailable,
+                    message = GenerateSummaryResponse(error = "GenAI service is not available")
+                )
+                return@runIfMember
+            }
+
+            // Validate request
+            if (request.documents.isEmpty()) {
+                call.respond(
+                    status = HttpStatusCode.BadRequest,
+                    message = GenerateSummaryResponse(error = "Documents list cannot be empty")
+                )
+                return@runIfMember
+            }
+
+            try {
+                val result = DocumentsService.generateSummaryDocument(
+                    documents = request.documents,
+                    targetFolderId = request.targetFolderId,
+                    workspaceId = workspaceId,
+                    summaryTitle = request.summaryTitle,
+                    model = request.model,
+                    ignoreSyncCheck = request.ignoreSyncCheck,
+                    genAiService = genAiService,
+                    writeopiaDb = writeopiaDb
+                )
+
+                when (result) {
+                    is DocumentsService.GenerateSummaryResult.Success -> {
+                        call.respond(
+                            status = HttpStatusCode.Created,
+                            message = GenerateSummaryResponse(document = result.document.toApi())
+                        )
+                    }
+                    is DocumentsService.GenerateSummaryResult.NeedsSync -> {
+                        call.respond(
+                            status = HttpStatusCode.Conflict,
+                            message = GenerateSummaryResponse(unsyncedDocuments = result.unsyncedDocuments)
+                        )
+                    }
+                    is DocumentsService.GenerateSummaryResult.InvalidRequest -> {
+                        call.respond(
+                            status = HttpStatusCode.BadRequest,
+                            message = GenerateSummaryResponse(error = result.message)
+                        )
+                    }
+                    is DocumentsService.GenerateSummaryResult.NotFound -> {
+                        call.respond(
+                            status = HttpStatusCode.NotFound,
+                            message = GenerateSummaryResponse(error = result.message)
+                        )
+                    }
+                    is DocumentsService.GenerateSummaryResult.GenAiUnavailable -> {
+                        call.respond(
+                            status = HttpStatusCode.ServiceUnavailable,
+                            message = GenerateSummaryResponse(error = "GenAI service is not configured")
+                        )
+                    }
+                    is DocumentsService.GenerateSummaryResult.Error -> {
+                        logger.error("Summary generation failed for workspace $workspaceId: ${result.message}")
+                        call.respond(
+                            status = HttpStatusCode.InternalServerError,
+                            message = GenerateSummaryResponse(error = "Failed to generate summary")
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                logger.error("Error generating summary for workspace $workspaceId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = GenerateSummaryResponse(error = "An unexpected error occurred while generating the summary")
+                )
+            }
+        }
+    }
+
+    post<FavoriteDocumentRequest>("/api/docs/workspace/{workspaceId}/document/{documentId}/favorite") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                // Verify document exists and belongs to workspace
+                // Read then-then-write concurrency problems are acceptable here.
+                // Favorite state is not critical.
+                val document = DocumentsService.getDocumentById(documentId, workspaceId, writeopiaDb)
+                if (document == null) {
+                    call.respond(
+                        status = HttpStatusCode.NotFound,
+                        message = "Document not found"
+                    )
+                    return@runIfMember
+                }
+
+                if (request.favorite) {
+                    DocumentsService.favoriteDocument(userId, documentId, workspaceId, writeopiaDb)
+                } else {
+                    DocumentsService.unFavoriteDocument(userId, documentId, writeopiaDb)
+                }
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = if (request.favorite) "Document favorited" else "Document unfavorited"
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post("/api/docs/workspace/{workspaceId}/document/{documentId}/publish") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                // Verify document exists and belongs to workspace
+                val document = DocumentsService.getDocumentById(documentId, workspaceId, writeopiaDb)
+                if (document == null) {
+                    call.respond(
+                        status = HttpStatusCode.NotFound,
+                        message = "Document not found"
+                    )
+                    return@runIfMember
+                }
+
+                DocumentsService.setPublished(documentId, true, writeopiaDb)
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = "Document published"
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post("/api/docs/workspace/{workspaceId}/document/{documentId}/unpublish") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                // Verify document exists and belongs to workspace
+                val document = DocumentsService.getDocumentById(documentId, workspaceId, writeopiaDb)
+                if (document == null) {
+                    call.respond(
+                        status = HttpStatusCode.NotFound,
+                        message = "Document not found"
+                    )
+                    return@runIfMember
+                }
+
+                DocumentsService.setPublished(documentId, false, writeopiaDb)
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = "Document unpublished"
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    get("/api/docs/workspace/{workspaceId}/document/{documentId}/published") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                // Verify document exists and belongs to workspace
+                val document = DocumentsService.getDocumentById(documentId, workspaceId, writeopiaDb)
+                if (document == null) {
+                    call.respond(
+                        status = HttpStatusCode.NotFound,
+                        message = "Document not found"
+                    )
+                    return@runIfMember
+                }
+
+                val isPublished = DocumentsService.isPublished(documentId, writeopiaDb)
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = mapOf("published" to isPublished)
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    get("/api/docs/workspace/{workspaceId}/user/favorites") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val favoriteIds = DocumentsService.getUserFavoriteDocumentIds(
+                    userId,
+                    workspaceId,
+                    writeopiaDb
+                )
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = favoriteIds
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    // The steps a device deleted, sent before its content so none of them comes back.
+    post<DeleteStoryStepsRequest>("/api/docs/workspace/{workspaceId}/steps/delete") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                DocumentsService.deleteStorySteps(request.tombstones, workspaceId, writeopiaDb, embeddingService)
+                call.respond(status = HttpStatusCode.OK, message = "Accepted")
+            } catch (e: Exception) {
+                logger.error("Error deleting story steps - workspaceId: $workspaceId", e)
+                call.respond(status = HttpStatusCode.InternalServerError, message = "${e.message}")
+            }
+        }
+    }
+
+    // The ids of the steps deleted in the workspace since `since` (epoch milliseconds).
+    get("/api/docs/workspace/{workspaceId}/steps/deleted") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val since = call.request.queryParameters["since"]?.toLongOrNull()
+        if (since == null) {
+            call.respond(status = HttpStatusCode.BadRequest, message = "since must be epoch milliseconds")
+            return@get
+        }
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val serverTimestamp = Clock.System.now().toEpochMilliseconds()
+                val stepIds = DocumentsService.deletedStoryStepIds(workspaceId, since, writeopiaDb)
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = DeletedStoryStepsResponse(stepIds = stepIds, serverTimestamp = serverTimestamp)
+                )
+            } catch (e: Exception) {
+                logger.error("Error loading deleted story steps - workspaceId: $workspaceId", e)
+                call.respond(status = HttpStatusCode.InternalServerError, message = "${e.message}")
+            }
+        }
+    }
+
+    post<StoryStepSyncRequest>("/api/docs/workspace/{workspaceId}/document/{documentId}/steps/sync") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val response = DocumentsService.syncStorySteps(
+                    documentId = documentId,
+                    workspaceId = workspaceId,
+                    request = request,
+                    writeopiaDb = writeopiaDb,
+                    embeddingService = embeddingService
+                )
+
+                if (response == null) {
+                    call.respond(status = HttpStatusCode.NotFound, message = "Document not found")
+                    return@runIfMember
+                }
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = response
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<LinkCardDescriptionRequest>("/api/docs/workspace/{workspaceId}/document/{documentId}/link-card/describe") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            if (genAiService == null) {
+                call.respond(
+                    status = HttpStatusCode.ServiceUnavailable,
+                    message = LinkCardDescriptionResponse(error = "GenAI service is not available")
+                )
+                return@runIfMember
+            }
+
+            try {
+                val result = DocumentsService.describeLinkCard(
+                    documentId = documentId,
+                    workspaceId = workspaceId,
+                    request = request,
+                    describe = { url ->
+                        val (answer, _) = genAiService.generateWithUrlContextAndUsage(
+                            LinkCardDescription.prompt(url)
+                        )
+                        if (answer.error != null) {
+                            logger.warn("Link card description failed for $url: ${answer.error}")
+                        }
+                        answer.response
+                    },
+                    writeopiaDb = writeopiaDb
+                )
+
+                when (result) {
+                    is DocumentsService.LinkCardDescriptionResult.Success -> {
+                        call.respond(
+                            status = HttpStatusCode.OK,
+                            message = LinkCardDescriptionResponse(
+                                storyStep = result.storyStep.toApi(result.position)
+                            )
+                        )
+                    }
+
+                    is DocumentsService.LinkCardDescriptionResult.InvalidRequest -> {
+                        call.respond(
+                            status = HttpStatusCode.BadRequest,
+                            message = LinkCardDescriptionResponse(error = result.message)
+                        )
+                    }
+
+                    is DocumentsService.LinkCardDescriptionResult.Error -> {
+                        logger.error("Link card description failed in document $documentId: ${result.message}")
+                        call.respond(
+                            status = HttpStatusCode.BadGateway,
+                            message = LinkCardDescriptionResponse(error = "Failed to describe the link")
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                logger.error("Error describing a link card in document $documentId", e)
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = LinkCardDescriptionResponse(error = "An unexpected error occurred")
+                )
+            }
+        }
+    }
+
+    post<EventDiffRequest>("/api/docs/workspace/events/diff") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = request.workspaceId
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val events = writeopiaDb.getSyncEventsAfterTime(
+                    workspaceId = workspaceId,
+                    afterTime = request.lastEventSync
+                )
+
+                val response = EventDiffResponse(
+                    events = events.map { event ->
+                        SyncEventApi(
+                            id = event.id,
+                            eventType = event.event_type,
+                            entityId = event.entity_id,
+                            oldParentId = event.old_parent_id,
+                            newParentId = event.new_parent_id,
+                            createdAt = event.created_at
+                        )
+                    },
+                    serverTimestamp = Clock.System.now().toEpochMilliseconds()
+                )
+
+                call.respond(
+                    status = HttpStatusCode.OK,
+                    message = response
+                )
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post<MoveDocumentRequest>("/api/docs/workspace/{workspaceId}/document/{documentId}/move") { request ->
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                // Verify document exists and belongs to workspace
+                val document = DocumentsService.getDocumentById(documentId, workspaceId, writeopiaDb)
+                if (document == null) {
+                    call.respond(
+                        status = HttpStatusCode.NotFound,
+                        message = "Document not found"
+                    )
+                    return@runIfMember
+                }
+
+                val moved = DocumentsService.moveDocument(
+                    documentId,
+                    request.targetParentId,
+                    workspaceId,
+                    userId,
+                    writeopiaDb,
+                    embeddingService
+                )
+
+                if (moved) {
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = "Document moved successfully"
+                    )
+                } else {
+                    call.respond(
+                        status = HttpStatusCode.BadRequest,
+                        message = "Failed to move document"
+                    )
+                }
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post("/api/docs/workspace/{workspaceId}/tutorials/initialize") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            try {
+                val created = TutorialsService.initializeTutorialsForUser(
+                    userId = userId,
+                    workspaceId = workspaceId,
+                    writeopiaDb = writeopiaDb,
+                )
+
+                if (created) {
+                    call.respond(
+                        status = HttpStatusCode.Created,
+                        message = "Tutorials created successfully"
+                    )
+                } else {
+                    call.respond(
+                        status = HttpStatusCode.OK,
+                        message = "Tutorials already exist"
+                    )
+                }
+            } catch (e: Exception) {
+                call.respond(
+                    status = HttpStatusCode.InternalServerError,
+                    message = "${e.message}"
+                )
+            }
+        }
+    }
+
+    post("/api/docs/workspace/{workspaceId}/document/{documentId}/header") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@post
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+        val documentId = call.pathParameters["documentId"] ?: ""
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val multipart = call.receiveMultipart()
+
+            val imageUrl = imageStorageService.uploadImage(multipart, userId, debug)
+
+            if (imageUrl == null) {
+                call.respond(HttpStatusCode.BadRequest, "No image found in request")
+                return@runIfMember
+            }
+
+            val now = System.currentTimeMillis()
+            writeopiaDb.documentEntityQueries.updateHeaderImage(
+                header_image = imageUrl,
+                last_updated_at = now,
+                last_synced = now,
+                id = documentId,
+                workspace_id = workspaceId
+            )
+
+            call.respond(
+                HttpStatusCode.OK,
+                mapOf("headerImage" to imageUrl, "documentId" to documentId)
+            )
         }
     }
 }
 
+/** Story steps per document in the folder contents preview, unless the request asks otherwise. */
+private const val DEFAULT_PREVIEW_STEPS = 7
+
+private const val MAX_PREVIEW_STEPS = 100

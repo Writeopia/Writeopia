@@ -8,40 +8,65 @@ CREATE TABLE folderEntity (
   last_synced_at INTEGER,
   favorite INTEGER NOT NULL,
   icon TEXT,
-  icon_tint INTEGER
+  icon_tint INTEGER,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+
+-- When this device last received the contents (documents and subfolders) of a folder.
+-- Kept apart from folderEntity: the root has no folder row, and a folder received inside its
+-- parent is in sync itself while its contents have not been fetched yet.
+CREATE TABLE folderContentSyncEntity (
+  folder_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  content_synced_at INTEGER NOT NULL,
+  PRIMARY KEY (folder_id, workspace_id)
 );
 
 query:
 SELECT *
 FROM folderEntity
-WHERE title LIKE '%' || ? || '%' AND workspace_id = ?
+WHERE title LIKE '%' || ? || '%' AND workspace_id = ? AND deleted = 0
 ORDER BY last_updated_at
 LIMIT 10;
 
 getLastUpdated:
 SELECT *
 FROM folderEntity
-WHERE folderEntity.id != "root"
+WHERE folderEntity.id != "root" AND deleted = 0
 ORDER BY last_updated_at;
 
 selectAllFolders:
 SELECT *
-FROM folderEntity;
+FROM folderEntity
+WHERE deleted = 0;
 
 selectByWorkspace:
 SELECT *
 FROM folderEntity
-WHERE folderEntity.workspace_id = ?;
+WHERE folderEntity.workspace_id = ? AND deleted = 0;
 
 selectByWorkspaceAfterTime:
 SELECT *
 FROM folderEntity
-WHERE folderEntity.workspace_id = ? AND last_updated_at > ?;
+WHERE folderEntity.workspace_id = ? AND last_updated_at > ? AND deleted = 0;
+
+-- Folders changed locally since they were last sent to the backend (or never sent).
+-- Mirrors selectWithContentByWorkspaceIdOutdatedDocuments below for documents.
+selectOutdatedByWorkspace:
+SELECT *
+FROM folderEntity
+WHERE folderEntity.workspace_id = ? AND deleted = 0
+  AND (last_synced_at IS NULL OR last_updated_at > last_synced_at);
+
+selectFavoritesByWorkspace:
+SELECT *
+FROM folderEntity
+WHERE workspace_id = ? AND favorite = 1 AND deleted = 0;
 
 selectChildrenFolder:
 SELECT *
 FROM folderEntity
-WHERE folderEntity.parent_id = ? AND workspace_id = ?;
+WHERE folderEntity.parent_id = ? AND workspace_id = ? AND deleted = 0;
 
 selectFolderById:
 SELECT *
@@ -51,6 +76,7 @@ WHERE folderEntity.id = ?;
 countAllFolderItems:
 SELECT parent_id, COUNT(id)
 FROM folderEntity
+WHERE deleted = 0
 GROUP BY parent_id;
 
 countAllDocumentItems:
@@ -60,21 +86,37 @@ WHERE deleted = 0
 GROUP BY parent_document_id;
 
 insert:
-INSERT INTO folderEntity(id, parent_id, workspace_id, title, created_at, last_updated_at, favorite, icon, icon_tint, last_synced_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO folderEntity(id, parent_id, workspace_id, title, created_at, last_updated_at, favorite, icon, icon_tint, last_synced_at, deleted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO
 UPDATE SET id=excluded.id, parent_id=excluded.parent_id, workspace_id=excluded.workspace_id, title=excluded.title,
 created_at=excluded.created_at, last_updated_at=excluded.last_updated_at, favorite=excluded.favorite,
-icon=excluded.icon, icon_tint=excluded.icon_tint, last_synced_at=excluded.last_synced_at;
+icon=excluded.icon, icon_tint=excluded.icon_tint, last_synced_at=excluded.last_synced_at, deleted=excluded.deleted;
 
 -- update:
 -- UPDATE(title, parent_id, update_at): SET title=title, parent_id=parent_id, update_at=update_at;
 
+-- Soft delete: marks folder as deleted instead of removing from database (scoped to workspace)
 deleteFolder:
-DELETE FROM folderEntity WHERE id = ?;
+UPDATE folderEntity SET deleted = 1, last_updated_at = ? WHERE id = ? AND workspace_id = ?;
 
+-- Soft delete by parent: marks all child folders as deleted (scoped to workspace)
 deleteFolderByParent:
-DELETE FROM folderEntity WHERE parent_id = ?;
+UPDATE folderEntity SET deleted = 1, last_updated_at = ? WHERE parent_id = ? AND workspace_id = ?;
+
+-- Hard delete: permanently removes folder from database (use after backend confirms deletion)
+hardDeleteFolder:
+DELETE FROM folderEntity WHERE id = ? AND workspace_id = ?;
+
+-- Hard delete by parent: permanently removes all child folders from database (scoped to workspace)
+hardDeleteFolderByParent:
+DELETE FROM folderEntity WHERE parent_id = ? AND workspace_id = ?;
+
+-- Select all soft-deleted folders for a workspace (for syncing deletions to backend)
+selectSoftDeletedByWorkspace:
+SELECT *
+FROM folderEntity
+WHERE workspace_id = ? AND deleted = 1;
 
 moveToFolder:
 UPDATE folderEntity SET parent_id = ?, last_updated_at = ? WHERE id = ?;
@@ -82,12 +124,24 @@ UPDATE folderEntity SET parent_id = ?, last_updated_at = ? WHERE id = ?;
 setLastUpdate:
 UPDATE folderEntity SET last_updated_at = ? WHERE id = ?;
 
+-- The change bumps last_updated_at so the folder is sent with the next sync.
 favoriteById:
-UPDATE folderEntity SET favorite = ? WHERE id = ?;
+UPDATE folderEntity SET favorite = ?, last_updated_at = ? WHERE id = ?;
 
 selectWithContentByWorkspaceIdOutdatedDocuments:
 SELECT *
 FROM documentEntity
 LEFT JOIN storyStepEntity ON documentEntity.id=storyStepEntity.document_id
-WHERE documentEntity.workspace_id = ? AND (last_synced_at IS NULL OR last_updated_at > last_synced_at)
+WHERE documentEntity.workspace_id = ? AND (documentEntity.last_synced_at IS NULL OR documentEntity.last_updated_at > documentEntity.last_synced_at)
 ORDER BY position;
+
+selectContentSyncedAt:
+SELECT content_synced_at
+FROM folderContentSyncEntity
+WHERE folder_id = ? AND workspace_id = ?;
+
+upsertContentSyncedAt:
+INSERT INTO folderContentSyncEntity(folder_id, workspace_id, content_synced_at)
+VALUES (?, ?, ?)
+ON CONFLICT(folder_id, workspace_id) DO
+UPDATE SET content_synced_at = excluded.content_synced_at;

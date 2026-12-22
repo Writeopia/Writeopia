@@ -29,12 +29,14 @@ class ChooseNoteViewModelTest {
         Dispatchers.setMain(testDispatcher)
 
         try {
-            coEvery { notesUseCase.deleteNotes(any()) } returns Unit
+            coEvery { notesUseCase.deleteNotes(any(), any()) } returns Unit
 
             val viewModel = ChooseNoteKmpViewModel(
                 notesUseCase = notesUseCase,
                 notesConfig = notesConfig,
                 authRepository = authRepository,
+                documentsApi = mockk(),
+                documentSyncService = mockk(),
                 selectionState = MutableStateFlow(false),
                 keyboardEventFlow = MutableStateFlow(KeyboardEvent.IDLE),
                 workspaceConfigRepository = mockk(),

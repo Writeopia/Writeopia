@@ -80,7 +80,6 @@ kotlin {
                 implementation(project(":writeopia"))
                 implementation(project(":writeopia_models"))
                 implementation(project(":plugins:writeopia_persistence_core"))
-                //
             }
         }
 
@@ -92,6 +91,7 @@ kotlin {
 
         val jvmTest by getting {
             dependencies {
+                implementation(project(":libraries:dbtest"))
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
             }

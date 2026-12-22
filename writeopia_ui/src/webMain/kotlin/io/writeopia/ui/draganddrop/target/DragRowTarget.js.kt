@@ -10,8 +10,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragIndicator
+import io.writeopia.ui.icons.WrSdkIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -47,7 +46,7 @@ actual fun DragRowTarget(
     dataToDrop: DropInfo,
     onClick: () -> Unit,
     showIcon: Boolean,
-    position: Double,
+    position: String,
     emptySpaceClick: () -> Unit,
     dragIconWidth: Dp,
     iconTintOnHover: Color,
@@ -93,6 +92,7 @@ actual fun DragRowTarget(
                         .onPointerEvent(PointerEventType.Enter) { active = true }
                         .onPointerEvent(PointerEventType.Exit) { active = false }
                         .clickable(onClick = onClick)
+                        .holdDragGesture { currentState.isDragging }
                         .pointerInput(Unit) {
                             detectDragGestures(onDragStart = { offset ->
                                 onDragStart()
@@ -127,7 +127,7 @@ actual fun DragRowTarget(
                                 currentState.isDragging = false
                             })
                         },
-                    imageVector = Icons.Default.DragIndicator,
+                    imageVector = WrSdkIcons.dragIndicator,
                     contentDescription = "Drag icon",
                     tint = tintColor
                 )

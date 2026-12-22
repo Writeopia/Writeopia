@@ -1,0 +1,2 @@
+-- How far each step is shifted to the right, 0 to 2 (StoryStep.depth). Existing steps keep no shift.
+ALTER TABLE storyStepEntity ADD COLUMN depth INTEGER NOT NULL DEFAULT 0;

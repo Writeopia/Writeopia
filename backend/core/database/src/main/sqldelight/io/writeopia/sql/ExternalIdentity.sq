@@ -1,0 +1,58 @@
+-- Links a user to an identity at an external provider (Google, Apple). The provider's stable
+-- subject id is the key: emails can change or be hidden, the subject never does.
+-- refresh_token and client_id: the provider's refresh token and the client it was issued to,
+-- kept only to revoke the link when the account is deleted (Apple requires it); null for Google.
+CREATE TABLE external_identity (
+  provider TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  created_at BIGINT NOT NULL,
+  refresh_token TEXT,
+  client_id TEXT,
+  PRIMARY KEY(provider, subject)
+);
+
+CREATE INDEX idx_external_identity_user_id ON external_identity(user_id);
+
+selectUserIdByProviderAndSubject:
+SELECT user_id
+FROM external_identity
+WHERE provider = ? AND subject = ?
+LIMIT 1;
+
+insertExternalIdentity:
+INSERT INTO external_identity(provider, subject, user_id, created_at)
+VALUES (?, ?, ?, ?);
+
+setRefreshToken:
+UPDATE external_identity
+SET refresh_token = ?, client_id = ?
+WHERE provider = ? AND subject = ?;
+
+-- Stores the token only when the identity has none: of two sign-ins racing, the first keeps
+-- its token and the second, which gets no row back, revokes its own.
+setRefreshTokenIfEmpty:
+UPDATE external_identity
+SET refresh_token = ?, client_id = ?
+WHERE provider = ? AND subject = ? AND refresh_token IS NULL
+RETURNING subject;
+
+clearRefreshToken:
+UPDATE external_identity
+SET refresh_token = NULL, client_id = NULL
+WHERE provider = ? AND subject = ? AND refresh_token = ?;
+
+hasRefreshToken:
+SELECT refresh_token IS NOT NULL
+FROM external_identity
+WHERE provider = ? AND subject = ?;
+
+selectRefreshTokensByUser:
+SELECT subject, refresh_token, client_id
+FROM external_identity
+WHERE user_id = ? AND provider = ? AND refresh_token IS NOT NULL;
+
+deleteByUserId:
+DELETE
+FROM external_identity
+WHERE user_id = ?;

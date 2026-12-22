@@ -5,10 +5,12 @@ package io.writeopia.core.folders.sync
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.core.folders.api.DocumentsApi
 import io.writeopia.core.folders.repository.folder.FolderRepository
-import io.writeopia.sdk.models.document.Folder
+import io.writeopia.core.folders.repository.tag.DocumentTagRepository
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.repository.DocumentRepository
+import io.writeopia.sdk.serialization.extensions.toModel
+import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.time.Duration
@@ -18,10 +20,13 @@ import kotlin.time.ExperimentalTime
 class FolderSync(
     private val documentRepository: DocumentRepository,
     private val documentsApi: DocumentsApi,
-    private val documentConflictHandler: DocumentConflictHandler,
+    private val documentSyncService: DocumentSyncService,
+    private val folderConflictHandler: FolderConflictHandler,
     private val folderRepository: FolderRepository,
     private val authRepository: AuthRepository,
-    private val minSyncInternal: Duration = 2.seconds
+    private val minSyncInternal: Duration = 2.seconds,
+    private val documentTagRepository: DocumentTagRepository? = null,
+    private val documentTagConflictHandler: DocumentTagConflictHandler? = null,
 ) {
 
     private var lastSuccessfulSync: Instant = Instant.DISTANT_PAST
@@ -29,92 +34,145 @@ class FolderSync(
     /**
      * Sync the folder with the backend end. The lastSync should be data fetched from the backend.
      *
+     * Receiving is about this folder only. Sending covers the whole workspace: every document
+     * and folder changed locally since it was last sent goes with this sync, wherever it is, so
+     * a change (a move, for one) doesn't wait for its own folder to be opened.
+     *
+     * Documents travel one step at a time, through [DocumentSyncService]: first the deletions
+     * made here, then the steps edited here, each kept by the backend only when newer than its
+     * own copy. What comes back (the steps deleted and changed elsewhere) is merged into the
+     * local copy the same way. A document is never replaced whole on either side.
+     *
      * This logic is atomic. If it fails, the whole process must be tried again in a future time.
      * The sync time of the folder will only be updated with everything works correctly.
      */
-    suspend fun syncFolder(folderId: String, workspaceId: String, force: Boolean = false) {
+    suspend fun syncFolder(
+        folderId: String,
+        workspaceId: String,
+        force: Boolean = false,
+        orderBy: String = "last_updated_at"
+    ) {
+        SyncActivity.track { syncFolderInternal(folderId, workspaceId, force, orderBy) }
+    }
+
+    private suspend fun syncFolderInternal(
+        folderId: String,
+        workspaceId: String,
+        force: Boolean,
+        orderBy: String
+    ) {
         try {
             if (workspaceId == Workspace.disconnectedWorkspace().id) return
 
             val now = Clock.System.now()
-            if (!force && now - lastSuccessfulSync < minSyncInternal) {
-                println("Skipping sync for $workspaceId. Last sync was less than $minSyncInternal ago.")
-            }
+            if (!force && now - lastSuccessfulSync < minSyncInternal) return
 
-            val authToken = authRepository.getAuthToken() ?: return
+            // The contents watermark, not the folder's lastSyncedAt: a folder received inside its
+            // parent is stamped as synced, but its documents were never fetched. The root keeps
+            // its watermark the same way, without needing a folder row.
+            val lastSync = folderRepository.getContentSyncedAt(folderId, workspaceId)
 
-            println("syncFolder folderId: $folderId")
-            val folder: Folder = folderRepository.getFolderById(folderId) ?: run {
-                val folder = Folder(
-                    id = "root",
-                    parentId = "null",
-                    title = "root",
-                    createdAt = Instant.DISTANT_PAST,
-                    lastUpdatedAt = Instant.DISTANT_PAST,
-                    itemCount = 0,
-                    workspaceId = workspaceId,
-                )
-
-                folderRepository.createFolder(folder)
-                folder
-            }
-
-            val lastSync = folder.lastSyncedAt
-            println("Sync. lastSync: $lastSync")
-
-            // First, receive the documents for the backend.
-            val response = documentsApi.getFolderNewDocuments(
+            // First, receive the documents and subfolders from the backend.
+            val response = documentsApi.getFolderNewData(
                 folderId,
                 workspaceId,
                 lastSync ?: Instant.DISTANT_PAST,
-                authToken
+                orderBy
             )
 
-            val newDocuments = if (response is ResultData.Complete) {
+            val folderContent = if (response is ResultData.Complete) {
                 response.data
             } else {
-                println("newDocuments failed.")
                 return
             }
-            println("Sync. received ${newDocuments.size} new documents")
-//        println("Documents: ${newDocuments.joinToString(separator = "\n\n")}")
 
-            // Then, load the outdated documents.
-            // These documents were updated locally, but were not sent to the backend yet
-            val localOutdatedDocs = documentRepository.loadOutdatedDocumentsByFolder(folderId, workspaceId)
-            println("Sync. loaded ${localOutdatedDocs.size} outdated documents")
+            val newDocuments = folderContent.documents.map { it.toModel() }
+            val newFolders = folderContent.folders.map { it.toModel() }
+            // The whole tag catalogue of the workspace comes with every folder.
+            val newTags = folderContent.tags.map { it.toModel() }
 
-            // Resolve conflicts of documents that were updated both locally and in the backend.
-            // Documents will be saved locally by documentConflictHandler.handleConflict
-            val documentsNotSent =
-                documentConflictHandler.handleConflict(localOutdatedDocs, newDocuments)
-            documentRepository.refreshDocuments()
+            // Send what was deleted here before anything else: a step the backend still has is
+            // deleted there instead of coming back.
+            val deletedHere = documentSyncService.sendDeletedSteps(workspaceId) ?: return
 
-//        println("Sync. sending ${documentsNotSent.size} documents")
-//        println("Documents sent: ${documentsNotSent.joinToString(separator = "\n\n")}")
+            // Then the documents of the whole workspace changed locally since they were sent:
+            // their edited steps, then their metadata (title, folder, icon...), stamped as synced
+            // only once both are on the backend.
+            val localOutdatedDocs = documentRepository.loadOutdatedDocumentsForWorkspace(workspaceId)
+            val sentHere = documentSyncService.syncDocuments(localOutdatedDocs, workspaceId)
+                ?.map { document -> document.id }
+                ?.toSet()
+                ?: return
 
-            // Send documents to backend
-            val resultSend = documentsApi.sendDocuments(documentsNotSent, workspaceId, authToken)
+            // Resolve conflicts for subfolders
+            val localOutdatedFolders = folderRepository.localOutDatedFolders(workspaceId)
+            val foldersNotSent = folderConflictHandler.handleConflict(
+                localFolders = localOutdatedFolders,
+                externalFolders = newFolders
+            )
+            folderRepository.refreshFolders()
 
-            if (resultSend is ResultData.Complete) {
-                println("documents sent")
-                val now = Clock.System.now()
-                // If everything ran accordingly, update the sync time of the folder.
-                documentsNotSent.forEach { document ->
-                    val newDocument = document.copy(lastSyncedAt = now)
-                    documentRepository.saveDocumentMetadata(newDocument)
+            // Send subfolders to backend
+            val resultSendFolders = documentsApi.sendFolders(foldersNotSent, workspaceId)
+
+            val tagsNotSent = documentTagConflictHandler?.handleConflict(
+                localTags = documentTagRepository?.localOutdatedTags(workspaceId) ?: emptyList(),
+                externalTags = newTags,
+            ) ?: emptyList()
+            val resultSendTags =
+                if (tagsNotSent.isEmpty()) ResultData.Complete(Unit) else documentsApi.sendTags(tagsNotSent, workspaceId)
+
+            if (resultSendFolders is ResultData.Complete && resultSendTags is ResultData.Complete) {
+                // Folders and tags were sent successfully.
+                // Update lastSyncedAt for sent items to prevent re-sending them.
+                val syncTime = Clock.System.now()
+
+                // Update lastSyncedAt for folders that were sent
+                foldersNotSent.forEach { folder ->
+                    val updatedFolder = folder.copy(lastSyncedAt = syncTime)
+                    folderRepository.updateFolder(updatedFolder)
                 }
 
+                tagsNotSent.forEach { tag ->
+                    documentTagRepository?.upsertTag(tag.copy(lastSyncedAt = syncTime))
+                }
+
+                // Now what changed elsewhere: the steps deleted since the last sync go first, so
+                // nothing received recreates them; then the documents, merged step by step. The
+                // listing predates the deletions sent above, so it may still carry those steps.
+                val deletionsSince = folderRepository.getContentSyncedAt(DocumentSyncService.DELETIONS_WATERMARK_ID, workspaceId)
+                val received =
+                    documentSyncService.receiveDeletedSteps(workspaceId, deletionsSince ?: Instant.DISTANT_PAST) ?: return
+                documentSyncService.mergeReceivedDocuments(
+                    newDocuments,
+                    excluding = deletedHere + received.stepIds,
+                    // The listing predates their send: their metadata here is the newer one.
+                    sentHere = sentHere,
+                )
+                // Workspace-wide, in the backend's clock.
+                folderRepository.setContentSyncedAt(DocumentSyncService.DELETIONS_WATERMARK_ID, workspaceId, received.serverTimestamp)
+                // The favorites of the documents don't travel with them: they come apart. The
+                // whole list comes each time, so when it can't be asked the sync still ends
+                // here and the next one brings it; the content merged above stays synced. A
+                // favorite changed here that the backend doesn't have yet is recorded: it is
+                // kept, and sent from there.
+                documentSyncService.receiveFavorites(workspaceId)
+
+                // The contents of this folder are now on this device. The watermark is the time
+                // taken before the request, so whatever changed while it ran comes again next time.
+                folderRepository.setContentSyncedAt(folderId, workspaceId, now)
+
                 documentRepository.refreshDocuments()
-                folderRepository.updateFolder(folder.copy(lastSyncedAt = now))
+                folderRepository.refreshFolders()
 
-                println("folders sync OK")
-
-                lastSuccessfulSync = now
+                lastSuccessfulSync = syncTime
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-//            e.printStackTrace()
-            println("Error in folder sync: ${e.message}")
+            // Sync failed, will retry on next sync. Said out loud: a silent failure here hides
+            // a device that never syncs.
+            println("Error syncing folder $folderId: ${e.message}")
         }
     }
 }

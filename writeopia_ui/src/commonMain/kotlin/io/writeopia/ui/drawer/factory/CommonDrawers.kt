@@ -29,7 +29,9 @@ import io.writeopia.ui.drawer.content.DocumentLinkDrawer
 import io.writeopia.ui.drawer.content.EquationDrawer
 import io.writeopia.ui.drawer.content.ImageDrawer
 import io.writeopia.ui.drawer.content.LastEmptySpace
+import io.writeopia.ui.drawer.content.LinkCardDrawer
 import io.writeopia.ui.drawer.content.LoadingDrawer
+import io.writeopia.ui.drawer.content.SkeletonDrawer
 import io.writeopia.ui.drawer.content.RowGroupDrawer
 import io.writeopia.ui.drawer.content.SlashCommand
 import io.writeopia.ui.drawer.content.SpaceDrawer
@@ -41,6 +43,7 @@ import io.writeopia.ui.drawer.content.createTypeCommands
 import io.writeopia.ui.drawer.content.headerDrawer
 import io.writeopia.ui.drawer.content.swipeTextDrawer
 import io.writeopia.ui.drawer.content.unOrderedListItemDrawer
+import io.writeopia.ui.drawer.content.SpreadsheetDrawer
 import io.writeopia.ui.manager.WriteopiaStateManager
 import io.writeopia.ui.model.DrawConfig
 import io.writeopia.ui.model.DrawInfo
@@ -63,15 +66,14 @@ object CommonDrawers {
         dragIconWidth: Dp = DRAG_ICON_WIDTH.dp,
         lineBreakByContent: Boolean,
         drawConfig: DrawConfig,
-        eventListener: (KeyEvent, TextFieldValue, StoryStep, Double, EmptyErase, Int, EndOfText) -> Boolean,
+        eventListener: (KeyEvent, TextFieldValue, StoryStep, String, EmptyErase, Int, EndOfText) -> Boolean,
         isDesktop: Boolean,
         isDarkTheme: Boolean,
         fontFamily: FontFamily? = null,
-        receiveExternalFile: (List<ExternalFile>, Double) -> Unit = { _, _ -> },
+        receiveExternalFile: (List<ExternalFile>, String) -> Unit = { _, _ -> },
         headerEndContent: @Composable ((StoryStep, DrawInfo, Boolean) -> Unit)? = null,
         onDocumentLinkClick: (String) -> Unit,
         linkLeadingIcon: ImageVector? = null,
-        equationToImageUrl: String? = null,
         textToolbox: @Composable (Boolean) -> Unit = {},
         slashCommands: List<SlashCommand> = defaultSlashCommands + createTypeCommands(
             onTypeChange = manager::changeStoryType,
@@ -164,7 +166,10 @@ object CommonDrawers {
             onDragStart = manager::onDragStart,
             onDragStop = manager::onDragStop,
             moveRequest = manager::moveRequest,
-            acceptStoryStep = manager::acceptStoryStep
+            acceptStoryStep = manager::acceptStoryStep,
+            showActionsAlways = !isDesktop,
+            isDesktop = isDesktop,
+            onFocusChanged = manager::onFocusChange
         )
 
         val dividerDrawer = DividerDrawer(
@@ -193,7 +198,21 @@ object CommonDrawers {
             onDragStop = manager::onDragStop,
             moveRequest = manager::moveRequest,
             leadingIcon = linkLeadingIcon,
+            cardPreview = manager::documentCardPreview,
             onClick = onDocumentLinkClick
+        )
+
+        val linkCardDrawer = LinkCardDrawer(
+            dragIconWidth = dragIconWidth,
+            config = drawConfig,
+            enabled = editable,
+            paddingValues = PaddingValues(start = 4.dp, top = 0.dp, bottom = 0.dp),
+            receiveExternalFile = receiveExternalFile,
+            onSelected = manager::onSelected,
+            onDragHover = manager::onDragHover,
+            onDragStart = manager::onDragStart,
+            onDragStop = manager::onDragStop,
+            moveRequest = manager::moveRequest
         )
 
         val checkItemDrawer = checkItemDrawer(
@@ -231,7 +250,8 @@ object CommonDrawers {
         val headerDrawer = headerDrawer(
             manager = manager,
             enabled = editable,
-            modifier = Modifier.clip(RoundedCornerShape(0.dp, 0.dp, 8.dp, 8.dp)),
+            // A little room above the header, like the Swift apps, with every corner round.
+            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)),
             headerClick = onHeaderClick,
             onKeyEvent = eventListener,
             lineBreakByContent = lineBreakByContent,
@@ -263,10 +283,10 @@ object CommonDrawers {
         )
 
         val loadingDrawer = LoadingDrawer()
+        val skeletonDrawer = SkeletonDrawer()
 
         val equationsDrawer = EquationDrawer(
             showEditAlways = !isDesktop,
-            equationToImageUrl = equationToImageUrl ?: "",
             customBackgroundColor = MaterialTheme.colorScheme.surfaceVariant,
             dragIconWidth = dragIconWidth,
             config = drawConfig,
@@ -314,9 +334,59 @@ object CommonDrawers {
             put(StoryTypes.GROUP_IMAGE.type.number, RowGroupDrawer(imageDrawerInGroup))
             put(StoryTypes.AI_ANSWER.type.number, aiAnswerDrawer)
             put(StoryTypes.LOADING.type.number, loadingDrawer)
+            put(StoryTypes.SKELETON.type.number, skeletonDrawer)
             put(StoryTypes.DOCUMENT_LINK.type.number, documentLinkDrawer)
+            put(StoryTypes.DOCUMENT_CARD.type.number, documentLinkDrawer)
             put(StoryTypes.DIVIDER.type.number, dividerDrawer)
+            put(StoryTypes.LINK_CARD.type.number, linkCardDrawer)
             put(StoryTypes.EQUATION.type.number, equationsDrawer)
+            put(
+                StoryTypes.SPREADSHEET.type.number,
+                SpreadsheetDrawer(
+                    dragIconWidth = dragIconWidth,
+                    config = drawConfig,
+                    isDesktop = isDesktop,
+                    onSelected = manager::onSelected,
+                    onDragHover = manager::onDragHover,
+                    onDragStart = manager::onDragStart,
+                    onDragStop = manager::onDragStop,
+                    moveRequest = manager::moveRequest,
+                    enabled = editable,
+                    receiveExternalFile = receiveExternalFile,
+                    onCellTextChange = { spreadsheetId, rowIndex, cellIndex, newText ->
+                        manager.updateSpreadsheetCell(spreadsheetId, rowIndex, cellIndex, newText)
+                    },
+                    onAddRow = { spreadsheetId ->
+                        manager.addSpreadsheetRow(spreadsheetId)
+                    },
+                    onAddColumn = { spreadsheetId ->
+                        manager.addSpreadsheetColumn(spreadsheetId)
+                    },
+                    onColumnWidthChange = { spreadsheetId, columnIndex, newWidth ->
+                        manager.updateSpreadsheetColumnWidth(spreadsheetId, columnIndex, newWidth)
+                    },
+                    onColumnResizeStart = manager::disableDragSelection,
+                    onColumnResizeEnd = manager::enableDragSelection,
+                    onDeleteRow = { spreadsheetId, rowIndex ->
+                        manager.deleteSpreadsheetRow(spreadsheetId, rowIndex)
+                    },
+                    onDeleteColumn = { spreadsheetId, columnIndex ->
+                        manager.deleteSpreadsheetColumn(spreadsheetId, columnIndex)
+                    },
+                    onAddRowAt = { spreadsheetId, rowIndex ->
+                        manager.addSpreadsheetRowAt(spreadsheetId, rowIndex)
+                    },
+                    onAddColumnAt = { spreadsheetId, columnIndex ->
+                        manager.addSpreadsheetColumnAt(spreadsheetId, columnIndex)
+                    },
+                    onMoveRow = { spreadsheetId, fromIndex, toIndex ->
+                        manager.moveSpreadsheetRow(spreadsheetId, fromIndex, toIndex)
+                    },
+                    onMoveColumn = { spreadsheetId, fromIndex, toIndex ->
+                        manager.moveSpreadsheetColumn(spreadsheetId, fromIndex, toIndex)
+                    }
+                )
+            )
         }
     }
 }
@@ -331,8 +401,8 @@ private fun RowScope.messageDrawer(
     enabled: Boolean,
     isDarkTheme: Boolean,
     emptyErase: EmptyErase,
-    eventListener: (KeyEvent, TextFieldValue, StoryStep, Double, EmptyErase, Int, EndOfText) -> Boolean,
-    onSelectionLister: (Double) -> Unit,
+    eventListener: (KeyEvent, TextFieldValue, StoryStep, String, EmptyErase, Int, EndOfText) -> Boolean,
+    onSelectionLister: (String) -> Unit,
     textToolbox: @Composable (Boolean) -> Unit,
     slashCommands: List<SlashCommand> = defaultSlashCommands,
     slashCommandsEnabled: Boolean = true,
