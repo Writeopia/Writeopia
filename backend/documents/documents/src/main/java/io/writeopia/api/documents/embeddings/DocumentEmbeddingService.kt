@@ -165,11 +165,11 @@ class DocumentEmbeddingService(
      * weighs the documents it stands for. Without any document, the title stands in.
      */
     private suspend fun recomputeFolder(folder: Folder, db: WriteopiaDbBackend) {
-        val documentVectors = store.documents(db.getIdsByParentId(folder.id))
+        val documentVectors = store.documents(db.getIdsByParentId(folder.id, folder.workspaceId))
             .filter { row -> row.model == embedder.model && row.vector.size == embedder.dimension }
             .map { row -> row.vector to 1 }
 
-        val childVectors = store.folders(db.getFoldersByParentId(folder.id).map { child -> child.id })
+        val childVectors = store.folders(db.getFoldersByParentId(folder.id, folder.workspaceId).map { child -> child.id })
             .filter { row ->
                 row.kind == FolderEmbeddingKind.CENTROID && row.documentCount > 0 &&
                     row.model == embedder.model && row.vector.size == embedder.dimension

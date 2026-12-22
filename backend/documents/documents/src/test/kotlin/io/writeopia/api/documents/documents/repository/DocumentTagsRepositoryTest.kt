@@ -94,7 +94,7 @@ class DocumentTagsRepositoryTest {
         val byFolder = db.documentsDiffByFolder("root", workspaceId, 0).associate { it.id to it.tagIds }
         assertEquals(byWorkspace, byFolder)
 
-        val byParent = db.getDocumentsByParentId("root").filter { it.workspaceId == workspaceId }.associate { it.id to it.tagIds }
+        val byParent = db.getDocumentsByParentId("root", workspaceId).associate { it.id to it.tagIds }
         assertEquals(byWorkspace, byParent)
     }
 }

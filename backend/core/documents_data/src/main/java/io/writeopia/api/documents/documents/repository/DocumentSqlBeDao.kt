@@ -31,6 +31,9 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
+/** How many ids go in one query: PostgreSQL limits the parameters of a statement. */
+private const val ID_BATCH = 1_000
+
 class DocumentSqlBeDao(
     private val documentQueries: DocumentEntityQueries?,
     private val storyStepQueries: StoryStepEntityQueries?,
@@ -82,28 +85,59 @@ class DocumentSqlBeDao(
      * step is written only when it is newer than the stored copy (or the copy has no time),
      * a step deleted at some point is never written back, and a step absent from [document]
      * is left alone. Deleting steps is the step sync's job, through the tombstones.
+     *
+     * Ids come from the clients, so nothing of another workspace is written: neither its
+     * document nor its steps, even when they come inside a document of this one.
+     *
+     * @return true when the document was written, false when its id is another workspace's.
      */
-    fun insertDocumentWithContent(document: Document) {
-        val queries = documentQueries ?: return
+    fun insertDocumentWithContent(document: Document): Boolean {
+        val queries = documentQueries ?: return false
 
-        queries.transaction {
+        return queries.transactionWithResult {
+            if (documentIdsOfOtherWorkspaces(listOf(document.id), document.workspaceId).isNotEmpty()) {
+                return@transactionWithResult false
+            }
+
             val stored = storyStepQueries?.selectTimestampsByDocumentId(document.id)
                 ?.executeAsList()
                 ?.associate { row -> row.id to row.last_updated_at }
                 ?: emptyMap()
             val tombstoned = tombstones?.tombstonedAmong(document.content.values.flatMap { step -> step.allIds() }, document.workspaceId)
                 ?: emptySet()
+            val foreign = stepIdsOfOtherWorkspaces(
+                document.content.values.flatMap { step -> step.allIds() + step.allParentIds() },
+                document.workspaceId
+            )
 
             // Each step at its position: the key is the position, never the index in the map
             document.content.forEach { (position, storyStep) ->
                 if (storyStep.id in tombstoned) return@forEach
                 if (!storyStep.isNewerThan(stored[storyStep.id], stored.containsKey(storyStep.id))) return@forEach
+                if ((storyStep.allIds() + storyStep.allParentIds()).any { id -> id in foreign }) return@forEach
                 insertStoryStep(storyStep, position, document.id)
             }
 
             replaceTagLinks(document)
             insertDocument(document)
+            true
         }
+    }
+
+    /** Which of [ids] are documents of another workspace than [workspaceId], deleted ones included. */
+    fun documentIdsOfOtherWorkspaces(ids: Collection<String>, workspaceId: String): Set<String> {
+        val queries = documentQueries ?: return emptySet()
+        return ids.distinct().chunked(ID_BATCH)
+            .flatMap { batch -> queries.selectIdsOfOtherWorkspaces(batch, workspaceId).executeAsList() }
+            .toSet()
+    }
+
+    /** Which of [ids] are steps of the documents of another workspace than [workspaceId]. */
+    fun stepIdsOfOtherWorkspaces(ids: Collection<String>, workspaceId: String): Set<String> {
+        val queries = storyStepQueries ?: return emptySet()
+        return ids.distinct().chunked(ID_BATCH)
+            .flatMap { batch -> queries.selectIdsOfOtherWorkspaces(batch, workspaceId).executeAsList() }
+            .toSet()
     }
 
     /** A step wins over the stored copy when there is none, when the copy has no time, or when it is newer. */
@@ -111,6 +145,9 @@ class DocumentSqlBeDao(
         !stored || storedTimestamp == null || (lastUpdatedAt ?: 0L) >= storedTimestamp
 
     private fun StoryStep.allIds(): List<String> = listOf(id) + steps.flatMap { child -> child.allIds() }
+
+    private fun StoryStep.allParentIds(): List<String> =
+        listOfNotNull(parentId) + steps.flatMap { child -> child.allParentIds() }
 
     /** The document of each of [stepIds], for the ones that exist. */
     fun storyStepDocumentIds(stepIds: Collection<String>): Map<String, String> {
@@ -152,16 +189,26 @@ class DocumentSqlBeDao(
         }
     }
 
-    fun insertDocumentTag(tag: DocumentTag) {
-        documentTagQueries?.insert(
-            id = tag.id,
-            workspace_id = tag.workspaceId,
-            name = tag.name,
-            description = tag.description,
-            created_at = tag.createdAt.toEpochMilliseconds(),
-            last_updated_at = tag.lastUpdatedAt.toEpochMilliseconds(),
-            deleted = tag.deleted,
-        )
+    /** @return true when the tag was written, false when its id is another workspace's. */
+    fun insertDocumentTag(tag: DocumentTag): Boolean {
+        val queries = documentTagQueries ?: return false
+
+        return queries.transactionWithResult {
+            if (queries.isOfOtherWorkspace(tag.id, tag.workspaceId).executeAsOne() > 0L) {
+                false
+            } else {
+                queries.insert(
+                    id = tag.id,
+                    workspace_id = tag.workspaceId,
+                    name = tag.name,
+                    description = tag.description,
+                    created_at = tag.createdAt.toEpochMilliseconds(),
+                    last_updated_at = tag.lastUpdatedAt.toEpochMilliseconds(),
+                    deleted = tag.deleted,
+                )
+                true
+            }
+        }
     }
 
     /** The whole catalogue of the workspace, tombstones included. */
@@ -282,12 +329,13 @@ class DocumentSqlBeDao(
     }
 
     /**
-     * Upserts [folder] unless a tombstone exists for its id or for its parent, in which case
-     * nothing is written.
+     * Upserts [folder] unless a tombstone exists for its id or for its parent, or its id isn't
+     * the workspace's to use: another workspace's folder, or the root, which every workspace
+     * shares and has no row. Nothing is written then.
      *
      * @return true when the folder was written, false when it was dropped because it, or the
      * folder it sits in, was deleted earlier (a stale copy re-sent by another device must not
-     * resurrect a folder, nor leave an orphan inside a deleted one).
+     * resurrect a folder, nor leave an orphan inside a deleted one), or because of its id.
      */
     fun insertFolder(folder: Folder): Boolean {
         val queries = foldersQueries ?: return false
@@ -296,7 +344,10 @@ class DocumentSqlBeDao(
             val parentTombstoned =
                 folder.parentId != Folder.ROOT_PATH && isFolderTombstoned(folder.parentId)
 
-            if (parentTombstoned || isFolderTombstoned(folder.id)) {
+            val idNotOurs = folder.id == Folder.ROOT_PATH ||
+                queries.isOfOtherWorkspace(folder.id, folder.workspaceId).executeAsOne() > 0L
+
+            if (idNotOurs || parentTombstoned || isFolderTombstoned(folder.id)) {
                 false
             } else {
                 queries.insert(
@@ -879,11 +930,11 @@ class DocumentSqlBeDao(
             }
             ?.firstOrNull()
 
-    fun loadDocumentByParentId(parentId: String): List<Document> =
-        attachTagIds(loadDocumentByParentIdRaw(parentId))
+    fun loadDocumentByParentId(parentId: String, workspaceId: String): List<Document> =
+        attachTagIds(loadDocumentByParentIdRaw(parentId, workspaceId))
 
-    private fun loadDocumentByParentIdRaw(parentId: String): List<Document> {
-        return documentQueries?.selectWithContentByParentId(parentId)
+    private fun loadDocumentByParentIdRaw(parentId: String, workspaceId: String): List<Document> {
+        return documentQueries?.selectWithContentByParentId(parentId, workspaceId)
             ?.executeAsList()
             ?.groupBy { it.id }
             ?.mapNotNull { (documentId, content) ->
@@ -1039,13 +1090,21 @@ class DocumentSqlBeDao(
         storyStepQueries?.deleteByDocumentId(documentId)
     }
 
-    fun deleteDocumentByIds(ids: Set<String>) {
-        documentQueries?.deleteByIds(Clock.System.now().toEpochMilliseconds(), ids)
-        storyStepQueries?.deleteByDocumentIds(ids)
+    /** Deletes the documents of [ids] that aren't another workspace's than [workspaceId]. */
+    fun deleteDocumentByIds(ids: Set<String>, workspaceId: String) {
+        val queries = documentQueries ?: return
+
+        queries.transaction {
+            val own = ids - documentIdsOfOtherWorkspaces(ids, workspaceId)
+            if (own.isNotEmpty()) {
+                queries.deleteByIds(Clock.System.now().toEpochMilliseconds(), own, workspaceId)
+                storyStepQueries?.deleteByDocumentIds(own)
+            }
+        }
     }
 
-    fun loadDocumentIdsByParentId(parentId: String): List<String> =
-        documentQueries?.selectIdsByParentId(parentId)
+    fun loadDocumentIdsByParentId(parentId: String, workspaceId: String): List<String> =
+        documentQueries?.selectIdsByParentId(parentId, workspaceId)
             ?.executeAsList()
             ?: emptyList()
 
@@ -1104,19 +1163,12 @@ class DocumentSqlBeDao(
             ?.map { it.toModel(0) }
             ?: emptyList()
 
-    fun loadFoldersByParentId(parentId: String): List<Folder> {
-        return foldersQueries?.selectChildrenFolder(parentId)
-            ?.executeAsList()
-            ?.map { it.toModel(0) }
-            ?: emptyList()
-    }
-
     fun deleteDocumentsByUserId(userId: String) {
         documentQueries?.deleteByUserId(Clock.System.now().toEpochMilliseconds(), userId)
     }
 
-    fun deleteDocumentsByFolderId(folderId: String) {
-        documentQueries?.deleteByFolderId(Clock.System.now().toEpochMilliseconds(), folderId)
+    fun deleteDocumentsByFolderId(folderId: String, workspaceId: String) {
+        documentQueries?.deleteByFolderId(Clock.System.now().toEpochMilliseconds(), folderId, workspaceId)
     }
 
     fun addUserFavorite(userId: String, documentId: String, workspaceId: String) {

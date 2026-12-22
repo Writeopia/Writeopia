@@ -154,7 +154,7 @@ fun Routing.documentsRoute(
 
         runIfMember(userId, workspaceId, writeopiaDb, debug) {
             val parentId = call.pathParameters["parentId"]!!
-            val documentList = writeopiaDb.getDocumentsByParentId(parentId)
+            val documentList = writeopiaDb.getDocumentsByParentId(parentId, workspaceId)
 
             logger.info("Documents by parent - parentId: $parentId, returning ${documentList.size} documents")
 
@@ -178,7 +178,7 @@ fun Routing.documentsRoute(
         val id = call.pathParameters["id"]!!
 
         runIfMember(userId, workspaceId, writeopiaDb, debug) {
-            val ids = writeopiaDb.getIdsByParentId(id)
+            val ids = writeopiaDb.getIdsByParentId(id, workspaceId)
 
             if (ids.isNotEmpty()) {
                 call.respond(
@@ -276,8 +276,8 @@ fun Routing.documentsRoute(
 
         runIfMember(userId, workspaceId, writeopiaDb, debug) {
             try {
-                val folders = writeopiaDb.getFoldersByParentId(folderId)
-                val documents = writeopiaDb.getDocumentsByParentId(folderId)
+                val folders = writeopiaDb.getFoldersByParentId(folderId, workspaceId)
+                val documents = writeopiaDb.getDocumentsByParentId(folderId, workspaceId)
 
                 // Get user's favorite document IDs
                 val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
@@ -505,6 +505,11 @@ fun Routing.documentsRoute(
                     embeddingService = embeddingService,
                 )
 
+                if (upsertedDocument == null) {
+                    call.respond(status = HttpStatusCode.NotFound, message = "Document not found")
+                    return@runIfMember
+                }
+
                 call.respond(
                     status = HttpStatusCode.OK,
                     message = upsertedDocument.toApi()
@@ -610,7 +615,7 @@ fun Routing.documentsRoute(
                     )
 
                 // Get subfolders for this folder
-                val subfolders = writeopiaDb.getFoldersByParentId(folderDiff.folderId)
+                val subfolders = writeopiaDb.getFoldersByParentId(folderDiff.folderId, workspaceId)
 
                 // Get user's favorite document IDs
                 val userFavoriteIds = DocumentsService.getUserFavoriteDocumentIds(
@@ -1185,6 +1190,11 @@ fun Routing.documentsRoute(
                     writeopiaDb = writeopiaDb,
                     embeddingService = embeddingService
                 )
+
+                if (response == null) {
+                    call.respond(status = HttpStatusCode.NotFound, message = "Document not found")
+                    return@runIfMember
+                }
 
                 call.respond(
                     status = HttpStatusCode.OK,

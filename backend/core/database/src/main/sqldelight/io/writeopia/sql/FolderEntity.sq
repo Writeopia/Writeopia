@@ -50,11 +50,6 @@ SELECT *
 FROM folder_entity
 WHERE folder_entity.workspace_id = ? AND last_updated_at > ? AND deleted = FALSE;
 
-selectChildrenFolder:
-SELECT *
-FROM folder_entity
-WHERE folder_entity.parent_id = ? AND deleted = FALSE;
-
 -- Scoped to the workspace: the root is shared by every workspace.
 selectChildrenFolderByWorkspace:
 SELECT *
@@ -90,8 +85,15 @@ FROM document_entity
 WHERE deleted = FALSE
 GROUP BY parent_document_id;
 
--- Upsert. Never call this on a tombstoned id (see isTombstoned); SQLDelight's PostgreSQL
--- parser does not accept a WHERE clause on DO UPDATE, so the guard lives in Kotlin.
+-- Whether the id is a folder of another workspace, deleted ones included.
+isOfOtherWorkspace:
+SELECT COUNT(id)
+FROM folder_entity
+WHERE id = ? AND workspace_id != ?;
+
+-- Upsert. Never call this on a tombstoned id (see isTombstoned) nor on another workspace's (see
+-- isOfOtherWorkspace); SQLDelight's PostgreSQL parser does not accept a WHERE clause on
+-- DO UPDATE, so the guard lives in Kotlin.
 insert:
 INSERT INTO folder_entity(id, parent_id, workspace_id, title, created_at, last_updated_at, favorite, icon, icon_tint, last_synced_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

@@ -40,15 +40,29 @@ fun WriteopiaDbBackend.storyStepSearch(): StoryStepSearchStore =
 
 private var searchStore: StoryStepSearchStore? = null
 
-fun WriteopiaDbBackend.saveDocument(vararg documents: Document) {
+/**
+ * Upserts [documents], skipping any whose id belongs to a document of another workspace.
+ *
+ * @return the ids that were skipped.
+ */
+fun WriteopiaDbBackend.saveDocument(vararg documents: Document): List<String> {
     val dao = getDocumentDaoFn()
-    documents.forEach(dao::insertDocumentWithContent)
+    return documents.filterNot { document -> dao.insertDocumentWithContent(document) }.map { document -> document.id }
 }
 
+/** Which of [ids] are documents of another workspace than [workspaceId], deleted ones included. */
+fun WriteopiaDbBackend.documentIdsOfOtherWorkspaces(ids: Collection<String>, workspaceId: String): Set<String> =
+    getDocumentDaoFn().documentIdsOfOtherWorkspaces(ids, workspaceId)
+
+/** Which of [ids] are steps of the documents of another workspace than [workspaceId]. */
+fun WriteopiaDbBackend.stepIdsOfOtherWorkspaces(ids: Collection<String>, workspaceId: String): Set<String> =
+    getDocumentDaoFn().stepIdsOfOtherWorkspaces(ids, workspaceId)
+
 /**
- * Upserts [folders], skipping any whose id is tombstoned (deleted earlier).
+ * Upserts [folders], skipping any whose id is tombstoned (deleted earlier) or isn't the
+ * workspace's to use (another workspace's folder, or the root).
  *
- * @return the ids that were dropped because they are tombstoned.
+ * @return the ids that were skipped.
  */
 suspend fun WriteopiaDbBackend.saveFolder(vararg folders: Folder): List<String> {
     val dao = getDocumentDaoFn()
@@ -67,9 +81,14 @@ fun WriteopiaDbBackend.insertNewFolders(vararg folders: Folder) {
 fun WriteopiaDbBackend.isFolderTombstoned(folderId: String): Boolean =
     getDocumentDaoFn().isFolderTombstoned(folderId)
 
-fun WriteopiaDbBackend.saveDocumentTag(vararg tags: DocumentTag) {
+/**
+ * Upserts [tags], skipping any whose id belongs to a tag of another workspace.
+ *
+ * @return the ids that were skipped.
+ */
+fun WriteopiaDbBackend.saveDocumentTag(vararg tags: DocumentTag): List<String> {
     val dao = getDocumentDaoFn()
-    tags.forEach(dao::insertDocumentTag)
+    return tags.filterNot { tag -> dao.insertDocumentTag(tag) }.map { tag -> tag.id }
 }
 
 /** The whole tag catalogue of the workspace, tombstones included. */
@@ -99,8 +118,10 @@ suspend fun WriteopiaDbBackend.allFoldersByWorkspaceId(workspaceId: String): Lis
     return getDocumentDaoFn().loadAllFoldersByWorkspaceId(workspaceId)
 }
 
-fun WriteopiaDbBackend.getDocumentsByParentId(parentId: String = "root"): List<Document> =
-    getDocumentDaoFn().loadDocumentByParentId(parentId)
+// Every lookup by parent is scoped to the workspace: the root ("root") is shared by every
+// workspace, and a folder id from another workspace must find nothing.
+fun WriteopiaDbBackend.getDocumentsByParentId(parentId: String, workspaceId: String): List<Document> =
+    getDocumentDaoFn().loadDocumentByParentId(parentId, workspaceId)
 
 suspend fun WriteopiaDbBackend.getDocumentById(
     id: String = "test",
@@ -118,8 +139,8 @@ suspend fun WriteopiaDbBackend.getDocumentByTitle(
 suspend fun WriteopiaDbBackend.getFolderById(id: String = "test", workspaceId: String): Folder? =
     getDocumentDaoFn().loadFolderById(id, workspaceId)
 
-suspend fun WriteopiaDbBackend.getIdsByParentId(parentId: String = "root"): List<String> =
-    getDocumentDaoFn().loadDocumentIdsByParentId(parentId)
+suspend fun WriteopiaDbBackend.getIdsByParentId(parentId: String, workspaceId: String): List<String> =
+    getDocumentDaoFn().loadDocumentIdsByParentId(parentId, workspaceId)
 
 /** The documents of a folder with only their first [stepsPerDocument] top-level steps. */
 fun WriteopiaDbBackend.getDocumentsPreviewByParentId(
@@ -131,9 +152,6 @@ fun WriteopiaDbBackend.getDocumentsPreviewByParentId(
 fun WriteopiaDbBackend.getFoldersByParentId(parentId: String, workspaceId: String): List<Folder> =
     getDocumentDaoFn().loadFoldersByParentId(parentId, workspaceId)
 
-fun WriteopiaDbBackend.getFoldersByParentId(parentId: String = "root"): List<Folder> =
-    getDocumentDaoFn().loadFoldersByParentId(parentId)
-
 suspend fun WriteopiaDbBackend.deleteDocumentById(vararg documentIds: String) {
     val dao = getDocumentDaoFn()
     documentIds.forEach(dao::deleteDocumentById)
@@ -143,8 +161,8 @@ fun WriteopiaDbBackend.deleteFolder(folderId: String, workspaceId: String) {
     getDocumentDaoFn().deleteFolder(folderId, workspaceId)
 }
 
-fun WriteopiaDbBackend.deleteDocumentsByFolderId(folderId: String) {
-    getDocumentDaoFn().deleteDocumentsByFolderId(folderId)
+fun WriteopiaDbBackend.deleteDocumentsByFolderId(folderId: String, workspaceId: String) {
+    getDocumentDaoFn().deleteDocumentsByFolderId(folderId, workspaceId)
 }
 
 fun WriteopiaDbBackend.moveFolderToFolder(folderId: String, parentId: String) {
@@ -155,9 +173,9 @@ fun WriteopiaDbBackend.moveDocumentToFolder(documentId: String, parentId: String
     getDocumentDaoFn().moveToFolder(documentId, parentId)
 }
 
-suspend fun WriteopiaDbBackend.deleteDocumentsByIds(documentIds: List<String>) {
+suspend fun WriteopiaDbBackend.deleteDocumentsByIds(documentIds: List<String>, workspaceId: String) {
     val dao = getDocumentDaoFn()
-    dao.deleteDocumentByIds(documentIds.toSet())
+    dao.deleteDocumentByIds(documentIds.toSet(), workspaceId)
 }
 
 fun WriteopiaDbBackend.addUserFavorite(userId: String, documentId: String, workspaceId: String) {

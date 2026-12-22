@@ -16,10 +16,12 @@ import io.writeopia.api.documents.documents.repository.deleteDocumentsByIds
 import io.writeopia.api.documents.documents.repository.deleteFolder
 import io.writeopia.api.documents.documents.repository.deleteStoryStepsByIds
 import io.writeopia.api.documents.documents.repository.storyStepTombstones
+import io.writeopia.api.documents.documents.repository.stepIdsOfOtherWorkspaces
 import io.writeopia.api.documents.documents.repository.storyStepDocumentIds
 import io.writeopia.api.documents.documents.repository.deleteStoryStepsByIdsForWorkspace
 import io.writeopia.databse.tombstone.StoryStepTombstoneStore
 import io.writeopia.sdk.serialization.data.StoryStepTombstoneApi
+import io.writeopia.api.documents.documents.repository.documentIdsOfOtherWorkspaces
 import io.writeopia.api.documents.documents.repository.documentsDiffByFolder
 import io.writeopia.api.documents.documents.repository.documentsDiffByWorkspace
 import io.writeopia.api.documents.documents.repository.getDocumentById
@@ -76,6 +78,10 @@ import kotlin.time.Instant
 
 object DocumentsService {
 
+    /**
+     * Stores the documents sent by a client. One whose id is another workspace's document is
+     * skipped, like a tombstoned folder, so it doesn't keep the rest from being saved.
+     */
     suspend fun receiveDocuments(
         documents: List<Document>,
         workspaceId: String,
@@ -83,19 +89,23 @@ object DocumentsService {
         useAi: Boolean,
         embeddingService: DocumentEmbeddingService? = null
     ): Boolean {
-        documents.forEach { document ->
+        val received = documents.filter { document ->
             // Where the document was before, so a save that also moves it refreshes both folders.
             val previousParentId = embeddingService?.let {
                 writeopiaDb.getDocumentById(document.id, workspaceId)?.parentId
             }
-            writeopiaDb.saveDocument(document)
+            if (writeopiaDb.saveDocument(document).isNotEmpty()) {
+                logger.warn("Ignored document ${document.id} sent to workspace $workspaceId: it is another workspace's")
+                return@filter false
+            }
             // The steps travel through the step sync, so what was sent may carry none: the
             // document is embedded as stored.
             val stored = embeddingService?.let { writeopiaDb.getDocumentWithContentById(document.id, workspaceId) }
             embeddingService?.onDocumentSaved(stored ?: document, previousParentId, writeopiaDb)
+            true
         }
 
-        return if (useAi) sendToAiHub(documents, workspaceId) else true
+        return if (useAi && received.isNotEmpty()) sendToAiHub(received, workspaceId) else true
     }
 
     /**
@@ -167,30 +177,34 @@ object DocumentsService {
     /**
      * Stores folders sent by a client. Folders deleted earlier (tombstoned) are dropped
      * rather than recreated: a device that still holds a stale copy must not bring a
-     * folder back for everyone else.
+     * folder back for everyone else. So are those whose id isn't the workspace's to use.
      */
     suspend fun receiveFolders(
         folders: List<Folder>,
         writeopiaDb: WriteopiaDbBackend,
         embeddingService: DocumentEmbeddingService? = null
     ): Boolean {
-        val tombstoned = writeopiaDb.saveFolder(*folders.toTypedArray())
+        val ignored = writeopiaDb.saveFolder(*folders.toTypedArray())
 
-        if (tombstoned.isNotEmpty()) {
-            logger.info("Ignored ${tombstoned.size} tombstoned folder(s) sent by client: $tombstoned")
+        if (ignored.isNotEmpty()) {
+            logger.info("Ignored ${ignored.size} folder(s) sent by client, deleted earlier or not the workspace's: $ignored")
         }
 
         if (embeddingService != null) {
-            folders.filter { folder -> folder.id !in tombstoned && !folder.deleted }
+            folders.filter { folder -> folder.id !in ignored && !folder.deleted }
                 .forEach { folder -> embeddingService.onFolderSaved(folder, writeopiaDb) }
         }
 
         return true
     }
 
-    /** Upserts the tags a client sends; clients decide conflicts, the backend keeps the last write. */
+    /**
+     * Upserts the tags a client sends; clients decide conflicts, the backend keeps the last write.
+     * A tag whose id is another workspace's is skipped.
+     */
     fun receiveDocumentTags(tags: List<DocumentTag>, writeopiaDb: WriteopiaDbBackend) {
-        tags.forEach { tag -> writeopiaDb.saveDocumentTag(tag) }
+        val ignored = writeopiaDb.saveDocumentTag(*tags.toTypedArray())
+        if (ignored.isNotEmpty()) logger.warn("Ignored ${ignored.size} tag(s) of another workspace sent by client: $ignored")
     }
 
     suspend fun search(
@@ -293,20 +307,21 @@ object DocumentsService {
         return updatedFolder
     }
 
+    /** @return the document as saved, or null when its id is another workspace's document. */
     fun upsertDocument(
         document: Document,
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend,
-    ): Document {
+    ): Document? {
         val documentWithWorkspace = document.copy(
             workspaceId = workspaceId,
             lastUpdatedAt = Clock.System.now(),
             lastSyncedAt = Clock.System.now()
         )
 
-        writeopiaDb.saveDocument(documentWithWorkspace)
+        val refused = writeopiaDb.saveDocument(documentWithWorkspace)
 
-        return documentWithWorkspace
+        return documentWithWorkspace.takeIf { refused.isEmpty() }
     }
 
     /** [upsertDocument], then the document's embedding and the folders it is in (or left). */
@@ -315,11 +330,11 @@ object DocumentsService {
         workspaceId: String,
         writeopiaDb: WriteopiaDbBackend,
         embeddingService: DocumentEmbeddingService?
-    ): Document {
+    ): Document? {
         val previousParentId = embeddingService?.let {
             writeopiaDb.getDocumentById(document.id, workspaceId)?.parentId
         }
-        val saved = upsertDocument(document, workspaceId, writeopiaDb)
+        val saved = upsertDocument(document, workspaceId, writeopiaDb) ?: return null
         embeddingService?.onDocumentSaved(saved, previousParentId, writeopiaDb)
 
         return saved
@@ -406,7 +421,7 @@ object DocumentsService {
         deletedFolderIds: MutableList<String>,
         deletedDocumentIds: MutableList<String>
     ) {
-        val childFolders = writeopiaDb.getFoldersByParentId(folderId)
+        val childFolders = writeopiaDb.getFoldersByParentId(folderId, workspaceId)
 
         // Recursively delete all child folders
         childFolders.forEach { childFolder ->
@@ -414,7 +429,7 @@ object DocumentsService {
         }
 
         // Get document IDs in this folder before deleting them
-        val documentIds = writeopiaDb.getIdsByParentId(folderId)
+        val documentIds = writeopiaDb.getIdsByParentId(folderId, workspaceId)
         deletedDocumentIds.addAll(documentIds)
         deletedFolderIds.add(folderId)
 
@@ -429,7 +444,7 @@ object DocumentsService {
         }
 
         // Delete all documents in this folder
-        writeopiaDb.deleteDocumentsByFolderId(folderId)
+        writeopiaDb.deleteDocumentsByFolderId(folderId, workspaceId)
 
         // Create DELETE_FOLDER event
         writeopiaDb.createSyncEvent(
@@ -443,6 +458,7 @@ object DocumentsService {
         writeopiaDb.deleteFolder(folderId, workspaceId)
     }
 
+    /** Deletes the documents of the workspace; the ids of another workspace's are ignored. */
     suspend fun deleteDocuments(
         documentIds: List<String>,
         workspaceId: String,
@@ -450,13 +466,20 @@ object DocumentsService {
         writeopiaDb: WriteopiaDbBackend,
         embeddingService: DocumentEmbeddingService? = null
     ) {
+        val foreignIds = writeopiaDb.documentIdsOfOtherWorkspaces(documentIds, workspaceId)
+        if (foreignIds.isNotEmpty()) {
+            logger.warn("Ignored the deletion of ${foreignIds.size} document(s) of another workspace, asked in $workspaceId")
+        }
+        val ownIds = documentIds.filter { documentId -> documentId !in foreignIds }
+        if (ownIds.isEmpty()) return
+
         // The folders the documents leave, read before they are gone.
         val parentIds = embeddingService?.let {
-            documentIds.mapNotNull { documentId -> writeopiaDb.getDocumentById(documentId, workspaceId)?.parentId }
+            ownIds.mapNotNull { documentId -> writeopiaDb.getDocumentById(documentId, workspaceId)?.parentId }
         } ?: emptyList()
 
         // Create DELETE_DOCUMENT events for all documents
-        documentIds.forEach { documentId ->
+        ownIds.forEach { documentId ->
             writeopiaDb.createSyncEvent(
                 workspaceId = workspaceId,
                 eventType = SyncEventType.DELETE_DOCUMENT,
@@ -465,8 +488,8 @@ object DocumentsService {
             )
         }
 
-        writeopiaDb.deleteDocumentsByIds(documentIds)
-        embeddingService?.onDocumentsDeleted(documentIds, parentIds, workspaceId, writeopiaDb)
+        writeopiaDb.deleteDocumentsByIds(ownIds, workspaceId)
+        embeddingService?.onDocumentsDeleted(ownIds, parentIds, workspaceId, writeopiaDb)
     }
 
     suspend fun favoriteDocument(
@@ -686,7 +709,8 @@ object DocumentsService {
     }
 
     /**
-     * Syncs StorySteps between client and server.
+     * Syncs StorySteps between client and server. Null when [documentId] is another workspace's
+     * document: nothing of it is read nor written.
      *
      * Logic:
      * 1. Create serverTimestamp at start of request
@@ -735,7 +759,7 @@ object DocumentsService {
         request: StoryStepSyncRequest,
         writeopiaDb: WriteopiaDbBackend,
         embeddingService: DocumentEmbeddingService? = null
-    ): StoryStepSyncResponse {
+    ): StoryStepSyncResponse? {
         val serverTimestamp = Clock.System.now().toEpochMilliseconds()
 
         // The steps may arrive before the document (the editor sends them as they are typed):
@@ -744,7 +768,8 @@ object DocumentsService {
         // comes. A document that exists is never changed from here: its metadata has its own sync.
         val existingDocument = writeopiaDb.getDocumentById(documentId, workspaceId)
         if (existingDocument == null) {
-            writeopiaDb.saveDocument(newDocumentForSteps(documentId, workspaceId, request))
+            val refused = writeopiaDb.saveDocument(newDocumentForSteps(documentId, workspaceId, request))
+            if (refused.isNotEmpty()) return null
         }
 
         // Get server steps updated after client's last sync
@@ -766,9 +791,16 @@ object DocumentsService {
         val tombstones = writeopiaDb.storyStepTombstones()
         val tombstoned = tombstones.tombstonedAmong(request.changes.map { change -> change.storyStep.id }, workspaceId)
 
+        // Ids come from the client: another workspace's step is neither overwritten nor given children.
+        val foreignSteps = writeopiaDb.stepIdsOfOtherWorkspaces(
+            request.changes.flatMap { change -> listOfNotNull(change.storyStep.id, change.storyStep.parentId) },
+            workspaceId
+        )
+
         // Process client changes
         for (change in request.changes) {
             if (change.storyStep.id in tombstoned) continue
+            if (change.storyStep.id in foreignSteps || change.storyStep.parentId in foreignSteps) continue
 
             val clientStep = change.storyStep.toModel()
             val clientTimestamp = change.storyStep.lastUpdatedAt ?: 0L
@@ -905,6 +937,14 @@ object DocumentsService {
         val stepDocumentId = writeopiaDb.getStoryStepDocumentId(requestedStep.id)
         if (stepDocumentId != null && stepDocumentId != documentId) {
             return LinkCardDescriptionResult.InvalidRequest("The story step belongs to another document")
+        }
+
+        // Checked before the AI is asked: neither the document nor the card's parent may be
+        // another workspace's.
+        if (writeopiaDb.documentIdsOfOtherWorkspaces(listOf(documentId), workspaceId).isNotEmpty() ||
+            writeopiaDb.stepIdsOfOtherWorkspaces(listOfNotNull(requestedStep.parentId), workspaceId).isNotEmpty()
+        ) {
+            return LinkCardDescriptionResult.InvalidRequest("The document is not in this workspace")
         }
 
         val description = LinkCardDescription.tidy(describe(url))
