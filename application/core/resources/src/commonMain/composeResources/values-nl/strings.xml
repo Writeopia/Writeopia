@@ -652,4 +652,7 @@
   <string name="pa_open">Presentatie openen</string>
   <string name="pa_done">Klaar</string>
   <string name="pa_title_rules">Schrijf een titel en een beschrijving</string>
+  <string name="list_section_folders">Mappen</string>
+  <string name="list_section_documents">Documenten</string>
+  <string name="list_section_presentations">Presentaties</string>
 </resources>

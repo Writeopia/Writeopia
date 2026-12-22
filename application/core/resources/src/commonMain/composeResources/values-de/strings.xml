@@ -652,4 +652,7 @@
   <string name="pa_open">Präsentation öffnen</string>
   <string name="pa_done">Fertig</string>
   <string name="pa_title_rules">Gib einen Titel und eine Beschreibung ein</string>
+  <string name="list_section_folders">Ordner</string>
+  <string name="list_section_documents">Dokumente</string>
+  <string name="list_section_presentations">Präsentationen</string>
 </resources>
