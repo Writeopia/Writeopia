@@ -25,6 +25,7 @@ import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateBriefWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
+import io.writeopia.sdk.serialization.response.WebPresentationLinkResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
 import io.writeopia.sdk.serialization.response.WebPresentationJobApi
 import io.writeopia.sdk.serialization.data.WebPresentationContentApi
@@ -40,7 +41,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** A presentation published as a web page: [url] opens it, for anyone with the link. */
+/**
+ * A presentation written as a web page, private to its workspace unless published. [url] is its
+ * public link, empty while it is private: [WebPresentationsApi.link] then says where to open it.
+ */
 data class WebPresentation(
     val id: String,
     val documentId: String,
@@ -53,6 +57,8 @@ data class WebPresentation(
     val favorite: Boolean = false,
     val createdAt: Long = updatedAt,
 ) {
+    val isPublished: Boolean get() = url.isNotBlank()
+
     companion object {
         const val ROOT_FOLDER = "root"
     }
@@ -63,12 +69,12 @@ open class WebPresentationException(message: String) : Exception(message)
 /** The backend doesn't have the document (yet): a new document may still be on its way. */
 class WebPresentationDocumentNotFound(message: String) : WebPresentationException(message)
 
-/** The workspace has no such presentation (unpublished, maybe on another device). */
+/** The workspace has no such presentation (deleted, maybe on another device). */
 class WebPresentationNotFound(message: String) : WebPresentationException(message)
 
 /**
  * The presentations written as web pages (by Claude Code, or by the cloud AI from the editor) of
- * an online workspace: the backend puts each page in a public bucket and answers with its link.
+ * an online workspace: the backend keeps each page private, and public too while it is published.
  */
 class WebPresentationsApi(
     private val clientProvider: () -> HttpClient,
@@ -84,8 +90,8 @@ class WebPresentationsApi(
     private val client: HttpClient get() = clientProvider()
 
     /**
-     * Publishes [html]; with [presentationId], replaces that presentation's page and keeps its
-     * link. [folderId] is the folder whose documents menu shows it (unchanged when null on a
+     * Saves [html] as a private presentation; with [presentationId], replaces that presentation's
+     * page, which stays private or public at the same link. [folderId] is the folder whose documents menu shows it (unchanged when null on a
      * presentation published before, the top level on a new one).
      */
     suspend fun publish(
@@ -97,7 +103,7 @@ class WebPresentationsApi(
         folderId: String? = null,
     ): ResultData<WebPresentation> = request {
         if (workspaceId == Workspace.disconnectedWorkspace().id) {
-            throw WebPresentationException("The offline workspace can't publish presentations.")
+            throw WebPresentationException("The offline workspace can't have presentations.")
         }
         val response = client.post("$baseUrl/${EndPoints.documentWebPresentations(workspaceId, documentId)}") {
             contentType(ContentType.Application.Json)
@@ -153,7 +159,7 @@ class WebPresentationsApi(
         folderId: String? = null,
     ): ResultData<WebPresentationJobApi> = request {
         if (workspaceId == Workspace.disconnectedWorkspace().id) {
-            throw WebPresentationException("The offline workspace can't publish presentations.")
+            throw WebPresentationException("The offline workspace can't have presentations.")
         }
         val response = client.post("$baseUrl/${EndPoints.generateWebPresentation(workspaceId, documentId)}") {
             contentType(ContentType.Application.Json)
@@ -201,7 +207,7 @@ class WebPresentationsApi(
         folderId: String? = null,
     ): ResultData<WebPresentationJobApi> = request {
         if (workspaceId == Workspace.disconnectedWorkspace().id) {
-            throw WebPresentationException("The offline workspace can't publish presentations.")
+            throw WebPresentationException("The offline workspace can't have presentations.")
         }
         val response = client.post("$baseUrl/${EndPoints.generateBriefWebPresentation(workspaceId)}") {
             contentType(ContentType.Application.Json)
@@ -354,7 +360,7 @@ class WebPresentationsApi(
         if (response.status ==
             HttpStatusCode.NotFound
         ) {
-            throw WebPresentationNotFound("The presentation was not found. It may have been unpublished.")
+            throw WebPresentationNotFound("The presentation was not found. It may have been deleted.")
         }
         if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
         val body = decodeOrNull<WebPresentationContentResponse>(text)
@@ -386,7 +392,7 @@ class WebPresentationsApi(
         when {
             response.status.isSuccess() && presentation != null -> presentation.toModel().also { changes.tryEmit(Unit) }
             response.status == HttpStatusCode.NotFound ->
-                throw WebPresentationNotFound("The presentation was not found. It may have been unpublished.")
+                throw WebPresentationNotFound("The presentation was not found. It may have been deleted.")
             response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden ->
                 throw WebPresentationException(errorMessage(response.status, text))
             else -> throw WebPresentationException(body?.error ?: "The presentation could not be updated. Please try again.")
@@ -416,7 +422,7 @@ class WebPresentationsApi(
             val body = decodeOrNull<PublishWebPresentationResponse>(text)
             when (response.status) {
                 HttpStatusCode.NotFound ->
-                    throw WebPresentationNotFound("The presentation was not found. It may have been unpublished.")
+                    throw WebPresentationNotFound("The presentation was not found. It may have been deleted.")
 
                 HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden ->
                     throw WebPresentationException(errorMessage(response.status, text))
@@ -433,19 +439,45 @@ class WebPresentationsApi(
         followJob(workspaceId, started, onStage).also { changes.tryEmit(Unit) }
     }
 
-    /** Moves the presentation to [folderId] and/or sets the person's [favorite], without its page. */
+    /**
+     * Where to open the presentation: its [publicUrl], or while it is private (blank) a temporary
+     * link, for this person only and not to be kept.
+     */
+    suspend fun link(workspaceId: String, presentationId: String, publicUrl: String = ""): ResultData<String> = request {
+        if (publicUrl.isNotBlank()) return@request publicUrl
+        val response = client.get("$baseUrl/${EndPoints.webPresentationLink(workspaceId, presentationId)}")
+        val text = response.bodyAsText()
+        if (response.status == HttpStatusCode.NotFound) {
+            throw WebPresentationNotFound("The presentation was not found. It may have been deleted.")
+        }
+        if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
+        decodeOrNull<WebPresentationLinkResponse>(text)?.url
+            ?: throw WebPresentationException("Something went wrong. Please try again.")
+    }
+
+    /** Makes the presentation public at its link, or private again. */
+    suspend fun setPublished(workspaceId: String, presentationId: String, published: Boolean): ResultData<WebPresentation> =
+        update(workspaceId, presentationId, published = published).also { result ->
+            if (result is ResultData.Complete) changes.tryEmit(Unit)
+        }
+
+    /**
+     * Moves the presentation to [folderId], sets the person's [favorite] and/or makes it public or
+     * private ([published]), without its page.
+     */
     suspend fun update(
         workspaceId: String,
         presentationId: String,
         folderId: String? = null,
         favorite: Boolean? = null,
+        published: Boolean? = null,
     ): ResultData<WebPresentation> = request {
         val response = client.put("$baseUrl/${EndPoints.webPresentation(workspaceId, presentationId)}") {
             contentType(ContentType.Application.Json)
             setBody(
                 json.encodeToString(
                     UpdateWebPresentationRequest.serializer(),
-                    UpdateWebPresentationRequest(folderId = folderId, favorite = favorite)
+                    UpdateWebPresentationRequest(folderId = folderId, favorite = favorite, published = published)
                 )
             )
         }
@@ -470,10 +502,10 @@ class WebPresentationsApi(
         json.decodeFromString<WebPresentationsResponse>(text).presentations.map { it.toModel() }
     }
 
-    /** Takes the page down: its link stops working. */
-    suspend fun unpublish(workspaceId: String, presentationId: String): ResultData<Unit> = request {
+    /** Deletes the presentation: a public link stops working. */
+    suspend fun delete(workspaceId: String, presentationId: String): ResultData<Unit> = request {
         val response = client.delete("$baseUrl/${EndPoints.webPresentation(workspaceId, presentationId)}")
-        // Already gone is as good as unpublished.
+        // Already gone is as good as deleted.
         if (!response.status.isSuccess() && response.status != HttpStatusCode.NotFound) {
             throw WebPresentationException(errorMessage(response.status, response.bodyAsText()))
         }
@@ -491,12 +523,12 @@ class WebPresentationsApi(
                 WebPresentationJobStatus.WRITING -> "Writing the page…"
                 WebPresentationJobStatus.CHECKING -> "Checking how it looks…"
                 WebPresentationJobStatus.FIXING -> "Fixing what didn't look right…"
-                WebPresentationJobStatus.PUBLISHING -> "Publishing…"
+                WebPresentationJobStatus.PUBLISHING -> "Saving…"
                 else -> "Working…"
             }
 
         /**
-         * Says a presentation was published or unpublished from this app (by Claude Code or in a
+         * Says a presentation was made, changed or deleted from this app (by Claude Code or in a
          * menu), so the screens that show them read them again.
          */
         val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -508,8 +540,8 @@ class WebPresentationsApi(
     private fun errorMessage(status: HttpStatusCode, body: String): String =
         when (status) {
             HttpStatusCode.Unauthorized -> "The Writeopia session ended. Sign in again in the app."
-            HttpStatusCode.Forbidden -> "Publishing presentations needs a premium account in an online workspace."
-            HttpStatusCode.PayloadTooLarge -> "The page is too large to publish (at most 3 MB)."
+            HttpStatusCode.Forbidden -> "Presentations need a premium account in an online workspace."
+            HttpStatusCode.PayloadTooLarge -> "The page is too large (at most 3 MB)."
             else -> body.take(200).ifBlank { "Request failed with status $status" }
         }
 

@@ -72,7 +72,7 @@ class WebPresentationsApiTest {
         val result = api.publish("w1", "d1", "Sky", "<html></html>")
 
         assertEquals(
-            "Publishing presentations needs a premium account in an online workspace.",
+            "Presentations need a premium account in an online workspace.",
             assertIs<ResultData.Error<*>>(result).exception?.message
         )
     }
@@ -265,7 +265,7 @@ class WebPresentationsApiTest {
     }
 
     @Test
-    fun `lists and unpublishes`() = runTest {
+    fun `lists and deletes`() = runTest {
         val api = api { request ->
             if (request.method == HttpMethod.Get) {
                 respond("""{"presentations":[$presentationJson]}""", HttpStatusCode.OK, jsonHeaders)
@@ -275,11 +275,36 @@ class WebPresentationsApiTest {
         }
 
         val listed = api.presentations("w1", "d1")
-        val removed = api.unpublish("w1", "p1")
+        val removed = api.delete("w1", "p1")
 
         assertEquals(listOf("p1"), assertIs<ResultData.Complete<List<WebPresentation>>>(listed).data.map { it.id })
         assertIs<ResultData.Complete<Unit>>(removed)
         assertEquals("/api/docs/workspace/w1/web-presentation/p1", requests.last().url.encodedPath)
         assertEquals(HttpMethod.Delete, requests.last().method)
+    }
+
+    @Test
+    fun `a private presentation opens with a link of the backend, a public one with its own`() = runTest {
+        val api = api { respond("""{"url":"https://signed.test/p1?key=1"}""", HttpStatusCode.OK, jsonHeaders) }
+
+        val public = api.link("w1", "p1", "https://pages.test/p1")
+        assertEquals("https://pages.test/p1", assertIs<ResultData.Complete<String>>(public).data)
+        assertTrue(requests.isEmpty())
+
+        val private = api.link("w1", "p1", "")
+        assertEquals("https://signed.test/p1?key=1", assertIs<ResultData.Complete<String>>(private).data)
+        assertEquals("/api/docs/workspace/w1/web-presentation/p1/link", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun `publishing sends only the flag`() = runTest {
+        val api = api { respond("""{"presentation":$presentationJson}""", HttpStatusCode.OK, jsonHeaders) }
+
+        val result = api.setPublished("w1", "p1", published = true)
+
+        assertTrue(assertIs<ResultData.Complete<WebPresentation>>(result).data.isPublished)
+        assertEquals(HttpMethod.Put, requests.single().method)
+        val body = (requests.single().body as TextContent).text
+        assertTrue("\"published\":true" in body && "talks" !in body && "favorite\":true" !in body)
     }
 }

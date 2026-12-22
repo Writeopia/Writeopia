@@ -298,7 +298,8 @@ CREATE TABLE web_presentation_entity (
   url TEXT NOT NULL,
   size_bytes BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  published BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE user_presentation_favorite_entity (

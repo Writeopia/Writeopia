@@ -41,6 +41,8 @@ import io.writeopia.common.utils.icons.IconChange
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.commonui.folders.documentList
+import io.writeopia.commonui.presentations.rememberPresentationOpener
+import io.writeopia.core.presentations.di.WebPresentationsInjector
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +82,11 @@ fun SideGlobalMenu(
     /** Opens a document or folder of the tree in a new tab (id, title, is a folder). */
     openInNewTab: ((String, String, Boolean) -> Unit)? = null,
 ) {
+    val openPresentation = rememberPresentationOpener { id, publicUrl ->
+        val workspaceId = foldersState.value
+            .firstNotNullOfOrNull { item -> (item as? MenuItemUi.PresentationUi)?.takeIf { it.id == id }?.workspaceId }
+        WebPresentationsInjector.provideApi().link(workspaceId.orEmpty(), id, publicUrl)
+    }
     val widthState by derivedStateOf { width }
 
     val widthAnimatedState by animateDpAsState(widthState)
@@ -224,6 +231,7 @@ fun SideGlobalMenu(
                             moveRequest = moveRequest,
                             expandFolder = expandFolder,
                             changeIcon = changeIcon,
+                            openPresentation = openPresentation,
                             openInNewTab = openInNewTab
                         )
                     }

@@ -37,6 +37,7 @@ object PresentationAssistantInjector {
                 }
             },
             follower = PresentationJobs.follower(),
+            link = presentationsApi::link,
             languageTags = { LocaleList.current.localeList.map { it.toLanguageTag() } },
         )
     }

@@ -1,6 +1,5 @@
 package io.writeopia.commonui.folders
 
-import androidx.compose.ui.platform.LocalUriHandler
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +55,8 @@ fun LazyListScope.documentList(
     moveRequest: (MenuItemUi, String) -> Unit,
     expandFolder: (String) -> Unit,
     changeIcon: (String, String, Int, IconChange) -> Unit,
+    /** Opens a presentation: its id and its public link (empty while private). */
+    openPresentation: (String, String) -> Unit,
     /** Opens an item in a new tab (id, title, is a folder); null where there are no tabs. */
     openInNewTab: ((String, String, Boolean) -> Unit)? = null,
 ) {
@@ -80,7 +81,12 @@ fun LazyListScope.documentList(
             }
 
             is MenuItemUi.PresentationUi -> {
-                PresentationRow(item, position = Rank.at(i), modifier = itemModifier)
+                PresentationRow(
+                    item,
+                    position = Rank.at(i),
+                    open = { openPresentation(item.id, item.url) },
+                    modifier = itemModifier
+                )
             }
 
             is MenuItemUi.FolderUi -> {
@@ -248,10 +254,10 @@ private fun FolderItem(
 private fun PresentationRow(
     presentation: MenuItemUi.PresentationUi,
     position: String,
+    open: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val depth = presentation.depth - 1
-    val uriHandler = LocalUriHandler.current
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
 
@@ -259,13 +265,13 @@ private fun PresentationRow(
         modifier = modifier
             .padding(start = 4.dp)
             .clip(MaterialTheme.shapes.medium)
-            .clickable { uriHandler.openUri(presentation.url) }
+            .clickable(onClick = open)
             .background(WriteopiaTheme.colorScheme.globalBackground)
             .hoverable(interactionSource)
             .padding(start = 4.dp, bottom = 6.dp, top = 6.dp),
         dataToDrop = DropInfo(presentation, position),
         position = position,
-        emptySpaceClick = { uriHandler.openUri(presentation.url) },
+        emptySpaceClick = open,
         isHoldDraggable = false,
         showIcon = isHovered
     ) {

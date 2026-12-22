@@ -50,11 +50,18 @@ interface ChooseNoteViewModel : FolderController {
 
     val documentsState: StateFlow<ResultData<NotesUi>>
 
-    /** Why the last unpublish failed; null when nothing to say. */
+    /** Why the last change of a presentation failed; null when nothing to say. */
     val presentationError: StateFlow<String?> get() = NO_ERROR
 
-    /** Takes a published presentation down: its link stops working for everyone. */
-    fun unpublishPresentation(id: String) {}
+    /** Deletes a presentation: a public link stops working for everyone. */
+    fun deletePresentation(id: String) {}
+
+    /** Makes a presentation public at its link, or private again. */
+    fun publishPresentation(id: String, published: Boolean) {}
+
+    /** Where to open a presentation: its public link, or a temporary one while it is private. */
+    suspend fun presentationLink(id: String, publicUrl: String): ResultData<String> =
+        if (publicUrl.isNotBlank()) ResultData.Complete(publicUrl) else ResultData.Error()
 
     fun clearPresentationError() {}
 

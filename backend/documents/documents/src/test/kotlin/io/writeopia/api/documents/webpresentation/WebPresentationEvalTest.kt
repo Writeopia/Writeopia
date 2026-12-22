@@ -113,7 +113,7 @@ class WebPresentationEvalTest {
             when (result) {
                 is WebPresentationGenerator.Result.Published -> {
                     val file = File(out, "$name.html")
-                    file.writeBytes(runBlocking { storage.page(result.presentation.id) }!!)
+                    file.writeBytes(runBlocking { storage.read(result.presentation.workspaceId, result.presentation.id) }!!)
                     println("EVAL $name: published \"${result.presentation.title}\" in ${seconds}s, stages $stages -> ${file.absolutePath}")
                 }
 

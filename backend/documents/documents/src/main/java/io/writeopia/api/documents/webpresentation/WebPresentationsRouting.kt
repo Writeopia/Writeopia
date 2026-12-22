@@ -3,6 +3,7 @@ package io.writeopia.api.documents.webpresentation
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveChannel
@@ -35,14 +36,16 @@ import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
+import io.writeopia.sdk.serialization.response.WebPresentationLinkResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sql.WriteopiaDbBackend
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.readByteArray
 
 /**
- * Presentations written as web pages and published: Claude Code writes the page from a document,
- * the app sends it here, the page goes to the public bucket and anyone with the link opens it.
+ * Presentations written as web pages: Claude Code writes the page from a document,
+ * the app sends it here, the page is private to the workspace, and once published anyone with the link opens it.
  * Premium, like the rest of the documents API: the pages cost storage and traffic.
  */
 fun Routing.webPresentationsRoute(
@@ -60,19 +63,22 @@ fun Routing.webPresentationsRoute(
     // Public: the stable link of a presentation, which sends the browser to its page.
     get("/${EndPoints.publicWebPresentation()}") {
         val id = call.pathParameters["presentationId"].orEmpty()
+        // Debug mode: the temporary link of a private presentation comes here, with its key.
+        val temporaryPage = call.request.queryParameters["key"]?.let { key -> storage.temporaryPage(id, key) }
+        if (temporaryPage != null) {
+            call.respondSandboxedPage(temporaryPage)
+            return@get
+        }
+
         val presentation = writeopiaDb.publicWebPresentation(id)
         if (presentation == null) {
             call.respond(HttpStatusCode.NotFound, "Presentation not found or not published")
             return@get
         }
 
-        val page = storage.page(id)
+        val page = storage.publicPage(id)
         if (page != null) {
-            // Debug mode: the page comes from this origin, so the browser runs it in a sandbox of
-            // its own origin, away from the cookies of this one.
-            call.response.header("Content-Security-Policy", SANDBOX)
-            call.response.header(HttpHeaders.CacheControl, "no-store")
-            call.respondBytes(page, ContentType.Text.Html.withParameter("charset", "utf-8"))
+            call.respondSandboxedPage(page)
         } else {
             call.response.header(HttpHeaders.CacheControl, "public, max-age=60")
             call.respondRedirect(presentation.url, permanent = false)
@@ -126,7 +132,7 @@ fun Routing.webPresentationsRoute(
                 logger.error("Publishing a web presentation of document $documentId failed", e)
                 call.respond(
                     HttpStatusCode.InternalServerError,
-                    PublishWebPresentationResponse(error = "The presentation could not be published.")
+                    PublishWebPresentationResponse(error = "The presentation could not be saved.")
                 )
                 return@runIfMember
             }
@@ -403,6 +409,26 @@ fun Routing.webPresentationsRoute(
         }
     }
 
+    get("/${EndPoints.webPresentationLink()}") {
+        val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
+        val workspaceId = call.pathParameters["workspaceId"].orEmpty()
+        val presentationId = call.pathParameters["presentationId"].orEmpty()
+
+        runIfMember(userId, workspaceId, writeopiaDb, debug) {
+            val url = service.link(workspaceId, presentationId)
+            // The link of a private presentation opens it for whoever has it, for a while.
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            if (url == null) {
+                call.respond(
+                    HttpStatusCode.NotFound,
+                    WebPresentationLinkResponse(error = "No presentation with the id $presentationId in this workspace.")
+                )
+            } else {
+                call.respond(HttpStatusCode.OK, WebPresentationLinkResponse(url = url))
+            }
+        }
+    }
+
     get("/${EndPoints.webPresentationContent()}") {
         val userId = call.requirePremiumUserId(writeopiaDb, debug) ?: return@get
         val workspaceId = call.pathParameters["workspaceId"].orEmpty()
@@ -481,7 +507,20 @@ fun Routing.webPresentationsRoute(
                 call.respond(HttpStatusCode.BadRequest, PublishWebPresentationResponse(error = "Invalid request."))
                 return@runIfMember
             }
-            val updated = service.update(workspaceId, presentationId, userId, request.folderId, request.favorite)
+            val updated = try {
+                val changed = service.update(workspaceId, presentationId, userId, request.folderId, request.favorite)
+                val published = request.published
+                if (changed == null || published == null) changed else service.setPublished(workspaceId, presentationId, published)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Changing the presentation $presentationId failed", e)
+                call.respond(
+                    HttpStatusCode.InternalServerError,
+                    PublishWebPresentationResponse(error = "The presentation could not be changed. Please try again.")
+                )
+                return@runIfMember
+            }
             if (updated == null) {
                 call.respond(
                     HttpStatusCode.NotFound,
@@ -500,13 +539,23 @@ fun Routing.webPresentationsRoute(
         val presentationId = call.pathParameters["presentationId"].orEmpty()
 
         runIfMember(userId, workspaceId, writeopiaDb, debug) {
-            if (service.unpublish(workspaceId, presentationId)) {
+            if (service.delete(workspaceId, presentationId)) {
                 call.respond(HttpStatusCode.OK)
             } else {
                 call.respond(HttpStatusCode.NotFound, "Presentation not found")
             }
         }
     }
+}
+
+/**
+ * Debug mode: the page comes from this origin, so the browser runs it in a sandbox of its own
+ * origin, away from the cookies of this one.
+ */
+private suspend fun ApplicationCall.respondSandboxedPage(page: ByteArray) {
+    response.header("Content-Security-Policy", SANDBOX)
+    response.header(HttpHeaders.CacheControl, "no-store")
+    respondBytes(page, ContentType.Text.Html.withParameter("charset", "utf-8"))
 }
 
 /** Scripts, links and forms work; the page gets an origin of its own (no cookies, no storage of ours). */

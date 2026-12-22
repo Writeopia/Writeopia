@@ -1,7 +1,7 @@
 package io.writeopia.notemenu.ui.screen
 
+import io.writeopia.commonui.presentations.rememberPresentationOpener
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -76,7 +76,7 @@ fun DesktopNotesMenu(
 //    editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
+    val openPresentation = rememberPresentationOpener(chooseNoteViewModel::presentationLink)
     val canCreatePresentation by chooseNoteViewModel.canCreatePresentation.collectAsState()
     // The edit screen of a presentation, over the menu while one is open.
     chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
@@ -140,9 +140,10 @@ fun DesktopNotesMenu(
                         isDarkTheme = isDarkTheme,
                         documents = chooseNoteViewModel.documentsState.collectAsState().value,
                         onPresentationClick = { id, url ->
-                            if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
+                            if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
                         },
-                        onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
+                        onDeletePresentation = chooseNoteViewModel::deletePresentation,
+                        onPublishPresentation = chooseNoteViewModel::publishPresentation,
                         onEditPresentation = chooseNoteViewModel::editPresentation,
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,

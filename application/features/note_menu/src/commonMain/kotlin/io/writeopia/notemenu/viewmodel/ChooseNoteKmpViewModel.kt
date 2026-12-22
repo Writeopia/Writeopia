@@ -106,7 +106,7 @@ internal class ChooseNoteKmpViewModel(
     private val supportedImageFiles: Set<String> = setOf("jpg", "jpeg", "png"),
     /** Picks the AI of the summaries: the one the user selected, local or cloud. */
     private val aiClients: AiClients? = null,
-    /** Says when this app published or unpublished a presentation, to read them again. */
+    /** Says when this app changed a presentation, to read them again. */
     private val presentationChanges: Flow<Unit> = WebPresentationsApi.changes,
     /** Reads and changes the texts of presentations; null where there is no backend. */
     private val webPresentationsApi: WebPresentationsApi? = null,
@@ -124,13 +124,24 @@ internal class ChooseNoteKmpViewModel(
     private val _presentationError = MutableStateFlow<String?>(null)
     override val presentationError: StateFlow<String?> = _presentationError.asStateFlow()
 
-    override fun unpublishPresentation(id: String) {
+    override fun deletePresentation(id: String) {
         viewModelScope.launch(Dispatchers.Default) {
-            notesUseCase.unpublishPresentations(setOf(id), getWorkspaceId()).onFailure { error ->
+            notesUseCase.deletePresentations(setOf(id), getWorkspaceId()).onFailure { error ->
                 _presentationError.value = error.message
             }
         }
     }
+
+    override fun publishPresentation(id: String, published: Boolean) {
+        viewModelScope.launch(Dispatchers.Default) {
+            notesUseCase.publishPresentation(id, published, getWorkspaceId()).onFailure { error ->
+                _presentationError.value = error.message
+            }
+        }
+    }
+
+    override suspend fun presentationLink(id: String, publicUrl: String): ResultData<String> =
+        webPresentationsApi?.link(getWorkspaceId(), id, publicUrl) ?: super.presentationLink(id, publicUrl)
 
     override fun clearPresentationError() {
         _presentationError.value = null
@@ -142,7 +153,7 @@ internal class ChooseNoteKmpViewModel(
 
     init {
         // The local copy of the published presentations follows the backend: when the screen
-        // opens and whenever this app publishes or unpublishes one. Offline, the copy stays.
+        // opens and whenever this app changes one. Offline, the copy stays.
         viewModelScope.launch(Dispatchers.Default) {
             combine(authRepository.listenForWorkspace(), presentationChanges.onStart { emit(Unit) }) { workspace, _ ->
                 workspace
@@ -526,9 +537,8 @@ internal class ChooseNoteKmpViewModel(
             val folderIds = menuItems.filterIsInstance<Folder>().map { it.id }
             val presentationIds = menuItems.filterIsInstance<PresentationMenuItem>().map { it.id }.toSet()
 
-            // Deleting a published presentation unpublishes it: its link stops working.
             if (presentationIds.isNotEmpty()) {
-                notesUseCase.unpublishPresentations(presentationIds, workspaceId).onFailure { error ->
+                notesUseCase.deletePresentations(presentationIds, workspaceId).onFailure { error ->
                     _presentationError.value = error.message
                 }
             }

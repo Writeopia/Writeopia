@@ -198,6 +198,7 @@ class AccountDeletionWorkspaceServiceTest {
     fun `the published presentation pages of a torn-down workspace go with it, those of kept workspaces stay`() = runTest {
         val pages = DebugWebPresentationStorage(baseUrl = "http://test")
         pages.store(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
+        pages.publish(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
         pages.store(sharedWorkspaceId, "shared-page", "<html></html>".toByteArray())
         db.webPresentationEntityQueries.insert(
             "sole-page", documentId, soleAdminWorkspaceId, "root", userId, "Deck", "http://test/p", 13, 0, 0
@@ -212,9 +213,10 @@ class AccountDeletionWorkspaceServiceTest {
                 webPresentationStorage = pages,
             )
 
-            assertNull(pages.page("sole-page"))
-            assertNull(db.webPresentationEntityQueries.selectPublicById("sole-page").executeAsOneOrNull())
-            assertNotNull(pages.page("shared-page"))
+            assertNull(pages.read(soleAdminWorkspaceId, "sole-page"))
+            assertNull(pages.publicPage("sole-page"))
+            assertNull(db.webPresentationEntityQueries.selectById("sole-page", soleAdminWorkspaceId).executeAsOneOrNull())
+            assertNotNull(pages.read(sharedWorkspaceId, "shared-page"))
         } finally {
             db.webPresentationEntityQueries.deleteByWorkspaceId(soleAdminWorkspaceId)
         }

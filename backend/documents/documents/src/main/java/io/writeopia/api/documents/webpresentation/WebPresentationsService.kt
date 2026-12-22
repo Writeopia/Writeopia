@@ -4,11 +4,14 @@ import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.sql.WriteopiaDbBackend
 import io.writeopia.api.documents.webpresentation.generation.PresentationContent
 import io.writeopia.sdk.serialization.data.WebPresentationContentApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * Presentations written as web pages (by Claude Code, from a document) and published: the page
- * goes to the [WebPresentationStorage], the row says whose it is and where.
+ * Presentations written as web pages (by Claude Code or the cloud AI): the page goes to the
+ * [WebPresentationStorage], the row says whose it is. A new one is private to its workspace, until
+ * a member publishes it ([setPublished]).
  */
 class WebPresentationsService(
     private val writeopiaDb: WriteopiaDbBackend,
@@ -28,9 +31,10 @@ class WebPresentationsService(
     }
 
     /**
-     * Publishes [html] as a presentation of [documentId], shown in the documents menu of
+     * Saves [html] as a presentation of [documentId], shown in the documents menu of
      * [folderId]. With [presentationId], replaces the page of that presentation (of the same
-     * workspace), so its link stays the same, and keeps its folder unless [folderId] is given.
+     * workspace), which stays private or public at the same link, and keeps its folder unless
+     * [folderId] is given.
      * [fromBrief]: made by the presentation assistant from no document, so [documentId] is empty.
      */
     suspend fun publish(
@@ -62,7 +66,7 @@ class WebPresentationsService(
         }
 
         val id = previous?.id ?: UUID.randomUUID().toString()
-        val url = storage.store(workspaceId, id, bytes)
+        storage.store(workspaceId, id, bytes)
         val time = now()
         val row = WebPresentationRow(
             id = id,
@@ -71,15 +75,16 @@ class WebPresentationsService(
             folderId = folderId?.trim()?.takeIf { it.isNotEmpty() } ?: previous?.folderId ?: ROOT_FOLDER,
             userId = userId,
             title = cleanTitle,
-            url = url,
+            url = storage.publicUrl(workspaceId, id),
             sizeBytes = bytes.size.toLong(),
             createdAt = previous?.createdAt ?: time,
             updatedAt = time,
+            published = previous?.published ?: false,
         )
         if (previous == null) {
             writeopiaDb.saveWebPresentation(row)
         } else if (!writeopiaDb.updateWebPresentationPage(row)) {
-            // Unpublished while this page was being written: the page goes too.
+            // Deleted while this page was being written: the page goes too.
             storage.delete(workspaceId, id)
             return Result.NotFound
         }
@@ -91,7 +96,7 @@ class WebPresentationsService(
             writeopiaDb.deleteWebPresentation(id, workspaceId)
             return Result.Invalid(WORKSPACE_BEING_DELETED)
         }
-        return Result.Published(row)
+        return Result.Published(row.copy(published = refreshPublicCopy(workspaceId, id, bytes)))
     }
 
     sealed interface Content {
@@ -113,7 +118,7 @@ class WebPresentationsService(
     }
 
     /**
-     * Puts [edited] texts in the page of the presentation and republishes it at the same link.
+     * Puts [edited] texts in the page of the presentation, public or private as it was.
      * Only texts may change: the slides and keys must be those of the page, in the same order,
      * and the rest of the page stays byte for byte, so its design can't break.
      */
@@ -133,7 +138,7 @@ class WebPresentationsService(
         storage.store(workspaceId, presentationId, bytes)
         val updated = row.copy(userId = userId, sizeBytes = bytes.size.toLong(), updatedAt = now())
         if (!writeopiaDb.updateWebPresentationPage(updated)) {
-            // Unpublished while the texts were being written: the page goes too.
+            // Deleted while the texts were being written: the page goes too.
             storage.delete(workspaceId, presentationId)
             return Content.NotFound
         }
@@ -144,11 +149,11 @@ class WebPresentationsService(
             writeopiaDb.deleteWebPresentation(presentationId, workspaceId)
             return Content.Invalid(WORKSPACE_BEING_DELETED)
         }
-        return Content.Updated(updated, edited)
+        return Content.Updated(updated.copy(published = refreshPublicCopy(workspaceId, presentationId, bytes)), edited)
     }
 
     /**
-     * Republishes the presentation with [html] at the same link, but only while its stored page is
+     * Replaces the page of the presentation with [html], but only while its stored page is
      * still [basedOn] (the page the change was made from): a page changed meanwhile (texts updated,
      * another change) is left alone and the answer is [Result.Invalid].
      */
@@ -173,7 +178,7 @@ class WebPresentationsService(
             writeopiaDb.deleteWebPresentation(presentationId, workspaceId)
             return Result.Invalid(WORKSPACE_BEING_DELETED)
         }
-        return Result.Published(updated)
+        return Result.Published(updated.copy(published = refreshPublicCopy(workspaceId, presentationId, bytes)))
     }
 
     fun list(workspaceId: String, documentId: String): List<WebPresentationRow> =
@@ -202,8 +207,62 @@ class WebPresentationsService(
         return presentation.copy(folderId = folder ?: presentation.folderId)
     }
 
-    /** Takes the page down; false when the workspace has no such presentation. */
-    suspend fun unpublish(workspaceId: String, presentationId: String): Boolean {
+    /**
+     * Makes the presentation public at its link, or private again. Null when the workspace has no
+     * such presentation.
+     */
+    suspend fun setPublished(workspaceId: String, presentationId: String, published: Boolean): WebPresentationRow? {
+        if (!writeopiaDb.setWebPresentationPublished(presentationId, workspaceId, published)) return null
+        if (!published) {
+            // The row first: a page being written meanwhile sees it and takes its own copy down
+            // (refreshPublicCopy). Asked again of a private presentation, it cleans up a copy a
+            // failure left behind.
+            storage.unpublish(workspaceId, presentationId)
+            return writeopiaDb.webPresentation(presentationId, workspaceId)
+        }
+
+        try {
+            // The row first here too, so a page being written from now on goes to the public copy.
+            val page = storage.read(workspaceId, presentationId)
+                ?: error("The presentation $presentationId has no page.")
+            refreshPublicCopy(workspaceId, presentationId, page)
+        } catch (e: Exception) {
+            withContext(NonCancellable) {
+                writeopiaDb.setWebPresentationPublished(presentationId, workspaceId, false)
+                storage.unpublish(workspaceId, presentationId)
+            }
+            throw e
+        }
+        return writeopiaDb.webPresentation(presentationId, workspaceId)
+    }
+
+    /**
+     * Where a member opens the presentation: its public link, or a temporary one while it is
+     * private. Null when the workspace has no such presentation.
+     */
+    suspend fun link(workspaceId: String, presentationId: String): String? {
+        val presentation = writeopiaDb.webPresentation(presentationId, workspaceId) ?: return null
+        return if (presentation.published) presentation.url else storage.temporaryUrl(workspaceId, presentationId)
+    }
+
+    /**
+     * Puts [page], just stored, in the public copy of a published presentation. The row is read
+     * before and after: unpublished or deleted meanwhile, the copy goes. Answers whether the
+     * presentation is published.
+     */
+    private suspend fun refreshPublicCopy(workspaceId: String, presentationId: String, page: ByteArray): Boolean {
+        if (!isPublished(workspaceId, presentationId)) return false
+        storage.publish(workspaceId, presentationId, page)
+        if (isPublished(workspaceId, presentationId)) return true
+        storage.unpublish(workspaceId, presentationId)
+        return false
+    }
+
+    private fun isPublished(workspaceId: String, presentationId: String): Boolean =
+        writeopiaDb.webPresentation(presentationId, workspaceId)?.published == true && !isWorkspaceClosed(workspaceId)
+
+    /** Deletes the presentation, public or private; false when the workspace has no such one. */
+    suspend fun delete(workspaceId: String, presentationId: String): Boolean {
         writeopiaDb.webPresentation(presentationId, workspaceId) ?: return false
         // The page goes before the row, so a failure leaves the row to try again; and once more
         // after it, for a republish that wrote the page in between (it finds no row and stops).

@@ -150,7 +150,7 @@ class WebPresentationGeneratorTest {
         )
         assertEquals(listOf(1, 1, 0, 1), listOf(ai.plannerCalls, ai.writerCalls, ai.repairCalls, ai.reviewCalls))
         // The page is published as the writer wrote it, without the code fence.
-        val page = storage.page(presentation.id)!!.decodeToString()
+        val page = storage.read(workspaceId, presentation.id)!!.decodeToString()
         assertTrue(page.startsWith("<!doctype html>") && page.endsWith("</html>"))
         // The steps of the plan are rendered, and the reviewer sees the opening view and three steps.
         assertEquals(3, renderer.rendered.single().steps)
@@ -208,7 +208,7 @@ class WebPresentationGeneratorTest {
         val result = generator(ai, renderer).generate(workspaceId, "doc-1", "user-1", null) { stages += it }
 
         val presentation = assertIs<WebPresentationGenerator.Result.Published>(result).presentation
-        assertTrue(storage.page(presentation.id)!!.decodeToString().contains("<p>fixed</p>"))
+        assertTrue(storage.read(workspaceId, presentation.id)!!.decodeToString().contains("<p>fixed</p>"))
         assertTrue(WebPresentationJobStatus.FIXING in stages)
         val repair = ai.prompts.single { it.startsWith("The presentation page below") }
         assertTrue(repair.contains("TypeError: x is undefined") && repair.contains("<p>broken</p>"))
@@ -230,7 +230,7 @@ class WebPresentationGeneratorTest {
         assertEquals(2, ai.repairCalls)
         assertTrue(ai.prompts.first { it.startsWith("The presentation page below") }.contains("The text of card 2 is cut off"))
         // The best review wins: the second page.
-        assertTrue(storage.page(presentation.id)!!.decodeToString().contains("<p>b</p>"))
+        assertTrue(storage.read(workspaceId, presentation.id)!!.decodeToString().contains("<p>b</p>"))
     }
 
     @Test

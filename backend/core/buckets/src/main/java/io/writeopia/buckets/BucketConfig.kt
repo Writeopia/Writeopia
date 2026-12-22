@@ -52,7 +52,12 @@ object BucketConfig {
                 )
         }
 
-    /** The public bucket of the presentations written as web pages. */
+    /** The private bucket with the page of every presentation, published or not. */
+    fun privatePresentationsBucketName(): String =
+        System.getenv("PRESENTATIONS_PRIVATE_BUCKET_NAME")
+            ?: throw IllegalStateException("Environment variable 'PRESENTATIONS_PRIVATE_BUCKET_NAME' is not set.")
+
+    /** The public bucket, with a copy of the page of each published presentation. */
     fun presentationsBucketName(): String =
         System.getenv("PRESENTATIONS_BUCKET_NAME")
             ?: throw IllegalStateException("Environment variable 'PRESENTATIONS_BUCKET_NAME' is not set.")

@@ -46,6 +46,7 @@ class PresentationsTest {
         val html: String,
         val presentationId: String?,
         val folderId: String?,
+        val makePublic: Boolean,
     )
 
     private class FakePresentations : LivePresentations {
@@ -58,14 +59,15 @@ class PresentationsTest {
             html: String,
             presentationId: String?,
             folderId: String?,
+            makePublic: Boolean,
         ): Result<WebPresentation> {
-            published.add(Published(documentId, title, html, presentationId, folderId))
+            published.add(Published(documentId, title, html, presentationId, folderId, makePublic))
             return Result.success(
                 WebPresentation(
                     id = presentationId ?: "p1",
                     documentId = documentId,
                     title = title,
-                    url = "https://pages.test/presentations/ws/${presentationId ?: "p1"}/index.html",
+                    url = if (makePublic) "https://pages.test/presentations/ws/${presentationId ?: "p1"}/index.html" else "",
                     updatedAt = 1,
                     folderId = folderId ?: "kept",
                 )
@@ -133,6 +135,7 @@ class PresentationsTest {
         arguments: Map<String, String>,
         live: LivePresentations? = presentations,
         folders: LiveFolders? = null,
+        public: Boolean? = null,
     ): Pair<String, Boolean> {
         val body = buildJsonObject {
             put("jsonrpc", "2.0")
@@ -140,7 +143,10 @@ class PresentationsTest {
             put("method", "tools/call")
             putJsonObject("params") {
                 put("name", name)
-                putJsonObject("arguments") { arguments.forEach { (key, value) -> put(key, value) } }
+                putJsonObject("arguments") {
+                    arguments.forEach { (key, value) -> put(key, value) }
+                    public?.let { put("public", it) }
+                }
             }
         }
         val answer = McpHandler(
@@ -160,10 +166,38 @@ class PresentationsTest {
     private val page = "<!doctype html><html><body><section>Slide</section></body></html>"
 
     @Test
+    fun `a presentation is private unless Claude is told to publish it`() = runTest {
+        openDocument("doc-open", parentId = "plans")
+
+        val (text, isError) = call("publish_presentation", mapOf("title" to "Roadmap", "html" to page))
+
+        assertTrue(!isError)
+        assertEquals(
+            "Saved \"Roadmap\" (presentation_id: p1) for the document doc-open, in the folder plans. It is private: " +
+                "only the members of the workspace can open it, from its card in the documents menu of Writeopia, " +
+                "where the person can also publish it. To change it, call publish_presentation again with this " +
+                "presentation_id.",
+            text
+        )
+        assertTrue(!presentations.published.single().makePublic)
+
+        val (again, _) = call(
+            "publish_presentation",
+            mapOf("title" to "Roadmap", "html" to page, "document_id" to "doc-1", "presentation_id" to "p9")
+        )
+        assertEquals(
+            "Saved the new version of \"Roadmap\" (presentation_id: p9), in the folder kept. It is private: only the " +
+                "members of the workspace can open it, from its card in the documents menu of Writeopia, where the " +
+                "person can also publish it.",
+            again
+        )
+    }
+
+    @Test
     fun `a presentation of the open document is published and its link returned`() = runTest {
         openDocument("doc-open", parentId = "plans")
 
-        val (text, isError) = call("publish_presentation", mapOf("title" to " Roadmap ", "html" to page))
+        val (text, isError) = call("publish_presentation", mapOf("title" to " Roadmap ", "html" to page), public = true)
 
         assertTrue(!isError)
         assertEquals(
@@ -223,7 +257,8 @@ class PresentationsTest {
     fun `publishing again with the presentation id keeps the link`() = runTest {
         val (text, isError) = call(
             "publish_presentation",
-            mapOf("title" to "Roadmap", "html" to page, "document_id" to "doc-1", "presentation_id" to "p9")
+            mapOf("title" to "Roadmap", "html" to page, "document_id" to "doc-1", "presentation_id" to "p9"),
+            public = true
         )
 
         assertTrue(!isError)
@@ -324,17 +359,17 @@ class PresentationsTest {
     @Test
     fun `lists the presentations of a document`() = runTest {
         assertEquals(
-            "The document d has no published presentations. Publish one with publish_presentation." to false,
+            "The document d has no presentations. Make one with publish_presentation." to false,
             call("list_presentations", mapOf("document_id" to "d"))
         )
 
         presentations.existing.add(WebPresentation("p1", "d", "Roadmap", "https://pages.test/a", 1))
-        presentations.existing.add(WebPresentation("p2", "d", "Q3", "https://pages.test/b", 2))
+        presentations.existing.add(WebPresentation("p2", "d", "Q3", "", 2))
 
         assertEquals(
-            "Published presentations of the document d (2):\n" +
+            "Presentations of the document d (2):\n" +
                 "- \"Roadmap\" (presentation_id: p1): https://pages.test/a\n" +
-                "- \"Q3\" (presentation_id: p2): https://pages.test/b" to false,
+                "- \"Q3\" (presentation_id: p2): private" to false,
             call("list_presentations", mapOf("document_id" to "d"))
         )
     }
@@ -342,7 +377,7 @@ class PresentationsTest {
     @Test
     fun `an app that can't publish says so`() = runTest {
         assertEquals(
-            "This Writeopia app can't publish presentations." to true,
+            "This Writeopia app can't have presentations." to true,
             call("list_presentations", mapOf("document_id" to "d"), live = null)
         )
     }
