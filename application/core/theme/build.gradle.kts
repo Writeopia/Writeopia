@@ -58,7 +58,7 @@ kotlin {
                 implementation(compose.material3)
                 implementation(compose.components.resources)
                 implementation(libs.lifecycle.viewmodel.compose)
-                implementation(libs.platformtools.darkmodedetector)
+                implementation(compose.foundation)
             }
         }
 

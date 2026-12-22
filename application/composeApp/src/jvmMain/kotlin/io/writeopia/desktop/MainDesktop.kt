@@ -37,8 +37,6 @@ import androidx.compose.ui.window.rememberWindowState
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import io.github.kdroidfilter.platformtools.darkmodedetector.isSystemInDarkMode
-import io.github.kdroidfilter.platformtools.darkmodedetector.windows.setWindowsAdaptiveTitleBar
 import io.writeopia.account.ui.AccountDeletionStartedScreen
 import io.writeopia.auth.core.di.setupBearerTokenHandler
 import io.writeopia.auth.navigation.authNavigation
@@ -512,12 +510,6 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
         onKeyEvent = handleKeyboardEvent,
         icon = CommonImages.logo()
     ) {
-        //  Synchronize the topbar on Windows OS with the System Theme
-        window.setWindowsAdaptiveTitleBar(
-            dark = isSystemInDarkMode()
-            // TODO Syncrhonize with the selected Theme by the user
-        )
-
         Box(Modifier.fillMaxSize()) {
             LaunchedEffect(window.rootPane) {
                 with(window.rootPane) {
