@@ -33,6 +33,11 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(project(":application:core:local_ai"))
+            // Presentation jobs followed by WorkManager (PresentationJobWorker).
+            implementation(project(":application:core:documents"))
+            implementation(project(":plugins:writeopia_serialization"))
+            implementation(project(":writeopia_models"))
+            implementation(libs.androidx.work.runtime)
 
             implementation(libs.androidx.ktx)
             implementation(libs.kotlinx.coroutines.core)

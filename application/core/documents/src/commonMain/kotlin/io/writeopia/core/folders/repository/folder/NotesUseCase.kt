@@ -370,9 +370,9 @@ class NotesUseCase internal constructor(
     suspend fun getSoftDeletedFolders(workspaceId: String): List<Folder> =
         folderRepository.getSoftDeletedFolders(workspaceId)
 
-    /** Takes the presentations' pages down (needs the network); the reason when some could not be. */
-    suspend fun unpublishPresentations(ids: Set<String>, workspaceId: String): Result<Unit> =
-        webPresentations?.unpublish(ids, workspaceId) ?: Result.success(Unit)
+    /** Deletes the presentations (needs the network); the reason when some could not be. */
+    suspend fun deletePresentations(ids: Set<String>, workspaceId: String): Result<Unit> =
+        webPresentations?.delete(ids, workspaceId) ?: Result.success(Unit)
 
     /** Sends the presentations' local changes and reads them again from the backend. */
     suspend fun syncPresentations(workspaceId: String): Boolean = webPresentations?.sync(workspaceId) ?: false

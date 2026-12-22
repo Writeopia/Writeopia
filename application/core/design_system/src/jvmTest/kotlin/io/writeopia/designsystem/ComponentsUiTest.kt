@@ -21,9 +21,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
-import io.writeopia.designsystem.WrTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import io.writeopia.theme.WriteopiaTheme
 
 @OptIn(ExperimentalTestApi::class)
 class ComponentsUiTest {
@@ -77,6 +77,6 @@ class ComponentsUiTest {
     }
 
     private fun ComposeUiTest.setThemed(content: @Composable () -> Unit) {
-        setContent { WrTheme(darkTheme = false, content = content) }
+        setContent { WriteopiaTheme(darkTheme = false, content = content) }
     }
 }

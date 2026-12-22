@@ -205,6 +205,6 @@ class WebPresentationSlideEditor(
         private const val WRITE_MAX_TOKENS = 32_000
         private const val MAX_REVIEWED = 3
 
-        private val NOT_FOUND = WebPresentationGenerator.Result.NotFound("The presentation is no longer published.")
+        private val NOT_FOUND = WebPresentationGenerator.Result.NotFound("The presentation was deleted.")
     }
 }

@@ -259,9 +259,9 @@ class LiveDocuments(
     }
 
     /**
-     * Publishes [html], a presentation of the document written as one web page, and answers with
-     * its public link. With [presentationId], the page replaces that presentation's (the link
-     * stays the same). Nothing is written in the document, so no AI mode: the editor stays free.
+     * Saves [html], a presentation of the document written as one web page, private to the
+     * workspace unless [makePublic]. With [presentationId], the page replaces that presentation's
+     * (a public one keeps its link). Nothing is written in the document, so no AI mode: the editor stays free.
      */
     suspend fun publishPresentation(
         documentId: String?,
@@ -269,13 +269,14 @@ class LiveDocuments(
         html: String,
         presentationId: String?,
         folderId: String? = null,
+        makePublic: Boolean = false,
     ): Outcome {
-        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't publish presentations.")
+        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't have presentations.")
         if (bridge.isRecentlyStopped()) return Outcome.Stopped
         val size = html.encodeToByteArray().size
         if (size > MAX_PRESENTATION_BYTES) {
             return Outcome.Failed(
-                "The page has $size bytes; at most $MAX_PRESENTATION_BYTES can be published. Link big pictures " +
+                "The page has $size bytes; at most $MAX_PRESENTATION_BYTES are accepted. Link big pictures " +
                     "from https addresses instead of putting them inside the page."
             )
         }
@@ -283,20 +284,20 @@ class LiveDocuments(
         val previous = presentationId?.trim()?.takeIf { it.isNotEmpty() }
         val folder = folderId?.trim()?.takeIf { it.isNotEmpty() }
         if (folder != null && folders != null && !folders.exists(folder)) return noFolder(folder)
-        // A new presentation goes next to its document; one published before keeps its folder.
+        // A new presentation goes next to its document; one made before keeps its folder.
         val target = folder ?: if (previous == null) folderOfDocument(document) else null
         // The folder lookups suspend: the person may have pressed Stop meanwhile.
         if (bridge.isRecentlyStopped()) return Outcome.Stopped
 
-        return presentations.publish(document, title.trim(), html, previous, target).fold(
+        return presentations.publish(document, title.trim(), html, previous, target, makePublic).fold(
             onSuccess = { presentation -> Outcome.PresentationPublished(presentation, replaced = previous != null) },
-            onFailure = { error -> Outcome.Failed(error.message ?: "The presentation could not be published.") },
+            onFailure = { error -> Outcome.Failed(error.message ?: "The presentation could not be saved.") },
         )
     }
 
-    /** The presentations of the document published so far. Only reads: no AI mode. */
+    /** The presentations of the document. Only reads: no AI mode. */
     suspend fun listPresentations(documentId: String?): Outcome {
-        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't publish presentations.")
+        val presentations = presentations ?: return Outcome.Failed("This Writeopia app can't have presentations.")
         val document = documentFor(documentId) ?: return noDocument()
 
         return presentations.list(document).fold(

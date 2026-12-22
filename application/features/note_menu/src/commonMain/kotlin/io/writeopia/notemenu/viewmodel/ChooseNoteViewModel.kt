@@ -1,5 +1,6 @@
 package io.writeopia.notemenu.viewmodel
 
+import io.writeopia.commonui.sharing.ItemSharing
 import io.writeopia.core.configuration.models.NotesArrangement
 import io.writeopia.notemenu.ui.dto.NotesUi
 import io.writeopia.sdk.models.document.DocumentTag
@@ -50,11 +51,18 @@ interface ChooseNoteViewModel : FolderController {
 
     val documentsState: StateFlow<ResultData<NotesUi>>
 
-    /** Why the last unpublish failed; null when nothing to say. */
+    /** Why the last change of a presentation failed; null when nothing to say. */
     val presentationError: StateFlow<String?> get() = NO_ERROR
 
-    /** Takes a published presentation down: its link stops working for everyone. */
-    fun unpublishPresentation(id: String) {}
+    /** Deletes a presentation: a public link stops working for everyone. */
+    fun deletePresentation(id: String) {}
+
+    /** Who may open a presentation, for its Share dialog; null where there is no backend. */
+    fun presentationSharing(id: String): ItemSharing? = null
+
+    /** Where to open a presentation: its public link, or a temporary one while it is private. */
+    suspend fun presentationLink(id: String, publicUrl: String): ResultData<String> =
+        if (publicUrl.isNotBlank()) ResultData.Complete(publicUrl) else ResultData.Error()
 
     fun clearPresentationError() {}
 
@@ -85,6 +93,9 @@ interface ChooseNoteViewModel : FolderController {
     val titlesToDelete: StateFlow<List<String>>
 
     val showAddMenuState: StateFlow<Boolean>
+
+    /** Whether the "+" menu offers Presentation: only in an online workspace (presentations are published). */
+    val canCreatePresentation: StateFlow<Boolean>
 
     val editFolderState: StateFlow<Folder?>
 

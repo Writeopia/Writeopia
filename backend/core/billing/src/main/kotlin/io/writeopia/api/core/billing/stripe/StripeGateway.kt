@@ -1,5 +1,7 @@
 package io.writeopia.api.core.billing.stripe
 
+import io.writeopia.api.core.billing.CheckoutReturn
+
 /**
  * The few Stripe API calls billing makes. [StripeApiGateway] makes them over the network; the
  * tests use a fake, so no test talks to Stripe.
@@ -16,9 +18,14 @@ interface StripeGateway {
 
     /**
      * A Checkout page where [customerId] subscribes to the price, paying in [currency] (ISO 4217,
-     * one of the currencies of [retrievePrice]).
+     * one of the currencies of [retrievePrice]), sending the browser back to [returnTo].
      */
-    fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession
+    fun createCheckoutSession(
+        customerId: String,
+        userId: String,
+        currency: String,
+        returnTo: CheckoutReturn = CheckoutReturn.WEB,
+    ): StripeCheckoutSession
 
     /** A Checkout page made before, as Stripe has it now. */
     fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession
@@ -35,8 +42,15 @@ interface StripeGateway {
      */
     fun customerCurrency(customerId: String): String?
 
-    /** A Customer Portal page where [customerId] manages the subscription: answers its url. */
-    fun createPortalSession(customerId: String): String
+    /**
+     * A Customer Portal page where [customerId] manages the subscription: answers its url. It
+     * links back to the web app only for [CheckoutReturn.WEB]: the browser an app opens it in
+     * isn't signed in there.
+     */
+    fun createPortalSession(customerId: String, returnTo: CheckoutReturn = CheckoutReturn.WEB): String
+
+    /** The latest paid invoices of [customerId] (at most 100), those of zero included. */
+    fun listPaidInvoices(customerId: String): List<StripeInvoice>
 
     /**
      * Deletes the Stripe customer: Stripe cancels their subscriptions at once and forgets their
@@ -72,6 +86,7 @@ data class StripeCheckoutSession(
     val status: String?,
     val currency: String?,
     val version: String? = CHECKOUT_PAGE_VERSION,
+    val returnTo: CheckoutReturn = CheckoutReturn.WEB,
 )
 
 /**
@@ -105,6 +120,14 @@ data class StripeSubscription(
     val renews: Boolean
         get() = cancelAt == null || (currentPeriodEnd != null && cancelAt > currentPeriodEnd)
 }
+
+/**
+ * A paid invoice.
+ *
+ * @property amountPaid In the minor unit of [currency] (ISO 4217, upper case).
+ * @property paidAt Epoch seconds.
+ */
+data class StripeInvoice(val id: String, val amountPaid: Long, val currency: String, val paidAt: Long)
 
 /**
  * @property defaultCurrency ISO 4217, upper case.

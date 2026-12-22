@@ -11,10 +11,13 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import io.writeopia.commonui.sharing.ItemAccess
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -71,7 +74,7 @@ class WebPresentationsApiTest {
         val result = api.publish("w1", "d1", "Sky", "<html></html>")
 
         assertEquals(
-            "Publishing presentations needs a premium account in an online workspace.",
+            "Presentations need a premium account in an online workspace.",
             assertIs<ResultData.Error<*>>(result).exception?.message
         )
     }
@@ -134,6 +137,33 @@ class WebPresentationsApiTest {
             requests.map { it.url.encodedPath }
         )
         assertEquals(List(4) { 2_000L }, sleeps)
+    }
+
+    @Test
+    fun `a presentation from a brief starts at the workspace and is followed like the others`() = runTest {
+        val (api, _) = generatingApi(
+            job("queued") to HttpStatusCode.Accepted,
+            job("done", ""","presentation":$presentationJson""") to HttpStatusCode.OK,
+        )
+
+        val result = api.generateFromBrief("w1", title = "Sky", brief = "Ten slides about the sky", folderId = "f1")
+
+        assertEquals("p1", assertIs<ResultData.Complete<WebPresentation>>(result).data.id)
+        val start = requests.first()
+        assertEquals("/api/docs/workspace/w1/web-presentations/generate", start.url.encodedPath)
+        val body = (start.body as TextContent).text
+        assertTrue(body.contains("\"brief\":\"Ten slides about the sky\"") && body.contains("\"folderId\":\"f1\""))
+        assertEquals("/api/docs/workspace/w1/web-presentation-job/j1", requests.last().url.encodedPath)
+    }
+
+    @Test
+    fun `the offline workspace makes no presentation from a brief`() = runTest {
+        val api = api { error("No request expected") }
+
+        val result = api.generateFromBrief(Workspace.disconnectedWorkspace().id, title = "Sky", brief = "Sky")
+
+        assertIs<ResultData.Error<WebPresentation>>(result)
+        assertTrue(requests.isEmpty())
     }
 
     @Test
@@ -237,7 +267,7 @@ class WebPresentationsApiTest {
     }
 
     @Test
-    fun `lists and unpublishes`() = runTest {
+    fun `lists and deletes`() = runTest {
         val api = api { request ->
             if (request.method == HttpMethod.Get) {
                 respond("""{"presentations":[$presentationJson]}""", HttpStatusCode.OK, jsonHeaders)
@@ -247,11 +277,85 @@ class WebPresentationsApiTest {
         }
 
         val listed = api.presentations("w1", "d1")
-        val removed = api.unpublish("w1", "p1")
+        val removed = api.delete("w1", "p1")
 
         assertEquals(listOf("p1"), assertIs<ResultData.Complete<List<WebPresentation>>>(listed).data.map { it.id })
         assertIs<ResultData.Complete<Unit>>(removed)
         assertEquals("/api/docs/workspace/w1/web-presentation/p1", requests.last().url.encodedPath)
         assertEquals(HttpMethod.Delete, requests.last().method)
+    }
+
+    @Test
+    fun `a presentation opens where the backend says, even with a public link kept here`() = runTest {
+        val api = api { respond("""{"url":"https://signed.test/p1?key=1"}""", HttpStatusCode.OK, jsonHeaders) }
+
+        for (kept in listOf("", "https://pages.test/p1")) {
+            val link = api.link("w1", "p1", kept)
+            assertEquals("https://signed.test/p1?key=1", assertIs<ResultData.Complete<String>>(link).data)
+            assertEquals("/api/docs/workspace/w1/web-presentation/p1/link", requests.last().url.encodedPath)
+        }
+    }
+
+    @Test
+    fun `the public link kept here opens only when the backend doesn't answer`() = runTest {
+        val down = api { respond("", HttpStatusCode.BadGateway) }
+        val kept = down.link("w1", "p1", "https://pages.test/p1")
+        assertEquals("https://pages.test/p1", assertIs<ResultData.Complete<String>>(kept).data)
+        assertIs<ResultData.Error<*>>(down.link("w1", "p1", ""))
+
+        val deleted = api { respond("", HttpStatusCode.NotFound) }
+        assertIs<ResultData.Error<*>>(deleted.link("w1", "p1", "https://pages.test/p1"))
+    }
+
+    @Test
+    fun `the offline workspace sends nothing`() = runTest {
+        val api = api { error("no request expected") }
+        val offline = Workspace.disconnectedWorkspace().id
+
+        assertIs<ResultData.Error<*>>(api.link(offline, "p1", "https://pages.test/p1"))
+        assertIs<ResultData.Error<*>>(api.setPublished(offline, "p1", published = true))
+        assertIs<ResultData.Error<*>>(api.sharing("p1") { offline }.share("bob@example.com"))
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `publishing sends only the flag`() = runTest {
+        val api = api { respond("""{"presentation":$presentationJson}""", HttpStatusCode.OK, jsonHeaders) }
+
+        val result = api.setPublished("w1", "p1", published = true)
+
+        assertTrue(assertIs<ResultData.Complete<WebPresentation>>(result).data.isPublished)
+        assertEquals(HttpMethod.Put, requests.single().method)
+        val body = (requests.single().body as TextContent).text
+        assertTrue("\"published\":true" in body && "talks" !in body && "favorite\":true" !in body)
+    }
+
+    private val accessJson =
+        """{"visibility":"workspace","link":"https://app.test/shared/presentation/p1","people":[{"id":"a1","email":"bob@example.com","createdAt":1}]}"""
+
+    @Test
+    fun `sharing sends the email and reads who may open it`() = runTest {
+        val api = api { respond(accessJson, HttpStatusCode.OK, jsonHeaders) }
+        val sharing = api.sharing("p1") { "w1" }
+
+        val access = assertIs<ResultData.Complete<ItemAccess>>(sharing.share("bob@example.com")).data
+        assertFalse(access.isPublic)
+        assertEquals("https://app.test/shared/presentation/p1", access.link)
+        assertEquals(listOf(ItemAccess.Person("a1", "bob@example.com")), access.people)
+        assertEquals("/api/docs/workspace/w1/web-presentation/p1/access", requests.single().url.encodedPath)
+        assertEquals("""{"email":"bob@example.com"}""", (requests.single().body as TextContent).text)
+
+        sharing.remove("a1")
+        assertEquals(HttpMethod.Delete, requests.last().method)
+        assertEquals("/api/docs/workspace/w1/web-presentation/p1/access/a1", requests.last().url.encodedPath)
+    }
+
+    @Test
+    fun `a refused email says why`() = runTest {
+        val api = api { respond("""{"error":"Enter a valid email address."}""", HttpStatusCode.BadRequest, jsonHeaders) }
+
+        val result = api.sharing("p1") { "w1" }.share("bob")
+
+        assertEquals("Enter a valid email address.", assertIs<ResultData.Error<ItemAccess>>(result).exception?.message)
     }
 }

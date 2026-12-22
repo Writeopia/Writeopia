@@ -298,7 +298,7 @@ fun DesktopApp(
                         SideGlobalMenu(
                             modifier = Modifier.fillMaxHeight(),
                             foldersState = globalShellViewModel.sideMenuItems,
-                            width = density.run { sideMenuWidth.toDp() },
+                            width = sideMenuWidth.dp,
                             homeClick = {
                                 val controller = nav()
                                 val navType = controller?.currentBackStackEntry
@@ -478,6 +478,10 @@ fun DesktopApp(
                                         logoutInProgress = globalShellViewModel.logoutInProgress,
                                         deleteAccountInProgress =
                                             globalShellViewModel.deleteAccountInProgress,
+                                        currentWorkspace = globalShellViewModel.currentWorkspace,
+                                        deleteWorkspaceInProgress =
+                                            globalShellViewModel.deleteWorkspaceInProgress,
+                                        deleteWorkspaceError = globalShellViewModel.deleteWorkspaceError,
                                         onDismissRequest = globalShellViewModel::hideSettings,
                                         selectColorTheme = selectColorTheme,
                                         selectAccentColor = selectAccentColor,
@@ -502,6 +506,12 @@ fun DesktopApp(
                                         deleteAccount = {
                                             globalShellViewModel.deleteAccount(
                                                 sideEffect = navigateToAccountDeletionStarted
+                                            )
+                                        },
+                                        deleteWorkspace = { workspaceId ->
+                                            globalShellViewModel.deleteWorkspace(
+                                                workspaceId = workspaceId,
+                                                sideEffect = navigateToChooseWorkspace
                                             )
                                         },
                                         addUserToTeam = globalShellViewModel::addUserToTeam,
@@ -554,7 +564,7 @@ fun DesktopApp(
                                         .draggable(
                                             orientation = Orientation.Horizontal,
                                             state = rememberDraggableState { delta ->
-                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta)
+                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta / density.density)
                                             },
                                             onDragStopped = {
                                                 globalShellViewModel.saveMenuWidth()
@@ -574,7 +584,7 @@ fun DesktopApp(
                                         .draggable(
                                             orientation = Orientation.Horizontal,
                                             state = rememberDraggableState { delta ->
-                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta)
+                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta / density.density)
                                             },
                                             onDragStopped = {
                                                 globalShellViewModel.saveMenuWidth()

@@ -80,7 +80,10 @@ class WorkspaceSync(
             val deletedHere = documentSyncService.sendDeletedSteps(workspaceId) ?: return ResultData.Error()
 
             val localOutdatedDocs = documentRepository.loadOutdatedDocumentsForWorkspace(workspaceId)
-            documentSyncService.syncDocuments(localOutdatedDocs, workspaceId) ?: return ResultData.Error()
+            val sentHere = documentSyncService.syncDocuments(localOutdatedDocs, workspaceId)
+                ?.map { document -> document.id }
+                ?.toSet()
+                ?: return ResultData.Error()
 
             val localOutdatedFolders = folderRepository.localOutDatedFolders(workspaceId)
             val foldersNotSent = folderConflictHandler.handleConflict(
@@ -114,7 +117,12 @@ class WorkspaceSync(
                 val deletionsSince = folderRepository.getContentSyncedAt(DocumentSyncService.DELETIONS_WATERMARK_ID, workspaceId)
                 val received = documentSyncService.receiveDeletedSteps(workspaceId, deletionsSince ?: Instant.DISTANT_PAST)
                     ?: return ResultData.Error()
-                documentSyncService.mergeReceivedDocuments(newDocuments, excluding = deletedHere + received.stepIds)
+                documentSyncService.mergeReceivedDocuments(
+                    newDocuments,
+                    excluding = deletedHere + received.stepIds,
+                    // The listing predates their send: their metadata here is the newer one.
+                    sentHere = sentHere,
+                )
                 folderRepository.setContentSyncedAt(DocumentSyncService.DELETIONS_WATERMARK_ID, workspaceId, received.serverTimestamp)
                 // The favorites of the documents don't travel with them: they come apart. The
                 // whole list comes each time, so when it can't be asked the sync still ends

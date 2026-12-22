@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -24,10 +26,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import io.writeopia.designsystem.WrTheme
+import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.designsystem.WrSizes
 import io.writeopia.designsystem.feedback.WrSpinner
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
 
 enum class WrButtonKind { PRIMARY, SECONDARY, GHOST, DANGER }
 
@@ -52,8 +61,8 @@ fun WrButton(
     isLoading: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val colors = WrTheme.colors
-    val shape = RoundedCornerShape(WrTheme.radius.md)
+    val colors = WriteopiaTheme.palette
+    val shape = RoundedCornerShape(WrRadii.md)
     val foreground = when (kind) {
         WrButtonKind.PRIMARY -> colors.textOnAccent
         WrButtonKind.SECONDARY, WrButtonKind.GHOST -> colors.textPrimary
@@ -74,7 +83,7 @@ fun WrButton(
     Box(
         modifier = modifier
             .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = if (size == WrButtonSize.LARGE) WrTheme.size.touchTarget else WrTheme.size.controlLg)
+            .heightIn(min = if (size == WrButtonSize.LARGE) WrSizes.touchTarget else WrSizes.controlLg)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
             .background(background, shape)
@@ -92,20 +101,20 @@ fun WrButton(
                     Modifier
                 }
             )
-            .padding(horizontal = if (size == WrButtonSize.LARGE) WrTheme.space.s200 else WrTheme.space.s150),
+            .padding(horizontal = if (size == WrButtonSize.LARGE) WrSpacing.s200 else WrSpacing.s150),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier.alpha(if (isLoading) 0f else 1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WrTheme.space.s100)
+            horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100)
         ) {
             CompositionLocalProvider(LocalContentColor provides foreground) {
                 leading?.invoke()
             }
             Text(
                 text = text,
-                style = if (size == WrButtonSize.LARGE) WrTheme.type.labelLarge else WrTheme.type.labelMedium,
+                style = if (size == WrButtonSize.LARGE) WrTypography.labelLarge else WrTypography.labelMedium,
                 color = foreground,
                 maxLines = 1,
             )
@@ -123,21 +132,74 @@ fun WrTextLink(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: TextStyle = WrTheme.type.labelMedium,
+    style: TextStyle = WrTypography.labelMedium,
     enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
-            .heightIn(min = WrTheme.size.touchTarget)
-            .clip(RoundedCornerShape(WrTheme.radius.sm))
+            .heightIn(min = WrSizes.touchTarget)
+            .clip(RoundedCornerShape(WrRadii.sm))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = WrTheme.space.s50),
+            .padding(horizontal = WrSpacing.s50),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             style = style,
-            color = if (enabled) WrTheme.colors.textLink else WrTheme.colors.textDisabled,
+            color = if (enabled) WriteopiaTheme.palette.textLink else WriteopiaTheme.palette.textDisabled,
         )
     }
 }
+
+/**
+ * The way back at the top of an onboarding step: an arrow alone, in a touch-sized round target.
+ * [text] says where it goes, read by screen readers.
+ */
+@Composable
+fun WrBackButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(WrSizes.touchTarget)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick
+            )
+            .semantics { contentDescription = text },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = WrIcons.arrowLeft,
+            contentDescription = null,
+            tint = WriteopiaTheme.palette.iconPrimary,
+            modifier = Modifier.size(WrSizes.iconMd)
+        )
+    }
+}
+
+/**
+ * The way back written out, like the Apple apps: a quiet ghost button with an arrow and where
+ * it goes ("Back", "Choose space"). For pointer screens; touch screens use [WrBackButton].
+ */
+@Composable
+fun WrBackLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    WrButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        kind = WrButtonKind.GHOST,
+        size = WrButtonSize.MEDIUM,
+        leading = {
+            Icon(
+                imageVector = WrIcons.arrowLeft,
+                contentDescription = null,
+                modifier = Modifier.size(WrSizes.iconSm)
+            )
+        }
+    )
+}
+
+/** How far the arrow of [WrBackButton] sits inside its target, to line it up with the content. */
+val WrBackButtonInset = (WrSizes.touchTarget - WrSizes.iconMd) / 2

@@ -33,7 +33,6 @@ class UiConfigurationSqlDelightRepository internal constructor(
                 UiConfiguration(
                     userId = userId,
                     colorThemeOption = ColorThemeOption.SYSTEM,
-                    sideMenuWidth = 280F,
                 ).let(change)
             )
         }

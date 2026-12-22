@@ -2,7 +2,10 @@ package io.writeopia.sdk.serialization.response
 
 import kotlinx.serialization.Serializable
 
-/** A presentation published as a web page: [url] opens it, for anyone with the link. */
+/**
+ * A presentation written as a web page, private to its workspace unless [published]. [url] is the
+ * public link, empty while private: members then open it with a [WebPresentationLinkResponse].
+ */
 @Serializable
 data class WebPresentationApi(
     val id: String,
@@ -16,6 +19,17 @@ data class WebPresentationApi(
     val updatedAt: Long,
     /** Whether the person asking marked it as a favorite (favorites are per person). */
     val favorite: Boolean = false,
+    val published: Boolean = false,
+)
+
+/**
+ * Where a member of the workspace opens a presentation: the public link of a published one, a
+ * temporary link for a private one (never to be stored or shared).
+ */
+@Serializable
+data class WebPresentationLinkResponse(
+    val url: String? = null,
+    val error: String? = null,
 )
 
 @Serializable

@@ -291,6 +291,20 @@ class DocumentSyncServiceTest {
     }
 
     @Test
+    fun `the steps carry the document's folder, so the backend makes a new one in its place`() = runBlocking {
+        val document = storeDocument(step("a", 1)).copy(parentId = "writeopiaFolder", title = "Notes")
+            .also { repository.saveDocumentMetadata(it) }
+
+        service.syncDocuments(listOf(document), workspaceId)
+
+        val sent = requests.single().document!!
+        assertEquals(document.id, sent.id)
+        assertEquals("writeopiaFolder", sent.parentId)
+        assertEquals("Notes", sent.title)
+        assertTrue(sent.content.isEmpty())
+    }
+
+    @Test
     fun `a step edited during the send stays newer than the stamp`() = runBlocking {
         val document = storeDocument(step("a", 2_000), lastSyncedAt = 1_000)
         answer = { request ->

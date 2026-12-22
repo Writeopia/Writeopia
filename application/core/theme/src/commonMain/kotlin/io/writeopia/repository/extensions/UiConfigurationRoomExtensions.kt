@@ -19,7 +19,6 @@ fun UiConfigurationEntity.toModel() = UiConfiguration(
     userId = userId,
     colorThemeOption = ColorThemeOption.fromText(colorThemeOption) ?: ColorThemeOption.SYSTEM,
     accentColor = AccentColor.fromId(accentColor),
-    sideMenuWidth = 500F,
     font = Font.fromLabel(this.font),
     aiProvider = AiProvider.fromId(aiProvider)
 )

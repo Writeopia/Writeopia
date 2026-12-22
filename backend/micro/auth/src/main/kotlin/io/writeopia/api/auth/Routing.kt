@@ -7,14 +7,18 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.writeopia.api.core.auth.routing.accountDeletionEventsRoute
 import io.writeopia.api.core.auth.routing.adminProtectedRoute
+import io.writeopia.api.core.auth.routing.appleAuthRoute
 import io.writeopia.api.core.auth.routing.authRoute
 import io.writeopia.api.core.auth.routing.cookieAuthRoute
 import io.writeopia.api.core.auth.routing.emailRoute
 import io.writeopia.api.core.auth.routing.googleAuthRoute
 import io.writeopia.api.core.auth.routing.jwksRouting
 import io.writeopia.api.core.auth.routing.passwordResetRoute
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.workspaces.routing.workspaceRoute
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.TutorialsService
@@ -26,7 +30,10 @@ fun Application.configureRouting(
     debugMode: Boolean = false,
     adminKey: String?,
     googleTokenVerifier: GoogleTokenVerifier,
-    googleCodeExchanger: GoogleCodeExchanger
+    googleCodeExchanger: GoogleCodeExchanger,
+    appleTokenVerifier: AppleTokenVerifier,
+    appleAuthorization: AppleAuthorizationClient,
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
 ) {
     routing {
         // Health check endpoint for Cloud Run
@@ -78,11 +85,13 @@ fun Application.configureRouting(
                 writeopiaDb,
                 debugMode,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
+                appleAuthorization = appleAuthorization,
             )
 
             // Web-specific auth routes using HttpOnly cookies
-            cookieAuthRoute(writeopiaDb, debugMode)
+            cookieAuthRoute(writeopiaDb, debugMode, allowlist)
 
             // Sign in with Google (token-in-body and cookie variants)
             googleAuthRoute(
@@ -91,7 +100,19 @@ fun Application.configureRouting(
                 verifier = googleTokenVerifier,
                 exchanger = googleCodeExchanger,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
+            )
+
+            // Sign in with Apple (native iOS/macOS app, and the web app with cookies)
+            appleAuthRoute(
+                writeopiaDb,
+                debugMode,
+                verifier = appleTokenVerifier,
+                authorization = appleAuthorization,
+                provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
             )
 
             // Workspace routes: workspace CRUD operations
@@ -105,7 +126,7 @@ fun Application.configureRouting(
                 logger.info("Admin key is null. Admin routes are disabled.")
             }
 
-            emailRoute(writeopiaDb)
+            emailRoute(writeopiaDb, allowlist)
 
             passwordResetRoute(writeopiaDb)
 

@@ -1,0 +1,9 @@
+Hi {{name}},
+
+Your Writeopia account and all associated data - workspaces, documents, and
+uploaded media - have been permanently deleted, as requested.
+
+If you didn't request this, please contact us immediately.
+
+Best regards,
+The Writeopia Team

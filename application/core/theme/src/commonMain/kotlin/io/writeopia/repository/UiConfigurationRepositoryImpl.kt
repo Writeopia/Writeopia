@@ -31,8 +31,7 @@ class UiConfigurationRepositoryImpl(
             insertUiConfiguration(
                 UiConfiguration(
                     userId = userId,
-                    colorThemeOption = ColorThemeOption.SYSTEM,
-                    sideMenuWidth = 500F
+                    colorThemeOption = ColorThemeOption.SYSTEM
                 ).let(change)
             )
         }

@@ -1,14 +1,12 @@
 package io.writeopia.notemenu.ui.screen.documents
 
+import io.writeopia.commonui.sharing.ItemSharing
 import io.writeopia.commonui.tabs.LocalOpenInNewTab
 import io.writeopia.commonui.tabs.OpenInNewTabMenu
 import io.writeopia.commonui.tabs.openInNewTabGestures
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import io.writeopia.sdk.utils.iterables.Rank
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
@@ -56,10 +54,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -77,7 +77,11 @@ import io.writeopia.commonui.IconsPicker
 import io.writeopia.commonui.buttons.CommonButton
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.core.configuration.models.NotesArrangement
+import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationDeleteDialog
+import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationShareDialog
+import io.writeopia.notemenu.ui.dto.NotesSectionType
 import io.writeopia.notemenu.ui.dto.NotesUi
+import io.writeopia.notemenu.ui.dto.toSections
 import io.writeopia.notemenu.ui.screen.FolderSharedKeys
 import io.writeopia.notemenu.utils.minimalNoteCardWidth
 import io.writeopia.resources.WrStrings
@@ -157,6 +161,8 @@ fun NotesCardsScreen(
     hideShowMenu: () -> Unit,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
+    /** The "+" menu's Presentation (the presentation assistant); null hides it. */
+    newPresentation: (() -> Unit)? = null,
     /** Only true in the root folder: inside a folder or a tag, the new note button is enough. */
     showTapToStart: Boolean = true,
     /** Shown instead of the tap to start button when the screen is empty and it is hidden. */
@@ -172,20 +178,31 @@ fun NotesCardsScreen(
     contentBottomPadding: Dp = 0.dp,
     /** Shown above the notes, full width, and scrolled with them. */
     header: (@Composable () -> Unit)? = null,
-    /** A published presentation was clicked: its id and its public link. */
+    /** A published presentation was clicked: its id and its public link (empty while private). */
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    presentationSharing: (String) -> ItemSharing? = { null },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
-    /** Why the last unpublish failed, shown until dismissed. */
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
+    /** Why the last change of a presentation failed, shown until dismissed. */
     presentationError: String? = null,
     onDismissPresentationError: () -> Unit = {},
 ) {
     val contentPadding = notesContentPadding(contentTopPadding, contentBottomPadding)
+    // Kept here and not in the card, which is made again when its link changes with the sharing.
+    var presentationToShare by remember { mutableStateOf<MenuItemUi.PresentationUi?>(null) }
+
+    presentationToShare?.let { presentation ->
+        PresentationShareDialog(presentation, presentationSharing, onDismiss = { presentationToShare = null })
+    }
 
     if (presentationError != null) {
         AlertDialog(
             onDismissRequest = onDismissPresentationError,
-            title = { Text("Could not unpublish the presentation") },
+            title = { Text("Could not change the presentation") },
             text = { Text(presentationError) },
             confirmButton = { TextButton(onClick = onDismissPresentationError) { Text("OK") } }
         )
@@ -240,8 +257,11 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
-                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onOpenPresentation = onOpenPresentation,
+                                    onDeletePresentation = onDeletePresentation,
+                                    onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
+                                    onPresentationOptions = onPresentationOptions,
                                 )
                             }
 
@@ -265,8 +285,11 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
-                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onOpenPresentation = onOpenPresentation,
+                                    onDeletePresentation = onDeletePresentation,
+                                    onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
+                                    onPresentationOptions = onPresentationOptions,
                                 )
                             }
 
@@ -289,8 +312,11 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
-                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onOpenPresentation = onOpenPresentation,
+                                    onDeletePresentation = onDeletePresentation,
+                                    onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
+                                    onPresentationOptions = onPresentationOptions,
                                 )
                             }
                         }
@@ -376,6 +402,22 @@ fun NotesCardsScreen(
                             newFolder()
                         }
                     )
+
+                    if (newPresentation != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        CommonButton(
+                            modifier = modifier.testTag("AddMenu.presentation"),
+                            text = WrStrings.paAddPresentation(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            clickListener = {
+                                hideShowMenu()
+                                newPresentation()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -402,8 +444,13 @@ private fun LazyStaggeredGridNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
     val spacing = 6.dp
 
@@ -457,8 +504,11 @@ private fun LazyStaggeredGridNotes(
                             selectionListener = selectionListener,
                             position = i,
                             onClick = onPresentationClick,
-                            onUnpublish = onUnpublishPresentation,
+                            onOpen = onOpenPresentation,
+                            onDelete = onDeletePresentation,
+                            onShare = onSharePresentation,
                             onEdit = onEditPresentation,
+                            onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem(),
                         )
@@ -507,8 +557,13 @@ private fun LazyGridNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
     val spacing = Arrangement.spacedBy(6.dp)
 
@@ -562,8 +617,11 @@ private fun LazyGridNotes(
                             selectionListener = selectionListener,
                             position = i,
                             onClick = onPresentationClick,
-                            onUnpublish = onUnpublishPresentation,
+                            onOpen = onOpenPresentation,
+                            onDelete = onDeletePresentation,
+                            onShare = onSharePresentation,
                             onEdit = onEditPresentation,
+                            onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
                         )
@@ -611,9 +669,16 @@ private fun LazyColumnNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
+    onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
+    val sections = remember(documents) { documents.toSections() }
+
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -630,62 +695,95 @@ private fun LazyColumnNotes(
                     TapToStartButton(
                         isEmpty = false,
                         newNote = newNote,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        asRow = true
                     )
                 }
             }
 
-            itemsIndexed(
-                documents,
-                key = { _, menuItem -> menuItem.hashCode() }
-            ) { i, menuItem ->
-                when (menuItem) {
-                    is MenuItemUi.DocumentUi -> {
-                        DocumentItem(
-                            menuItem,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            onDocumentClick,
-                            selectionListener,
-                            previewDrawers(isDarkTheme),
-                            position = i,
-                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
-                            modifier = Modifier.animateItem()
-                        )
-                    }
+            sections.forEach { section ->
+                item(key = "section_${section.type}") {
+                    SectionTitle(section.type, modifier = Modifier.animateItem())
+                }
 
-                    is MenuItemUi.PresentationUi -> {
-                        PresentationItem(
-                            presentationUi = menuItem,
-                            selectionListener = selectionListener,
-                            position = i,
-                            onClick = onPresentationClick,
-                            onUnpublish = onUnpublishPresentation,
-                            onEdit = onEditPresentation,
-                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
+                itemsIndexed(
+                    section.items,
+                    key = { _, menuItem -> menuItem.hashCode() }
+                ) { i, menuItem ->
+                    when (menuItem) {
+                        is MenuItemUi.DocumentUi -> {
+                            DocumentItem(
+                                menuItem,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                onDocumentClick,
+                                selectionListener,
+                                previewDrawers(isDarkTheme),
+                                position = section.startPosition + i,
+                                asRow = true,
+                                onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
 
-                    is MenuItemUi.FolderUi -> {
-                        FolderItem(
-                            menuItem,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            folderClick = folderClick,
-                            selectionListener = selectionListener,
-                            moveRequest = moveRequest,
-                            changeIcon = { id, icon, tint ->
-                                changeIcon(id, icon, tint, IconChange.FOLDER)
-                            },
-                            position = i,
-                            editFolder = editFolder,
-                            onDragIconClick = { onDragIconClick(menuItem.documentId) },
-                        )
+                        is MenuItemUi.PresentationUi -> {
+                            PresentationItem(
+                                presentationUi = menuItem,
+                                selectionListener = selectionListener,
+                                position = section.startPosition + i,
+                                asRow = true,
+                                onClick = onPresentationClick,
+                                onOpen = onOpenPresentation,
+                                onDelete = onDeletePresentation,
+                                onShare = onSharePresentation,
+                                onEdit = onEditPresentation,
+                                onOptions = onPresentationOptions,
+                                onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+
+                        is MenuItemUi.FolderUi -> {
+                            FolderItem(
+                                menuItem,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                folderClick = folderClick,
+                                selectionListener = selectionListener,
+                                moveRequest = moveRequest,
+                                changeIcon = { id, icon, tint ->
+                                    changeIcon(id, icon, tint, IconChange.FOLDER)
+                                },
+                                position = section.startPosition + i,
+                                asRow = true,
+                                editFolder = editFolder,
+                                onDragIconClick = { onDragIconClick(menuItem.documentId) },
+                            )
+                        }
                     }
                 }
             }
         }
+    )
+}
+
+@Composable
+private fun SectionTitle(type: NotesSectionType, modifier: Modifier = Modifier) {
+    val title = when (type) {
+        NotesSectionType.FOLDERS -> WrStrings.listSectionFolders()
+        NotesSectionType.DOCUMENTS -> WrStrings.listSectionDocuments()
+        NotesSectionType.PRESENTATIONS -> WrStrings.listSectionPresentations()
+    }
+
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = WriteopiaTheme.colorScheme.textLighter,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp)
+            .semantics { heading() }
     )
 }
 
@@ -702,6 +800,8 @@ private fun FolderItem(
     onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
+    /** Drawn as a short row of the list, instead of a card. */
+    asRow: Boolean = false,
 ) {
     val folderId = folderUi.documentId
     val openInNewTab = LocalOpenInNewTab.current?.let { open -> { open(folderId, folderUi.title, true) } }
@@ -798,111 +898,163 @@ private fun FolderItem(
                     onIconClick = onDragIconClick,
                     dragOnLongPress = true,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .background(color = bgColor, shape = MaterialTheme.shapes.large)
-                            .fillMaxWidth()
-                            .padding(bottom = 26.dp, top = 10.dp)
-                            .align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        var showIconsOptions by remember { mutableStateOf(false) }
-                        val tint = folderUi.icon?.tint?.let(::Color)
-                            ?: WriteopiaTheme.colorScheme.accentForeground
-
-                        Crossfade(
-                            targetState = if (isDropTarget) {
-                                WrIcons.moveToFolder
-                            } else {
-                                folderUi.icon?.label?.let(WrIcons::fromName) ?: folder
+                    if (asRow) {
+                        ItemRow(
+                            title = folderUi.title,
+                            subtitle = "",
+                            lastUpdatedAt = folderUi.lastUpdatedAt,
+                            isFavorite = folderUi.isFavorite,
+                            titleModifier = titleModifier,
+                            modifier = Modifier.background(bgColor),
+                            icon = {
+                                FolderIcon(
+                                    folderUi = folderUi,
+                                    isDropTarget = isDropTarget,
+                                    changeIcon = changeIcon,
+                                    size = ROW_ICON_BUTTON_SIZE
+                                )
                             },
+                            action = {
+                                Icon(
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.large)
+                                        .clickable { editFolder(folderUi) }
+                                        .size(ROW_ICON_BUTTON_SIZE)
+                                        .padding(6.dp),
+                                    imageVector = WrIcons.moreHoriz,
+                                    contentDescription = "Edit folder",
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                        )
+                    } else {
+                        Column(
                             modifier = Modifier
-                                .padding(6.dp)
-                                .clip(MaterialTheme.shapes.large)
-                                .clickable { showIconsOptions = !showIconsOptions }
-                                .size(56.dp)
-                                .padding(6.dp),
-                            animationSpec = tween(200),
-                            label = "folderDropIcon"
-                        ) { icon ->
-                            Icon(
-                                modifier = Modifier.fillMaxSize(),
-                                imageVector = icon,
-                                contentDescription = "Folder",
-                                tint = tint
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = showIconsOptions,
-                            onDismissRequest = { showIconsOptions = false },
-                            modifier = Modifier.background(WriteopiaTheme.colorScheme.cardBg),
+                                .background(color = bgColor, shape = MaterialTheme.shapes.large)
+                                .fillMaxWidth()
+                                .padding(bottom = 26.dp, top = 10.dp)
+                                .align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            IconsPicker(
-                                initialIconName = folderUi.icon?.label,
-                                initialTint = folderUi.icon?.tint,
-                                iconSelect = { icon, tint ->
-                                    changeIcon(
-                                        folderUi.id,
-                                        icon,
-                                        tint
-                                    )
-                                }
+                            FolderIcon(
+                                folderUi = folderUi,
+                                isDropTarget = isDropTarget,
+                                changeIcon = changeIcon,
+                                modifier = Modifier.padding(6.dp),
+                                size = 56.dp
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                modifier = Modifier.padding(horizontal = 12.dp).then(titleModifier),
+                                text = folderUi.title,
+                                color = textColor,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Text(
+                                text = formatRelativeTime(folderUi.lastUpdatedAt),
+                                color = textColor,
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            modifier = Modifier.padding(horizontal = 12.dp).then(titleModifier),
-                            text = folderUi.title,
-                            color = textColor,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = formatRelativeTime(folderUi.lastUpdatedAt),
-                            color = textColor,
-                            style = MaterialTheme.typography.bodySmall
-                        )
                     }
                 }
 
-                Row(
-                    modifier = Modifier.align(Alignment.TopEnd),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (folderUi.isFavorite) {
+                if (!asRow) {
+                    Row(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (folderUi.isFavorite) {
+                            Icon(
+                                modifier = Modifier.size(40.dp).padding(12.dp),
+                                imageVector = WrIcons.favorites,
+                                contentDescription = "Favorite",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+
                         Icon(
-                            modifier = Modifier.size(40.dp).padding(12.dp),
-                            imageVector = WrIcons.favorites,
+                            modifier = Modifier
+                                .padding(4.dp)
+                                .clip(MaterialTheme.shapes.large)
+                                .clickable {
+                                    editFolder(folderUi)
+                                }
+                                .size(34.dp)
+                                .padding(8.dp),
+                            imageVector = WrIcons.moreHoriz,
                             contentDescription = "Favorite",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
-
-                    Icon(
-                        modifier = Modifier
-                            .padding(4.dp)
-                            .clip(MaterialTheme.shapes.large)
-                            .clickable {
-                                editFolder(folderUi)
-                            }
-                            .size(34.dp)
-                            .padding(8.dp),
-                        imageVector = WrIcons.moreHoriz,
-                        contentDescription = "Favorite",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
                 }
             }
         }
     }
 //    }
+}
+
+/** The icon of a folder: a click opens the icon picker, and it turns into the move icon under a drag. */
+@Composable
+private fun FolderIcon(
+    folderUi: MenuItemUi.FolderUi,
+    isDropTarget: Boolean,
+    changeIcon: (String, String, Int) -> Unit,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(contentAlignment = Alignment.Center) {
+        var showIconsOptions by remember { mutableStateOf(false) }
+        val tint = folderUi.icon?.tint?.let(::Color)
+            ?: WriteopiaTheme.colorScheme.accentForeground
+
+        Crossfade(
+            targetState = if (isDropTarget) {
+                WrIcons.moveToFolder
+            } else {
+                folderUi.icon?.label?.let(WrIcons::fromName) ?: folder
+            },
+            modifier = modifier
+                .clip(MaterialTheme.shapes.large)
+                .clickable { showIconsOptions = !showIconsOptions }
+                .size(size)
+                .padding(6.dp),
+            animationSpec = tween(200),
+            label = "folderDropIcon"
+        ) { icon ->
+            Icon(
+                modifier = Modifier.fillMaxSize(),
+                imageVector = icon,
+                contentDescription = "Folder",
+                tint = tint
+            )
+        }
+
+        DropdownMenu(
+            expanded = showIconsOptions,
+            onDismissRequest = { showIconsOptions = false },
+            modifier = Modifier.background(WriteopiaTheme.colorScheme.cardBg),
+        ) {
+            IconsPicker(
+                initialIconName = folderUi.icon?.label,
+                initialTint = folderUi.icon?.tint,
+                iconSelect = { icon, tint ->
+                    changeIcon(
+                        folderUi.id,
+                        icon,
+                        tint
+                    )
+                }
+            )
+        }
+    }
 }
 
 @Composable
@@ -915,7 +1067,9 @@ private fun DocumentItem(
     drawers: Map<Int, StoryStepDrawer>,
     position: Int,
     onDragIconClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Drawn as a short row of the list, instead of a card with the start of the document. */
+    asRow: Boolean = false,
 ) {
     val titleFallback = "untitled"
 //        stringResource(R.string.untitled)
@@ -980,58 +1134,78 @@ private fun DocumentItem(
                     onIconClick = onDragIconClick,
                     dragOnLongPress = true
                 ) {
-                    Column(
-                        modifier = Modifier.background(
-                            color = backgroundColor,
-                            shape = MaterialTheme.shapes.large
-                        ).clip(MaterialTheme.shapes.large)
-                    ) {
-                        documentUi.preview.forEachIndexed { i, storyStep ->
-                            val extraData = mutableMapOf<String, Any>()
-
-                            if (storyStep.type == StoryTypes.TITLE.type) {
-                                documentUi.icon?.label?.let(WrIcons::fromName)?.let {
-                                    extraData["imageVector"] = it
-                                }
-
-                                documentUi.icon?.tint?.let {
-                                    extraData["imageVectorTint"] = it
-                                }
-                            }
-
-                            Box(modifier = Modifier.depthIndent(storyStep)) {
-                                drawers[storyStep.type.number]?.Step(
-                                    step = storyStep,
-                                    drawInfo = DrawInfo(
-                                        editable = false,
-                                        position = Rank.at(i),
-                                        selectMode = documentUi.selected,
-                                        extraData = extraData
-                                    ),
+                    if (asRow) {
+                        ItemRow(
+                            title = documentUi.title.ifBlank { WrStrings.untitled() },
+                            subtitle = documentUi.previewSnippet(),
+                            lastUpdatedAt = documentUi.lastUpdatedAt,
+                            isFavorite = documentUi.isFavorite,
+                            isSynced = documentUi.isSynced,
+                            icon = {
+                                Icon(
+                                    modifier = Modifier.size(ROW_ICON_BUTTON_SIZE).padding(4.dp),
+                                    imageVector = documentUi.icon?.label?.let(WrIcons::fromName)
+                                        ?: WrIcons.file,
+                                    contentDescription = null,
+                                    tint = documentUi.icon?.tint?.let(::Color)
+                                        ?: WriteopiaTheme.colorScheme.textLight
                                 )
                             }
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.background(
+                                color = backgroundColor,
+                                shape = MaterialTheme.shapes.large
+                            ).clip(MaterialTheme.shapes.large)
+                        ) {
+                            documentUi.preview.forEachIndexed { i, storyStep ->
+                                val extraData = mutableMapOf<String, Any>()
+
+                                if (storyStep.type == StoryTypes.TITLE.type) {
+                                    documentUi.icon?.label?.let(WrIcons::fromName)?.let {
+                                        extraData["imageVector"] = it
+                                    }
+
+                                    documentUi.icon?.tint?.let {
+                                        extraData["imageVectorTint"] = it
+                                    }
+                                }
+
+                                Box(modifier = Modifier.depthIndent(storyStep)) {
+                                    drawers[storyStep.type.number]?.Step(
+                                        step = storyStep,
+                                        drawInfo = DrawInfo(
+                                            editable = false,
+                                            position = Rank.at(i),
+                                            selectMode = documentUi.selected,
+                                            extraData = extraData
+                                        ),
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
+                        Row(modifier = Modifier.align(Alignment.TopEnd).height(40.dp).padding(12.dp)) {
+                            if (documentUi.isFavorite) {
+                                Icon(
+                                    imageVector = WrIcons.favorites,
+                                    contentDescription = "Favorite",
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
 
-                    Row(modifier = Modifier.align(Alignment.TopEnd).height(40.dp).padding(12.dp)) {
-                        if (documentUi.isFavorite) {
-                            Icon(
-                                imageVector = WrIcons.favorites,
-                                contentDescription = "Favorite",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
+                            Spacer(modifier = Modifier.width(4.dp))
 
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        if (!documentUi.isSynced) {
-                            Icon(
-                                imageVector = WrIcons.cloudSync,
-                                contentDescription = "Cloud upload",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
+                            if (!documentUi.isSynced) {
+                                Icon(
+                                    imageVector = WrIcons.cloudSync,
+                                    contentDescription = "Cloud upload",
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
                         }
                     }
                 }
@@ -1041,10 +1215,10 @@ private fun DocumentItem(
 }
 
 /**
- * A presentation Claude Code published, among the documents: selected, dragged into folders and
+ * A presentation, among the documents: selected, dragged into folders and
  * favorited like a document card, with the same border. A click opens it in the browser (or
- * selects it, while selecting); the "…" menu copies its link or unpublishes it (its link stops
- * working for everyone, so it asks first).
+ * selects it, while selecting); the "…" menu edits, opens, shares or deletes it (asking first). With [onOptions] the "…" hands the card to the screen
+ * instead, which shows its own sheet (touch screens).
  */
 @Composable
 private fun PresentationItem(
@@ -1052,17 +1226,66 @@ private fun PresentationItem(
     selectionListener: (String, Boolean) -> Unit,
     position: Int,
     onClick: (String, String) -> Unit,
-    onUnpublish: (String) -> Unit,
+    onOpen: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onShare: (MenuItemUi.PresentationUi) -> Unit,
     onEdit: (String, String) -> Unit,
     onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
+    /** Drawn as a short row of the list, instead of a card. */
+    asRow: Boolean = false,
 ) {
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-    val uriHandler = LocalUriHandler.current
     var showMenu by remember { mutableStateOf(false) }
-    var confirmUnpublish by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
     val backgroundColor = WriteopiaTheme.colorScheme.cardBg
+
+    val optionsButton: @Composable () -> Unit = {
+        Box {
+            Icon(
+                imageVector = WrIcons.moreHoriz,
+                contentDescription = "Presentation options",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable {
+                        if (onOptions != null) onOptions(presentationUi) else showMenu = true
+                    }
+                    .padding(if (asRow) 6.dp else 4.dp)
+                    .size(20.dp)
+            )
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Edit") },
+                    onClick = {
+                        showMenu = false
+                        onEdit(presentationUi.documentId, presentationUi.title)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Open in the browser") },
+                    onClick = {
+                        showMenu = false
+                        onOpen(presentationUi.documentId, presentationUi.url)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Share") },
+                    onClick = {
+                        showMenu = false
+                        onShare(presentationUi)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        showMenu = false
+                        isDeleting = true
+                    }
+                )
+            }
+        }
+    }
 
     SelectableByDrag(Modifier.padding(2.dp)) { isInsideDrag ->
         if (isInsideDrag != null) {
@@ -1092,115 +1315,77 @@ private fun PresentationItem(
                 onIconClick = onDragIconClick,
                 dragOnLongPress = true
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp).padding(end = 44.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = WrIcons.play,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = presentationUi.title.ifBlank { "Untitled presentation" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                if (asRow) {
+                    ItemRow(
+                        title = presentationUi.title.ifBlank { "Untitled presentation" },
+                        subtitle = presentationSubtitle(presentationUi),
+                        lastUpdatedAt = presentationUi.lastUpdatedAt,
+                        isFavorite = presentationUi.isFavorite,
+                        icon = {
+                            Icon(
+                                modifier = Modifier.size(ROW_ICON_BUTTON_SIZE).padding(4.dp),
+                                imageVector = WrIcons.play,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        action = optionsButton
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Presentation · on the web",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (presentationUi.isFavorite) {
-                        Icon(
-                            imageVector = WrIcons.favorites,
-                            contentDescription = "Favorite",
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Box {
-                        Icon(
-                            imageVector = WrIcons.moreHoriz,
-                            contentDescription = "Presentation options",
-                            tint = MaterialTheme.colorScheme.onBackground,
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp).padding(end = 44.dp)) {
+                        Box(
                             modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { showMenu = true }
-                                .padding(4.dp)
-                                .size(20.dp)
-                        )
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Edit") },
-                                onClick = {
-                                    showMenu = false
-                                    onEdit(presentationUi.documentId, presentationUi.title)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Open in the browser") },
-                                onClick = {
-                                    showMenu = false
-                                    uriHandler.openUri(presentationUi.url)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Copy link") },
-                                onClick = {
-                                    showMenu = false
-                                    clipboard.setText(AnnotatedString(presentationUi.url))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Unpublish", color = MaterialTheme.colorScheme.error) },
-                                onClick = {
-                                    showMenu = false
-                                    confirmUnpublish = true
-                                }
+                                .size(40.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = WrIcons.play,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = presentationUi.title.ifBlank { "Untitled presentation" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = presentationSubtitle(presentationUi),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (presentationUi.isFavorite) {
+                            Icon(
+                                imageVector = WrIcons.favorites,
+                                contentDescription = "Favorite",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        optionsButton()
                     }
                 }
             }
         }
     }
 
-    if (confirmUnpublish) {
-        AlertDialog(
-            onDismissRequest = { confirmUnpublish = false },
-            title = { Text("Unpublish this presentation?") },
-            text = { Text("The link of \"${presentationUi.title}\" will stop working for everyone who has it.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmUnpublish = false
-                        onUnpublish(presentationUi.documentId)
-                    }
-                ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmUnpublish = false }) { Text("Cancel") }
-            }
-        )
+    if (isDeleting) {
+        PresentationDeleteDialog(presentationUi, onDismiss = { isDeleting = false }, onDelete = onDelete)
     }
 }
 
@@ -1291,6 +1476,9 @@ private val GRID_CARD_HEIGHT = 170.dp
 
 const val PRESENTATION_ITEM_TEST_TAG = "presentationItem_"
 
+private fun presentationSubtitle(presentation: MenuItemUi.PresentationUi): String =
+    if (presentation.isPublished) "Presentation · on the web" else "Presentation · private"
+
 /** A picture in a grid card leaves room for the text under it. */
 private val GRID_CARD_IMAGE_MAX_HEIGHT = 50.dp
 
@@ -1317,7 +1505,9 @@ private fun Modifier.cardBorder(selected: Boolean): Modifier {
 private fun TapToStartButton(
     isEmpty: Boolean,
     newNote: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** As short as the rows of the list. */
+    asRow: Boolean = false
 ) {
     val isWeb = LocalPlatform.current == PlatformType.WEB
 
@@ -1327,6 +1517,8 @@ private fun TapToStartButton(
             .let { modifierLet ->
                 if (isEmpty) {
                     modifierLet.fillMaxHeight().padding(bottom = 30.dp)
+                } else if (asRow) {
+                    modifierLet
                 } else {
                     if (isWeb) {
                         modifierLet.height(260.dp)
@@ -1335,7 +1527,13 @@ private fun TapToStartButton(
                     }
                 }
             }
-            .padding(top = if (isWeb) 0.dp else 10.dp, start = 6.dp, end = 6.dp)
+            .let { modifierLet ->
+                if (asRow) {
+                    modifierLet.padding(2.dp)
+                } else {
+                    modifierLet.padding(top = if (isWeb) 0.dp else 10.dp, start = 6.dp, end = 6.dp)
+                }
+            }
             .background(
                 WriteopiaTheme.colorScheme.cardBg,
                 MaterialTheme.shapes.large
@@ -1353,12 +1551,16 @@ private fun TapToStartButton(
         Text(
             text = text,
             modifier = Modifier.align(Alignment.Center)
-                .padding(16.dp)
+                .padding(if (asRow) 12.dp else 16.dp)
                 .fillMaxWidth(),
             color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.titleLarge,
+            style = if (asRow) {
+                MaterialTheme.typography.bodyMedium
+            } else {
+                MaterialTheme.typography.titleLarge
+            },
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.sp,
+            letterSpacing = if (asRow) 0.sp else 1.sp,
             textAlign = TextAlign.Center
         )
     }

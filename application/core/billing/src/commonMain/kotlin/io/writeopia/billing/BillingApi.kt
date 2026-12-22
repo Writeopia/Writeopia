@@ -14,9 +14,14 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
+import io.writeopia.sdk.serialization.request.BillingPortalRequest
 import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
+import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentsResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
+import io.writeopia.sdk.serialization.response.BillingUrlResponse
 import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.CancellationException
 
@@ -50,6 +55,37 @@ class BillingApi(
         }
     } catch (e: Exception) {
         println("billing prices error: ${e.message}")
+        ResultData.Error(e)
+    }
+
+    /**
+     * The Stripe Checkout page where the signed-in user subscribes, paying in [currency] (ISO 4217;
+     * null: the default currency of the price), to open in the browser. After it, Stripe sends the
+     * browser to a page that needs no session and sends the person back to the app (the browser
+     * isn't signed in: the app's session stays in the app), which sees the payment itself. The
+     * backend reuses the page still open, so asking twice is harmless. The error is a
+     * [CheckoutAlreadyPremium] when the account already has a subscription, and a
+     * [CheckoutCurrencyLocked] when the user paid before in another currency, the only one they
+     * can pay in.
+     */
+    suspend fun checkout(currency: String?): ResultData<String> = try {
+        val response = client.post("$baseUrl/${EndPoints.billingCheckout()}") {
+            contentType(ContentType.Application.Json)
+            setBody(BillingCheckoutRequest(currency = currency, returnTo = BillingCheckoutRequest.RETURN_TO_APP))
+        }
+
+        when {
+            response.status.isSuccess() -> ResultData.Complete(response.body<BillingUrlResponse>().url)
+            response.status == HttpStatusCode.Conflict -> ResultData.Error(CheckoutAlreadyPremium())
+            response.status == HttpStatusCode.UnprocessableEntity ->
+                ResultData.Error(CheckoutCurrencyLocked(response.body<BillingCurrencyLockedResponse>().currency))
+
+            else -> ResultData.Error(Exception("Checkout unavailable: ${response.status}"))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("billing checkout error: ${e.message}")
         ResultData.Error(e)
     }
 
@@ -88,7 +124,7 @@ class BillingApi(
     suspend fun subscription(
         languageTags: List<String>,
         timeZone: String,
-    ): ResultData<BillingSubscriptionResponse> = subscriptionCall("subscription") {
+    ): ResultData<BillingSubscriptionResponse> = stripeCall("subscription") {
         client.get("$baseUrl/${EndPoints.billingSubscription()}") { dateQuery(languageTags, timeZone) }
     }
 
@@ -100,17 +136,46 @@ class BillingApi(
     suspend fun cancelSubscription(
         languageTags: List<String>,
         timeZone: String,
-    ): ResultData<BillingSubscriptionResponse> = subscriptionCall("cancel subscription") {
+    ): ResultData<BillingSubscriptionResponse> = stripeCall("cancel subscription") {
         client.post("$baseUrl/${EndPoints.billingCancelSubscription()}") { dateQuery(languageTags, timeZone) }
     }
 
-    private suspend fun subscriptionCall(
+    /**
+     * What the signed-in user paid with Stripe, newest first, written by the backend for
+     * [languageTags] in [timeZone] like [subscription]. Google Play payments are not here.
+     */
+    suspend fun payments(
+        languageTags: List<String>,
+        timeZone: String,
+    ): ResultData<BillingPaymentsResponse> = stripeCall("payments") {
+        client.get("$baseUrl/${EndPoints.billingPayments()}") { dateQuery(languageTags, timeZone) }
+    }
+
+    /**
+     * The Stripe page where the signed-in user changes the card, sees the invoices and cancels,
+     * to open in the browser. The error is a [NoStripeSubscription] when they never paid with Stripe.
+     */
+    suspend fun portal(): ResultData<String> {
+        val result = stripeCall<BillingUrlResponse>("portal") {
+            client.post("$baseUrl/${EndPoints.billingPortal()}") {
+                contentType(ContentType.Application.Json)
+                setBody(BillingPortalRequest(returnTo = BillingCheckoutRequest.RETURN_TO_APP))
+            }
+        }
+        return when (result) {
+            is ResultData.Complete -> ResultData.Complete(result.data.url)
+            is ResultData.Error -> ResultData.Error(result.exception)
+            else -> ResultData.Error()
+        }
+    }
+
+    private suspend inline fun <reified T> stripeCall(
         name: String,
-        request: suspend () -> HttpResponse,
-    ): ResultData<BillingSubscriptionResponse> = try {
+        request: () -> HttpResponse,
+    ): ResultData<T> = try {
         val response = request()
         when {
-            response.status.isSuccess() -> ResultData.Complete(response.body<BillingSubscriptionResponse>())
+            response.status.isSuccess() -> ResultData.Complete(response.body<T>())
             response.status == HttpStatusCode.NotFound -> ResultData.Error(NoStripeSubscription())
             else -> ResultData.Error(Exception("$name failed: ${response.status}"))
         }
@@ -132,3 +197,9 @@ class NoStripeSubscription : Exception("No subscription paid with Stripe")
 
 /** The Google Play subscription on this device was bought for another Writeopia account. */
 class GooglePlayPurchaseOwnedElsewhere : Exception("The purchase belongs to another account")
+
+/** Checkout refused: the account already has a subscription (the webhook may not have come yet). */
+class CheckoutAlreadyPremium : Exception("The account is already premium")
+
+/** Checkout refused: the user paid before in [currency], the only currency they can pay in. */
+class CheckoutCurrencyLocked(val currency: String) : Exception("The subscription must be paid in $currency")

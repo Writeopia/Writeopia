@@ -147,6 +147,9 @@ internal class OnlyBackendChooseNoteKmpViewModel(
     private val _showAddMenuState = MutableStateFlow(false)
     override val showAddMenuState: StateFlow<Boolean> = _showAddMenuState.asStateFlow()
 
+    // The web lists no presentations.
+    override val canCreatePresentation: StateFlow<Boolean> = MutableStateFlow(false)
+
     // Everything is read from the backend directly: there is no sync step to show.
     override val isSyncingState: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 

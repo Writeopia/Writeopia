@@ -38,6 +38,7 @@ actual fun NotesMenuScreen(
     navigationBar: @Composable () -> Unit,
     isWideLayout: Boolean,
     sideMenuContent: @Composable () -> Unit,
+    onNewPresentation: (() -> Unit)?,
     modifier: Modifier
 ) {
     // Desktop/web already render their own permanent side menu via DesktopApp,

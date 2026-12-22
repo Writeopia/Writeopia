@@ -1,5 +1,7 @@
 package io.writeopia.api.documents.webpresentation
 
+import io.writeopia.api.documents.access.ItemType
+import io.writeopia.databse.transactionReadCommitted
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sql.WriteopiaDbBackend
 import io.writeopia.sql.Web_presentation_entity
@@ -20,7 +22,7 @@ internal fun WriteopiaDbBackend.saveWebPresentation(presentation: WebPresentatio
 }
 
 /**
- * The new page of a presentation published before. False when its row is gone (unpublished
+ * The new page of a presentation made before. False when its row is gone (deleted
  * meanwhile): nothing is written then.
  */
 internal suspend fun WriteopiaDbBackend.updateWebPresentationPage(presentation: WebPresentationRow): Boolean =
@@ -49,9 +51,13 @@ internal fun WriteopiaDbBackend.isWorkspaceClosed(workspaceId: String, debug: Bo
 internal fun WriteopiaDbBackend.webPresentation(id: String, workspaceId: String): WebPresentationRow? =
     webPresentationEntityQueries.selectById(id, workspaceId).executeAsOneOrNull()?.toRow()
 
-/** Any published presentation, whatever its workspace: for the public link. */
+/** A published presentation, whatever its workspace: for the public link. Null while private. */
 internal fun WriteopiaDbBackend.publicWebPresentation(id: String): WebPresentationRow? =
     webPresentationEntityQueries.selectPublicById(id).executeAsOneOrNull()?.toRow()
+
+/** A presentation, whatever its workspace: the caller must check who asks. */
+internal fun WriteopiaDbBackend.webPresentationOfAnyWorkspace(id: String): WebPresentationRow? =
+    webPresentationEntityQueries.selectByIdOfAnyWorkspace(id).executeAsOneOrNull()?.toRow()
 
 internal fun WriteopiaDbBackend.webPresentationsOf(workspaceId: String, documentId: String): List<WebPresentationRow> =
     webPresentationEntityQueries.selectByDocumentId(workspaceId, documentId).executeAsList().map { it.toRow() }
@@ -60,11 +66,17 @@ internal fun WriteopiaDbBackend.webPresentationsOfWorkspace(workspaceId: String)
     webPresentationEntityQueries.selectByWorkspaceId(workspaceId).executeAsList().map { it.toRow() }
 
 internal fun WriteopiaDbBackend.deleteWebPresentation(id: String, workspaceId: String) {
-    transaction {
+    transactionReadCommitted {
+        // Takes turns with a share (ItemAccessService): one before it is deleted here, one after it is refused.
+        workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
         userPresentationFavoriteEntityQueries.deleteByPresentation(id)
+        itemAccessEntityQueries.deleteByItem(ItemType.PRESENTATION.value, id, workspaceId)
         webPresentationEntityQueries.deleteById(id, workspaceId)
     }
 }
+
+internal suspend fun WriteopiaDbBackend.setWebPresentationPublished(id: String, workspaceId: String, published: Boolean): Boolean =
+    webPresentationEntityQueries.setPublished(published, id, workspaceId).await() > 0
 
 internal fun WriteopiaDbBackend.moveWebPresentation(id: String, workspaceId: String, folderId: String) {
     webPresentationEntityQueries.updateFolder(folderId, id, workspaceId)
@@ -95,21 +107,24 @@ data class WebPresentationRow(
     val folderId: String,
     val userId: String,
     val title: String,
+    /** The public link, which only works while [published]. */
     val url: String,
     val sizeBytes: Long,
     val createdAt: Long,
     val updatedAt: Long,
+    val published: Boolean = false,
 ) {
     fun toApi(favorite: Boolean = false) = WebPresentationApi(
         id = id,
         documentId = documentId,
         folderId = folderId,
         title = title,
-        url = url,
+        url = if (published) url else "",
         sizeBytes = sizeBytes,
         createdAt = createdAt,
         updatedAt = updatedAt,
         favorite = favorite,
+        published = published,
     )
 }
 
@@ -124,4 +139,5 @@ private fun Web_presentation_entity.toRow() = WebPresentationRow(
     sizeBytes = size_bytes,
     createdAt = created_at,
     updatedAt = updated_at,
+    published = published,
 )

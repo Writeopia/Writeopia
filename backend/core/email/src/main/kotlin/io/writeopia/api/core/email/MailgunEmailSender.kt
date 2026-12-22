@@ -17,9 +17,14 @@ internal class MailgunEmailSender(
     // on Cloud Run.
     private val baseUrl: String =
         System.getenv("MAILGUN_API_BASE_URL")?.takeIf { it.isNotBlank() } ?: "https://api.eu.mailgun.net",
-) {
-    suspend fun send(toEmail: String, subject: String, text: String, html: String): Boolean {
-        if (apiKey == null || domain == null) {
+) : EmailSender {
+    /** False without MAILGUN_API_KEY or MAILGUN_DOMAIN: then [send] only logs the email. */
+    val isConfigured: Boolean get() = !apiKey.isNullOrBlank() && !domain.isNullOrBlank()
+
+    override suspend fun send(toEmail: String, subject: String, text: String, html: String): Boolean {
+        // Reports success, so local runs of auth work without Mailgun. A service that must not
+        // drop emails this way checks isConfigured at startup (see the communication service).
+        if (!isConfigured) {
             logger.warn("Mailgun not configured. MAILGUN_API_KEY or MAILGUN_DOMAIN missing.")
             logger.info("Email not sent to $toEmail. Subject: $subject\n$text")
             return true
@@ -40,14 +45,15 @@ internal class MailgunEmailSender(
             }
 
             if (response.status == HttpStatusCode.OK) {
-                logger.info("Email sent to $toEmail: $subject")
+                // No address nor subject in the logs: invitations go to people with no account.
+                logger.info("Email sent")
                 true
             } else {
-                logger.error("Failed to send email to $toEmail: ${response.status}")
+                logger.error("Failed to send email: ${response.status}")
                 false
             }
         } catch (e: Exception) {
-            logger.error("Error sending email to $toEmail: ${e.message}")
+            logger.error("Error sending email: ${e.message}")
             e.printStackTrace()
             false
         }

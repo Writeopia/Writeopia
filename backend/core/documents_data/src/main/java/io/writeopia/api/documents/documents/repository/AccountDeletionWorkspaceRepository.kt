@@ -57,6 +57,10 @@ fun WriteopiaDbBackend.markAccountDeletionWorkspaceCompleted(userId: String, wor
  * since a crash partway through must not leave a half-deleted workspace.
  */
 fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
+    // The workspace row first, like every membership change (lockWorkspace): taking it last,
+    // after deleting the memberships, would deadlock with a change holding it and waiting for
+    // one of those rows.
+    this.workspaceEntityQueries.lockWorkspace(workspaceId).executeAsOneOrNull()
     val documentIds = this.documentEntityQueries.selectAllIdsByWorkspaceId(workspaceId).executeAsList()
     if (documentIds.isNotEmpty()) {
         this.storyStepEntityQueries.deleteByDocumentIds(documentIds)
@@ -65,6 +69,7 @@ fun WriteopiaDbBackend.hardDeleteWorkspaceContents(workspaceId: String) {
     this.webPresentationEntityQueries.deleteByWorkspaceId(workspaceId)
     this.webPresentationJobEntityQueries.deleteByWorkspaceId(workspaceId)
     this.userPresentationFavoriteEntityQueries.deleteByWorkspace(workspaceId)
+    this.itemAccessEntityQueries.deleteByWorkspace(workspaceId)
     this.folderEntityQueries.deleteByWorkspace(workspaceId)
     this.documentTagLinkEntityQueries.deleteByWorkspace(workspaceId)
     this.documentTagEntityQueries.deleteByWorkspace(workspaceId)
@@ -96,6 +101,9 @@ fun WriteopiaDbBackend.removeUserFromWorkspaceContents(userId: String, workspace
 fun WriteopiaDbBackend.sweepRemainingUserAccountData(userId: String) {
     this.userFavoriteEntityQueries.deleteByUser(userId)
     this.userPresentationFavoriteEntityQueries.deleteByUser(userId)
+    // What was shared with this person; what they shared stays with its workspace.
+    this.itemAccessEntityQueries.deleteByEmailOfUser(userId)
+    this.itemInvitationEntityQueries.deleteByUser(userId)
     this.workspaceTutorialStatusQueries.deleteByUser(userId)
     this.userLegalAcceptanceQueries.deleteByUser(userId)
 }

@@ -1,0 +1,6 @@
+-- The workspace interview of each user (WorkspaceInterviewEntity.sq).
+CREATE TABLE IF NOT EXISTS workspaceInterviewEntity (
+  user_id TEXT PRIMARY KEY,
+  state_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);

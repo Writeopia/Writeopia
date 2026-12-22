@@ -25,7 +25,7 @@ import kotlin.time.Instant
  * The presentations Claude Code published, as the documents menu shows them: a local copy of each
  * card (title, link, folder, favorite; never the page), so they show offline. Moves and favorites
  * are kept here first and sent to the backend by [sync], like the pending favorites of the
- * documents; unpublishing needs the backend.
+ * documents; publishing and deleting need the backend.
  */
 class WebPresentationsRepository(
     private val dao: WebPresentationCommonDao,
@@ -33,7 +33,7 @@ class WebPresentationsRepository(
 ) {
     private val state = MutableStateFlow<Map<String, List<LocalWebPresentation>>>(emptyMap())
 
-    /** One sync or unpublish at a time: an unpublish can't be undone by a sync's older list. */
+    /** One sync or deletion at a time: a deletion can't be undone by a sync's older list. */
     private val syncLock = Mutex()
 
     /** Every read-modify-write of the local copy, so an edit is never written over by a sync. */
@@ -98,12 +98,34 @@ class WebPresentationsRepository(
                     pendingFavorite = mine?.pendingFavorite == true,
                 )
             }
-            // Gone from the backend: unpublished, here or on another device.
+            // Gone from the backend: deleted, here or on another device.
             dao.delete(local.keys - kept.map { it.id }.toSet())
             dao.upsert(kept)
         }
         reload(workspaceId)
         true
+    }
+
+    /**
+     * Keeps a presentation just published (a job of the cloud AI that ended), so its card shows
+     * on this device right away, without waiting for a [sync]. A move or favorite made here and
+     * not sent yet stays. Waits for a sync under way, whose older list would delete the card.
+     */
+    suspend fun keep(presentation: WebPresentation, workspaceId: String) = syncLock.withLock {
+        localLock.withLock {
+            val mine = dao.byWorkspace(workspaceId).firstOrNull { it.id == presentation.id }
+            dao.upsert(
+                listOf(
+                    presentation.toLocal(workspaceId).copy(
+                        folderId = if (mine?.pendingFolder == true) mine.folderId else presentation.folderId,
+                        favorite = if (mine?.pendingFavorite == true) mine.favorite else presentation.favorite,
+                        pendingFolder = mine?.pendingFolder == true,
+                        pendingFavorite = mine?.pendingFavorite == true,
+                    )
+                )
+            )
+        }
+        reload(workspaceId)
     }
 
     /** Moves the presentations to [folderId] here, to send with the next [sync]. */
@@ -117,21 +139,21 @@ class WebPresentationsRepository(
     }
 
     /**
-     * Takes the pages down on the backend and the cards off the menu. Needs the network: the ones
-     * that could not be unpublished stay, and the reason is returned.
+     * Deletes the presentations on the backend and their cards here. Needs the network: the ones
+     * that could not be deleted stay, and the reason is returned.
      */
-    suspend fun unpublish(ids: Collection<String>, workspaceId: String): Result<Unit> = syncLock.withLock {
-        val api = api ?: return Result.failure(Exception("This app can't unpublish presentations."))
+    suspend fun delete(ids: Collection<String>, workspaceId: String): Result<Unit> = syncLock.withLock {
+        val api = api ?: return Result.failure(Exception("This app can't delete presentations."))
         // The offline workspace has no backend: its cards (there should be none) stay.
         if (workspaceId == Workspace.disconnectedWorkspace().id) {
-            return Result.failure(Exception("The offline workspace can't unpublish presentations."))
+            return Result.failure(Exception("The offline workspace can't delete presentations."))
         }
         var failure: Throwable? = null
         val removed = ids.filter { id ->
-            when (val result = api.unpublish(workspaceId, id)) {
+            when (val result = api.delete(workspaceId, id)) {
                 is ResultData.Complete -> true
                 is ResultData.Error -> {
-                    failure = result.exception ?: Exception("The presentation could not be unpublished.")
+                    failure = result.exception ?: Exception("The presentation could not be deleted.")
                     false
                 }
                 else -> false

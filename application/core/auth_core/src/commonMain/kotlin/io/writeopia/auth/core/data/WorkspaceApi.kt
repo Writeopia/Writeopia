@@ -4,9 +4,11 @@ package io.writeopia.auth.core.data
 
 import io.ktor.client.HttpClient
 import io.writeopia.auth.core.exceptions.LastAdminException
+import io.writeopia.auth.core.exceptions.NotWorkspaceAdminException
 import io.writeopia.auth.core.exceptions.UserAlreadyInWorkspaceException
 import io.writeopia.auth.core.exceptions.UserNotFoundException
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -244,6 +246,25 @@ class WorkspaceApi(
             ResultData.Error()
         }
     } catch (e: Exception) {
+        e.printStackTrace()
+        ResultData.Error(e)
+    }
+
+    /**
+     * Deletes the workspace with everything in it, for every member. Only an admin may: a 403
+     * comes back as [NotWorkspaceAdminException], so the app can tell it from a failure worth
+     * trying again.
+     */
+    suspend fun deleteWorkspace(workspaceId: String): ResultData<Unit> = try {
+        val response = client.delete("$baseUrl/api/docs/workspace/$workspaceId")
+
+        when {
+            response.status.isSuccess() -> ResultData.Complete(Unit)
+            response.status == HttpStatusCode.Forbidden -> ResultData.Error(NotWorkspaceAdminException())
+            else -> ResultData.Error()
+        }
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
         e.printStackTrace()
         ResultData.Error(e)
     }

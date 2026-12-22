@@ -2303,6 +2303,40 @@
         "name": "Companion"
       }
     ],
+    "name": "io.writeopia.sdk.serialization.data.auth.AppleLoginRequest"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.AppleLoginRequest$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse"
+  },
+  {
+    "methods": [
+      {
+        "name": "serializer",
+        "parameterTypes": []
+      }
+    ],
+    "name": "io.writeopia.sdk.serialization.data.auth.AppleSignUpRequiredResponse$Companion"
+  },
+  {
+    "fields": [
+      {
+        "name": "Companion"
+      }
+    ],
     "name": "io.writeopia.sdk.serialization.data.auth.AuthResponse"
   },
   {

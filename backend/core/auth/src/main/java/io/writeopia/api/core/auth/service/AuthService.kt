@@ -8,6 +8,7 @@ import io.writeopia.api.core.auth.models.WriteopiaBeUser
 import io.writeopia.api.core.auth.repository.getUserByUsernameOrEmail
 import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.auth.repository.updatePassword
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.sdk.models.user.WriteopiaUser
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
 import io.writeopia.sdk.serialization.data.auth.RegisterRequest
@@ -23,7 +24,8 @@ object AuthService {
     fun authenticate(
         writeopiaDb: WriteopiaDbBackend,
         credentials: LoginRequest,
-        debugMode: Boolean = false
+        debugMode: Boolean = false,
+        allowlist: AccountAllowlist = AccountAllowlist.OPEN,
     ): LoginResult {
         val identifier = credentials.identifier.trim()
         // Emails are stored lowercased (see registration); usernames are case-sensitive, so
@@ -46,6 +48,8 @@ object AuthService {
         if (user == null || !isVerified) {
             return LoginResult.InvalidCredentials
         }
+
+        if (!allowlist.allows(user.email)) return LoginResult.NotAllowed
 
         return when {
             user.status == UserStatus.ACTIVE || debugMode -> {

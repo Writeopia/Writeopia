@@ -25,8 +25,11 @@ import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.decodePubsubPushData
 import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
+import io.writeopia.sdk.serialization.request.BillingPortalRequest
 import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
 import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentsResponse
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
@@ -61,8 +64,13 @@ class Billing(
  *   the currency to show first for those languages (`LocaleCurrency`), each price written for
  *   them (`PriceFormat`). Public.
  * - `POST /api/billing/checkout`: the Checkout page where the signed-in user subscribes, in the
- *   currency of the body (`{"currency":"BRL"}`; no body: the default currency).
- * - `POST /api/billing/portal`: the Customer Portal of the signed-in user.
+ *   currency of the body (`{"currency":"BRL"}`; no body: the default currency), the browser going
+ *   back to the web app's paywall, or with `"returnTo":"app"` to a page sending the person back to
+ *   the app that opened it (`CheckoutReturn`).
+ * - `POST /api/billing/portal`: the Customer Portal of the signed-in user; with
+ *   `{"returnTo":"app"}` it has no link back to the web app.
+ * - `GET /api/billing/payments`: what the signed-in user paid with Stripe, newest first
+ *   (`BillingPaymentsResponse`), written for the same query as the subscription below.
  * - `GET /api/billing/subscription?languages=pt-BR,en&timeZone=America/Sao_Paulo`: who pays the
  *   signed-in user's subscription (Stripe or Google Play) and whether it renews
  *   (`BillingSubscriptionResponse`, its end day written for those languages, in that zone), for
@@ -142,7 +150,9 @@ fun Routing.billingRoute(
             return@post
         }
 
-        when (val result = withContext(io) { service.checkout(userId, request?.currency) }) {
+        val returnTo = CheckoutReturn.fromRequest(request?.returnTo)
+
+        when (val result = withContext(io) { service.checkout(userId, request?.currency, returnTo) }) {
             is BillingService.CheckoutResult.Redirect ->
                 call.respond(HttpStatusCode.OK, BillingUrlResponse(result.url))
 
@@ -221,12 +231,50 @@ fun Routing.billingRoute(
         val service = billing?.service ?: return@post notConfigured()
         val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
 
-        val url = withContext(io) { service.portal(userId) }
+        val request = try {
+            call.receiveText().takeIf { it.isNotBlank() }
+                ?.let { json.decodeFromString<BillingPortalRequest>(it) }
+        } catch (e: SerializationException) {
+            call.respond(HttpStatusCode.BadRequest, "Invalid body")
+            return@post
+        }
+
+        val url = withContext(io) { service.portal(userId, CheckoutReturn.fromRequest(request?.returnTo)) }
         if (url == null) {
             call.respond(HttpStatusCode.NotFound, "No subscription to manage")
         } else {
             call.respond(HttpStatusCode.OK, BillingUrlResponse(url))
         }
+    }
+
+    get("/${EndPoints.billingPayments()}") {
+        val service = billing?.service ?: return@get notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@get
+
+        val payments = try {
+            withContext(io) { service.payments(userId) }
+        } catch (e: Exception) {
+            logger.error("Could not read the payments of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The payments could not be read")
+            return@get
+        }
+        val languages = LanguageTag.parseList(call.request.queryParameters["languages"])
+        val timeZone = call.request.queryParameters["timeZone"]
+        call.respond(
+            HttpStatusCode.OK,
+            BillingPaymentsResponse(
+                payments.map {
+                    BillingPaymentResponse(
+                        id = it.id,
+                        amountCents = it.amountPaid,
+                        currency = it.currency,
+                        amountText = PriceFormat.format(it.amountPaid, it.currency, languages),
+                        paidAt = it.paidAt * 1000,
+                        paidAtText = DateFormat.format(it.paidAt * 1000, languages, timeZone),
+                    )
+                }
+            )
+        )
     }
 
     get("/${EndPoints.billingSubscription()}") {

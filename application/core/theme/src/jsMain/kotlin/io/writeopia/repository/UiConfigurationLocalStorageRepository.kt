@@ -17,8 +17,7 @@ class UiConfigurationLocalStorageRepository : UiConfigurationRepository {
     private val configurationState = MutableStateFlow(
         UiConfiguration(
             userId = "disconnected_user",
-            colorThemeOption = ColorThemeOption.SYSTEM,
-            sideMenuWidth = 280F
+            colorThemeOption = ColorThemeOption.SYSTEM
         )
     )
 
@@ -56,7 +55,8 @@ class UiConfigurationLocalStorageRepository : UiConfigurationRepository {
         val prefix = "writeopia_ui_${config.userId}_"
         localStorage.setItem("${prefix}color_theme", config.colorThemeOption.theme)
         localStorage.setItem("${prefix}accent_color", config.accentColor.id)
-        localStorage.setItem("${prefix}side_menu_width", config.sideMenuWidth.toString())
+        // side_menu_width_dp, not the older side_menu_width, which was in pixels.
+        config.sideMenuWidthDp?.let { width -> localStorage.setItem("${prefix}side_menu_width_dp", width.toString()) }
         localStorage.setItem("${prefix}font", config.font.label)
         config.aiProvider?.let { provider -> localStorage.setItem("${prefix}ai_provider", provider.id) }
     }
@@ -65,7 +65,7 @@ class UiConfigurationLocalStorageRepository : UiConfigurationRepository {
         val prefix = "writeopia_ui_${userId}_"
         val colorTheme = localStorage.getItem("${prefix}color_theme")
         val accentColor = localStorage.getItem("${prefix}accent_color")
-        val sideMenuWidth = localStorage.getItem("${prefix}side_menu_width")
+        val sideMenuWidthDp = localStorage.getItem("${prefix}side_menu_width_dp")
         val font = localStorage.getItem("${prefix}font")
         val aiProvider = localStorage.getItem("${prefix}ai_provider")
 
@@ -73,7 +73,7 @@ class UiConfigurationLocalStorageRepository : UiConfigurationRepository {
         if (
             colorTheme == null &&
             accentColor == null &&
-            sideMenuWidth == null &&
+            sideMenuWidthDp == null &&
             font == null &&
             aiProvider == null
         ) {
@@ -84,7 +84,7 @@ class UiConfigurationLocalStorageRepository : UiConfigurationRepository {
             userId = userId,
             colorThemeOption = ColorThemeOption.fromText(colorTheme) ?: ColorThemeOption.SYSTEM,
             accentColor = AccentColor.fromId(accentColor),
-            sideMenuWidth = sideMenuWidth?.toFloatOrNull() ?: 280F,
+            sideMenuWidthDp = sideMenuWidthDp?.toFloatOrNull(),
             font = font?.let { runCatching { Font.fromLabel(it) }.getOrNull() } ?: Font.SYSTEM,
             aiProvider = AiProvider.fromId(aiProvider)
         )

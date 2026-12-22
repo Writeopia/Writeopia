@@ -6,6 +6,8 @@ import io.mockk.mockk
 import io.writeopia.auth.core.data.AuthApi
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.billing.BillingApi
+import io.writeopia.billing.CheckoutAlreadyPremium
+import io.writeopia.billing.CheckoutCurrencyLocked
 import io.writeopia.billing.GooglePlayPurchaseOwnedElsewhere
 import io.writeopia.billing.store.StorePurchaseResult
 import io.writeopia.sdk.models.user.Tier
@@ -18,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -57,8 +60,8 @@ class PaywallViewModelTest {
         ),
     )
 
-    private fun viewModel(languages: List<String> = listOf("en-US")) =
-        PaywallViewModel(authRepository, authApi, billingApi, languageTags = { languages })
+    private fun viewModel(languages: List<String> = listOf("en-US"), sellsWithStripe: Boolean = false) =
+        PaywallViewModel(authRepository, authApi, billingApi, languageTags = { languages }, sellsWithStripe = sellsWithStripe)
 
     @BeforeTest
     fun setUp() {
@@ -461,5 +464,198 @@ class PaywallViewModelTest {
 
         assertEquals(null, viewModel.state.value.purchaseMessage)
         assertFalse(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `without Stripe the paywall offers no checkout`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+
+        val viewModel = viewModel()
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { error("must not open") }
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.canCheckout)
+        coVerify(exactly = 0) { billingApi.checkout(any()) }
+    }
+
+    @Test
+    fun `checkout opens the Stripe page in the currency shown, then goes on once the payment is in`() = runTest {
+        coEvery { billingApi.prices(any()) } returns ResultData.Complete(prices("BRL"))
+        coEvery { billingApi.checkout("BRL") } returns ResultData.Complete("https://checkout.stripe.com/cs_1")
+        coEvery { authApi.subscription() } returnsMany listOf(
+            subscription(premium = false), // the first check
+            subscription(premium = false), // waiting: not paid yet
+            subscription(premium = true), // paid
+        )
+        val opened = mutableListOf<String>()
+
+        val viewModel = viewModel(languages = listOf("pt-BR"), sellsWithStripe = true)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.canCheckout)
+
+        viewModel.subscribeWithStripe { opened += it }
+        runCurrent()
+
+        assertEquals(listOf("https://checkout.stripe.com/cs_1"), opened)
+        assertTrue(viewModel.state.value.checkoutOpened)
+        assertFalse(viewModel.state.value.premium)
+
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.premium)
+        coVerify { authRepository.saveUser(user.copy(tier = Tier.PREMIUM), true) }
+    }
+
+    @Test
+    fun `a user who paid before in another currency pays in it, and sees its price`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.checkout("USD") } returns ResultData.Error(CheckoutCurrencyLocked("EUR"))
+        coEvery { billingApi.checkout("EUR") } returns ResultData.Complete("https://checkout.stripe.com/cs_eur")
+        val opened = mutableListOf<String>()
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { opened += it }
+        runCurrent()
+
+        assertEquals(listOf("https://checkout.stripe.com/cs_eur"), opened)
+        assertEquals("5,00 €", viewModel.state.value.monthlyPrice)
+    }
+
+    @Test
+    fun `an account already premium at checkout is let through by the check`() = runTest {
+        coEvery { billingApi.checkout(any()) } returns ResultData.Error(CheckoutAlreadyPremium())
+        coEvery { authApi.subscription() } returnsMany listOf(subscription(premium = false), subscription(premium = true))
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { error("must not open") }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.premium)
+    }
+
+    @Test
+    fun `a checkout that fails says so and opens nothing`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.checkout(any()) } returns ResultData.Error(Exception("down"))
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { error("must not open") }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.checkoutFailed)
+        assertFalse(viewModel.state.value.checkoutOpened)
+        assertFalse(viewModel.state.value.openingCheckout)
+    }
+
+    @Test
+    fun `waiting for the payment stops after a while, and on sign out`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.checkout(any()) } returns ResultData.Complete("https://checkout.stripe.com/cs_1")
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { }
+        advanceUntilIdle()
+
+        val checks = 1 + (PaywallViewModel.PAYMENT_WAIT_MS / PaywallViewModel.PAYMENT_CHECK_INTERVAL_MS).toInt()
+        coVerify(exactly = checks) { authApi.subscription() }
+        assertFalse(viewModel.state.value.premium)
+        // It no longer says it goes on by itself.
+        assertFalse(viewModel.state.value.checkoutOpened)
+
+        // Again, then signing out: nothing more is asked.
+        viewModel.subscribeWithStripe { }
+        runCurrent()
+        viewModel.signOut { }
+        advanceUntilIdle()
+        coVerify(exactly = checks) { authApi.subscription() }
+    }
+
+    @Test
+    fun `with a store, Stripe is never offered`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        viewModel.attachStore(FakeStoreBilling())
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.canCheckout)
+    }
+
+    @Test
+    fun `a browser that can't open the page says so, and nothing is awaited`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.checkout(any()) } returns ResultData.Complete("https://checkout.stripe.com/cs_1")
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { throw UnsupportedOperationException("no browser") }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.checkoutFailed)
+        assertFalse(viewModel.state.value.checkoutOpened)
+        assertFalse(viewModel.state.value.openingCheckout)
+        coVerify(exactly = 1) { authApi.subscription() }
+    }
+
+    @Test
+    fun `checking again replaces the checkout failure with its own answer`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.checkout(any()) } returns ResultData.Error(Exception("down"))
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { }
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.checkoutFailed)
+
+        viewModel.checkAgain()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.checkoutFailed)
+        assertTrue(viewModel.state.value.stillNotPremium)
+    }
+
+    @Test
+    fun `a checkout before the prices arrive waits for them and pays in the currency shown`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(any()) } coAnswers {
+            delay(10_000)
+            ResultData.Complete(prices("BRL"))
+        }
+        coEvery { billingApi.checkout("BRL") } returns ResultData.Complete("https://checkout.stripe.com/cs_brl")
+        val opened = mutableListOf<String>()
+
+        val viewModel = viewModel(languages = listOf("pt-BR"), sellsWithStripe = true)
+        runCurrent()
+        viewModel.subscribeWithStripe { opened += it }
+        runCurrent()
+        assertTrue(opened.isEmpty())
+
+        advanceTimeBy(10_001)
+
+        assertEquals(listOf("https://checkout.stripe.com/cs_brl"), opened)
+        assertEquals("R$ 24,90", viewModel.state.value.monthlyPrice)
+        coVerify(exactly = 0) { billingApi.checkout(null) }
+    }
+
+    @Test
+    fun `without the prices checkout takes the default currency and shows no price`() = runTest {
+        coEvery { authApi.subscription() } returns subscription(premium = false)
+        coEvery { billingApi.prices(any()) } returns ResultData.Error(Exception("Stripe is down"))
+        coEvery { billingApi.checkout(null) } returns ResultData.Complete("https://checkout.stripe.com/cs_1")
+        val opened = mutableListOf<String>()
+
+        val viewModel = viewModel(sellsWithStripe = true)
+        advanceUntilIdle()
+        viewModel.subscribeWithStripe { opened += it }
+        runCurrent()
+
+        assertEquals(listOf("https://checkout.stripe.com/cs_1"), opened)
+        assertEquals(null, viewModel.state.value.monthlyPrice)
     }
 }

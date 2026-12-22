@@ -16,8 +16,11 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.writeopia.api.core.billing.stripe.StripeInvoice
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentsResponse
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
 import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
@@ -99,6 +102,54 @@ class BillingRoutingTest {
         assertEquals(expected, subscriptionOf(cancel.bodyAsText()))
         val read = client.get("/api/billing/subscription?languages=en-US") { signedIn(userId) }
         assertEquals(expected.copy(periodEndText = "January 15, 2027"), subscriptionOf(read.bodyAsText()))
+    }
+
+    @Test
+    fun `the payments are read by the signed-in user, written for their languages`() = testApplication {
+        billingModule()
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/billing/payments").status)
+
+        val userId = db.insertTestUser()
+        val none = client.get("/api/billing/payments") { signedIn(userId) }
+        assertEquals(BillingPaymentsResponse(), Json.decodeFromString(none.bodyAsText()))
+
+        client.post("/api/billing/checkout") { signedIn(userId) }
+        val customerId = db.billingCustomerQueries.selectByUserId(userId).executeAsOne().stripe_customer_id
+        stripe.invoices[customerId] = listOf(StripeInvoice("in_r", 500, "USD", paidAt = 1_800_000_000L))
+
+        val read = client.get("/api/billing/payments?languages=en-US&timeZone=America/Sao_Paulo") { signedIn(userId) }
+        assertEquals(HttpStatusCode.OK, read.status)
+        assertEquals(
+            BillingPaymentsResponse(
+                listOf(BillingPaymentResponse("in_r", 500, "USD", "$5.00", 1_800_000_000_000L, "January 15, 2027"))
+            ),
+            Json.decodeFromString(read.bodyAsText()),
+        )
+
+        stripe.failList = true
+        val down = client.get("/api/billing/payments") { signedIn(userId) }
+        assertEquals(HttpStatusCode.ServiceUnavailable, down.status)
+    }
+
+    @Test
+    fun `the portal goes back to the web app unless an app opened it`() = testApplication {
+        billingModule()
+        val userId = db.insertTestUser()
+        client.post("/api/billing/checkout") { signedIn(userId) }
+
+        client.post("/api/billing/portal") { signedIn(userId) }
+        client.post("/api/billing/portal") {
+            signedIn(userId)
+            contentType(ContentType.Application.Json)
+            setBody("""{"returnTo":"app"}""")
+        }
+        assertEquals(listOf(CheckoutReturn.WEB, CheckoutReturn.APP), stripe.portalReturns)
+
+        val invalid = client.post("/api/billing/portal") {
+            signedIn(userId)
+            setBody("not json")
+        }
+        assertEquals(HttpStatusCode.BadRequest, invalid.status)
     }
 
     private fun subscriptionOf(body: String) = Json.decodeFromString<BillingSubscriptionResponse>(body)
@@ -343,5 +394,25 @@ class BillingRoutingTest {
 
     private fun io.ktor.client.request.HttpRequestBuilder.signedIn(userId: String, key: String = tokenKey) {
         header("X-Forwarded-Authorization", "Bearer " + JWT.create().withClaim("userId", userId).sign(Algorithm.HMAC256(key)))
+    }
+
+    @Test
+    fun `checkout from an app asks Stripe for the app return page`() = testApplication {
+        billingModule()
+        val web = db.insertTestUser()
+        val app = db.insertTestUser()
+
+        client.post("/api/billing/checkout") { signedIn(web) }
+        val fromApp = client.post("/api/billing/checkout") {
+            signedIn(app)
+            contentType(ContentType.Application.Json)
+            setBody("""{"currency":"USD","returnTo":"app"}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, fromApp.status)
+        assertEquals(
+            listOf(CheckoutReturn.WEB, CheckoutReturn.APP),
+            stripe.sessions.values.map { it.returnTo },
+        )
     }
 }

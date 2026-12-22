@@ -3,6 +3,7 @@ package io.writeopia.account.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.sdk.serialization.response.BillingPaymentsResponse
 import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -80,10 +81,25 @@ class SubscriptionController(
         }
     }
 
+    /**
+     * Reads the subscription shown again, back from the page of Stripe or Google Play where it may
+     * have changed. What is shown stays meanwhile, and stays if it can't be read.
+     */
+    fun refresh() {
+        if (_state.value !is SubscriptionUiState.Shown || cancelling?.isActive == true) return
+        loading?.cancel()
+        loading = scope.launch {
+            val result = read()
+            if (result is ResultData.Complete) _state.value = shown(result.data)
+        }
+    }
+
     fun cancelSubscription() {
         val current = _state.value as? SubscriptionUiState.Shown ?: return
         if (current.cancelling || !current.canCancel) return
 
+        // A read on its way could still see the subscription renewing.
+        loading?.cancel()
         _state.value = current.copy(cancelling = true, cancelFailed = false)
         cancelling = scope.launch {
             val result = cancel()
@@ -111,12 +127,19 @@ class SubscriptionController(
 class SubscriptionViewModel(
     read: suspend () -> ResultData<BillingSubscriptionResponse>,
     cancel: suspend () -> ResultData<BillingSubscriptionResponse>,
+    readPayments: suspend () -> ResultData<BillingPaymentsResponse>,
+    stripePageUrl: suspend () -> ResultData<String>,
 ) : ViewModel() {
     private val controller = SubscriptionController(viewModelScope, read, cancel)
+
+    /** The payments and the Stripe page of "Manage subscription". */
+    val payments = PaymentsController(viewModelScope, readPayments, stripePageUrl)
 
     val state: StateFlow<SubscriptionUiState> = controller.state
 
     fun load(signedIn: Boolean) = controller.load(signedIn)
+
+    fun refresh() = controller.refresh()
 
     fun cancelSubscription() = controller.cancelSubscription()
 

@@ -150,13 +150,53 @@ class WebPresentationGeneratorTest {
         )
         assertEquals(listOf(1, 1, 0, 1), listOf(ai.plannerCalls, ai.writerCalls, ai.repairCalls, ai.reviewCalls))
         // The page is published as the writer wrote it, without the code fence.
-        val page = storage.page(presentation.id)!!.decodeToString()
+        val page = storage.read(workspaceId, presentation.id)!!.decodeToString()
         assertTrue(page.startsWith("<!doctype html>") && page.endsWith("</html>"))
         // The steps of the plan are rendered, and the reviewer sees the opening view and three steps.
         assertEquals(3, renderer.rendered.single().steps)
         assertEquals(listOf(4), ai.reviewImages)
         // The brief's requests are put first for the writer.
         assertTrue(ai.prompts.first { it.startsWith("You write") }.contains("their requests win"))
+    }
+
+    @Test
+    fun `a brief from the presentation assistant is planned as a brief and published with no document`() = runTest {
+        // The planner calls it content: a brief from the assistant is a brief all the same.
+        val ai = ScriptedAi(plans = listOf(ScriptedAi.PLAN.replace("\"kind\":\"brief\"", "\"kind\":\"content\"")))
+
+        val result = generator(ai, document = null).generateFromBrief(
+            workspaceId,
+            "user-1",
+            title = "Club",
+            brief = "Five slides about starting a chess club, for students, dark and playful.",
+            folderId = "folder-9",
+        )
+
+        val presentation = assertIs<WebPresentationGenerator.Result.Published>(result).presentation
+        assertEquals("", presentation.documentId)
+        assertEquals("folder-9", presentation.folderId)
+        val planner = ai.prompts.first { it.startsWith("You plan") }
+        assertTrue(planner.contains("presentation assistant") && planner.contains("starting a chess club"))
+        assertTrue(ai.prompts.first { it.startsWith("You write") }.contains("their requests win"))
+    }
+
+    @Test
+    fun `a brief with no folder goes to the top level`() = runTest {
+        val result = generator(ScriptedAi(), document = null)
+            .generateFromBrief(workspaceId, "user-1", title = "Club", brief = "A deck about clubs", folderId = null)
+
+        assertEquals(
+            WebPresentationsService.ROOT_FOLDER,
+            assertIs<WebPresentationGenerator.Result.Published>(result).presentation.folderId
+        )
+    }
+
+    @Test
+    fun `an empty brief is refused`() = runTest {
+        val result = generator(ScriptedAi(), document = null)
+            .generateFromBrief(workspaceId, "user-1", title = "Club", brief = "  ", folderId = null)
+
+        assertIs<WebPresentationGenerator.Result.Invalid>(result)
     }
 
     @Test
@@ -168,7 +208,7 @@ class WebPresentationGeneratorTest {
         val result = generator(ai, renderer).generate(workspaceId, "doc-1", "user-1", null) { stages += it }
 
         val presentation = assertIs<WebPresentationGenerator.Result.Published>(result).presentation
-        assertTrue(storage.page(presentation.id)!!.decodeToString().contains("<p>fixed</p>"))
+        assertTrue(storage.read(workspaceId, presentation.id)!!.decodeToString().contains("<p>fixed</p>"))
         assertTrue(WebPresentationJobStatus.FIXING in stages)
         val repair = ai.prompts.single { it.startsWith("The presentation page below") }
         assertTrue(repair.contains("TypeError: x is undefined") && repair.contains("<p>broken</p>"))
@@ -190,7 +230,7 @@ class WebPresentationGeneratorTest {
         assertEquals(2, ai.repairCalls)
         assertTrue(ai.prompts.first { it.startsWith("The presentation page below") }.contains("The text of card 2 is cut off"))
         // The best review wins: the second page.
-        assertTrue(storage.page(presentation.id)!!.decodeToString().contains("<p>b</p>"))
+        assertTrue(storage.read(workspaceId, presentation.id)!!.decodeToString().contains("<p>b</p>"))
     }
 
     @Test

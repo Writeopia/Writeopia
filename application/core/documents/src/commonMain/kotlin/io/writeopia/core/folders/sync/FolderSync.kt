@@ -99,7 +99,10 @@ class FolderSync(
             // their edited steps, then their metadata (title, folder, icon...), stamped as synced
             // only once both are on the backend.
             val localOutdatedDocs = documentRepository.loadOutdatedDocumentsForWorkspace(workspaceId)
-            documentSyncService.syncDocuments(localOutdatedDocs, workspaceId) ?: return
+            val sentHere = documentSyncService.syncDocuments(localOutdatedDocs, workspaceId)
+                ?.map { document -> document.id }
+                ?.toSet()
+                ?: return
 
             // Resolve conflicts for subfolders
             val localOutdatedFolders = folderRepository.localOutDatedFolders(workspaceId)
@@ -140,7 +143,12 @@ class FolderSync(
                 val deletionsSince = folderRepository.getContentSyncedAt(DocumentSyncService.DELETIONS_WATERMARK_ID, workspaceId)
                 val received =
                     documentSyncService.receiveDeletedSteps(workspaceId, deletionsSince ?: Instant.DISTANT_PAST) ?: return
-                documentSyncService.mergeReceivedDocuments(newDocuments, excluding = deletedHere + received.stepIds)
+                documentSyncService.mergeReceivedDocuments(
+                    newDocuments,
+                    excluding = deletedHere + received.stepIds,
+                    // The listing predates their send: their metadata here is the newer one.
+                    sentHere = sentHere,
+                )
                 // Workspace-wide, in the backend's clock.
                 folderRepository.setContentSyncedAt(DocumentSyncService.DELETIONS_WATERMARK_ID, workspaceId, received.serverTimestamp)
                 // The favorites of the documents don't travel with them: they come apart. The

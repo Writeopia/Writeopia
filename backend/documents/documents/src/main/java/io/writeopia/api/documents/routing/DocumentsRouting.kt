@@ -12,10 +12,12 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.writeopia.api.core.auth.utils.requirePremiumUserId
+import io.writeopia.api.core.auth.utils.requireUserId
 import io.writeopia.api.core.workspaces.utils.runIfMember
 import io.writeopia.api.documents.documents.DocumentsService
 import io.writeopia.api.documents.documents.LinkCardDescription
 import io.writeopia.api.documents.documents.TutorialsService
+import io.writeopia.api.documents.documents.service.WorkspaceDeletionService
 import io.writeopia.api.documents.documents.repository.allDocumentTagsByWorkspaceId
 import io.writeopia.api.documents.documents.repository.allFoldersByWorkspaceId
 import io.writeopia.api.documents.documents.repository.getDocumentsByParentId
@@ -24,10 +26,12 @@ import io.writeopia.api.documents.documents.repository.getFoldersByParentId
 import io.writeopia.api.documents.documents.repository.getIdsByParentId
 import io.writeopia.api.documents.documents.repository.getSyncEventsAfterTime
 import io.writeopia.api.documents.embeddings.DocumentEmbeddingService
+import io.writeopia.api.embeddings.EmbeddingStore
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.backend.models.ImageStorageService
 import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.api.documents.webpresentation.presentationAccessRoute
 import io.writeopia.api.documents.webpresentation.webPresentationsRoute
 import io.writeopia.buckets.GcpBucketImageStorageService
 import io.writeopia.connection.ResultData
@@ -78,10 +82,14 @@ fun Routing.documentsRoute(
     imageStorageService: ImageStorageService = GcpBucketImageStorageService,
     genAiService: GenAiService? = null,
     embeddingService: DocumentEmbeddingService? = null,
+    /** Where deletions take embeddings from, also while new ones aren't made. */
+    embeddingCleanupStore: EmbeddingStore? = embeddingService?.store,
     webPresentationStorage: WebPresentationStorage = WebPresentationStorages.of(debug),
 ) {
     // Presentations written as web pages (by Claude Code or the cloud AI), published to their own bucket.
     webPresentationsRoute(writeopiaDb, webPresentationStorage, debug, genAiService)
+    // Who opens them, and the presentations shared with people outside the workspace.
+    presentationAccessRoute(writeopiaDb, webPresentationStorage, debug)
 
     // Public site endpoint - no authentication required
     get("/api/site/{documentId}") {
@@ -709,6 +717,31 @@ fun Routing.documentsRoute(
             } else {
                 call.respond(HttpStatusCode.BadRequest, "No image found in request")
             }
+        }
+    }
+
+    // Deletes the workspace with everything in it, for every member (the danger zone of the
+    // settings). Admins only; any signed-in user, premium or not, may delete what they own.
+    delete("/api/docs/workspace/{workspaceId}") {
+        val userId = call.requireUserId(debug) ?: return@delete
+        val workspaceId = call.pathParameters["workspaceId"] ?: ""
+
+        val result = WorkspaceDeletionService.deleteWorkspace(
+            userId = userId,
+            workspaceId = workspaceId,
+            writeopiaDb = writeopiaDb,
+            embeddingStore = embeddingCleanupStore,
+            webPresentationStorage = webPresentationStorage,
+        )
+
+        when (result) {
+            WorkspaceDeletionService.Result.Deleted -> {
+                logger.info("[WorkspaceDeletion] workspace $workspaceId deleted by user $userId")
+                call.respond(HttpStatusCode.NoContent)
+            }
+
+            WorkspaceDeletionService.Result.Forbidden ->
+                call.respond(HttpStatusCode.Forbidden, "Only an admin of the workspace can delete it.")
         }
     }
 

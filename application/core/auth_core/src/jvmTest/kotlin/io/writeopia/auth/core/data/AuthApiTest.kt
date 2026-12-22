@@ -19,6 +19,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
+import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class AuthApiTest {
 
@@ -405,5 +408,74 @@ class AuthApiTest {
 
         val error = assertIs<ResultData.Error<AuthResponse>>(result)
         assertIs<UsernameTakenException>(error.exception)
+    }
+
+    @Test
+    fun `loginWithApple should post the relayed answer to the native route`() = runTest {
+        var capturedUrl = ""
+        var capturedBody = ""
+        val mockEngine = MockEngine { request ->
+            capturedUrl = request.url.toString()
+            capturedBody = request.body.toByteArray().decodeToString()
+            respond(
+                content = """
+                    {"accessToken":"a","refreshToken":"r","enabled":true,
+                     "writeopiaUser":{"id":"u1","name":"Ana","email":"ana@example.com"}}
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val authApi = AuthApi(clientWith(mockEngine), "https://api.example.com")
+        val result = authApi.loginWithApple(
+            AppleLoginRequest(identityToken = "id-token", authorizationCode = "code", nonce = "raw", name = "Ana Silva")
+        )
+
+        assertIs<ResultData.Complete<AuthResponse>>(result)
+        assertEquals("https://api.example.com/api/auth/login/apple", capturedUrl)
+        val body = Json.parseToJsonElement(capturedBody).jsonObject
+        assertEquals("id-token", body["identityToken"]?.jsonPrimitive?.content)
+        assertEquals("code", body["authorizationCode"]?.jsonPrimitive?.content)
+        assertEquals("raw", body["nonce"]?.jsonPrimitive?.content)
+        assertEquals("Ana Silva", body["name"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `loginWithApple should map 422 to AppleSignUpRequiredException`() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = """{"signUpToken":"sign-up","email":"x@privaterelay.appleid.com","name":"Ana","suggestedUsername":"ana"}""",
+                status = HttpStatusCode.UnprocessableEntity,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val authApi = AuthApi(clientWith(mockEngine), "https://api.example.com")
+        val result = authApi.loginWithApple(AppleLoginRequest(identityToken = "t", nonce = "n"))
+
+        val error = assertIs<ResultData.Error<AuthResponse>>(result)
+        val signUp = assertIs<AppleSignUpRequiredException>(error.exception)
+        assertEquals("sign-up", signUp.details.signUpToken)
+        assertEquals("ana", signUp.details.suggestedUsername)
+    }
+
+    @Test
+    fun `loginWithApple should map 403 and 409 like the Google sign-in`() = runTest {
+        fun api(status: HttpStatusCode) = AuthApi(
+            clientWith(MockEngine { respond(content = "", status = status) }),
+            "https://api.example.com"
+        )
+
+        val deleting = api(HttpStatusCode.Forbidden).loginWithApple(AppleLoginRequest(identityToken = "t", nonce = "n"))
+        assertIs<AccountDeletionPendingException>(assertIs<ResultData.Error<AuthResponse>>(deleting).exception)
+
+        val taken = api(HttpStatusCode.Conflict).loginWithApple(
+            AppleLoginRequest(signUpToken = "s", username = "ana", acceptedLegalVersion = "1")
+        )
+        assertIs<UsernameTakenException>(assertIs<ResultData.Error<AuthResponse>>(taken).exception)
+
+        val refused = api(HttpStatusCode.Unauthorized).loginWithApple(AppleLoginRequest(identityToken = "t", nonce = "n"))
+        assertEquals("Apple login failed", assertIs<ResultData.Error<AuthResponse>>(refused).exception?.message)
     }
 }

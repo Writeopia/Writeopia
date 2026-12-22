@@ -52,6 +52,7 @@ kotlin {
             dependencies {
                 implementation(project(":application:core:utils"))
                 implementation(project(":application:core:resources"))
+                implementation(project(":application:core:theme"))
 
                 implementation(compose.runtime)
                 implementation(compose.foundation)

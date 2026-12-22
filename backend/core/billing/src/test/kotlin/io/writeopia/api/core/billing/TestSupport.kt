@@ -2,6 +2,7 @@ package io.writeopia.api.core.billing
 
 import io.writeopia.api.core.billing.stripe.StripeCheckoutSession
 import io.writeopia.api.core.billing.stripe.StripeGateway
+import io.writeopia.api.core.billing.stripe.StripeInvoice
 import io.writeopia.api.core.billing.stripe.StripePrice
 import io.writeopia.api.core.billing.stripe.StripeSubscription
 import io.writeopia.databse.HikariCp
@@ -68,10 +69,15 @@ class FakeStripeGateway : StripeGateway {
     override fun createCustomer(userId: String, email: String): String =
         customers.getOrPut(userId) { "cus_${UUID.randomUUID()}" }.also { onCreateCustomer(userId) }
 
-    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession {
+    override fun createCheckoutSession(
+        customerId: String,
+        userId: String,
+        currency: String,
+        returnTo: CheckoutReturn,
+    ): StripeCheckoutSession {
         checkoutCurrencies[customerId] = currency
         val id = "cs_${sessions.size + 1}_$customerId"
-        return StripeCheckoutSession(id, "https://checkout.stripe.com/c/pay/$id", "open", currency)
+        return StripeCheckoutSession(id, "https://checkout.stripe.com/c/pay/$id", "open", currency, returnTo = returnTo)
             .also { sessions[id] = it }
     }
 
@@ -110,8 +116,21 @@ class FakeStripeGateway : StripeGateway {
         deletedCustomers += customerId
     }
 
-    override fun createPortalSession(customerId: String): String =
-        "https://billing.stripe.com/p/session/$customerId"
+    /** Where each Customer Portal page goes back to, in order. */
+    val portalReturns = mutableListOf<CheckoutReturn>()
+
+    override fun createPortalSession(customerId: String, returnTo: CheckoutReturn): String {
+        portalReturns += returnTo
+        return "https://billing.stripe.com/p/session/$customerId"
+    }
+
+    /** The paid invoices of each customer. */
+    val invoices = mutableMapOf<String, List<StripeInvoice>>()
+
+    override fun listPaidInvoices(customerId: String): List<StripeInvoice> {
+        if (failList) throw IllegalStateException("Stripe is down")
+        return invoices[customerId].orEmpty()
+    }
 
     override fun retrieveSubscription(subscriptionId: String): StripeSubscription {
         retrieveCalls++

@@ -151,6 +151,7 @@ class McpHandler(
                     html,
                     argument("presentation_id"),
                     argument("folder_id"),
+                    makePublic = (arguments["public"] as? JsonPrimitive)?.booleanOrNull ?: false,
                 )
             }
 
@@ -230,6 +231,15 @@ class McpHandler(
 
     private fun describePublished(published: LiveDocuments.Outcome.PresentationPublished): String {
         val presentation = published.presentation
+        val name = "\"${presentation.title}\" (presentation_id: ${presentation.id})"
+        if (!presentation.isPublished) {
+            return if (published.replaced) {
+                "Saved the new version of $name, in the folder ${presentation.folderId}. $PRIVATE_PRESENTATION"
+            } else {
+                "Saved $name for the document ${presentation.documentId}, in the folder ${presentation.folderId}. " +
+                    "$PRIVATE_PRESENTATION To change it, call $PUBLISH_PRESENTATION again with this presentation_id."
+            }
+        }
         return if (published.replaced) {
             "Published the new version of \"${presentation.title}\" (presentation_id: ${presentation.id}), " +
                 "in the folder ${presentation.folderId}: " +
@@ -245,11 +255,12 @@ class McpHandler(
 
     private fun describePresentations(listed: LiveDocuments.Outcome.Presentations): String =
         if (listed.presentations.isEmpty()) {
-            "The document ${listed.documentId} has no published presentations. Publish one with $PUBLISH_PRESENTATION."
+            "The document ${listed.documentId} has no presentations. Make one with $PUBLISH_PRESENTATION."
         } else {
-            "Published presentations of the document ${listed.documentId} (${listed.presentations.size}):\n" +
+            "Presentations of the document ${listed.documentId} (${listed.presentations.size}):\n" +
                 listed.presentations.joinToString("\n") { presentation ->
-                    "- \"${presentation.title}\" (presentation_id: ${presentation.id}): ${presentation.url}"
+                    "- \"${presentation.title}\" (presentation_id: ${presentation.id}): " +
+                        presentation.url.ifBlank { "private" }
                 }
         }
 
@@ -306,6 +317,10 @@ class McpHandler(
         private const val METHOD_NOT_FOUND = -32601
         private const val INVALID_PARAMS = -32602
 
+        private const val PRIVATE_PRESENTATION =
+            "It is private: only the members of the workspace can open it, from its card in the documents menu of " +
+                "Writeopia, where the person can also publish it."
+
         const val STOPPED =
             "The person stopped you from writing in Writeopia (they pressed Stop). What was typed until " +
                 "then is kept. Stop now: do not call the Writeopia tools again unless the person asks you to."
@@ -333,9 +348,9 @@ class McpHandler(
                 "$APPEND call per following section, with the document_id $CREATE returned. When you " +
                 "are done writing, call $FINISH: until then the app stays in AI mode and the person " +
                 "can't edit. To present a document, write its slides as one web page (HTML with its CSS " +
-                "and JavaScript inside) from what $CURRENT_PLACE returns, and publish it with " +
-                "$PUBLISH_PRESENTATION, which answers with a public link; $LIST_PRESENTATIONS shows the " +
-                "ones published before. " +
+                "and JavaScript inside) from what $CURRENT_PLACE returns, and save it with " +
+                "$PUBLISH_PRESENTATION: it is private to the workspace unless you make it public; " +
+                "$LIST_PRESENTATIONS shows the ones made before. " +
                 MARKDOWN_GUIDE
 
         val tools: JsonArray = buildJsonArray {
@@ -562,21 +577,21 @@ class McpHandler(
             }
             addJsonObject {
                 put("name", PUBLISH_PRESENTATION)
-                put("title", "Publish a presentation of a Writeopia document")
+                put("title", "Save a presentation of a Writeopia document")
                 put(
                     "description",
-                    "Publishes a presentation of a document, written as one web page, and returns its " +
-                        "public link: the Writeopia cloud keeps the page and anyone with the link can open " +
-                        "it in a browser. The page must stand alone: one HTML file with its CSS and " +
+                    "Saves a presentation of a document, written as one web page, in the Writeopia cloud. " +
+                        "It is private: only the members of the workspace can open it, in a browser. The page " +
+                        "must stand alone: one HTML file with its CSS and " +
                         "JavaScript inside, pictures from https addresses or data: URLs, other scripts " +
                         "and fonts only from https CDNs, at most 3 MB. Make it a slide deck: one slide " +
                         "per screen, scaled to fit any window and phones, moved with the arrow keys, " +
-                        "space, clicks and swipes, with the slide number shown. Publishing makes the " +
-                        "content public: do it when the person asked for a presentation to share, or " +
-                        "after they agreed. The presentation shows as a card in the documents menu of " +
+                        "space, clicks and swipes, with the slide number shown. With public set to " +
+                        "true it gets a link anyone can open, returned here: do it only when the person " +
+                        "asked for a public link, or after they agreed. The presentation shows as a card in the documents menu of " +
                         "its folder: the folder of the document unless you pass folder_id (from " +
                         "$LIST_FOLDERS, or make one with $CREATE_FOLDER). To change a presentation, call " +
-                        "again with its presentation_id: the link stays the same. Needs an online workspace."
+                        "again with its presentation_id: it stays private or public, at the same link. Needs an online workspace."
                 )
                 putJsonObject("inputSchema") {
                     put("type", "object")
@@ -600,7 +615,7 @@ class McpHandler(
                             put("type", "string")
                             put(
                                 "description",
-                                "The presentation_id of a presentation published before, to replace its page. Leave it out to publish a new one."
+                                "The presentation_id of a presentation made before, to replace its page. Leave it out to make a new one."
                             )
                         }
                         putJsonObject("folder_id") {
@@ -608,7 +623,15 @@ class McpHandler(
                             put(
                                 "description",
                                 "The folder whose documents menu shows the presentation, from $LIST_FOLDERS or $CREATE_FOLDER. " +
-                                    "Leave it out to use the folder of the document (a presentation published before keeps its folder)."
+                                    "Leave it out to use the folder of the document (a presentation made before keeps its folder)."
+                            )
+                        }
+                        putJsonObject("public") {
+                            put("type", "boolean")
+                            put(
+                                "description",
+                                "True to publish it: anyone with the link can open it. Leave it out to keep it as it is " +
+                                    "(a new one is private)."
                             )
                         }
                     }
@@ -624,12 +647,12 @@ class McpHandler(
             }
             addJsonObject {
                 put("name", LIST_PRESENTATIONS)
-                put("title", "List the published presentations of a Writeopia document")
+                put("title", "List the presentations of a Writeopia document")
                 put(
                     "description",
-                    "Lists the presentations of a document published with $PUBLISH_PRESENTATION, each with " +
-                        "its presentation_id and public link. Only reads. Call it before publishing, to " +
-                        "update a presentation the person already shared instead of making another link."
+                    "Lists the presentations of a document made with $PUBLISH_PRESENTATION, each with its " +
+                        "presentation_id and its public link, or private. Only reads. Call it before making " +
+                        "one, to update a presentation the person already has instead of making another."
                 )
                 putJsonObject("inputSchema") {
                     put("type", "object")

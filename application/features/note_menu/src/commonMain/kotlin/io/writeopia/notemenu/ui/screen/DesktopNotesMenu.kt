@@ -1,7 +1,7 @@
 package io.writeopia.notemenu.ui.screen
 
+import io.writeopia.commonui.presentations.rememberPresentationOpener
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -70,11 +70,14 @@ fun DesktopNotesMenu(
     navigateToForceGraph: () -> Unit,
     /** Goes back to a folder of the breadcrumb, popping the folders above it. */
     navigateToAncestor: (NotesNavigation) -> Unit = navigateToNotes,
+    /** The "+" menu's Presentation; null hides it. */
+    newPresentation: (() -> Unit)? = null,
 //    addFolder: () -> Unit,
 //    editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
+    val openPresentation = rememberPresentationOpener(chooseNoteViewModel::presentationLink)
+    val canCreatePresentation by chooseNoteViewModel.canCreatePresentation.collectAsState()
     // The edit screen of a presentation, over the menu while one is open.
     chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
 
@@ -137,9 +140,11 @@ fun DesktopNotesMenu(
                         isDarkTheme = isDarkTheme,
                         documents = chooseNoteViewModel.documentsState.collectAsState().value,
                         onPresentationClick = { id, url ->
-                            if (!chooseNoteViewModel.handleMenuItemTap(id)) uriHandler.openUri(url)
+                            if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
                         },
-                        onUnpublishPresentation = chooseNoteViewModel::unpublishPresentation,
+                        onOpenPresentation = openPresentation,
+                        onDeletePresentation = chooseNoteViewModel::deletePresentation,
+                        presentationSharing = chooseNoteViewModel::presentationSharing,
                         onEditPresentation = chooseNoteViewModel::editPresentation,
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
@@ -169,6 +174,7 @@ fun DesktopNotesMenu(
                         animatedVisibilityScope = animatedVisibilityScope,
                         newNote = onNewNoteClick,
                         newFolder = chooseNoteViewModel::newFolder,
+                        newPresentation = newPresentation.takeIf { canCreatePresentation },
                         hideShowMenu = chooseNoteViewModel::hideAddMenu,
                         editFolder = chooseNoteViewModel::editFolder
                     )

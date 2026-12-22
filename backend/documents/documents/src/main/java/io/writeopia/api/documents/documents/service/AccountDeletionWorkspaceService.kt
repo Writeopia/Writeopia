@@ -6,13 +6,12 @@ import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.AccountDeletionTopics
 import io.writeopia.api.core.workspaces.repository.countAdminsInWorkspace
 import io.writeopia.api.core.workspaces.repository.getUserRoleInWorkspace
-import io.writeopia.api.core.workspaces.repository.setWorkspaceStatusDeletionPending
+import io.writeopia.api.core.workspaces.repository.getWorkspaceStatus
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.repository.AccountDeletionWorkspaceAction
 import io.writeopia.api.documents.documents.repository.AccountDeletionWorkspaceRow
 import io.writeopia.api.documents.documents.repository.getAccountDeletionWorkspaceRows
 import io.writeopia.api.documents.documents.repository.getIncompleteAccountDeletionWorkspaceRows
-import io.writeopia.api.documents.documents.repository.hardDeleteWorkspaceContents
 import io.writeopia.api.embeddings.EmbeddingStore
 import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.api.documents.documents.repository.insertAccountDeletionWorkspace
@@ -41,6 +40,8 @@ import kotlin.time.ExperimentalTime
  * a fake without touching real Pub/Sub.
  */
 object AccountDeletionWorkspaceService {
+
+    private const val DELETION_PENDING = "DELETION_PENDING"
 
     suspend fun handleAccountDeletionRequested(
         userId: String,
@@ -111,25 +112,14 @@ object AccountDeletionWorkspaceService {
     ) {
         when (row.action) {
             AccountDeletionWorkspaceAction.DELETE_WORKSPACE -> {
-                // Step 1: standalone, commits immediately - unblocks the write-guard
-                // (runIfMember/runIfAdmin) for the whole duration of step 2, however long it
-                // takes, instead of only becoming visible the instant the workspace vanishes.
-                writeopiaDb.setWorkspaceStatusDeletionPending(row.workspaceId)
-
-                // The published pages are public: they go first, outside the transaction (a
-                // bucket can't roll back). A failure throws, so the event is redelivered and
-                // this runs again; deleting pages already gone is a no-op.
-                webPresentationStorage?.deleteWorkspace(row.workspaceId)
-
-                // Step 2: one atomic transaction. A crash here leaves everything as it was
-                // (nothing partially deleted) and completed=false, so a retry just re-runs
-                // this whole block from scratch - hardDeleteWorkspaceContents deleting
-                // already-gone rows is a no-op, not an error.
-                writeopiaDb.transaction {
-                    writeopiaDb.hardDeleteWorkspaceContents(row.workspaceId)
-                    // The embedding tables sit outside the SQLDelight schema (pgvector), same connection.
-                    embeddingStore?.deleteDocumentsByWorkspace(row.workspaceId)
-                    embeddingStore?.deleteFoldersByWorkspace(row.workspaceId)
+                // A failure throws, so the event is redelivered and the teardown runs again
+                // (completed stays false until the transaction that deletes the rows commits).
+                WorkspaceDeletionService.tearDown(
+                    row.workspaceId,
+                    writeopiaDb,
+                    embeddingStore,
+                    webPresentationStorage,
+                ) {
                     writeopiaDb.markAccountDeletionWorkspaceCompleted(
                         row.userId,
                         row.workspaceId,
@@ -139,13 +129,37 @@ object AccountDeletionWorkspaceService {
             }
 
             AccountDeletionWorkspaceAction.REMOVE_MEMBERSHIP -> {
-                writeopiaDb.transaction {
+                // Leaving a workspace that is being deleted could take away the last member able
+                // to finish that deletion, so the deletion is finished here instead. The status is
+                // read with the workspace row locked, so a deletion can't start in between.
+                val left = writeopiaDb.transactionWithResult {
+                    writeopiaDb.workspaceEntityQueries.lockWorkspace(row.workspaceId).executeAsOneOrNull()
+                    if (writeopiaDb.getWorkspaceStatus(row.workspaceId) == DELETION_PENDING) {
+                        return@transactionWithResult false
+                    }
+
                     writeopiaDb.removeUserFromWorkspaceContents(row.userId, row.workspaceId)
                     writeopiaDb.markAccountDeletionWorkspaceCompleted(
                         row.userId,
                         row.workspaceId,
                         Clock.System.now().toEpochMilliseconds(),
                     )
+                    true
+                }
+
+                if (!left) {
+                    WorkspaceDeletionService.tearDown(
+                        row.workspaceId,
+                        writeopiaDb,
+                        embeddingStore,
+                        webPresentationStorage,
+                    ) {
+                        writeopiaDb.markAccountDeletionWorkspaceCompleted(
+                            row.userId,
+                            row.workspaceId,
+                            Clock.System.now().toEpochMilliseconds(),
+                        )
+                    }
                 }
             }
 

@@ -86,7 +86,6 @@ class WebPresentationGenerator(
         folderId: String?,
         onStage: suspend (String) -> Unit = {},
     ): Result {
-        val start = now()
         val document = document(documentId, workspaceId)
             ?: return Result.NotFound("The document was not found on the server. Sync it and try again.")
 
@@ -97,11 +96,65 @@ class WebPresentationGenerator(
                 "The document is too long for a presentation: ${markdown.length} characters, at most $MAX_DOCUMENT_LENGTH."
             )
         }
-        val documentTitle = document.title.trim().ifEmpty { "Presentation" }
+        val folder = folderId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: document.parentId.takeIf { it.isNotBlank() }
+            ?: WebPresentationsService.ROOT_FOLDER
+
+        return make(
+            workspaceId = workspaceId,
+            documentId = documentId,
+            userId = userId,
+            documentTitle = document.title.trim().ifEmpty { "Presentation" },
+            markdown = markdown,
+            folder = folder,
+            brief = false,
+            onStage = onStage,
+        )
+    }
+
+    /**
+     * The presentation assistant: a presentation made from [brief] (what the interview learned)
+     * with no document, published in [folderId] (the top level when null) with an empty document id.
+     */
+    suspend fun generateFromBrief(
+        workspaceId: String,
+        userId: String,
+        title: String,
+        brief: String,
+        folderId: String?,
+        onStage: suspend (String) -> Unit = {},
+    ): Result {
+        val text = brief.trim()
+        if (text.isEmpty()) return Result.Invalid("The brief is empty.")
+        val documentTitle = title.trim().ifEmpty { "Presentation" }
+
+        return make(
+            workspaceId = workspaceId,
+            documentId = NO_DOCUMENT,
+            userId = userId,
+            documentTitle = documentTitle,
+            markdown = "# $documentTitle\n\n$text",
+            folder = folderId?.trim()?.takeIf { it.isNotEmpty() } ?: WebPresentationsService.ROOT_FOLDER,
+            brief = true,
+            onStage = onStage,
+        )
+    }
+
+    private suspend fun make(
+        workspaceId: String,
+        documentId: String,
+        userId: String,
+        documentTitle: String,
+        markdown: String,
+        folder: String,
+        brief: Boolean,
+        onStage: suspend (String) -> Unit,
+    ): Result {
+        val start = now()
         val budget = Budget(maxAiCalls)
 
         onStage(WebPresentationJobStatus.PLANNING)
-        val plan = plan(documentTitle, markdown, budget)
+        val plan = plan(documentTitle, markdown, brief, budget)
             ?: return Result.Error(FAILED, "No plan: the planner answered nothing usable")
 
         onStage(WebPresentationJobStatus.WRITING)
@@ -136,13 +189,10 @@ class WebPresentationGenerator(
 
         onStage(WebPresentationJobStatus.PUBLISHING)
         val title = plan.title.trim().ifEmpty { documentTitle }.take(WebPresentationsService.MAX_TITLE_LENGTH)
-        val folder = folderId?.trim()?.takeIf { it.isNotEmpty() }
-            ?: document.parentId.takeIf { it.isNotBlank() }
-            ?: WebPresentationsService.ROOT_FOLDER
 
         logger.info(
-            "Web presentation of $documentId: kind ${plan.kind}, ${attempts.size} page(s), $repairs repair(s), " +
-                "${budget.used} AI call(s), ${now() - start} ms"
+            "Web presentation of ${documentId.ifEmpty { "a brief" }}: kind ${plan.kind}, ${attempts.size} page(s), " +
+                "$repairs repair(s), ${budget.used} AI call(s), ${now() - start} ms"
         )
 
         return when (
@@ -154,6 +204,7 @@ class WebPresentationGenerator(
                 html = best.html,
                 presentationId = null,
                 folderId = folder,
+                fromBrief = brief,
             )
         ) {
             is WebPresentationsService.Result.Published -> Result.Published(published.presentation)
@@ -164,11 +215,18 @@ class WebPresentationGenerator(
     }
 
     /** The plan, asked once more when the first answer isn't one. */
-    private suspend fun plan(title: String, markdown: String, budget: Budget): DeckPlan? {
+    private suspend fun plan(title: String, markdown: String, brief: Boolean, budget: Budget): DeckPlan? {
         repeat(2) {
             if (!budget.take()) return null
-            val answer = ai.text(DeckPrompts.planner(title, markdown), json = true, thinkingBudget = PLAN_THINKING, maxOutputTokens = null)
-            answer.response?.let(DeckPrompts::parsePlan)?.let { return it }
+            val answer = ai.text(
+                DeckPrompts.planner(title, markdown, brief),
+                json = true,
+                thinkingBudget = PLAN_THINKING,
+                maxOutputTokens = null
+            )
+            answer.response?.let(DeckPrompts::parsePlan)
+                ?.let { plan -> if (brief) plan.copy(kind = DeckPlan.KIND_BRIEF) else plan }
+                ?.let { return it }
             logger.warn("Presentation plan unusable: ${answer.error ?: answer.response?.take(200)}")
         }
         return null
@@ -227,6 +285,9 @@ class WebPresentationGenerator(
     }
 
     companion object {
+        /** The document id of a presentation made from a brief: it comes from no document. */
+        const val NO_DOCUMENT = ""
+
         /** Keeps a huge document from exceeding the model context. */
         const val MAX_DOCUMENT_LENGTH = 100_000
 

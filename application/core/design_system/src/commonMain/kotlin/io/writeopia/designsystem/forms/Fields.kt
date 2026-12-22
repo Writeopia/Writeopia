@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -34,8 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,8 +48,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
-import io.writeopia.designsystem.WrTheme
 import io.writeopia.resources.WrStrings
+import io.writeopia.theme.WriteopiaTheme
+import io.writeopia.designsystem.WrTypography
+import io.writeopia.designsystem.WrSpacing
+import io.writeopia.designsystem.WrRadii
+import io.writeopia.designsystem.WrSizes
 
 /** A label above a field, with an optional link at its end. */
 @Composable
@@ -58,29 +63,58 @@ fun WrField(
     trailing: @Composable RowScope.() -> Unit = {},
     field: @Composable () -> Unit,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrTheme.space.s100)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
+        FieldLabelRow(label = label, trailing = trailing)
+        CompositionLocalProvider(LocalWrFieldLabel provides label, content = field)
+    }
+}
+
+/**
+ * The label of a field and what sits at its end (a link such as "Forgot password?"). Each gets
+ * its own width, so a long label wraps instead of running under the link; when the label would
+ * get less than half the row, the link goes under it. The label alone sets the height: the
+ * link's 48 dp touch target spills over the space around the row instead of making it taller.
+ */
+@Composable
+private fun FieldLabelRow(label: String, trailing: @Composable RowScope.() -> Unit) {
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
             // The field carries the label itself (it stays once the placeholder is gone), so
             // the visible one is not read twice.
             Text(
                 text = label,
-                style = WrTheme.type.labelSmall,
-                color = WrTheme.colors.textSecondary,
+                style = WrTypography.labelLarge,
+                color = WriteopiaTheme.palette.textSecondary,
                 modifier = Modifier.clearAndSetSemantics {}
             )
-            Spacer(Modifier.weight(1f))
-            // A link here keeps its 48 dp touch target, overflowing the 20 dp label row
-            // instead of pushing the field down.
-            Row(
-                modifier = Modifier.wrapContentHeight(unbounded = true),
-                verticalAlignment = Alignment.CenterVertically,
-                content = trailing
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
         }
-        CompositionLocalProvider(LocalWrFieldLabel provides label, content = field)
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val labelMeasurable = measurables[0]
+        val trailingPlaceable = measurables[1].measure(Constraints(maxWidth = width))
+        val gap = if (trailingPlaceable.width > 0) WrSpacing.s100.roundToPx() else 0
+        val besideWidth = (width - trailingPlaceable.width - gap).coerceAtLeast(0)
+        val fitsBeside = trailingPlaceable.width == 0 ||
+            labelMeasurable.maxIntrinsicWidth(Constraints.Infinity) <= besideWidth ||
+            besideWidth >= width / 2
+
+        if (fitsBeside) {
+            val labelPlaceable = labelMeasurable.measure(Constraints(maxWidth = besideWidth))
+            val height = labelPlaceable.height
+            layout(width, height) {
+                labelPlaceable.place(0, 0)
+                trailingPlaceable.place(width - trailingPlaceable.width, (height - trailingPlaceable.height) / 2)
+            }
+        } else {
+            val labelPlaceable = labelMeasurable.measure(Constraints(maxWidth = width))
+            val height = labelPlaceable.height + trailingPlaceable.height
+            layout(width, height) {
+                labelPlaceable.place(0, 0)
+                trailingPlaceable.place(0, labelPlaceable.height)
+            }
+        }
     }
 }
 
@@ -103,15 +137,16 @@ fun WrTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: (() -> Unit)? = null,
-    textStyle: TextStyle = WrTheme.type.bodyLarge,
+    textStyle: TextStyle = WrTypography.bodyLarge,
+    leadingIcon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val colors = WrTheme.colors
+    val colors = WriteopiaTheme.palette
     val fieldLabel = LocalWrFieldLabel.current
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
     var revealed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(WrTheme.radius.md)
+    val shape = RoundedCornerShape(WrRadii.md)
     val borderColor by animateColorAsState(
         when {
             isError -> colors.danger
@@ -144,12 +179,20 @@ fun WrTextField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = WrTheme.size.touchTarget)
+                    .heightIn(min = WrSizes.touchTarget)
                     .background(colors.bgRaised, shape)
                     .border(if (isFocused || isError) 1.5.dp else 1.dp, borderColor, shape)
-                    .padding(start = WrTheme.space.s150, end = if (isPassword || trailing != null) 0.dp else WrTheme.space.s150),
+                    .padding(start = WrSpacing.s150, end = if (isPassword || trailing != null) 0.dp else WrSpacing.s150),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = colors.iconTertiary,
+                        modifier = Modifier.padding(end = WrSpacing.s100).size(WrSizes.iconSm)
+                    )
+                }
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(text = placeholder, style = textStyle, color = colors.textTertiary, maxLines = 1)
@@ -160,7 +203,7 @@ fun WrTextField(
                 if (isPassword) {
                     Box(
                         modifier = Modifier
-                            .size(WrTheme.size.touchTarget)
+                            .size(WrSizes.touchTarget)
                             .clip(CircleShape)
                             .clickable(enabled = enabled, role = Role.Button) { revealed = !revealed },
                         contentAlignment = Alignment.Center

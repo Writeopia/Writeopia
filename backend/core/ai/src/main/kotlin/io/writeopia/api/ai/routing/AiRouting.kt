@@ -30,6 +30,8 @@ import io.writeopia.api.typesafe.service.CommandIntentService
 import io.writeopia.api.typesafe.service.FolderSuggestionsService
 import io.writeopia.api.typesafe.service.TagSuggestionsService
 import io.writeopia.api.typesafe.service.WritingSuggestionsService
+import io.writeopia.api.workspaceassistant.WorkspaceInterviewService
+import io.writeopia.api.presentationassistant.PresentationInterviewService
 import io.writeopia.buckets.GcpBucketEquationImageStorage
 import io.writeopia.buckets.GcpBucketHeaderImageStorage
 import io.writeopia.buckets.GcpBucketImageStorageService
@@ -108,6 +110,14 @@ fun Routing.aiRoute(
         debugMode,
         writeopiaDb
     )
+
+    // The interview of a person creating a workspace: Gemini asks, then proposes its folders and
+    // templates, which are created with the workspace.
+    workspaceInterviewRoute(WorkspaceInterviewService(genAiService), debugMode, writeopiaDb)
+
+    // The interview of a person creating a presentation from the "+" menu: Gemini asks, then
+    // writes the brief the documents service makes the presentation from.
+    presentationInterviewRoute(PresentationInterviewService(genAiService), debugMode, writeopiaDb)
 
     authenticate("auth-jwt", optional = debugMode) {
         get("/api/ai/status") {

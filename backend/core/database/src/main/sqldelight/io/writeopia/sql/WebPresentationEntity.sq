@@ -1,5 +1,5 @@
--- Presentations written as web pages (HTML) from a document, published to a public bucket.
--- The page itself lives in the bucket; this row says where and whose it is.
+-- Presentations written as web pages (HTML) from a document. The page itself lives in a private
+-- bucket; while published, a copy of it is in the public one. This row says whose it is.
 CREATE TABLE web_presentation_entity (
   id TEXT PRIMARY KEY,
   document_id TEXT NOT NULL,
@@ -8,10 +8,12 @@ CREATE TABLE web_presentation_entity (
   folder_id TEXT NOT NULL DEFAULT 'root',
   user_id TEXT NOT NULL,
   title TEXT NOT NULL,
+  -- The public link: it only works while the presentation is published.
   url TEXT NOT NULL,
   size_bytes BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  published BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX idx_web_presentation_workspace_document ON web_presentation_entity(workspace_id, document_id);
@@ -19,7 +21,7 @@ CREATE INDEX idx_web_presentation_workspace_document ON web_presentation_entity(
 selectPublicById:
 SELECT *
 FROM web_presentation_entity
-WHERE id = ?;
+WHERE id = ? AND published = TRUE;
 
 selectById:
 SELECT *
@@ -45,7 +47,8 @@ ON CONFLICT(id) DO
 UPDATE SET folder_id=excluded.folder_id, user_id=excluded.user_id, title=excluded.title, url=excluded.url,
 size_bytes=excluded.size_bytes, updated_at=excluded.updated_at;
 
--- A new page for a presentation published before: nothing when it was unpublished meanwhile.
+-- A new page for a presentation made before: nothing when it was deleted meanwhile. Whether it is
+-- published is left alone: it may change while the page is being written.
 updatePage:
 UPDATE web_presentation_entity
 SET folder_id = ?, user_id = ?, title = ?, url = ?, size_bytes = ?, updated_at = ?
@@ -54,6 +57,11 @@ WHERE id = ? AND workspace_id = ?;
 updateFolder:
 UPDATE web_presentation_entity
 SET folder_id = ?
+WHERE id = ? AND workspace_id = ?;
+
+setPublished:
+UPDATE web_presentation_entity
+SET published = ?
 WHERE id = ? AND workspace_id = ?;
 
 deleteById:
@@ -65,3 +73,10 @@ deleteByWorkspaceId:
 DELETE
 FROM web_presentation_entity
 WHERE workspace_id = ?;
+
+-- Whatever the workspace: the caller checks that the person asking may open it.
+selectByIdOfAnyWorkspace:
+SELECT *
+FROM web_presentation_entity
+WHERE id = ?
+LIMIT 1;

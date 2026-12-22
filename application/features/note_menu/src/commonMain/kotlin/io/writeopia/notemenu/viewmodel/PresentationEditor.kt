@@ -86,6 +86,9 @@ class PresentationEditor(
     /** Null while no presentation is being edited. */
     val state: StateFlow<PresentationEditState?> = _state.asStateFlow()
 
+    /** Where to open a presentation: its public link, or a temporary one while it is private. */
+    suspend fun link(id: String, publicUrl: String): ResultData<String> = api.link(workspaceId(), id, publicUrl)
+
     private var loading: Job? = null
     private var updating: Job? = null
     private var newSlides = 0

@@ -4,6 +4,7 @@ import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
 import io.writeopia.api.core.billing.stripe.CHECKOUT_PAGE_VERSION
 import io.writeopia.api.core.billing.stripe.StripeEvent
 import io.writeopia.api.core.billing.stripe.StripeGateway
+import io.writeopia.api.core.billing.stripe.StripeInvoice
 import io.writeopia.api.core.billing.stripe.StripePrice
 import io.writeopia.api.core.billing.stripe.StripeSubscription
 import io.writeopia.sdk.models.user.Tier
@@ -68,14 +69,18 @@ class BillingService(
 
     /**
      * A Checkout page where the user subscribes, paying in [currency] (ISO 4217); null: the default
-     * currency of the price.
+     * currency of the price. The browser goes back to [returnTo] after the page.
      *
      * A user never gets two pages that could both be paid, nor a second subscription: the open page
      * is reused, and a user with a subscription is answered [CheckoutResult.AlreadyPremium] (or the
      * Customer Portal, while their payment is pending). All of it runs with the customer row locked,
      * so two clicks, or a click during the account deletion, take turns.
      */
-    fun checkout(userId: String, currency: String? = null): CheckoutResult {
+    fun checkout(
+        userId: String,
+        currency: String? = null,
+        returnTo: CheckoutReturn = CheckoutReturn.WEB,
+    ): CheckoutResult {
         val user = db.userEntityQueries.selectUserById(userId).executeAsOneOrNull()
             ?: return CheckoutResult.UnknownUser
         // Being deleted: billing may already have cancelled; a new subscription would outlive them.
@@ -99,12 +104,12 @@ class BillingService(
                 return@transactionWithResult CheckoutResult.UnknownUser
             }
 
-            if (customer == null) CheckoutResult.UnknownUser else checkoutLocked(customer, chosen)
+            if (customer == null) CheckoutResult.UnknownUser else checkoutLocked(customer, chosen, returnTo)
         }
     }
 
     /** [checkout], with [customer] locked. */
-    private fun checkoutLocked(customer: Billing_customer, currency: String): CheckoutResult {
+    private fun checkoutLocked(customer: Billing_customer, currency: String, returnTo: CheckoutReturn): CheckoutResult {
         val customerId = customer.stripe_customer_id
         val subscriptions = stripe.listSubscriptions(customerId)
 
@@ -122,13 +127,16 @@ class BillingService(
         val previous = customer.checkout_session_id?.let { stripe.retrieveCheckoutSession(it) }
         if (previous?.status == "open") {
             val url = previous.url
-            val current = previous.currency == currency && previous.version == CHECKOUT_PAGE_VERSION
+            val current = previous.currency == currency &&
+                previous.version == CHECKOUT_PAGE_VERSION &&
+                previous.returnTo == returnTo
             if (current && url != null) return CheckoutResult.Redirect(url)
-            // Another currency, or a page made with older settings: it must not stay payable.
+            // Another currency, another place to go back to (the web, an app), or a page made with
+            // older settings: it must not stay payable.
             stripe.expireCheckoutSession(previous.id)
         }
 
-        val session = stripe.createCheckoutSession(customerId, customer.user_id, currency)
+        val session = stripe.createCheckoutSession(customerId, customer.user_id, currency, returnTo)
         db.billingCustomerQueries.updateCheckoutSession(session.id, clock(), customer.user_id)
         return CheckoutResult.Redirect(checkNotNull(session.url) { "Stripe made a Checkout page without url" })
     }
@@ -141,19 +149,33 @@ class BillingService(
      */
     fun subscription(userId: String): SubscriptionState {
         val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
-        customer?.let { stripe.listSubscriptions(it.stripe_customer_id).stripeState() }?.let { return it }
+        val stripeState = customer?.let { stripe.listSubscriptions(it.stripe_customer_id).stripeState() }
+        if (stripeState?.renews == true) return stripeState
 
         val now = clock()
         val play = db.googlePlaySubscriptionQueries.selectByUserId(userId).executeAsList()
             .filter { PlaySubscriptionState.grantsPremium(it.state, it.expiry_time, now) }
             .maxByOrNull { it.expiry_time ?: 0 }
-            ?: return SubscriptionState.NONE
+            ?.let {
+                SubscriptionState(
+                    source = SubscriptionState.GOOGLE_PLAY,
+                    renews = it.state != PlaySubscriptionState.CANCELED,
+                    periodEndMs = it.expiry_time,
+                )
+            }
 
-        return SubscriptionState(
-            source = SubscriptionState.GOOGLE_PLAY,
-            renews = play.state != PlaySubscriptionState.CANCELED,
-            periodEndMs = play.expiry_time,
-        )
+        // The one still charging the user is the one to show: a cancelled Stripe subscription must
+        // not hide a Google Play one that renews.
+        return play?.takeIf { it.renews } ?: stripeState ?: play ?: SubscriptionState.NONE
+    }
+
+    /** What the user paid with Stripe, newest first; empty when they never went to Checkout. */
+    fun payments(userId: String): List<StripeInvoice> {
+        val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull() ?: return emptyList()
+        return stripe.listPaidInvoices(customer.stripe_customer_id)
+            // Nothing was charged: a free trial, or a promotion code for the whole price.
+            .filter { it.amountPaid > 0 }
+            .sortedByDescending { it.paidAt }
     }
 
     /**
@@ -219,9 +241,9 @@ class BillingService(
     }
 
     /** A Customer Portal page for the user; null when they never went to Checkout. */
-    fun portal(userId: String): String? =
+    fun portal(userId: String, returnTo: CheckoutReturn = CheckoutReturn.WEB): String? =
         db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
-            ?.let { customer -> stripe.createPortalSession(customer.stripe_customer_id) }
+            ?.let { customer -> stripe.createPortalSession(customer.stripe_customer_id, returnTo) }
 
     /**
      * The user asked to delete their account: their Stripe customer is deleted, which cancels

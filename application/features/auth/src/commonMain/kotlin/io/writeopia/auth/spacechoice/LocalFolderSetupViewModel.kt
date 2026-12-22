@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.writeopia.auth.core.manager.AuthRepository
 import io.writeopia.models.interfaces.configuration.WorkspaceConfigRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,10 +19,16 @@ class LocalFolderSetupViewModel(
     private val _workspaceLocalPath = MutableStateFlow("")
     val workspaceLocalPath: StateFlow<String> = _workspaceLocalPath.asStateFlow()
 
+    /** The folder last written to the configuration: "Ready to use" waits for it. */
+    private val _savedLocalPath = MutableStateFlow<String?>(null)
+    val savedLocalPath: StateFlow<String?> = _savedLocalPath.asStateFlow()
+
     init {
         viewModelScope.launch(Dispatchers.Default) {
             val userId = authRepository.getUser().id
-            _workspaceLocalPath.value = workspaceConfigRepository.loadWorkspacePath(userId) ?: ""
+            val saved = workspaceConfigRepository.loadWorkspacePath(userId)
+            _workspaceLocalPath.value = saved ?: ""
+            _savedLocalPath.value = saved
         }
     }
 
@@ -30,7 +37,14 @@ class LocalFolderSetupViewModel(
         _workspaceLocalPath.value = path
 
         viewModelScope.launch(Dispatchers.Default) {
-            workspaceConfigRepository.saveWorkspacePath(path, authRepository.getUser().id)
+            try {
+                workspaceConfigRepository.saveWorkspacePath(path, authRepository.getUser().id)
+                _savedLocalPath.value = path
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("Could not save the folder of the private space: ${e.message}")
+            }
         }
     }
 }

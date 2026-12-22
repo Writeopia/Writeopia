@@ -25,6 +25,11 @@ jobs:
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > upload-keystore.jks
 
+      # Without it the app is built with no crash reports.
+      - name: Decode google-services.json
+        run: |
+          echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 --decode > application/androidApp/google-services.json
+
       - name: Build Release AAB
         run: ./gradlew :application:androidApp:bundleRelease
         env:
@@ -48,6 +53,8 @@ jobs:
           track: internal
           status: completed
 
-      - name: Cleanup keystore
+      - name: Cleanup sensitive files
         if: always()
-        run: rm -f upload-keystore.jks
+        run: |
+          rm -f upload-keystore.jks
+          rm -f application/androidApp/google-services.json

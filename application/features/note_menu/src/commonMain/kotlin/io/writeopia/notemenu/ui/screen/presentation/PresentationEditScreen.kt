@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -42,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,11 +50,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.commonui.presentations.rememberPresentationOpener
+import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.notemenu.viewmodel.EditableSlide
 import io.writeopia.notemenu.viewmodel.PresentationEditState
 import io.writeopia.notemenu.viewmodel.PresentationEditor
+import io.writeopia.notemenu.viewmodel.PresentationEditViewModel
+import kotlinx.coroutines.flow.first
 
-/** Shows the edit screen of a presentation while [editor] has one open. */
+/** Shows the edit screen of a presentation, in a dialog, while [editor] has one open (desktop). */
 @Composable
 fun PresentationEditHost(editor: PresentationEditor) {
     val state by editor.state.collectAsState()
@@ -64,37 +68,76 @@ fun PresentationEditHost(editor: PresentationEditor) {
         onDismissRequest = { if (!current.isUpdating) editor.close() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            PresentationEditScreen(
-                state = current,
-                actions = PresentationEditActions(
-                    onTextChange = editor::setText,
-                    onInstructionChange = editor::setInstruction,
-                    onUpdate = editor::update,
-                    onClose = { editor.close() },
-                    onAskAddSlide = editor::askAddSlide,
-                    onAddSlide = editor::addSlide,
-                    onCancelAddSlide = editor::cancelAddSlide,
-                    onRemoveSlide = editor::removeSlide,
-                ),
-            )
-        }
+        // Inside the dialog, the dialogs of the screen too: shown from outside, they would open behind its window.
+        PresentationEditContent(editor, current, Modifier.fillMaxSize())
+    }
+}
 
-        // Inside the dialog: shown from outside, they would open behind its window.
-        current.progress?.let { progress -> UpdatingDialog(progress) }
+/**
+ * The edit screen of a presentation as a screen of its own (mobile): it opens [presentationId] and
+ * goes back once the editor closes (the close button, the system back, or an update handed to the AI).
+ */
+@Composable
+fun PresentationEditRoute(
+    viewModel: PresentationEditViewModel,
+    presentationId: String,
+    title: String,
+    navigateBack: () -> Unit,
+) {
+    val editor = viewModel.editor
 
-        if (current.askDiscard) {
-            AlertDialog(
-                onDismissRequest = editor::keepEditing,
-                title = { Text("Discard your changes?") },
-                confirmButton = {
-                    TextButton(onClick = { editor.close(discard = true) }) {
-                        Text("Discard", color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = { TextButton(onClick = editor::keepEditing) { Text("Keep editing") } },
-            )
-        }
+    LaunchedEffect(presentationId) {
+        viewModel.start(presentationId, title)
+        editor.state.first { it == null }
+        navigateBack()
+    }
+
+    val current = editor.state.collectAsState().value ?: return
+
+    // A text update runs only a moment and can't be left; anything else asks before dropping changes.
+    PresentationEditBackHandler(enabled = true) {
+        if (current.progress == null) editor.close()
+    }
+
+    PresentationEditContent(editor, current, Modifier.fillMaxSize().safeDrawingPadding())
+}
+
+/** The edit screen of [state], with the dialogs it may show. */
+@Composable
+private fun PresentationEditContent(editor: PresentationEditor, state: PresentationEditState, modifier: Modifier) {
+    val openPresentation = rememberPresentationOpener(editor::link)
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        PresentationEditScreen(
+            state = state,
+            actions = PresentationEditActions(
+                onTextChange = editor::setText,
+                onInstructionChange = editor::setInstruction,
+                onUpdate = editor::update,
+                onClose = { editor.close() },
+                onAskAddSlide = editor::askAddSlide,
+                onAddSlide = editor::addSlide,
+                onCancelAddSlide = editor::cancelAddSlide,
+                onRemoveSlide = editor::removeSlide,
+                onOpen = { presentation -> openPresentation(presentation.id, presentation.url) },
+            ),
+            modifier = modifier,
+        )
+    }
+
+    state.progress?.let { progress -> UpdatingDialog(progress) }
+
+    if (state.askDiscard) {
+        AlertDialog(
+            onDismissRequest = editor::keepEditing,
+            title = { Text("Discard your changes?") },
+            confirmButton = {
+                TextButton(onClick = { editor.close(discard = true) }) {
+                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = editor::keepEditing) { Text("Keep editing") } },
+        )
     }
 }
 
@@ -108,6 +151,7 @@ class PresentationEditActions(
     val onAddSlide: (instruction: String) -> Unit = {},
     val onCancelAddSlide: () -> Unit = {},
     val onRemoveSlide: (index: Int) -> Unit = {},
+    val onOpen: (WebPresentation) -> Unit = {},
 )
 
 /**
@@ -124,7 +168,7 @@ fun PresentationEditScreen(
         TopBar(state, actions.onUpdate, actions.onClose)
         HorizontalDivider()
 
-        state.updated?.let { presentation -> UpdatedBanner(presentation.url) }
+        state.updated?.let { presentation -> UpdatedBanner(onOpen = { actions.onOpen(presentation) }) }
         state.error?.let { error ->
             Text(
                 text = error,
@@ -224,8 +268,7 @@ private fun UpdatingDialog(progress: String) {
 }
 
 @Composable
-private fun UpdatedBanner(url: String) {
-    val uriHandler = LocalUriHandler.current
+private fun UpdatedBanner(onOpen: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -236,7 +279,7 @@ private fun UpdatedBanner(url: String) {
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("Open") }
+        TextButton(onClick = onOpen) { Text("Open") }
     }
 }
 
