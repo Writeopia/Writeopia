@@ -1,8 +1,8 @@
 package io.writeopia.api.documents.access
 
+import io.writeopia.api.documents.documents.configureTestPersistence
 import io.writeopia.api.documents.documents.repository.hardDeleteWorkspaceContents
 import io.writeopia.api.documents.documents.repository.sweepRemainingUserAccountData
-import io.writeopia.databse.configurePersistence
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 
 class ItemAccessServiceTest {
 
-    private val db = configurePersistence()
+    private val db = configureTestPersistence()
     private var time = 1_000_000_000L
     private val service = ItemAccessService(db, now = { time })
     private val run = UUID.randomUUID().toString().take(8)

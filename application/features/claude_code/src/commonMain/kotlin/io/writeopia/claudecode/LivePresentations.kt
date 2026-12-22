@@ -49,7 +49,7 @@ class ApiLivePresentations(
 
         return api.setPublished(workspaceId, presentation.id, published = true).toResult().recoverCatching { error ->
             throw Exception(
-                "The page was saved (presentation_id: ${presentation.id}) but is still private, publishing it failed: " +
+                "The page was saved (presentation_id: ${presentation.id}) but making it public failed, so it may still be private: " +
                     error.message
             )
         }

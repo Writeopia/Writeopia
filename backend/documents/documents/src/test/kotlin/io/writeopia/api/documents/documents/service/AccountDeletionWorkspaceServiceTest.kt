@@ -200,6 +200,7 @@ class AccountDeletionWorkspaceServiceTest {
         pages.store(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
         pages.publish(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
         pages.store(sharedWorkspaceId, "shared-page", "<html></html>".toByteArray())
+        pages.publish(sharedWorkspaceId, "shared-page", "<html></html>".toByteArray())
         db.webPresentationEntityQueries.insert(
             "sole-page", documentId, soleAdminWorkspaceId, "root", userId, "Deck", "http://test/p", 13, 0, 0
         )
@@ -217,6 +218,7 @@ class AccountDeletionWorkspaceServiceTest {
             assertNull(pages.publicPage("sole-page"))
             assertNull(db.webPresentationEntityQueries.selectById("sole-page", soleAdminWorkspaceId).executeAsOneOrNull())
             assertNotNull(pages.read(sharedWorkspaceId, "shared-page"))
+            assertNotNull(pages.publicPage("shared-page"))
         } finally {
             db.webPresentationEntityQueries.deleteByWorkspaceId(soleAdminWorkspaceId)
         }

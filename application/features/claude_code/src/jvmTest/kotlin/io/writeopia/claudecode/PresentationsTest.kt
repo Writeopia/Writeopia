@@ -3,6 +3,12 @@ package io.writeopia.claudecode
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
 import io.writeopia.claudecode.mcp.McpHandler
 import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationsApi
@@ -327,8 +333,8 @@ class PresentationsTest {
                 MockEngine {
                     respond(
                         """{"error":"The page is empty."}""",
-                        io.ktor.http.HttpStatusCode.BadRequest,
-                        io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json")
+                        HttpStatusCode.BadRequest,
+                        headersOf(HttpHeaders.ContentType, "application/json")
                     )
                 }
             ),
@@ -343,6 +349,45 @@ class PresentationsTest {
 
         assertTrue(isError)
         assertEquals("The page is empty.", text)
+    }
+
+    @Test
+    fun `a page asked to be public is saved, then published`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+
+        fun presentation(url: String) =
+            """{"presentation":{"id":"p1","documentId":"d","title":"Roadmap","url":"$url","sizeBytes":1,"createdAt":1,"updatedAt":1}}"""
+
+        var publishing = HttpStatusCode.OK
+        val api = WebPresentationsApi(
+            HttpClient(
+                MockEngine { request ->
+                    requests.add(request)
+                    if (request.method == HttpMethod.Post) {
+                        respond(presentation(""), HttpStatusCode.Created, json)
+                    } else {
+                        respond(presentation("https://pages.test/p1"), publishing, json)
+                    }
+                }
+            ),
+            "https://api.test"
+        )
+        val live = ApiLivePresentations(api, onlineWorkspaceId = { "ws" })
+        val arguments = mapOf("title" to "Roadmap", "html" to page, "document_id" to "d")
+
+        val (text, isError) = call("publish_presentation", arguments, public = true, live = live)
+
+        assertTrue(!isError)
+        assertTrue("https://pages.test/p1" in text)
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Put), requests.map { it.method })
+        assertTrue("\"published\":true" in (requests.last().body as TextContent).text)
+
+        // The page is saved: Claude is told its id, and not that it is private for sure.
+        publishing = HttpStatusCode.InternalServerError
+        val (reason, failed) = call("publish_presentation", arguments, public = true, live = live)
+        assertTrue(failed)
+        assertTrue("(presentation_id: p1) but making it public failed, so it may still be private" in reason)
     }
 
     @Test

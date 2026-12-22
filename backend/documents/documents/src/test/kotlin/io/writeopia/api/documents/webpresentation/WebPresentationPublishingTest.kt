@@ -1,7 +1,7 @@
 package io.writeopia.api.documents.webpresentation
 
+import io.writeopia.api.documents.documents.configureTestPersistence
 import io.writeopia.backend.models.WebPresentationStorage
-import io.writeopia.databse.configurePersistence
 import kotlinx.coroutines.test.runTest
 import java.util.UUID
 import kotlin.test.AfterTest
@@ -17,14 +17,22 @@ import kotlin.test.assertTrue
 /** A page is in the public place only while its presentation is published. */
 class WebPresentationPublishingTest {
 
-    private val db = configurePersistence()
+    private val db = configureTestPersistence()
     private val debugStorage = DebugWebPresentationStorage()
     private val workspaceId = "ws-publishing-${UUID.randomUUID()}"
 
     /** Runs right after a public copy is written, before the service looks at the row again. */
     private var afterPublicCopy: suspend () -> Unit = {}
 
+    /** Runs before a public copy is taken down. */
+    private var beforeUnpublish: suspend () -> Unit = {}
+
     private val storage = object : WebPresentationStorage by debugStorage {
+        override suspend fun unpublish(workspaceId: String, presentationId: String) {
+            beforeUnpublish()
+            debugStorage.unpublish(workspaceId, presentationId)
+        }
+
         override suspend fun publish(workspaceId: String, presentationId: String, html: ByteArray) {
             debugStorage.publish(workspaceId, presentationId, html)
             afterPublicCopy()
@@ -86,6 +94,46 @@ class WebPresentationPublishingTest {
         assertFailsWith<IllegalStateException> { service.setPublished(workspaceId, deck.id, true) }
         assertFalse(assertNotNull(db.webPresentation(deck.id, workspaceId)).published)
         assertNull(publicPage(deck.id))
+    }
+
+    @Test
+    fun `a presentation whose public copy can't be taken down still says it is public`() = runTest {
+        val deck = save("v1")
+        service.setPublished(workspaceId, deck.id, true)
+
+        beforeUnpublish = { error("bucket down") }
+        assertFailsWith<IllegalStateException> { service.setPublished(workspaceId, deck.id, false) }
+        assertTrue(assertNotNull(db.webPresentation(deck.id, workspaceId)).published)
+
+        beforeUnpublish = {}
+        assertFalse(assertNotNull(service.setPublished(workspaceId, deck.id, false)).published)
+        assertNull(publicPage(deck.id))
+    }
+
+    @Test
+    fun `a page made public while it is being unpublished doesn't stay public`() = runTest {
+        val deck = save("v1")
+        service.setPublished(workspaceId, deck.id, true)
+
+        // A new version, written between the first removal of the copy and the row.
+        var removals = 0
+        beforeUnpublish = { if (++removals == 2) debugStorage.publish(workspaceId, deck.id, "v2".toByteArray()) }
+        service.setPublished(workspaceId, deck.id, false)
+
+        assertNull(publicPage(deck.id))
+    }
+
+    @Test
+    fun `the key of a private page opens it for an hour`() = runTest {
+        var time = 0L
+        val pages = DebugWebPresentationStorage(baseUrl = "http://test", now = { time })
+        pages.store(workspaceId, "p1", "v1".toByteArray())
+        val key = pages.temporaryUrl(workspaceId, "p1").substringAfter("key=")
+
+        time = 60 * 60 * 1000L - 1
+        assertEquals("v1", pages.temporaryPage("p1", key)?.decodeToString())
+        time++
+        assertNull(pages.temporaryPage("p1", key))
     }
 
     @Test

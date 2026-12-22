@@ -286,16 +286,36 @@ class WebPresentationsApiTest {
     }
 
     @Test
-    fun `a private presentation opens with a link of the backend, a public one with its own`() = runTest {
+    fun `a presentation opens where the backend says, even with a public link kept here`() = runTest {
         val api = api { respond("""{"url":"https://signed.test/p1?key=1"}""", HttpStatusCode.OK, jsonHeaders) }
 
-        val public = api.link("w1", "p1", "https://pages.test/p1")
-        assertEquals("https://pages.test/p1", assertIs<ResultData.Complete<String>>(public).data)
-        assertTrue(requests.isEmpty())
+        for (kept in listOf("", "https://pages.test/p1")) {
+            val link = api.link("w1", "p1", kept)
+            assertEquals("https://signed.test/p1?key=1", assertIs<ResultData.Complete<String>>(link).data)
+            assertEquals("/api/docs/workspace/w1/web-presentation/p1/link", requests.last().url.encodedPath)
+        }
+    }
 
-        val private = api.link("w1", "p1", "")
-        assertEquals("https://signed.test/p1?key=1", assertIs<ResultData.Complete<String>>(private).data)
-        assertEquals("/api/docs/workspace/w1/web-presentation/p1/link", requests.single().url.encodedPath)
+    @Test
+    fun `the public link kept here opens only when the backend doesn't answer`() = runTest {
+        val down = api { respond("", HttpStatusCode.BadGateway) }
+        val kept = down.link("w1", "p1", "https://pages.test/p1")
+        assertEquals("https://pages.test/p1", assertIs<ResultData.Complete<String>>(kept).data)
+        assertIs<ResultData.Error<*>>(down.link("w1", "p1", ""))
+
+        val deleted = api { respond("", HttpStatusCode.NotFound) }
+        assertIs<ResultData.Error<*>>(deleted.link("w1", "p1", "https://pages.test/p1"))
+    }
+
+    @Test
+    fun `the offline workspace sends nothing`() = runTest {
+        val api = api { error("no request expected") }
+        val offline = Workspace.disconnectedWorkspace().id
+
+        assertIs<ResultData.Error<*>>(api.link(offline, "p1", "https://pages.test/p1"))
+        assertIs<ResultData.Error<*>>(api.setPublished(offline, "p1", published = true))
+        assertIs<ResultData.Error<*>>(api.sharing("p1") { offline }.share("bob@example.com"))
+        assertTrue(requests.isEmpty())
     }
 
     @Test

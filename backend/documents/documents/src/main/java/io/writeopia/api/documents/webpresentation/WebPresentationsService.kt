@@ -212,14 +212,12 @@ class WebPresentationsService(
      * such presentation.
      */
     suspend fun setPublished(workspaceId: String, presentationId: String, published: Boolean): WebPresentationRow? {
-        if (!writeopiaDb.setWebPresentationPublished(presentationId, workspaceId, published)) return null
+        writeopiaDb.webPresentation(presentationId, workspaceId) ?: return null
         if (!published) {
-            // The row first: a page being written meanwhile sees it and takes its own copy down
-            // (refreshPublicCopy). Asked again of a private presentation, it cleans up a copy a
-            // failure left behind.
-            storage.unpublish(workspaceId, presentationId)
+            takePublicCopyDown(workspaceId, presentationId)
             return writeopiaDb.webPresentation(presentationId, workspaceId)
         }
+        if (!writeopiaDb.setWebPresentationPublished(presentationId, workspaceId, true)) return null
 
         try {
             // The row first here too, so a page being written from now on goes to the public copy.
@@ -227,13 +225,21 @@ class WebPresentationsService(
                 ?: error("The presentation $presentationId has no page.")
             refreshPublicCopy(workspaceId, presentationId, page)
         } catch (e: Exception) {
-            withContext(NonCancellable) {
-                writeopiaDb.setWebPresentationPublished(presentationId, workspaceId, false)
-                storage.unpublish(workspaceId, presentationId)
-            }
+            withContext(NonCancellable) { takePublicCopyDown(workspaceId, presentationId) }
             throw e
         }
         return writeopiaDb.webPresentation(presentationId, workspaceId)
+    }
+
+    /**
+     * Makes the presentation private. The copy goes before the row, so a failure leaves the row
+     * saying it is public, to unpublish it again; and once more after it, for a page written in
+     * between (a later one sees the row and takes its own copy down: [refreshPublicCopy]).
+     */
+    private suspend fun takePublicCopyDown(workspaceId: String, presentationId: String) {
+        storage.unpublish(workspaceId, presentationId)
+        writeopiaDb.setWebPresentationPublished(presentationId, workspaceId, false)
+        storage.unpublish(workspaceId, presentationId)
     }
 
     /**

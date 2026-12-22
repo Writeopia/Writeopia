@@ -180,6 +180,8 @@ fun NotesCardsScreen(
     header: (@Composable () -> Unit)? = null,
     /** A published presentation was clicked: its id and its public link (empty while private). */
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
     onDeletePresentation: (String) -> Unit = {},
     presentationSharing: (String) -> ItemSharing? = { null },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
@@ -249,6 +251,7 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
+                                    onOpenPresentation = onOpenPresentation,
                                     onDeletePresentation = onDeletePresentation,
                                     presentationSharing = presentationSharing,
                                     onEditPresentation = onEditPresentation,
@@ -276,6 +279,7 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
+                                    onOpenPresentation = onOpenPresentation,
                                     onDeletePresentation = onDeletePresentation,
                                     presentationSharing = presentationSharing,
                                     onEditPresentation = onEditPresentation,
@@ -302,6 +306,7 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
+                                    onOpenPresentation = onOpenPresentation,
                                     onDeletePresentation = onDeletePresentation,
                                     presentationSharing = presentationSharing,
                                     onEditPresentation = onEditPresentation,
@@ -433,6 +438,8 @@ private fun LazyStaggeredGridNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
     onDeletePresentation: (String) -> Unit = {},
     presentationSharing: (String) -> ItemSharing? = { null },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
@@ -491,6 +498,7 @@ private fun LazyStaggeredGridNotes(
                             selectionListener = selectionListener,
                             position = i,
                             onClick = onPresentationClick,
+                            onOpen = onOpenPresentation,
                             onDelete = onDeletePresentation,
                             sharingOf = presentationSharing,
                             onEdit = onEditPresentation,
@@ -543,6 +551,8 @@ private fun LazyGridNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
     onDeletePresentation: (String) -> Unit = {},
     presentationSharing: (String) -> ItemSharing? = { null },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
@@ -601,6 +611,7 @@ private fun LazyGridNotes(
                             selectionListener = selectionListener,
                             position = i,
                             onClick = onPresentationClick,
+                            onOpen = onOpenPresentation,
                             onDelete = onDeletePresentation,
                             sharingOf = presentationSharing,
                             onEdit = onEditPresentation,
@@ -652,6 +663,8 @@ private fun LazyColumnNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
     onDeletePresentation: (String) -> Unit = {},
     presentationSharing: (String) -> ItemSharing? = { null },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
@@ -714,6 +727,7 @@ private fun LazyColumnNotes(
                                 position = section.startPosition + i,
                                 asRow = true,
                                 onClick = onPresentationClick,
+                                onOpen = onOpenPresentation,
                                 onDelete = onDeletePresentation,
                                 sharingOf = presentationSharing,
                                 onEdit = onEditPresentation,
@@ -1206,6 +1220,7 @@ private fun PresentationItem(
     selectionListener: (String, Boolean) -> Unit,
     position: Int,
     onClick: (String, String) -> Unit,
+    onOpen: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     sharingOf: (String) -> ItemSharing?,
     onEdit: (String, String) -> Unit,
@@ -1246,7 +1261,7 @@ private fun PresentationItem(
                     text = { Text("Open in the browser") },
                     onClick = {
                         showMenu = false
-                        onClick(presentationUi.documentId, presentationUi.url)
+                        onOpen(presentationUi.documentId, presentationUi.url)
                     }
                 )
                 DropdownMenuItem(
