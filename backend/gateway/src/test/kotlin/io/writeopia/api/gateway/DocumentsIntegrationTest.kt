@@ -64,7 +64,7 @@ class DocumentationIntegrationTests {
 
         val documentApiList = listOf(
             DocumentApi(
-                id = "testiaskkakakaka",
+                id = "testiaskkakakaka_${Random.nextInt()}",
                 title = "Test Note",
                 workspaceId = workspace,
                 parentId = "parentIdddd",
@@ -113,7 +113,7 @@ class DocumentationIntegrationTests {
 
         val folderApiList = listOf(
             FolderApi(
-                id = "testiaskkakakaka",
+                id = "testiaskkakakaka_${Random.nextInt()}",
                 title = "Test Note",
                 parentId = "parentIdddd",
                 createdAt = Clock.System.now(),
@@ -154,7 +154,7 @@ class DocumentationIntegrationTests {
 
         val documentApiList = listOf(
             DocumentApi(
-                id = "testiaskkakakaka",
+                id = "testiaskkakakaka_${Random.nextInt()}",
                 title = "Test Note",
                 workspaceId = workspace,
                 parentId = "parentIdddd",
@@ -194,7 +194,7 @@ class DocumentationIntegrationTests {
 
         val workspace = Random.nextInt().toString()
         val documentApi = DocumentApi(
-            id = "testias",
+            id = "testias_${Random.nextInt()}",
             title = "Test Note",
             workspaceId = workspace,
             parentId = "parentId",
@@ -241,7 +241,7 @@ class DocumentationIntegrationTests {
         }
 
         val documentApi = DocumentApi(
-            id = "testias",
+            id = "testias_${Random.nextInt()}",
             title = "Test Note",
             workspaceId = workspace,
             parentId = "parentId",
@@ -252,7 +252,7 @@ class DocumentationIntegrationTests {
             content = content.values.toList()
         )
 
-        val documentApi2 = documentApi.copy(id = "testias2", lastUpdatedAt = 4000L)
+        val documentApi2 = documentApi.copy(id = "testias2_${Random.nextInt()}", lastUpdatedAt = 4000L)
 
         val response = client.post("/api/docs/workspace/document") {
             contentType(ContentType.Application.Json)
@@ -436,7 +436,7 @@ class DocumentationIntegrationTests {
         val workspaceId = Random.nextInt().toString()
 
         val documentApi = DocumentApi(
-            id = "testias",
+            id = "testias_${Random.nextInt()}",
             title = "Test Note",
             workspaceId = workspaceId,
             parentId = "parentId",
@@ -446,7 +446,7 @@ class DocumentationIntegrationTests {
             lastSyncedAt = 4000
         )
 
-        val documentApi2 = documentApi.copy(id = "testias2", lastUpdatedAt = 4000L)
+        val documentApi2 = documentApi.copy(id = "testias2_${Random.nextInt()}", lastUpdatedAt = 4000L)
 
         val response = client.post("/api/docs/workspace/document") {
             contentType(ContentType.Application.Json)

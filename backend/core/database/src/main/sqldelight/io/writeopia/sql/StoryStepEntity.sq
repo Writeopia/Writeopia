@@ -93,6 +93,14 @@ SELECT id, document_id
 FROM story_step_entity
 WHERE id IN ?;
 
+-- Which of these ids are steps of another workspace's documents: a client may not write to them,
+-- nor put steps under them.
+selectIdsOfOtherWorkspaces:
+SELECT story_step_entity.id
+FROM story_step_entity
+INNER JOIN document_entity ON document_entity.id = story_step_entity.document_id
+WHERE story_step_entity.id IN ? AND document_entity.workspace_id != ?;
+
 -- Deletions scoped to the workspace, so an id can't reach another one's documents.
 deleteByIdsForWorkspace:
 DELETE

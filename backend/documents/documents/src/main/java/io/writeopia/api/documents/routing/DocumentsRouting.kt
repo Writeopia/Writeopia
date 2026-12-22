@@ -505,6 +505,11 @@ fun Routing.documentsRoute(
                     embeddingService = embeddingService,
                 )
 
+                if (upsertedDocument == null) {
+                    call.respond(status = HttpStatusCode.NotFound, message = "Document not found")
+                    return@runIfMember
+                }
+
                 call.respond(
                     status = HttpStatusCode.OK,
                     message = upsertedDocument.toApi()
@@ -1185,6 +1190,11 @@ fun Routing.documentsRoute(
                     writeopiaDb = writeopiaDb,
                     embeddingService = embeddingService
                 )
+
+                if (response == null) {
+                    call.respond(status = HttpStatusCode.NotFound, message = "Document not found")
+                    return@runIfMember
+                }
 
                 call.respond(
                     status = HttpStatusCode.OK,
