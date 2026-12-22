@@ -11,11 +11,13 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import io.writeopia.commonui.sharing.ItemAccess
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -306,5 +308,34 @@ class WebPresentationsApiTest {
         assertEquals(HttpMethod.Put, requests.single().method)
         val body = (requests.single().body as TextContent).text
         assertTrue("\"published\":true" in body && "talks" !in body && "favorite\":true" !in body)
+    }
+
+    private val accessJson =
+        """{"visibility":"workspace","link":"https://app.test/shared/presentation/p1","people":[{"id":"a1","email":"bob@example.com","createdAt":1}]}"""
+
+    @Test
+    fun `sharing sends the email and reads who may open it`() = runTest {
+        val api = api { respond(accessJson, HttpStatusCode.OK, jsonHeaders) }
+        val sharing = api.sharing("p1") { "w1" }
+
+        val access = assertIs<ResultData.Complete<ItemAccess>>(sharing.share("bob@example.com")).data
+        assertFalse(access.isPublic)
+        assertEquals("https://app.test/shared/presentation/p1", access.link)
+        assertEquals(listOf(ItemAccess.Person("a1", "bob@example.com")), access.people)
+        assertEquals("/api/docs/workspace/w1/web-presentation/p1/access", requests.single().url.encodedPath)
+        assertEquals("""{"email":"bob@example.com"}""", (requests.single().body as TextContent).text)
+
+        sharing.remove("a1")
+        assertEquals(HttpMethod.Delete, requests.last().method)
+        assertEquals("/api/docs/workspace/w1/web-presentation/p1/access/a1", requests.last().url.encodedPath)
+    }
+
+    @Test
+    fun `a refused email says why`() = runTest {
+        val api = api { respond("""{"error":"Enter a valid email address."}""", HttpStatusCode.BadRequest, jsonHeaders) }
+
+        val result = api.sharing("p1") { "w1" }.share("bob")
+
+        assertEquals("Enter a valid email address.", assertIs<ResultData.Error<ItemAccess>>(result).exception?.message)
     }
 }

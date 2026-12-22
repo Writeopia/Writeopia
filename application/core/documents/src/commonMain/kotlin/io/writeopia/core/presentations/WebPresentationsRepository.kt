@@ -138,22 +138,6 @@ class WebPresentationsRepository(
         change(ids, workspaceId) { it.copy(favorite = favorite, pendingFavorite = true) }
     }
 
-    /** Makes the presentation public at its link, or private again. Needs the network. */
-    suspend fun setPublished(id: String, published: Boolean, workspaceId: String): Result<Unit> {
-        val api = api ?: return Result.failure(Exception("This app can't publish presentations."))
-        return when (val result = api.setPublished(workspaceId, id, published)) {
-            is ResultData.Complete -> {
-                keep(result.data, workspaceId)
-                Result.success(Unit)
-            }
-
-            is ResultData.Error ->
-                Result.failure(Exception(result.exception?.message ?: "Writeopia could not reach its server."))
-
-            else -> Result.failure(Exception("Writeopia could not reach its server."))
-        }
-    }
-
     /**
      * Deletes the presentations on the backend and their cards here. Needs the network: the ones
      * that could not be deleted stay, and the reason is returned.

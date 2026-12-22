@@ -352,11 +352,7 @@ internal fun PresentationSection(
     title: String,
     onEdit: () -> Unit,
     onOpen: () -> Unit,
-    /** Public: its link can be copied, and it can be made private. */
-    isPublished: Boolean,
-    onCopyLink: () -> Unit,
-    onPublish: () -> Unit,
-    onUnpublish: () -> Unit,
+    onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
     SectionText(text = title)
@@ -373,13 +369,7 @@ internal fun PresentationSection(
         HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
         MenuAction(text = "Open in the browser", icon = WrIcons.play, color = color, onClick = onOpen)
         HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
-        if (isPublished) {
-            MenuAction(text = "Copy link", icon = WrIcons.link, color = color, onClick = onCopyLink)
-            HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
-            MenuAction(text = "Unpublish", icon = WrIcons.close, color = color, onClick = onUnpublish)
-        } else {
-            MenuAction(text = "Publish to web", icon = WrIcons.link, color = color, onClick = onPublish)
-        }
+        MenuAction(text = "Share", icon = WrIcons.link, color = color, onClick = onShare)
         HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
         MenuAction(
             text = "Delete",

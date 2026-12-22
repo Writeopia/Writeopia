@@ -370,10 +370,6 @@ class NotesUseCase internal constructor(
     suspend fun getSoftDeletedFolders(workspaceId: String): List<Folder> =
         folderRepository.getSoftDeletedFolders(workspaceId)
 
-    /** Makes the presentation public at its link, or private again (needs the network). */
-    suspend fun publishPresentation(id: String, published: Boolean, workspaceId: String): Result<Unit> =
-        webPresentations?.setPublished(id, published, workspaceId) ?: Result.success(Unit)
-
     /** Deletes the presentations (needs the network); the reason when some could not be. */
     suspend fun deletePresentations(ids: Set<String>, workspaceId: String): Result<Unit> =
         webPresentations?.delete(ids, workspaceId) ?: Result.success(Unit)

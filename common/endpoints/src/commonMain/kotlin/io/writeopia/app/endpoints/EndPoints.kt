@@ -155,6 +155,20 @@ object EndPoints {
     fun webPresentationLink(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/web-presentation/$presentationId/link"
 
+    /** Who may open the presentation (an `ItemAccessResponse`): GET reads it, POST adds a person by email. */
+    fun webPresentationAccess(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
+        "api/docs/workspace/$workspaceId/web-presentation/$presentationId/access"
+
+    /** DELETE: takes the presentation away from a person it was shared with. */
+    fun webPresentationAccessPerson(
+        workspaceId: String = "{workspaceId}",
+        presentationId: String = "{presentationId}",
+        accessId: String = "{accessId}",
+    ) = "${webPresentationAccess(workspaceId, presentationId)}/$accessId"
+
+    /** GET: a presentation for whoever may open it, member or not (a `SharedPresentationResponse`). */
+    fun sharedPresentation(presentationId: String = "{presentationId}") = "api/docs/shared/presentation/$presentationId"
+
     /** The texts of a presentation: GET reads them, PUT changes them and republishes the page. */
     fun webPresentationContent(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/web-presentation/$presentationId/content"

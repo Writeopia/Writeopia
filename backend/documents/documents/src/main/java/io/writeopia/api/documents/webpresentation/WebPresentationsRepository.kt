@@ -1,5 +1,6 @@
 package io.writeopia.api.documents.webpresentation
 
+import io.writeopia.api.documents.access.ItemType
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sql.WriteopiaDbBackend
 import io.writeopia.sql.Web_presentation_entity
@@ -53,6 +54,10 @@ internal fun WriteopiaDbBackend.webPresentation(id: String, workspaceId: String)
 internal fun WriteopiaDbBackend.publicWebPresentation(id: String): WebPresentationRow? =
     webPresentationEntityQueries.selectPublicById(id).executeAsOneOrNull()?.toRow()
 
+/** A presentation, whatever its workspace: the caller must check who asks. */
+internal fun WriteopiaDbBackend.webPresentationOfAnyWorkspace(id: String): WebPresentationRow? =
+    webPresentationEntityQueries.selectByIdOfAnyWorkspace(id).executeAsOneOrNull()?.toRow()
+
 internal fun WriteopiaDbBackend.webPresentationsOf(workspaceId: String, documentId: String): List<WebPresentationRow> =
     webPresentationEntityQueries.selectByDocumentId(workspaceId, documentId).executeAsList().map { it.toRow() }
 
@@ -62,6 +67,7 @@ internal fun WriteopiaDbBackend.webPresentationsOfWorkspace(workspaceId: String)
 internal fun WriteopiaDbBackend.deleteWebPresentation(id: String, workspaceId: String) {
     transaction {
         userPresentationFavoriteEntityQueries.deleteByPresentation(id)
+        itemAccessEntityQueries.deleteByItem(ItemType.PRESENTATION.value, id, workspaceId)
         webPresentationEntityQueries.deleteById(id, workspaceId)
     }
 }

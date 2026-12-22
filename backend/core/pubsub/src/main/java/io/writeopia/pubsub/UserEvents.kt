@@ -9,11 +9,13 @@ import kotlinx.serialization.Serializable
  */
 object UserEventTopics {
     const val SIGNED_UP = "user-signed-up"
+    const val ITEM_SHARED = "item-shared"
 }
 
 /** Outbox `event_type` values for the topics above. */
 object UserEventTypes {
     const val SIGNED_UP = "UserSignedUp"
+    const val ITEM_SHARED = "ItemShared"
 }
 
 /** The `aggregate_type` written to outbox_event for user lifecycle events. */
@@ -29,4 +31,21 @@ data class UserSignedUpEventPayload(
     val userId: String,
     val email: String,
     val name: String,
+)
+
+/** The `aggregate_type` written to outbox_event when an item is shared with a person. */
+const val ITEM_ACCESS_AGGREGATE_TYPE = "item-access"
+
+/**
+ * Wire payload of [UserEventTopics.ITEM_SHARED]: a member of a workspace shared one of its items
+ * with a person outside it, who gets an email with [url]. No nullable field: Debezium expands it.
+ */
+@Serializable
+data class ItemSharedEventPayload(
+    /** "presentation" or "document". */
+    val itemType: String,
+    val title: String,
+    val email: String,
+    val sharedBy: String,
+    val url: String,
 )

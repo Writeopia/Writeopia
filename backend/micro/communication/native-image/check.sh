@@ -141,6 +141,7 @@ push_body() {
 push_body '{"userId":"u1","email":"ada@example.com","name":"Ada <Lovelace>"}' > signed-up.json
 push_body '{"userId":"u2"}' > malformed.json
 push_body '{"userId":"u3","email":"grace@example.com","name":"Grace"}' > retried.json
+push_body '{"itemType":"presentation","title":"Roadmap","email":"bob@example.com","sharedBy":"Ada <Lovelace>","url":"https://example.com/shared/presentation/1"}' > shared.json
 chmod a+r ./*.json
 
 # --- The pushes, with the answer each must give
@@ -154,6 +155,7 @@ check() {
 }
 check "health" 200 http://$A/health
 check "sign-up push" 200 -H 'content-type: application/json' --data-binary @/h/signed-up.json http://$A$R
+check "item-shared push" 200 -H 'content-type: application/json' --data-binary @/h/shared.json http://$A/api/communication/internal/events/item-shared
 check "push without an email (acked, dropped)" 200 -H 'content-type: application/json' --data-binary @/h/malformed.json http://$A$R
 check "push that isn't JSON (acked, dropped)" 200 -H 'content-type: application/json' -d 'nope' http://$A$R
 exit $fails
@@ -161,16 +163,19 @@ EOF
 status=0
 docker run --rm --network "$NET" -v "$WORK:/h:ro" --entrypoint sh curlimages/curl /h/calls.sh || status=$?
 
-# The welcome email reached Mailgun, once, with the name escaped in the HTML.
+# The welcome email and the invitation reached Mailgun, once each, with the name escaped in the HTML.
 mails=$(find out -name 'mail-*.txt' | wc -l | tr -d ' ')
-if [ "$mails" = 1 ] \
+if [ "$mails" = 2 ] \
   && grep -q '^to: ada@example.com$' out/mail-0001.txt \
   && grep -q '^subject: Welcome to Writeopia$' out/mail-0001.txt \
   && grep -q '^path: /v3/mg.native-check.test/messages$' out/mail-0001.txt \
-  && grep -q 'Hi Ada &lt;Lovelace&gt;,' out/mail-0001.txt; then
-  echo "ok    the welcome email was sent"
+  && grep -q 'Hi Ada &lt;Lovelace&gt;,' out/mail-0001.txt \
+  && grep -q '^to: bob@example.com$' out/mail-0002.txt \
+  && grep -q '^subject: Ada <Lovelace> shared a presentation with you$' out/mail-0002.txt \
+  && grep -q '<p>Ada &lt;Lovelace&gt; shared this presentation' out/mail-0002.txt; then
+  echo "ok    the welcome email and the invitation were sent"
 else
-  echo "FAIL  welcome email: $mails sent, want 1"; cat out/mail-* 2>/dev/null | head -20; status=1
+  echo "FAIL  emails: $mails sent, want the welcome one and the invitation"; cat out/mail-* 2>/dev/null | head -20; status=1
 fi
 
 # Mailgun down: the push must answer 500, so Pub/Sub delivers it again.

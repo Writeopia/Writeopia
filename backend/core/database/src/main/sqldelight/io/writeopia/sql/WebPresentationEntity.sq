@@ -73,3 +73,10 @@ deleteByWorkspaceId:
 DELETE
 FROM web_presentation_entity
 WHERE workspace_id = ?;
+
+-- Whatever the workspace: the caller checks that the person asking may open it.
+selectByIdOfAnyWorkspace:
+SELECT *
+FROM web_presentation_entity
+WHERE id = ?
+LIMIT 1;

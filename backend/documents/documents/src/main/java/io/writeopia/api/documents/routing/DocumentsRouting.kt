@@ -31,6 +31,7 @@ import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.backend.models.ImageStorageService
 import io.writeopia.backend.models.WebPresentationStorage
 import io.writeopia.api.documents.webpresentation.WebPresentationStorages
+import io.writeopia.api.documents.webpresentation.presentationAccessRoute
 import io.writeopia.api.documents.webpresentation.webPresentationsRoute
 import io.writeopia.buckets.GcpBucketImageStorageService
 import io.writeopia.connection.ResultData
@@ -87,6 +88,8 @@ fun Routing.documentsRoute(
 ) {
     // Presentations written as web pages (by Claude Code or the cloud AI), published to their own bucket.
     webPresentationsRoute(writeopiaDb, webPresentationStorage, debug, genAiService)
+    // Who opens them, and the presentations shared with people outside the workspace.
+    presentationAccessRoute(writeopiaDb, webPresentationStorage, debug)
 
     // Public site endpoint - no authentication required
     get("/api/site/{documentId}") {

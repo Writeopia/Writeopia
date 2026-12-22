@@ -21,22 +21,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.commonui.sharing.ShareDialog
 import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
 
 /**
  * The Presentation dialog of the editor, like the sheet of the Mac app: the AI writes a deck of the
- * document as a web page, private until published, which then lives in the documents menu. Only the deck
+ * document as a web page, private until shared, which then lives in the documents menu. Only the deck
  * just made is shown here, with its link.
  */
 @Composable
@@ -50,7 +52,7 @@ fun PresentationsDialog(
     val error by controller.error.collectAsState()
     val created by controller.created.collectAsState()
     val stage by controller.stage.collectAsState()
-    val isPublishing by controller.isPublishing.collectAsState()
+    var sharedPresentation by remember { mutableStateOf<WebPresentation?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -70,7 +72,7 @@ fun PresentationsDialog(
                 Text(
                     text = "The AI writes a slide deck of this document as a web page. It shows in " +
                         "the documents menu, in the folder of this document. Only the members of the " +
-                        "workspace can open it, until you publish it.",
+                        "workspace can open it, until you share it.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -80,8 +82,7 @@ fun PresentationsDialog(
                     CreatedPresentation(
                         presentation = page,
                         open = { openPresentation(page.id, page.url) },
-                        publish = controller::publishCreated,
-                        isPublishing = isPublishing,
+                        share = { sharedPresentation = page },
                     )
                 }
 
@@ -138,19 +139,23 @@ fun PresentationsDialog(
             }
         }
     }
+
+    sharedPresentation?.let { presentation ->
+        ShareDialog(
+            title = presentation.title.ifBlank { "Untitled presentation" },
+            sharing = remember(presentation.id) { controller.sharing(presentation.id) },
+            onDismiss = { sharedPresentation = null },
+        )
+    }
 }
 
-/** The deck just made: a click opens it in the browser. It can be published, then its link copied. */
+/** The deck just made: a click opens it in the browser. */
 @Composable
 private fun CreatedPresentation(
     presentation: WebPresentation,
     open: () -> Unit,
-    publish: () -> Unit,
-    isPublishing: Boolean,
+    share: () -> Unit,
 ) {
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -175,19 +180,13 @@ private fun CreatedPresentation(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (presentation.isPublished) presentation.url else "Only the members of the workspace can open it",
+                text = "Only the members of the workspace can open it",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (presentation.isPublished) {
-            TextButton(onClick = { clipboard.setText(AnnotatedString(presentation.url)) }) {
-                Text("Copy link")
-            }
-        } else {
-            TextButton(onClick = publish, enabled = !isPublishing) { Text("Publish to web") }
-        }
+        TextButton(onClick = share) { Text("Share") }
     }
 }

@@ -1,13 +1,11 @@
 package io.writeopia.notemenu.ui.screen.menu
 
 import io.writeopia.commonui.presentations.rememberPresentationOpener
-import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationChange
-import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationChangeDialog
+import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationDeleteDialog
+import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationShareDialog
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
 import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationOptionsSheet
 import io.writeopia.commonui.dtos.MenuItemUi
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -123,13 +121,9 @@ internal fun MobileChooseNoteScreen(
 
     // The presentation whose "…" was tapped: its options open in a sheet.
     var presentationWithOptions by remember { mutableStateOf<MenuItemUi.PresentationUi?>(null) }
-    var presentationToChange by remember {
-        mutableStateOf<Pair<MenuItemUi.PresentationUi, PresentationChange>?>(null)
-    }
+    var presentationToShare by remember { mutableStateOf<MenuItemUi.PresentationUi?>(null) }
+    var presentationToDelete by remember { mutableStateOf<MenuItemUi.PresentationUi?>(null) }
     val openPresentation = rememberPresentationOpener(chooseNoteViewModel::presentationLink)
-
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
 
     val hasSelectedNotes by chooseNoteViewModel.hasSelectedNotes.collectAsState()
     val selectionHasFolders by chooseNoteViewModel.selectionHasFolders.collectAsState()
@@ -321,33 +315,30 @@ internal fun MobileChooseNoteScreen(
                                 presentationWithOptions = null
                                 openPresentation(presentation.documentId, presentation.url)
                             },
-                            onCopyLink = {
+                            onShare = {
                                 presentationWithOptions = null
-                                clipboard.setText(AnnotatedString(presentation.url))
-                            },
-                            isPublished = presentation.isPublished,
-                            onPublish = {
-                                presentationWithOptions = null
-                                presentationToChange = presentation to PresentationChange.PUBLISH
-                            },
-                            onUnpublish = {
-                                presentationWithOptions = null
-                                presentationToChange = presentation to PresentationChange.UNPUBLISH
+                                presentationToShare = presentation
                             },
                             onDelete = {
                                 presentationWithOptions = null
-                                presentationToChange = presentation to PresentationChange.DELETE
+                                presentationToDelete = presentation
                             },
                         )
                     }
 
-                    presentationToChange?.let { (presentation, change) ->
-                        PresentationChangeDialog(
-                            change = change,
+                    presentationToShare?.let { presentation ->
+                        PresentationShareDialog(
                             presentation = presentation,
-                            onDismiss = { presentationToChange = null },
+                            sharingOf = chooseNoteViewModel::presentationSharing,
+                            onDismiss = { presentationToShare = null },
+                        )
+                    }
+
+                    presentationToDelete?.let { presentation ->
+                        PresentationDeleteDialog(
+                            presentation = presentation,
+                            onDismiss = { presentationToDelete = null },
                             onDelete = chooseNoteViewModel::deletePresentation,
-                            onPublish = chooseNoteViewModel::publishPresentation,
                         )
                     }
 
@@ -720,7 +711,7 @@ private fun Content(
                     if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
                 },
                 onDeletePresentation = chooseNoteViewModel::deletePresentation,
-                onPublishPresentation = chooseNoteViewModel::publishPresentation,
+                presentationSharing = chooseNoteViewModel::presentationSharing,
                 onEditPresentation = onEditPresentation,
                 onPresentationOptions = onPresentationOptions,
                 presentationError = chooseNoteViewModel.presentationError.collectAsState().value,

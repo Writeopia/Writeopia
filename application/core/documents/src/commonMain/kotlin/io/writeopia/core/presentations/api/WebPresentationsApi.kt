@@ -11,18 +11,23 @@ import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.EditWebPresentationSlidesRequest
 import io.writeopia.sdk.serialization.request.EditedSlideApi
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.writeopia.app.endpoints.EndPoints
+import io.writeopia.commonui.sharing.ItemAccess
+import io.writeopia.commonui.sharing.ItemSharing
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.serialization.json.writeopiaJson
 import io.writeopia.sdk.serialization.request.PublishWebPresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateWebPresentationRequest
 import io.writeopia.sdk.serialization.request.GenerateBriefWebPresentationRequest
+import io.writeopia.sdk.serialization.request.ShareItemRequest
+import io.writeopia.sdk.serialization.response.ItemAccessResponse
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationApi
 import io.writeopia.sdk.serialization.response.WebPresentationLinkResponse
@@ -453,6 +458,60 @@ class WebPresentationsApi(
         if (!response.status.isSuccess()) throw WebPresentationException(errorMessage(response.status, text))
         decodeOrNull<WebPresentationLinkResponse>(text)?.url
             ?: throw WebPresentationException("Something went wrong. Please try again.")
+    }
+
+    /** Who may open the presentation, to read and change in the Share dialog. */
+    fun sharing(presentationId: String, workspaceId: suspend () -> String): ItemSharing = object : ItemSharing {
+        override suspend fun access(): ResultData<ItemAccess> = request {
+            accessOf(client.get("$baseUrl/${EndPoints.webPresentationAccess(workspaceId(), presentationId)}"))
+        }
+
+        override suspend fun share(email: String): ResultData<ItemAccess> = request {
+            accessOf(
+                client.post("$baseUrl/${EndPoints.webPresentationAccess(workspaceId(), presentationId)}") {
+                    contentType(ContentType.Application.Json)
+                    setBody(json.encodeToString(ShareItemRequest.serializer(), ShareItemRequest(email)))
+                }
+            )
+        }
+
+        override suspend fun remove(personId: String): ResultData<ItemAccess> = request {
+            accessOf(
+                client.delete(
+                    "$baseUrl/${EndPoints.webPresentationAccessPerson(workspaceId(), presentationId, personId)}"
+                )
+            )
+        }
+
+        override suspend fun setPublic(isPublic: Boolean): ResultData<ItemAccess> =
+            when (val result = setPublished(workspaceId(), presentationId, isPublic)) {
+                // The link changes with it.
+                is ResultData.Complete -> access()
+                is ResultData.Error -> ResultData.Error(result.exception)
+                else -> ResultData.Error()
+            }
+    }
+
+    private suspend fun accessOf(response: HttpResponse): ItemAccess {
+        val text = response.bodyAsText()
+        val body = decodeOrNull<ItemAccessResponse>(text)
+        return when {
+            response.status.isSuccess() && body != null -> ItemAccess(
+                isPublic = body.visibility == ItemAccessResponse.VISIBILITY_PUBLIC,
+                link = body.link,
+                people = body.people.map { ItemAccess.Person(id = it.id, email = it.email) },
+            )
+
+            response.status == HttpStatusCode.NotFound ->
+                throw WebPresentationNotFound("The presentation was not found. It may have been deleted.")
+
+            response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden ->
+                throw WebPresentationException(errorMessage(response.status, text))
+
+            else -> throw WebPresentationException(
+                body?.error ?: "The presentation could not be shared. Please try again."
+            )
+        }
     }
 
     /** Makes the presentation public at its link, or private again. */

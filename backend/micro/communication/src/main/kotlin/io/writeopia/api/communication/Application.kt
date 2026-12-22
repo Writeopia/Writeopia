@@ -3,6 +3,7 @@ package io.writeopia.api.communication
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
+import io.writeopia.api.core.communication.ItemSharedCommunication
 import io.writeopia.api.core.communication.SignUpCommunication
 import io.writeopia.api.core.email.EmailSender
 import io.writeopia.api.core.server.logAtInfo
@@ -10,7 +11,7 @@ import io.writeopia.connection.logger
 
 /**
  * The communication service: writes to people when something happens to their account
- * (for now, the welcome email after sign-up). Started by Pub/Sub push only, it runs as a
+ * (the welcome email after sign-up) or is shared with them (the invitation). Started by Pub/Sub push only, it runs as a
  * GraalVM native image (Dockerfile.native) so Cloud Run can scale it to zero and still answer
  * the first push quickly.
  */
@@ -34,7 +35,10 @@ fun main() {
 /** Only debug runs may start without Mailgun. */
 internal fun canSend(debugMode: Boolean, mailgunConfigured: Boolean): Boolean = debugMode || mailgunConfigured
 
-fun Application.module(signUpCommunication: SignUpCommunication = SignUpCommunication()) {
+fun Application.module(
+    signUpCommunication: SignUpCommunication = SignUpCommunication(),
+    itemSharedCommunication: ItemSharedCommunication = ItemSharedCommunication(),
+) {
     logger.info("Communication microservice starting")
-    configureRouting(signUpCommunication)
+    configureRouting(signUpCommunication, itemSharedCommunication)
 }

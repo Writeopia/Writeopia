@@ -143,7 +143,7 @@ fun DesktopNotesMenu(
                             if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
                         },
                         onDeletePresentation = chooseNoteViewModel::deletePresentation,
-                        onPublishPresentation = chooseNoteViewModel::publishPresentation,
+                        presentationSharing = chooseNoteViewModel::presentationSharing,
                         onEditPresentation = chooseNoteViewModel::editPresentation,
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,

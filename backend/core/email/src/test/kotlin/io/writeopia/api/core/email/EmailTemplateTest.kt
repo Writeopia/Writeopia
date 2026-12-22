@@ -20,6 +20,13 @@ class EmailTemplateTest {
             "folderCount" to "1",
         ),
         WelcomeEmail.TEMPLATE to mapOf("name" to "Ada"),
+        ItemSharedEmail.TEMPLATE to mapOf(
+            "sharedBy" to "Ada",
+            "itemType" to "presentation",
+            "title" to "Roadmap",
+            "email" to "bob@example.com",
+            "url" to "https://example.com/shared/presentation/1",
+        ),
     )
 
     @Test

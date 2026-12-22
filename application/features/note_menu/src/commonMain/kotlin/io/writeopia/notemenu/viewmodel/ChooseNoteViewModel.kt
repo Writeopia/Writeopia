@@ -1,5 +1,6 @@
 package io.writeopia.notemenu.viewmodel
 
+import io.writeopia.commonui.sharing.ItemSharing
 import io.writeopia.core.configuration.models.NotesArrangement
 import io.writeopia.notemenu.ui.dto.NotesUi
 import io.writeopia.sdk.models.document.DocumentTag
@@ -56,8 +57,8 @@ interface ChooseNoteViewModel : FolderController {
     /** Deletes a presentation: a public link stops working for everyone. */
     fun deletePresentation(id: String) {}
 
-    /** Makes a presentation public at its link, or private again. */
-    fun publishPresentation(id: String, published: Boolean) {}
+    /** Who may open a presentation, for its Share dialog; null where there is no backend. */
+    fun presentationSharing(id: String): ItemSharing? = null
 
     /** Where to open a presentation: its public link, or a temporary one while it is private. */
     suspend fun presentationLink(id: String, publicUrl: String): ResultData<String> =
