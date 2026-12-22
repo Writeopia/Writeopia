@@ -133,8 +133,10 @@ class InAppPresentationJobFollower(
                 }
             } catch (e: CancellationException) {
                 state.stop()
-                // Stopped from the AI tasks indicator: the backend stops making it too.
-                if (aiTaskManager.tasks.value.firstOrNull { it.id == taskId }?.status == AiTaskStatus.CANCELLED) {
+                // Stopped from the AI tasks indicator: the backend stops making it too. A cancelled
+                // task may have left the list already; one still running was cut by the app closing.
+                val task = aiTaskManager.tasks.value.firstOrNull { it.id == taskId }
+                if (task == null || task.status == AiTaskStatus.CANCELLED) {
                     stopOnBackend(workspaceId, jobId)
                 }
                 throw e
