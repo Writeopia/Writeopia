@@ -4,6 +4,19 @@ plugins {
     alias(libs.plugins.compose.multiplatform.compiler)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.firebase.crashlytics) apply false
+}
+
+// google-services.json isn't in the repository. Without it (pull requests, forks) the app builds
+// with no Firebase configuration and crash reports stay off.
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+    apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
+
+    // Debug builds don't send crash reports: io.writeopia.debug isn't an app of the Firebase
+    // project, and this task would fail looking for it.
+    tasks.matching { it.name == "processDebugGoogleServices" }.configureEach { enabled = false }
 }
 
 android {
@@ -123,4 +136,9 @@ dependencies {
     implementation(libs.ktor.client.logging)
     implementation(libs.activity.compose)
     implementation(libs.material)
+
+    implementation(project.dependencies.platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
+
+    testImplementation(kotlin("test-junit"))
 }
