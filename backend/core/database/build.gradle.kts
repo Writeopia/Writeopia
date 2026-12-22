@@ -20,12 +20,13 @@ dependencies {
 
     implementation(libs.ktor.client.logging)
 
-    api(libs.sqldelight.jvm)
     api(libs.sqldelight.jdbc.driver)
     implementation(libs.database.hikaricp)
     implementation(libs.database.postgresql)
     implementation(libs.postgres.socket.factory)
-    implementation(libs.database.embedded.postgres)
+    // Debug mode only (WRITEOPIA_DEBUG_MODE, tests): it bundles PostgreSQL binaries for four
+    // platforms, ~78 MB of every service image. Modules that run debug mode add it themselves.
+    compileOnly(libs.database.embedded.postgres)
 
     implementation(libs.kotlinx.serialization.json)
     //

@@ -1,0 +1,12 @@
+Hi {{name}},
+
+We received a request to reset your Writeopia password. Enter the following code to reset your password:
+
+{{code}}
+
+This code will expire in 15 minutes.
+
+If you didn't request a password reset, you can safely ignore this email. Your password will not be changed.
+
+Best regards,
+The Writeopia Team

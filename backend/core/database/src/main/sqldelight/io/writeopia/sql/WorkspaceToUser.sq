@@ -90,3 +90,12 @@ SELECT role
 FROM workspace_to_user
 WHERE workspace_id = ? AND user_id = ?;
 
+
+-- [email] in lower case.
+isEmailInWorkspace:
+SELECT EXISTS(
+  SELECT 1
+  FROM workspace_to_user
+  JOIN user_entity ON user_entity.id = workspace_to_user.user_id
+  WHERE workspace_to_user.workspace_id = ? AND lower(user_entity.email) = ?
+);

@@ -4,6 +4,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
+import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -13,9 +14,6 @@ import io.writeopia.api.core.auth.routing.adminUserFn
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
 import io.writeopia.api.core.workspaces.models.AddUserResult
 import io.writeopia.api.core.workspaces.repository.changeWorkspaceName
-import io.writeopia.api.core.workspaces.repository.changeWorkspaceRoleForUser
-import io.writeopia.api.core.workspaces.repository.countAdminsInWorkspace
-import io.writeopia.api.core.workspaces.repository.getUserRoleInWorkspace
 import io.writeopia.api.core.workspaces.repository.listWorkspaces
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.core.workspaces.utils.runIfAdmin
@@ -27,7 +25,6 @@ import io.writeopia.app.mapping.toApi
 import io.writeopia.app.requests.AddUserToWorkspaceRequest
 import io.writeopia.app.requests.CreateWorkspaceRequest
 import io.writeopia.sdk.models.id.GenerateId
-import io.writeopia.sdk.models.workspace.Role
 import io.writeopia.backend.models.ServerResponse
 import io.writeopia.sdk.serialization.data.toApi
 import io.writeopia.sdk.serialization.request.WorkspaceNameChangeRequest
@@ -257,24 +254,13 @@ fun Routing.workspaceRoute(
 
         runIfAdmin(userId, workspaceId, writeopiaDb, debugMode) {
             val result = WorkspaceService.addUserToWorkspaceSecure(
-                workspaceOwnerId = userId,
                 username = username,
                 workspaceId = workspaceId,
                 role = role,
                 writeopiaDb = writeopiaDb
             )
 
-            when (result) {
-                AddUserResult.SUCCESS -> {
-                    call.respond(HttpStatusCode.OK, ServerResponse("User added to workspace"))
-                }
-                AddUserResult.USER_NOT_FOUND -> {
-                    call.respond(HttpStatusCode.NotFound, ServerResponse("User not found"))
-                }
-                AddUserResult.USER_ALREADY_IN_WORKSPACE -> {
-                    call.respond(HttpStatusCode.Conflict, ServerResponse("User is already in this workspace"))
-                }
-            }
+            respondAddUser(result)
         }
     }
 
@@ -290,11 +276,7 @@ fun Routing.workspaceRoute(
                 writeopiaDb = writeopiaDb
             )
 
-            if (result) {
-                call.respond(HttpStatusCode.OK, ServerResponse("User added to workspace"))
-            } else {
-                call.respond(HttpStatusCode.NotFound, ServerResponse("Not added"))
-            }
+            respondAddUser(result)
         }
     }
 
@@ -322,30 +304,33 @@ fun Routing.workspaceRoute(
         }
         val (workspaceId, changeRoleUserId, newRole) = roleChange
 
-        runIfAdmin(userId, workspaceId, writeopiaDb, debugMode) {
-            // Check if this change would leave the workspace without admins
-            val currentRole = writeopiaDb.getUserRoleInWorkspace(workspaceId, changeRoleUserId)
-            val isCurrentlyAdmin = currentRole?.equals(Role.ADMIN.value, ignoreCase = true) == true
-            val isChangingToNonAdmin = !newRole.equals(Role.ADMIN.value, ignoreCase = true)
+        // The admin check, the admin count and the change in one locked transaction.
+        val result = WorkspaceService.changeMemberRole(
+            requesterId = userId,
+            userId = changeRoleUserId,
+            workspaceId = workspaceId,
+            newRole = newRole,
+            writeopiaDb = writeopiaDb,
+            debugMode = debugMode
+        )
 
-            if (isCurrentlyAdmin && isChangingToNonAdmin) {
-                val adminCount = writeopiaDb.countAdminsInWorkspace(workspaceId)
-                if (adminCount <= 1) {
-                    call.respond(
-                        status = HttpStatusCode.Conflict,
-                        ServerResponse("Cannot change role: workspace must have at least one admin")
-                    )
-                    return@runIfAdmin
-                }
-            }
+        when (result) {
+            WorkspaceService.ChangeRoleResult.Changed ->
+                call.respond(status = HttpStatusCode.OK, ServerResponse("Role changed"))
 
-            writeopiaDb.changeWorkspaceRoleForUser(
-                workspaceId = workspaceId,
-                userId = changeRoleUserId,
-                newRole = newRole
-            )
+            WorkspaceService.ChangeRoleResult.Forbidden -> call.respond(HttpStatusCode.Forbidden)
 
-            call.respond(status = HttpStatusCode.OK, ServerResponse("Role changed"))
+            WorkspaceService.ChangeRoleResult.NotMember ->
+                call.respond(HttpStatusCode.NotFound, ServerResponse("User is not a member of the workspace"))
+
+            WorkspaceService.ChangeRoleResult.LastAdmin ->
+                call.respond(
+                    status = HttpStatusCode.Conflict,
+                    ServerResponse("Cannot change role: workspace must have at least one admin")
+                )
+
+            WorkspaceService.ChangeRoleResult.InvalidRole ->
+                call.respond(HttpStatusCode.BadRequest, ServerResponse("Unknown role"))
         }
     }
 
@@ -360,19 +345,32 @@ fun Routing.workspaceRoute(
 
         if (workspaceId.isEmpty() || userToDelete.isEmpty()) {
             call.respond(HttpStatusCode.BadRequest, ServerResponse("Invalid request"))
+            return@delete
         }
 
-        val result = WorkspaceService.removeUserFromWorkspaceSecure(
-            workspaceOwnerId = userId,
+        // Only an admin removes others; any member may leave.
+        val result = WorkspaceService.removeMember(
+            requesterId = userId,
             userId = userToDelete,
             workspaceId = workspaceId,
             writeopiaDb = writeopiaDb
         )
 
-        if (result) {
-            call.respond(HttpStatusCode.OK, ServerResponse("User removed from workspace"))
-        } else {
-            call.respond(HttpStatusCode.NotFound, ServerResponse("User not removed"))
+        when (result) {
+            WorkspaceService.RemoveMemberResult.Removed ->
+                call.respond(HttpStatusCode.OK, ServerResponse("User removed from workspace"))
+
+            WorkspaceService.RemoveMemberResult.Forbidden ->
+                call.respond(HttpStatusCode.Forbidden, ServerResponse("Only an admin can remove members"))
+
+            WorkspaceService.RemoveMemberResult.NotMember ->
+                call.respond(HttpStatusCode.NotFound, ServerResponse("User not removed"))
+
+            WorkspaceService.RemoveMemberResult.LastAdmin ->
+                call.respond(
+                    HttpStatusCode.Conflict,
+                    ServerResponse("Cannot remove the user: workspace must have at least one admin")
+                )
         }
     }
 
@@ -464,5 +462,30 @@ fun Routing.workspaceRoute(
             }
         }
         logger.info("[Export] ========== EXPORT REQUEST COMPLETED ==========")
+    }
+}
+
+private suspend fun RoutingContext.respondAddUser(result: AddUserResult) {
+    when (result) {
+        AddUserResult.SUCCESS ->
+            call.respond(HttpStatusCode.OK, ServerResponse("User added to workspace"))
+
+        AddUserResult.USER_NOT_FOUND ->
+            call.respond(HttpStatusCode.NotFound, ServerResponse("User not found"))
+
+        AddUserResult.USER_ALREADY_IN_WORKSPACE ->
+            call.respond(HttpStatusCode.Conflict, ServerResponse("User is already in this workspace"))
+
+        AddUserResult.INVALID_ROLE ->
+            call.respond(HttpStatusCode.BadRequest, ServerResponse("Unknown role"))
+
+        AddUserResult.LAST_ADMIN ->
+            call.respond(
+                status = HttpStatusCode.Conflict,
+                ServerResponse("Cannot change role: workspace must have at least one admin")
+            )
+
+        AddUserResult.WORKSPACE_DELETING ->
+            call.respond(HttpStatusCode.Conflict, ServerResponse("Workspace is being deleted"))
     }
 }

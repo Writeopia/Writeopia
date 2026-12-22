@@ -198,7 +198,9 @@ class AccountDeletionWorkspaceServiceTest {
     fun `the published presentation pages of a torn-down workspace go with it, those of kept workspaces stay`() = runTest {
         val pages = DebugWebPresentationStorage(baseUrl = "http://test")
         pages.store(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
+        pages.publish(soleAdminWorkspaceId, "sole-page", "<html></html>".toByteArray())
         pages.store(sharedWorkspaceId, "shared-page", "<html></html>".toByteArray())
+        pages.publish(sharedWorkspaceId, "shared-page", "<html></html>".toByteArray())
         db.webPresentationEntityQueries.insert(
             "sole-page", documentId, soleAdminWorkspaceId, "root", userId, "Deck", "http://test/p", 13, 0, 0
         )
@@ -212,11 +214,25 @@ class AccountDeletionWorkspaceServiceTest {
                 webPresentationStorage = pages,
             )
 
-            assertNull(pages.page("sole-page"))
-            assertNull(db.webPresentationEntityQueries.selectPublicById("sole-page").executeAsOneOrNull())
-            assertNotNull(pages.page("shared-page"))
+            assertNull(pages.read(soleAdminWorkspaceId, "sole-page"))
+            assertNull(pages.publicPage("sole-page"))
+            assertNull(db.webPresentationEntityQueries.selectById("sole-page", soleAdminWorkspaceId).executeAsOneOrNull())
+            assertNotNull(pages.read(sharedWorkspaceId, "shared-page"))
+            assertNotNull(pages.publicPage("shared-page"))
         } finally {
             db.webPresentationEntityQueries.deleteByWorkspaceId(soleAdminWorkspaceId)
         }
+    }
+
+    @Test
+    fun `leaving a workspace that is being deleted finishes its deletion instead`() = runTest {
+        // An admin of the shared workspace started deleting it, and it stopped half way.
+        db.workspaceEntityQueries.setStatusDeletionPending(sharedWorkspaceId)
+
+        AccountDeletionWorkspaceService.handleAccountDeletionRequested(userId, db, false, { _, _, _, _ -> })
+
+        assertNull(db.workspaceEntityQueries.getWorkspaceById(sharedWorkspaceId).executeAsOneOrNull())
+        assertNull(db.workspaceToUserQueries.getUserRoleInWorkspace(sharedWorkspaceId, otherAdminId).executeAsOneOrNull())
+        assertTrue(db.getAccountDeletionWorkspaceRows(userId).first { it.workspaceId == sharedWorkspaceId }.completed)
     }
 }

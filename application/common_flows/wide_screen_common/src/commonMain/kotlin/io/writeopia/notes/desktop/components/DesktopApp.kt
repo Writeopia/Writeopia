@@ -298,7 +298,7 @@ fun DesktopApp(
                         SideGlobalMenu(
                             modifier = Modifier.fillMaxHeight(),
                             foldersState = globalShellViewModel.sideMenuItems,
-                            width = density.run { sideMenuWidth.toDp() },
+                            width = sideMenuWidth.dp,
                             homeClick = {
                                 val controller = nav()
                                 val navType = controller?.currentBackStackEntry
@@ -341,24 +341,28 @@ fun DesktopApp(
                         )
 
                         Column {
-                            if (hasGlobalHeader) {
+                            // One bar: the back arrow and the tabs beside it. The folder path is
+                            // shown by each folder screen, like the native apps. The web has
+                            // neither, so no bar.
+                            if (hasGlobalHeader && (showTabs || platform == PlatformType.DESKTOP)) {
                                 GlobalHeader(
-                                    nav,
-                                    globalShellViewModel.folderPath,
-                                    toggleMaxScreen
+                                    navigationController = nav,
+                                    toggleMaxScreen = toggleMaxScreen,
+                                    tabs = if (showTabs) {
+                                        {
+                                            DesktopTabStrip(
+                                                tabsState = tabsState,
+                                                titles = tabTitles,
+                                                onEmptySpaceDoubleClick = toggleMaxScreen,
+                                                modifier = Modifier.weight(1F)
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    }
                                 )
                             } else {
                                 Spacer(modifier = Modifier.height(8.dp))
-                            }
-
-                            // The tabs, under the bar of the back arrow, over the content.
-                            if (showTabs) {
-                                DesktopTabStrip(
-                                    tabsState = tabsState,
-                                    titles = tabTitles,
-                                    onEmptySpaceDoubleClick = toggleMaxScreen,
-                                    modifier = Modifier.padding(bottom = 4.dp)
-                                )
                             }
 
                             Box(
@@ -474,6 +478,10 @@ fun DesktopApp(
                                         logoutInProgress = globalShellViewModel.logoutInProgress,
                                         deleteAccountInProgress =
                                             globalShellViewModel.deleteAccountInProgress,
+                                        currentWorkspace = globalShellViewModel.currentWorkspace,
+                                        deleteWorkspaceInProgress =
+                                            globalShellViewModel.deleteWorkspaceInProgress,
+                                        deleteWorkspaceError = globalShellViewModel.deleteWorkspaceError,
                                         onDismissRequest = globalShellViewModel::hideSettings,
                                         selectColorTheme = selectColorTheme,
                                         selectAccentColor = selectAccentColor,
@@ -498,6 +506,12 @@ fun DesktopApp(
                                         deleteAccount = {
                                             globalShellViewModel.deleteAccount(
                                                 sideEffect = navigateToAccountDeletionStarted
+                                            )
+                                        },
+                                        deleteWorkspace = { workspaceId ->
+                                            globalShellViewModel.deleteWorkspace(
+                                                workspaceId = workspaceId,
+                                                sideEffect = navigateToChooseWorkspace
                                             )
                                         },
                                         addUserToTeam = globalShellViewModel::addUserToTeam,
@@ -550,7 +564,7 @@ fun DesktopApp(
                                         .draggable(
                                             orientation = Orientation.Horizontal,
                                             state = rememberDraggableState { delta ->
-                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta)
+                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta / density.density)
                                             },
                                             onDragStopped = {
                                                 globalShellViewModel.saveMenuWidth()
@@ -570,7 +584,7 @@ fun DesktopApp(
                                         .draggable(
                                             orientation = Orientation.Horizontal,
                                             state = rememberDraggableState { delta ->
-                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta)
+                                                globalShellViewModel.moveSideMenu(sideMenuWidth + delta / density.density)
                                             },
                                             onDragStopped = {
                                                 globalShellViewModel.saveMenuWidth()

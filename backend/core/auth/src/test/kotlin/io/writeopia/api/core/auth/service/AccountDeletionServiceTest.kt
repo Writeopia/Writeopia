@@ -5,6 +5,8 @@ package io.writeopia.api.core.auth.service
 import io.writeopia.api.core.auth.configureTestPersistence
 import io.writeopia.pubsub.AccountDeletionEventTypes
 import io.writeopia.pubsub.AccountDeletionTopics
+import io.writeopia.pubsub.UserEventTopics
+import io.writeopia.api.core.auth.repository.insertUserSignedUpEvent
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.getAccountDeletionByUserId
 import io.writeopia.api.core.auth.repository.getUserById
@@ -163,6 +165,25 @@ class AccountDeletionServiceTest {
             .filter { it.event_type == AccountDeletionEventTypes.FINALIZED }
         assertEquals(1, finalizedEvents.size)
         assertEquals(AccountDeletionTopics.FINALIZED, finalizedEvents[0].topic)
+    }
+
+    @Test
+    fun `finalizing removes the sign-up event that holds the account's email and name`() {
+        db.insertUserSignedUpEvent(userId, "deleted@example.com", "Deleted User")
+        db.insertUserSignedUpEvent("another-user", "kept@example.com", "Kept User")
+        AccountDeletionService.requestDeletion(userId, db)
+
+        AccountDeletionService.handleWorkspacesCompleted(userId, db)
+        AccountDeletionService.handleMediaCompleted(userId, db)
+        AccountDeletionService.handleBillingCompleted(userId, db)
+
+        val events = db.outboxEventQueries.selectByAggregateId(userId).executeAsList()
+        assertTrue(events.none { it.topic == UserEventTopics.SIGNED_UP })
+        assertTrue(events.none { it.payload.contains("deleted@example.com") })
+        // The saga's own events stay, and so do other accounts' sign-up events.
+        assertEquals(1, events.count { it.event_type == AccountDeletionEventTypes.FINALIZED })
+        assertEquals(1, db.outboxEventQueries.selectByAggregateId("another-user").executeAsList().size)
+        db.outboxEventQueries.deleteByAggregateId("another-user")
     }
 
     @Test

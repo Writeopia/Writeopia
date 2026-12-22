@@ -8,7 +8,8 @@ import kotlin.time.Instant
 
 /**
  * A presentation Claude Code published, among the documents and folders of the menu: it sorts,
- * moves, gets favorited and selected like them. [parentId] is its folder; opening it opens [url].
+ * moves, gets favorited and selected like them. [parentId] is its folder; [url] is its public
+ * link, empty while it is private.
  */
 data class PresentationMenuItem(
     override val id: String,

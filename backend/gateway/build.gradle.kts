@@ -29,7 +29,6 @@ dependencies {
 
     implementation(project(":common:endpoints"))
 
-    implementation(libs.ktor.server.cors)
 
     implementation(libs.ktor.server.websocket)
     implementation(libs.ktor.server.cio)
@@ -49,6 +48,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 
     implementation(libs.sqldelight.jvm)
+    runtimeOnly(libs.database.embedded.postgres)
 
     testImplementation(libs.ktor.server.tests)
     testImplementation(libs.kotlin.test)

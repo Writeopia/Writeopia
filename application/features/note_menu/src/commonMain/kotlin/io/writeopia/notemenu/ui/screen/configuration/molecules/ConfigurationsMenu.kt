@@ -346,6 +346,40 @@ internal fun FolderSection(
     }
 }
 
+/** The actions on one presentation, as rows like the ones of a folder. */
+@Composable
+internal fun PresentationSection(
+    title: String,
+    onEdit: () -> Unit,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    SectionText(text = title)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = INNER_PADDING.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(WriteopiaTheme.colorScheme.defaultButton)
+    ) {
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        MenuAction(text = "Edit", icon = WrIcons.edit, color = color, onClick = onEdit)
+        HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
+        MenuAction(text = "Open in the browser", icon = WrIcons.play, color = color, onClick = onOpen)
+        HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
+        MenuAction(text = "Share", icon = WrIcons.link, color = color, onClick = onShare)
+        HorizontalDivider(color = WriteopiaTheme.colorScheme.highlight)
+        MenuAction(
+            text = "Delete",
+            icon = WrIcons.delete,
+            color = MaterialTheme.colorScheme.error,
+            onClick = onDelete,
+        )
+    }
+}
+
 @Composable
 private fun MenuAction(
     text: String,

@@ -60,6 +60,12 @@ kotlin {
             }
         }
 
+        val androidMain by getting {
+            dependencies {
+                implementation(libs.play.billing.ktx)
+            }
+        }
+
         val jvmTest by getting {
             dependencies {
                 implementation(libs.kotlin.test)

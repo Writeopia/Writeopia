@@ -1,0 +1,13 @@
+Hi,
+
+{{sharedBy}} shared the {{itemType}} "{{title}}" with you on Writeopia.
+
+Open it: {{url}}
+
+To open it, sign in or create a free account with this email address, {{email}}. You don't need
+a subscription.
+
+If you don't know who sent this, you can ignore this email.
+
+Best regards,
+The Writeopia Team

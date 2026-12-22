@@ -4,14 +4,22 @@ CREATE TABLE refresh_token_entity (
   token_hash TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
-  revoked BOOLEAN NOT NULL DEFAULT FALSE
+  revoked BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Set when the token was used up by a refresh; cleared by a sign-out. A token used up by a
+  -- refresh stays redeemable until one of the tokens it was exchanged for is used or revoked
+  -- (the app has them), so a refresh whose answer was lost never ends the session.
+  rotated_at BIGINT,
+  -- The token this one was exchanged for, null for a sign-in.
+  parent_id TEXT
 );
 
 CREATE INDEX idx_refresh_token_user_id ON refresh_token_entity(user_id);
 
+CREATE INDEX idx_refresh_token_parent_id ON refresh_token_entity(parent_id);
+
 insertRefreshToken:
-INSERT INTO refresh_token_entity(id, user_id, token_hash, expires_at, created_at, revoked)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO refresh_token_entity(id, user_id, token_hash, expires_at, created_at, revoked, parent_id)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 selectRefreshTokenById:
 SELECT *
@@ -31,19 +39,39 @@ FROM refresh_token_entity
 WHERE token_hash = ? AND revoked = FALSE AND expires_at > ?
 LIMIT 1;
 
+-- A sign-out: clears rotated_at too, so a token already used up by a refresh can't be redeemed
+-- again afterwards.
 revokeRefreshToken:
 UPDATE refresh_token_entity
-SET revoked = TRUE
+SET revoked = TRUE, rotated_at = NULL
 WHERE id = ?;
+
+-- Redeems a refresh token: revokes it only while it is still active, and returns its id only
+-- then. Two requests redeeming the same token at once both reach the row, but the second waits
+-- on the first's row lock, then finds it revoked and gets no row: only one of them rotates.
+redeemRefreshToken:
+UPDATE refresh_token_entity
+SET revoked = TRUE, rotated_at = :now
+WHERE id = :id AND revoked = FALSE AND expires_at > :now
+RETURNING id;
+
+-- The tokens a token was exchanged for that were used or revoked since: any of them means the
+-- app has moved on (or signed out), and the token is dead for good.
+countSpentChildren:
+SELECT COUNT(*)
+FROM refresh_token_entity
+WHERE parent_id = ? AND revoked = TRUE;
 
 revokeAllUserRefreshTokens:
 UPDATE refresh_token_entity
-SET revoked = TRUE
+SET revoked = TRUE, rotated_at = NULL
 WHERE user_id = ?;
 
+-- Expired only: a used token is still redeemed while none of its children was used, and a
+-- child's row is what tells.
 deleteExpiredTokens:
 DELETE FROM refresh_token_entity
-WHERE expires_at < ? OR revoked = TRUE;
+WHERE expires_at < ?;
 
 selectActiveTokensByUserId:
 SELECT *

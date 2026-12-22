@@ -1,5 +1,6 @@
 package io.writeopia.api.billing
 
+import io.writeopia.api.core.server.logAtInfo
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -7,9 +8,12 @@ import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.billing.Billing
 import io.writeopia.api.core.billing.BillingConfig
 import io.writeopia.api.core.billing.BillingService
+import io.writeopia.api.core.billing.googleplay.GooglePlayContext
+import io.writeopia.api.core.billing.googleplay.model.GooglePlayConfig
 import io.writeopia.api.core.billing.stripe.StripeApiGateway
 import io.writeopia.api.core.billing.stripe.StripeWebhook
 import io.writeopia.api.core.server.configureSerialization
+import io.writeopia.api.core.server.installCORS
 import io.writeopia.connection.logger
 import io.writeopia.databse.configurePersistence
 import io.writeopia.pubsub.AccountDeletionEventPayload
@@ -18,6 +22,7 @@ import io.writeopia.pubsub.PubsubPublisher
 import kotlinx.serialization.json.Json
 
 fun main() {
+    logAtInfo()
     // Cloud Run injects PORT env var
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
 
@@ -34,6 +39,7 @@ fun Application.module(
     billing: Billing? = createBilling(debugMode),
 ) {
     logger.info("Billing microservice starting - debug: $debugMode, configured: ${billing != null}")
+    installCORS()
     installAuth()
     configureSerialization()
     configureRouting(billing, debugMode)
@@ -52,8 +58,12 @@ private fun createBilling(debugMode: Boolean): Billing? {
         return null
     }
 
+    val db = configurePersistence(debugMode)
+    val googlePlay = GooglePlayConfig.fromEnv()
+
     return Billing(
-        service = BillingService(configurePersistence(debugMode), StripeApiGateway(config)),
+        service = BillingService(db, StripeApiGateway(config)),
+        googlePlay = GooglePlayContext(db, googlePlay),
         webhook = StripeWebhook(config.webhookSecret),
         subscriptionCancelled = { userId ->
             PubsubPublisher.publish(

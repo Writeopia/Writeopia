@@ -157,7 +157,9 @@ class DocumentSyncService(
                 changes = batch.map { (position, storyStep) ->
                     StoryStepChangeApi(storyStep = storyStep.toApi(position), position = position)
                 },
-                deletions = emptyList()
+                deletions = emptyList(),
+                // When the backend doesn't have the document yet, it makes it from this.
+                document = document.withoutContent().toApi(),
             )
 
             val response = try {
@@ -217,9 +219,18 @@ class DocumentSyncService(
      * now, here or elsewhere, after the listing was fetched). A document deleted here is not
      * brought back.
      *
+     * @param sentHere true when this sync sent the document after the listing was fetched: the
+     * backend now has the local metadata (folder, title, icon, tags...), so the listing's is
+     * older and only its steps are merged. Without it, a document whose steps reached the
+     * backend before its metadata (the editor sends steps as they are typed, and the backend
+     * makes the document they belong to at the top level) came back at the top level.
      * @return true when something was written.
      */
-    suspend fun mergeReceivedDocument(received: Document, excluding: Set<String> = emptySet()): Boolean {
+    suspend fun mergeReceivedDocument(
+        received: Document,
+        excluding: Set<String> = emptySet(),
+        sentHere: Boolean = false,
+    ): Boolean {
         val workspaceId = received.workspaceId
         val local = documentRepository.loadDocumentById(received.id, workspaceId)
         if (local?.deleted == true) return false
@@ -227,7 +238,8 @@ class DocumentSyncService(
         val tombstoned = documentRepository.loadStoryStepTombstones(workspaceId)
             .map { tombstone -> tombstone.stepId }
             .toSet()
-        val incoming = received.copy(content = received.content.withoutSteps(tombstoned + excluding))
+        val content = received.content.withoutSteps(tombstoned + excluding)
+        val incoming = if (sentHere && local != null) local.copy(content = content) else received.copy(content = content)
 
         if (local == null) {
             documentRepository.saveDocument(incoming)
@@ -270,11 +282,19 @@ class DocumentSyncService(
         return true
     }
 
-    /** [mergeReceivedDocument] for each document. */
-    suspend fun mergeReceivedDocuments(received: List<Document>, excluding: Set<String> = emptySet()) {
+    /**
+     * [mergeReceivedDocument] for each document.
+     *
+     * @param sentHere the ids of the documents this sync sent after the listing was fetched.
+     */
+    suspend fun mergeReceivedDocuments(
+        received: List<Document>,
+        excluding: Set<String> = emptySet(),
+        sentHere: Set<String> = emptySet(),
+    ) {
         received.forEach { document ->
             try {
-                mergeReceivedDocument(document, excluding)
+                mergeReceivedDocument(document, excluding, sentHere = document.id in sentHere)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalArgumentException) {

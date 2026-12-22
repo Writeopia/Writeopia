@@ -76,7 +76,7 @@ class StoryStepTombstoneTest {
             db
         )
 
-        assertEquals(listOf("a"), response.deletedIds)
+        assertEquals(listOf("a"), response!!.deletedIds)
         assertEquals(listOf("title"), stepIds())
         assertEquals(setOf("a", "b"), DocumentsService.deletedStoryStepIds(workspaceId, editedAt, db).toSet())
     }

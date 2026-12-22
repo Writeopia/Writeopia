@@ -1,0 +1,112 @@
+{
+  "bundles": [],
+  "resources": {
+    "includes": [
+      {
+        "pattern": "\\QMETA-INF/maven/com.google.cloud/google-cloud-storage/pom.properties\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/native/libconscrypt_openjdk_jni-linux-aarch_64.so\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/native/libconscrypt_openjdk_jni-linux-x86_64.so\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/native/libio_grpc_netty_shaded_netty_transport_native_epoll_aarch_64.so\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/native/libio_grpc_netty_shaded_netty_transport_native_epoll_x86_64.so\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/ch.qos.logback.classic.spi.Configurator\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/com.google.auth.http.HttpTransportFactory\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/com.google.cloud.storage.StorageFactory\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/com.google.cloud.storage.spi.StorageRpcFactory\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/io.grpc.LoadBalancerProvider\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/io.grpc.ManagedChannelProvider\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/io.grpc.NameResolverProvider\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/io.ktor.serialization.kotlinx.KotlinxSerializationExtensionProvider\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/java.lang.System$LoggerFinder\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/java.net.spi.InetAddressResolverProvider\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/java.net.spi.URLStreamHandlerProvider\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/java.nio.channels.spi.SelectorProvider\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/kotlin.reflect.jvm.internal.impl.km.internal.extensions.MetadataExtensions\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/kotlin.reflect.jvm.internal.impl.resolve.ExternalOverridabilityCondition\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/kotlin.reflect.jvm.internal.impl.util.ModuleVisibilityHelper\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/services/org.slf4j.spi.SLF4JServiceProvider\\E"
+      },
+      {
+        "pattern": "\\Qch/qos/logback/classic/logback-classic-version.properties\\E"
+      },
+      {
+        "pattern": "\\Qch/qos/logback/core/logback-core-version.properties\\E"
+      },
+      {
+        "pattern": "\\Qcom/google/api/client/googleapis/google-api-client.properties\\E"
+      },
+      {
+        "pattern": "\\Qcom/google/api/client/http/google-http-client.properties\\E"
+      },
+      {
+        "pattern": "\\Qcom/google/auth/oauth2/google-auth-library.properties\\E"
+      },
+      {
+        "pattern": "\\Qdependencies.properties\\E"
+      },
+      {
+        "pattern": "\\Qjndi.properties\\E"
+      },
+      {
+        "pattern": "\\Qkotlin/collections/collections.kotlin_builtins\\E"
+      },
+      {
+        "pattern": "\\Qkotlin/kotlin.kotlin_builtins\\E"
+      },
+      {
+        "pattern": "\\Qlogback-test.xml\\E"
+      },
+      {
+        "pattern": "\\Qlogback.xml\\E"
+      },
+      {
+        "pattern": "\\Qorg/conscrypt/conscrypt.properties\\E"
+      },
+      {
+        "pattern": "java.base:\\Qjdk/internal/icu/impl/data/icudt72b/nfkc.nrm\\E"
+      },
+      {
+        "pattern": "java.base:\\Qsun/net/www/content-types.properties\\E"
+      }
+    ]
+  }
+}

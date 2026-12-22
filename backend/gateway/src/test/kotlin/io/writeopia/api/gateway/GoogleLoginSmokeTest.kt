@@ -13,8 +13,8 @@ import io.writeopia.api.core.auth.models.GoogleTokenException
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
 import io.writeopia.api.core.auth.repository.getUserByEmail
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.api.geteway.module
 import io.writeopia.databse.configurePersistence
 import io.writeopia.sdk.serialization.data.auth.AuthResponse

@@ -12,8 +12,12 @@ import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
+import io.writeopia.api.core.billing.googleplay.GooglePlayBillingService
+import io.writeopia.api.core.billing.googleplay.GooglePlayContext
+import io.writeopia.api.core.billing.googleplay.dto.PlayDeveloperNotification
 import io.writeopia.api.core.billing.stripe.InvalidStripeEventException
 import io.writeopia.api.core.billing.stripe.StripeWebhook
+import io.writeopia.api.core.locale.DateFormat
 import io.writeopia.api.core.locale.LanguageTag
 import io.writeopia.api.core.locale.LocaleCurrency
 import io.writeopia.api.core.locale.PriceFormat
@@ -21,15 +25,22 @@ import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.decodePubsubPushData
 import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
+import io.writeopia.sdk.serialization.request.BillingPortalRequest
+import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
 import io.writeopia.sdk.serialization.response.BillingCurrencyLockedResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentResponse
+import io.writeopia.sdk.serialization.response.BillingPaymentsResponse
 import io.writeopia.sdk.serialization.response.BillingPriceResponse
 import io.writeopia.sdk.serialization.response.BillingPricesResponse
+import io.writeopia.sdk.serialization.response.BillingSubscriptionResponse
 import io.writeopia.sdk.serialization.response.BillingUrlResponse
+import io.writeopia.sdk.serialization.response.SubscriptionResponse
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import io.writeopia.sdk.models.user.Tier
 import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("BillingRouting")
@@ -39,10 +50,12 @@ private val json = Json { ignoreUnknownKeys = true }
  * What the billing routes need; null when the service has no Stripe configuration.
  * [subscriptionCancelled] tells the account-deletion saga that the user can no longer be charged
  * (publishes `account-deletion-billing-completed`); the saga deletes the user only after it.
+ * [googlePlay]: the subscriptions bought in the Android app; null where it isn't set up (tests).
  */
 class Billing(
     val service: BillingService,
     val webhook: StripeWebhook,
+    val googlePlay: GooglePlayContext? = null,
     val subscriptionCancelled: suspend (userId: String) -> Unit,
 )
 
@@ -51,13 +64,33 @@ class Billing(
  *   the currency to show first for those languages (`LocaleCurrency`), each price written for
  *   them (`PriceFormat`). Public.
  * - `POST /api/billing/checkout`: the Checkout page where the signed-in user subscribes, in the
- *   currency of the body (`{"currency":"BRL"}`; no body: the default currency).
- * - `POST /api/billing/portal`: the Customer Portal of the signed-in user.
+ *   currency of the body (`{"currency":"BRL"}`; no body: the default currency), the browser going
+ *   back to the web app's paywall, or with `"returnTo":"app"` to a page sending the person back to
+ *   the app that opened it (`CheckoutReturn`).
+ * - `POST /api/billing/portal`: the Customer Portal of the signed-in user; with
+ *   `{"returnTo":"app"}` it has no link back to the web app.
+ * - `GET /api/billing/payments`: what the signed-in user paid with Stripe, newest first
+ *   (`BillingPaymentsResponse`), written for the same query as the subscription below.
+ * - `GET /api/billing/subscription?languages=pt-BR,en&timeZone=America/Sao_Paulo`: who pays the
+ *   signed-in user's subscription (Stripe or Google Play) and whether it renews
+ *   (`BillingSubscriptionResponse`, its end day written for those languages, in that zone), for
+ *   the apps' settings.
+ * - `POST /api/billing/subscription/cancel`: stops the renewal of the signed-in user's Stripe
+ *   subscription, premium staying until the end of the period paid for; answers the subscription
+ *   as above (same query). 404 when no Stripe subscription pays (Google Play's is cancelled in Google Play).
  * - `POST /api/billing/webhook`: the Stripe events. No user session: the signature is the check.
  * - `POST /api/billing/internal/events/account-deletion-requested`: the account-deletion saga,
  *   pushed by Pub/Sub. Deletes the Stripe customer, then reports the leg done; the saga waits for
  *   it before deleting the user. Not in API Gateway; only the Pub/Sub invoker identity may call it (Cloud
  *   Run IAM), like the same endpoint of the media service.
+ * - `POST /api/billing/google-play/purchase`: a Google Play purchase the signed-in user made in
+ *   the Android app (`{"productId","purchaseToken"}`): checked with Google, acknowledged, and the
+ *   subscription answered (`SubscriptionResponse`); 409 when it was bought for another account.
+ * - `POST /api/billing/internal/events/google-play`: Google Play's real-time developer
+ *   notifications, pushed by Pub/Sub like the account deletion (not in API Gateway).
+ * - `POST /api/billing/internal/reconciliation/google-play`: Cloud Scheduler, every hour. Reads
+ *   again the Play subscriptions whose paid period ended while they still grant premium (their
+ *   notification was lost or is late). Not in API Gateway; Cloud Run IAM, like the above.
  *
  * Without [billing] (not configured, in debug mode only) every route answers 503.
  *
@@ -117,7 +150,9 @@ fun Routing.billingRoute(
             return@post
         }
 
-        when (val result = withContext(io) { service.checkout(userId, request?.currency) }) {
+        val returnTo = CheckoutReturn.fromRequest(request?.returnTo)
+
+        when (val result = withContext(io) { service.checkout(userId, request?.currency, returnTo) }) {
             is BillingService.CheckoutResult.Redirect ->
                 call.respond(HttpStatusCode.OK, BillingUrlResponse(result.url))
 
@@ -139,15 +174,139 @@ fun Routing.billingRoute(
         handleAccountDeletionRequested(billing, io)
     }
 
+    post("/${EndPoints.billingGooglePlayPurchase()}") {
+        val googlePlay = billing?.googlePlay ?: return@post notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
+
+        val request = try {
+            json.decodeFromString<GooglePlayPurchaseRequest>(call.receiveText())
+        } catch (e: IllegalArgumentException) {
+            // SerializationException is one too.
+            call.respond(HttpStatusCode.BadRequest, "Invalid body")
+            return@post
+        }
+
+        val result = try {
+            withContext(io) { GooglePlayBillingService.confirm(googlePlay, userId, request.productId, request.purchaseToken) }
+        } catch (e: Exception) {
+            // The app reports the purchase again later; Google refunds it only after three days.
+            logger.error("Could not confirm the Google Play purchase of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "Google Play could not be reached")
+            return@post
+        }
+
+        when (result) {
+            is GooglePlayBillingService.ConfirmResult.Confirmed -> call.respond(
+                HttpStatusCode.OK,
+                SubscriptionResponse(premium = result.tier == Tier.PREMIUM, tier = result.tier.tierName()),
+            )
+
+            GooglePlayBillingService.ConfirmResult.OwnedElsewhere ->
+                call.respond(HttpStatusCode.Conflict, "The purchase belongs to another account")
+
+            GooglePlayBillingService.ConfirmResult.InvalidPurchase ->
+                call.respond(HttpStatusCode.BadRequest, "Not a purchase of the subscription")
+
+            GooglePlayBillingService.ConfirmResult.UnknownUser ->
+                call.respond(HttpStatusCode.NotFound, "User not found")
+        }
+    }
+
+    post("/api/billing/internal/events/google-play") {
+        handleGooglePlayNotification(billing, io)
+    }
+
+    post("/api/billing/internal/reconciliation/google-play") {
+        val googlePlay = billing?.googlePlay ?: return@post notConfigured()
+
+        val (read, failed) = withContext(io) { GooglePlayBillingService.reconcileOverdue(googlePlay) }
+        // Failures are read again at the next run; 500 makes them show in Cloud Scheduler.
+        call.respond(
+            if (failed == 0) HttpStatusCode.OK else HttpStatusCode.InternalServerError,
+            "$read read, $failed failed",
+        )
+    }
+
     post("/${EndPoints.billingPortal()}") {
         val service = billing?.service ?: return@post notConfigured()
         val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
 
-        val url = withContext(io) { service.portal(userId) }
+        val request = try {
+            call.receiveText().takeIf { it.isNotBlank() }
+                ?.let { json.decodeFromString<BillingPortalRequest>(it) }
+        } catch (e: SerializationException) {
+            call.respond(HttpStatusCode.BadRequest, "Invalid body")
+            return@post
+        }
+
+        val url = withContext(io) { service.portal(userId, CheckoutReturn.fromRequest(request?.returnTo)) }
         if (url == null) {
             call.respond(HttpStatusCode.NotFound, "No subscription to manage")
         } else {
             call.respond(HttpStatusCode.OK, BillingUrlResponse(url))
+        }
+    }
+
+    get("/${EndPoints.billingPayments()}") {
+        val service = billing?.service ?: return@get notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@get
+
+        val payments = try {
+            withContext(io) { service.payments(userId) }
+        } catch (e: Exception) {
+            logger.error("Could not read the payments of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The payments could not be read")
+            return@get
+        }
+        val languages = LanguageTag.parseList(call.request.queryParameters["languages"])
+        val timeZone = call.request.queryParameters["timeZone"]
+        call.respond(
+            HttpStatusCode.OK,
+            BillingPaymentsResponse(
+                payments.map {
+                    BillingPaymentResponse(
+                        id = it.id,
+                        amountCents = it.amountPaid,
+                        currency = it.currency,
+                        amountText = PriceFormat.format(it.amountPaid, it.currency, languages),
+                        paidAt = it.paidAt * 1000,
+                        paidAtText = DateFormat.format(it.paidAt * 1000, languages, timeZone),
+                    )
+                }
+            )
+        )
+    }
+
+    get("/${EndPoints.billingSubscription()}") {
+        val service = billing?.service ?: return@get notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@get
+
+        val state = try {
+            withContext(io) { service.subscription(userId) }
+        } catch (e: Exception) {
+            logger.error("Could not read the subscription of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The subscription could not be read")
+            return@get
+        }
+        call.respond(HttpStatusCode.OK, state.toResponse(this))
+    }
+
+    post("/${EndPoints.billingCancelSubscription()}") {
+        val service = billing?.service ?: return@post notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
+
+        val state = try {
+            withContext(io) { service.cancelSubscription(userId) }
+        } catch (e: Exception) {
+            logger.error("Could not cancel the subscription of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The subscription could not be cancelled")
+            return@post
+        }
+
+        if (state == null) {
+            call.respond(HttpStatusCode.NotFound, "No subscription paid with Stripe")
+        } else {
+            call.respond(HttpStatusCode.OK, state.toResponse(this))
         }
     }
 
@@ -190,14 +349,52 @@ private suspend fun RoutingContext.handleAccountDeletionRequested(billing: Billi
     }
 
     try {
-        withContext(io) { billing.service.handleAccountDeletion(payload.userId) }
-        // Only after Stripe confirmed: a failure here is retried, and deleting again is harmless.
+        withContext(io) {
+            billing.service.handleAccountDeletion(payload.userId)
+            billing.googlePlay?.let { GooglePlayBillingService.handleAccountDeletion(it, payload.userId) }
+        }
+        // Only after Stripe and Google Play confirmed: a failure here is retried, and cancelling
+        // again is harmless.
         billing.subscriptionCancelled(payload.userId)
         call.respond(HttpStatusCode.OK)
     } catch (e: Exception) {
         logger.error("[AccountDeletion] billing could not cancel for user ${payload.userId}", e)
         call.respond(HttpStatusCode.InternalServerError, "Could not cancel the subscription")
     }
+}
+
+/** Pub/Sub delivers again a notification answered with anything but a 2xx. */
+private suspend fun RoutingContext.handleGooglePlayNotification(billing: Billing?, io: CoroutineDispatcher) {
+    val googlePlay = billing?.googlePlay ?: return notConfigured()
+
+    val notification = try {
+        PlayDeveloperNotification.parse(decodePubsubPushData(call.receiveText()))
+    } catch (e: IllegalArgumentException) {
+        logger.error("Unreadable Google Play notification", e)
+        call.respond(HttpStatusCode.BadRequest, "Unreadable notification")
+        return
+    }
+
+    val token = notification.subscriptionPurchaseToken
+    when {
+        notification.testNotification != null -> logger.info("Google Play test notification received")
+
+        // The application id of the Android app: notifications about other apps are ignored.
+        notification.packageName != googlePlay.config.packageName ->
+            logger.warn("Google Play notification for another app: {}", notification.packageName)
+
+        token == null -> logger.info("Google Play notification without a subscription: ignored")
+
+        else -> try {
+            withContext(io) { GooglePlayBillingService.handleNotification(googlePlay, token) }
+        } catch (e: Exception) {
+            logger.error("Google Play notification failed", e)
+            call.respond(HttpStatusCode.InternalServerError, "Could not handle the notification")
+            return
+        }
+    }
+
+    call.respond(HttpStatusCode.OK)
 }
 
 private suspend fun RoutingContext.signedInUser(debugMode: Boolean, verifier: JWTVerifier): String? {
@@ -214,6 +411,18 @@ private suspend fun RoutingContext.signedInUser(debugMode: Boolean, verifier: JW
         return null
     }
     return userId
+}
+
+/** The day is written for the `languages` and in the `timeZone` of the query. */
+private fun BillingService.SubscriptionState.toResponse(context: RoutingContext): BillingSubscriptionResponse {
+    val query = context.call.request.queryParameters
+    val languages = LanguageTag.parseList(query["languages"])
+    return BillingSubscriptionResponse(
+        source = source,
+        renews = renews,
+        periodEnd = periodEndMs,
+        periodEndText = periodEndMs?.let { DateFormat.format(it, languages, query["timeZone"]) },
+    )
 }
 
 private suspend fun RoutingContext.notConfigured() {

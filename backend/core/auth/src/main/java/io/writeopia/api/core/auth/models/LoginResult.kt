@@ -12,4 +12,10 @@ sealed class LoginResult {
     data class NotConfirmed(val user: WriteopiaBeUser) : LoginResult()
     object DeletionPending : LoginResult()
     object InvalidCredentials : LoginResult()
+
+    /**
+     * Right password, but the account is not on this environment's allowlist (AccountAllowlist).
+     * Answered 401 like [InvalidCredentials]: the apps read a 403 on login as account deletion.
+     */
+    object NotAllowed : LoginResult()
 }

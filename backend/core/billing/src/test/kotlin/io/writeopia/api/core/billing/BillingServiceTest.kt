@@ -1,6 +1,7 @@
 package io.writeopia.api.core.billing
 
 import io.writeopia.api.core.billing.stripe.StripeEvent
+import io.writeopia.api.core.billing.stripe.StripeInvoice
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -373,6 +374,117 @@ class BillingServiceTest {
 
     private fun customerIdRow(userId: String) = db.billingCustomerQueries.selectByUserId(userId).executeAsOne()
 
+    @Test
+    fun `cancelling stops the renewal and keeps premium until the period ends`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_c", customerId, "active")
+        service.handle(subscriptionEvent("customer.subscription.created", "sub_c", customerId))
+
+        assertEquals(
+            BillingService.SubscriptionState("stripe", renews = true, periodEndMs = 1_800_000_000_000L),
+            service.subscription(userId),
+        )
+
+        val cancelled = service.cancelSubscription(userId)
+
+        val expected = BillingService.SubscriptionState("stripe", renews = false, periodEndMs = 1_800_000_000_000L)
+        assertEquals(expected, cancelled)
+        assertEquals(expected, service.subscription(userId))
+        assertEquals(listOf("sub_c"), stripe.cancelledAtPeriodEnd)
+        // Stripe still says active: premium stays until it ends the subscription.
+        service.handle(subscriptionEvent("customer.subscription.updated", "sub_c", customerId))
+        assertEquals("PREMIUM", db.accountTypeOf(userId))
+
+        // Asking again changes nothing in Stripe.
+        assertEquals(expected, service.cancelSubscription(userId))
+        assertEquals(listOf("sub_c"), stripe.cancelledAtPeriodEnd)
+    }
+
+    @Test
+    fun `cancel stays offered while any paying subscription renews, and cancels only those`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_old", customerId, "active")
+        stripe.putSubscription("sub_new", customerId, "active")
+        // The newer one was cancelled before (say the other update failed); the older still renews.
+        stripe.subscriptions["sub_new"] = stripe.subscriptions.getValue("sub_new").copy(cancelAt = 1_800_000_000L)
+
+        assertEquals(BillingService.SubscriptionState("stripe", renews = true, periodEndMs = 1_800_000_000_000L), service.subscription(userId))
+
+        val cancelled = service.cancelSubscription(userId)
+
+        assertEquals(BillingService.SubscriptionState("stripe", renews = false, periodEndMs = 1_800_000_000_000L), cancelled)
+        assertEquals(listOf("sub_old"), stripe.cancelledAtPeriodEnd)
+    }
+
+    @Test
+    fun `a cancellation set after the current period still renews, so it is cancelled at the period end`() {
+        val (userId, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_later", customerId, "active")
+        // Ends two months after the current period: Stripe charges it again before then.
+        stripe.subscriptions["sub_later"] = stripe.subscriptions.getValue("sub_later").copy(cancelAt = 1_805_000_000L)
+
+        assertTrue(service.subscription(userId).renews)
+
+        val cancelled = service.cancelSubscription(userId)
+
+        assertEquals(listOf("sub_later"), stripe.cancelledAtPeriodEnd)
+        assertEquals(BillingService.SubscriptionState("stripe", renews = false, periodEndMs = 1_800_000_000_000L), cancelled)
+    }
+
+    @Test
+    fun `there is nothing to cancel without a paying Stripe subscription`() {
+        val free = db.insertTestUser()
+        assertNull(service.cancelSubscription(free))
+        assertEquals(BillingService.SubscriptionState.NONE, service.subscription(free))
+
+        val (ended, customerId) = userAtCheckout()
+        stripe.putSubscription("sub_old", customerId, "canceled")
+        assertNull(service.cancelSubscription(ended))
+        assertEquals(BillingService.SubscriptionState.NONE, service.subscription(ended))
+        assertTrue(stripe.cancelledAtPeriodEnd.isEmpty())
+    }
+
+    @Test
+    fun `a Google Play subscription is reported, not cancelled here`() {
+        val userId = db.insertTestUser()
+        val expiry = System.currentTimeMillis() + 86_400_000L
+        db.googlePlaySubscriptionQueries.upsert("token-1", userId, "premium", "SUBSCRIPTION_STATE_ACTIVE", expiry, 1L, 1L)
+
+        assertEquals(BillingService.SubscriptionState("google_play", renews = true, periodEndMs = expiry), service.subscription(userId))
+        assertNull(service.cancelSubscription(userId))
+
+        db.googlePlaySubscriptionQueries.upsert("token-1", userId, "premium", "SUBSCRIPTION_STATE_CANCELED", expiry, 2L, 2L)
+        assertEquals(BillingService.SubscriptionState("google_play", renews = false, periodEndMs = expiry), service.subscription(userId))
+    }
+
+    @Test
+    fun `of a Stripe and a Google Play subscription, the one that renews is reported`() {
+        val (userId, customerId) = userAtCheckout()
+        val expiry = System.currentTimeMillis() + 86_400_000L
+        stripe.putSubscription("sub_both", customerId, "active")
+        db.googlePlaySubscriptionQueries.upsert("token-both", userId, "premium", "SUBSCRIPTION_STATE_ACTIVE", expiry, 1L, 1L)
+        assertEquals("stripe", service.subscription(userId).source)
+
+        service.cancelSubscription(userId)
+        assertEquals(BillingService.SubscriptionState("google_play", renews = true, periodEndMs = expiry), service.subscription(userId))
+
+        db.googlePlaySubscriptionQueries.upsert("token-both", userId, "premium", "SUBSCRIPTION_STATE_CANCELED", expiry, 2L, 2L)
+        assertEquals("stripe", service.subscription(userId).source)
+    }
+
+    @Test
+    fun `the payments are the invoices that charged something, newest first`() {
+        assertEquals(emptyList(), service.payments(db.insertTestUser()))
+
+        val (userId, customerId) = userAtCheckout()
+        val old = StripeInvoice("in_1", 2490, "BRL", paidAt = 100)
+        val free = StripeInvoice("in_2", 0, "BRL", paidAt = 200)
+        val new = StripeInvoice("in_3", 2490, "BRL", paidAt = 300)
+        stripe.invoices[customerId] = listOf(old, free, new)
+
+        assertEquals(listOf(new, old), service.payments(userId))
+    }
+
     private fun customerIdOf(userId: String) =
         db.billingCustomerQueries.selectByUserId(userId).executeAsOne().stripe_customer_id
 
@@ -451,4 +563,20 @@ class BillingServiceTest {
         StripeEvent(nextEventId(), "checkout.session.completed", subscriptionId, customerId, userId)
 
     private fun nextEventId() = "evt_${System.nanoTime()}_${eventCount++}"
+
+    @Test
+    fun `an open page is reused only for the same return, else closed and made again`() {
+        val (userId, _) = userAtCheckout()
+        val web = customerIdRow(userId).checkout_session_id!!
+
+        val app = service.checkout(userId, returnTo = CheckoutReturn.APP)
+        val appAgain = service.checkout(userId, returnTo = CheckoutReturn.APP)
+
+        assertEquals(listOf(web), stripe.expiredSessions)
+        val made = stripe.sessions.keys.last()
+        assertEquals(CheckoutReturn.APP, stripe.sessions.getValue(made).returnTo)
+        assertEquals(BillingService.CheckoutResult.Redirect("https://checkout.stripe.com/c/pay/$made"), app)
+        assertEquals(app, appAgain)
+        assertEquals(made, customerIdRow(userId).checkout_session_id)
+    }
 }

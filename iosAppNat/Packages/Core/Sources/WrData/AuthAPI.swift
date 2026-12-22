@@ -394,6 +394,27 @@ public final class AuthAPI {
         return try await client.get("api/billing/prices", query: query, authenticated: false)
     }
 
+    /// Who pays the signed-in user's subscription and whether it renews, its end day written by
+    /// the backend for `languages` (most preferred first) in `timeZone` (an IANA id).
+    public func billingSubscription(languages: [String], timeZone: String) async throws -> BillingSubscription {
+        try await client.get("api/billing/subscription", query: Self.dayQuery(languages, timeZone))
+    }
+
+    /// Stops the renewal of the signed-in user's Stripe subscription: premium stays until the end
+    /// of the period paid for. Answers the subscription after. `APIError.notFound` when no Stripe
+    /// subscription pays (a Google Play one is cancelled in Google Play).
+    public func cancelSubscription(languages: [String], timeZone: String) async throws -> BillingSubscription {
+        try await client.send(.post, "api/billing/subscription/cancel", query: Self.dayQuery(languages, timeZone))
+    }
+
+    private static func dayQuery(_ languages: [String], _ timeZone: String) -> [URLQueryItem] {
+        var query = [URLQueryItem(name: "timeZone", value: timeZone)]
+        if !languages.isEmpty {
+            query.insert(URLQueryItem(name: "languages", value: languages.joined(separator: ",")), at: 0)
+        }
+        return query
+    }
+
     /// Revokes the refresh token on the server and forgets the local tokens. Local tokens are
     /// cleared even when the server can't be reached.
     public func logout() async {

@@ -6,9 +6,12 @@ import com.stripe.model.Subscription
 import com.stripe.model.checkout.Session
 import com.stripe.net.RequestOptions
 import com.stripe.param.CustomerCreateParams
+import com.stripe.param.InvoiceListParams
 import com.stripe.param.PriceRetrieveParams
 import com.stripe.param.SubscriptionListParams
+import com.stripe.param.SubscriptionUpdateParams
 import io.writeopia.api.core.billing.BillingConfig
+import io.writeopia.api.core.billing.CheckoutReturn
 import com.stripe.param.billingportal.SessionCreateParams as PortalSessionParams
 import com.stripe.param.checkout.SessionCreateParams as CheckoutSessionParams
 
@@ -30,9 +33,14 @@ class StripeApiGateway(
         return client.v1().customers().create(params, options).id
     }
 
-    override fun createCheckoutSession(customerId: String, userId: String, currency: String): StripeCheckoutSession =
+    override fun createCheckoutSession(
+        customerId: String,
+        userId: String,
+        currency: String,
+        returnTo: CheckoutReturn,
+    ): StripeCheckoutSession =
         client.v1().checkout().sessions()
-            .create(checkoutSessionParams(config, customerId, userId, currency))
+            .create(checkoutSessionParams(config, customerId, userId, currency, returnTo))
             .toCheckoutSession()
 
     override fun retrieveCheckoutSession(sessionId: String): StripeCheckoutSession =
@@ -58,13 +66,24 @@ class StripeApiGateway(
     override fun customerCurrency(customerId: String): String? =
         client.v1().customers().retrieve(customerId).currency?.uppercase()
 
-    override fun createPortalSession(customerId: String): String {
-        val params = PortalSessionParams.builder()
+    override fun createPortalSession(customerId: String, returnTo: CheckoutReturn): String =
+        client.v1().billingPortal().sessions().create(portalSessionParams(config, customerId, returnTo)).url
+
+    override fun listPaidInvoices(customerId: String): List<StripeInvoice> {
+        val params = InvoiceListParams.builder()
             .setCustomer(customerId)
-            .setReturnUrl(config.returnUrl)
+            .setStatus(InvoiceListParams.Status.PAID)
+            .setLimit(100L)
             .build()
 
-        return client.v1().billingPortal().sessions().create(params).url
+        return client.v1().invoices().list(params).data.map { invoice ->
+            StripeInvoice(
+                id = invoice.id,
+                amountPaid = invoice.amountPaid ?: 0,
+                currency = invoice.currency.uppercase(),
+                paidAt = invoice.statusTransitions?.paidAt ?: invoice.created,
+            )
+        }
     }
 
     override fun deleteCustomer(customerId: String) {
@@ -89,14 +108,23 @@ class StripeApiGateway(
         return client.v1().subscriptions().list(params).data.map { it.toSubscription() }
     }
 
-    private fun Subscription.toSubscription() = StripeSubscription(
-        id = id,
-        customerId = customer,
-        status = status,
+    override fun cancelAtPeriodEnd(subscriptionId: String): StripeSubscription {
+        val params = SubscriptionUpdateParams.builder().setCancelAtPeriodEnd(true).build()
+        return client.v1().subscriptions().update(subscriptionId, params).toSubscription()
+    }
+
+    private fun Subscription.toSubscription(): StripeSubscription {
         // Since the 2025-03-31 API version the period lives on the items.
-        currentPeriodEnd = items?.data?.mapNotNull { it.currentPeriodEnd }?.maxOrNull(),
-        created = created ?: 0,
-    )
+        val periodEnd = items?.data?.mapNotNull { it.currentPeriodEnd }?.maxOrNull()
+        return StripeSubscription(
+            id = id,
+            customerId = customer,
+            status = status,
+            currentPeriodEnd = periodEnd,
+            created = created ?: 0,
+            cancelAt = cancelAt ?: periodEnd.takeIf { cancelAtPeriodEnd == true },
+        )
+    }
 
     private fun Session.toCheckoutSession() = StripeCheckoutSession(
         id = id,
@@ -104,11 +132,22 @@ class StripeApiGateway(
         status = status,
         currency = currency?.uppercase(),
         version = metadata?.get(CHECKOUT_VERSION_METADATA),
+        returnTo = CheckoutReturn.fromMetadata(metadata?.get(CHECKOUT_RETURN_METADATA)),
     )
 
     companion object {
         const val USER_ID_METADATA = "userId"
         const val CHECKOUT_VERSION_METADATA = "checkoutVersion"
+        const val CHECKOUT_RETURN_METADATA = "checkoutReturn"
+
+        internal fun portalSessionParams(
+            config: BillingConfig,
+            customerId: String,
+            returnTo: CheckoutReturn,
+        ): PortalSessionParams = PortalSessionParams.builder()
+            .setCustomer(customerId)
+            .apply { if (returnTo == CheckoutReturn.WEB) setReturnUrl(config.returnUrl) }
+            .build()
 
         /**
          * The Checkout page of a subscription in [currency]. The billing address is always asked
@@ -122,6 +161,7 @@ class StripeApiGateway(
             customerId: String,
             userId: String,
             currency: String,
+            returnTo: CheckoutReturn = CheckoutReturn.WEB,
         ): CheckoutSessionParams = CheckoutSessionParams.builder()
             .setMode(CheckoutSessionParams.Mode.SUBSCRIPTION)
             .setCustomer(customerId)
@@ -129,6 +169,7 @@ class StripeApiGateway(
             .setCurrency(currency.lowercase())
             .setClientReferenceId(userId)
             .putMetadata(CHECKOUT_VERSION_METADATA, CHECKOUT_PAGE_VERSION)
+            .putMetadata(CHECKOUT_RETURN_METADATA, returnTo.metadata)
             .setBillingAddressCollection(CheckoutSessionParams.BillingAddressCollection.REQUIRED)
             .setAllowPromotionCodes(true)
             .setCustomerUpdate(
@@ -147,8 +188,8 @@ class StripeApiGateway(
                     .putMetadata(USER_ID_METADATA, userId)
                     .build()
             )
-            .setSuccessUrl(config.successUrl)
-            .setCancelUrl(config.cancelUrl)
+            .setSuccessUrl(config.successUrl(returnTo))
+            .setCancelUrl(config.cancelUrl(returnTo))
             .build()
     }
 }

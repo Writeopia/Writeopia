@@ -69,17 +69,24 @@ CREATE TABLE refresh_token_entity (
   token_hash TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
-  revoked BOOLEAN NOT NULL DEFAULT FALSE
+  revoked BOOLEAN NOT NULL DEFAULT FALSE,
+  rotated_at BIGINT,
+  parent_id TEXT
 );
 
 CREATE INDEX idx_refresh_token_user_id ON refresh_token_entity(user_id);
 
--- Links a user to an identity at an external provider (currently only Google).
+CREATE INDEX idx_refresh_token_parent_id ON refresh_token_entity(parent_id);
+
+-- Links a user to an identity at an external provider (Google, Apple). refresh_token and
+-- client_id are kept only to revoke an Apple link when the account is deleted.
 CREATE TABLE external_identity (
   provider TEXT NOT NULL,
   subject TEXT NOT NULL,
   user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
   created_at BIGINT NOT NULL,
+  refresh_token TEXT,
+  client_id TEXT,
   PRIMARY KEY(provider, subject)
 );
 
@@ -96,6 +103,20 @@ CREATE TABLE billing_customer (
   updated_at BIGINT NOT NULL,
   checkout_session_id TEXT
 );
+
+-- The Google Play subscriptions bought in the Android app (billing service).
+CREATE TABLE google_play_subscription (
+  purchase_token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  expiry_time BIGINT,
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL,
+  observed_at BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_google_play_subscription_user_id ON google_play_subscription(user_id);
 
 -- Stripe webhook events already handled.
 CREATE TABLE billing_event (
@@ -277,7 +298,8 @@ CREATE TABLE web_presentation_entity (
   url TEXT NOT NULL,
   size_bytes BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  published BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE user_presentation_favorite_entity (
@@ -286,6 +308,24 @@ CREATE TABLE user_presentation_favorite_entity (
   workspace_id TEXT NOT NULL,
   created_at BIGINT NOT NULL,
   PRIMARY KEY (user_id, presentation_id)
+);
+
+-- Who, outside a workspace, may open one of its items (ItemAccessEntity.sq).
+CREATE TABLE item_access_entity (
+  id TEXT PRIMARY KEY,
+  item_type TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  invited_by TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  UNIQUE (item_type, item_id, email)
+);
+
+-- The invitation emails of the last day, to limit them (ItemInvitationEntity.sq).
+CREATE TABLE item_invitation_entity (
+  user_id TEXT NOT NULL,
+  created_at BIGINT NOT NULL
 );
 
 CREATE INDEX idx_document_workspace_id ON document_entity(workspace_id);
@@ -304,6 +344,9 @@ CREATE INDEX idx_workspace_to_user_user_id ON workspace_to_user(user_id);
 CREATE INDEX idx_sync_event_workspace_id ON sync_event(workspace_id);
 CREATE INDEX idx_ai_usage_user_id ON ai_usage(user_id);
 CREATE INDEX idx_web_presentation_workspace_document ON web_presentation_entity(workspace_id, document_id);
+CREATE INDEX idx_item_access_workspace ON item_access_entity(workspace_id);
+CREATE INDEX idx_item_access_email ON item_access_entity(email);
+CREATE INDEX idx_item_invitation_user ON item_invitation_entity(user_id, created_at);
 CREATE INDEX idx_ai_usage_created_at ON ai_usage(created_at);
 CREATE INDEX idx_account_deletion_status ON account_deletion(status);
 CREATE INDEX idx_account_deletion_workspace_user_id ON account_deletion_workspace(user_id);

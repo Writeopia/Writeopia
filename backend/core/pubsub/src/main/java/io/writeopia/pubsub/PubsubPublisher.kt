@@ -1,6 +1,10 @@
 package io.writeopia.pubsub
 
+import com.google.api.gax.core.NoCredentialsProvider
+import com.google.api.gax.grpc.GrpcTransportChannel
+import com.google.api.gax.rpc.FixedTransportChannelProvider
 import com.google.cloud.pubsub.v1.Publisher
+import io.grpc.ManagedChannelBuilder
 import com.google.protobuf.ByteString
 import com.google.pubsub.v1.PubsubMessage
 import com.google.pubsub.v1.TopicName
@@ -28,7 +32,19 @@ object PubsubPublisher {
         publishers.computeIfAbsent(topicId) { id ->
             val project = projectId
                 ?: throw IllegalStateException("Environment variable 'GCP_PROJECT' is not set.")
-            Publisher.newBuilder(TopicName.of(project, id)).build()
+            val builder = Publisher.newBuilder(TopicName.of(project, id))
+            // PUBSUB_EMULATOR_HOST (host:port) points the publisher at the local Pub/Sub
+            // emulator, which speaks plaintext gRPC without credentials: the Java client
+            // doesn't read it on its own. Never set on Cloud Run.
+            System.getenv("PUBSUB_EMULATOR_HOST")?.takeIf { it.isNotBlank() }?.let { host ->
+                val channel = ManagedChannelBuilder.forTarget(host).usePlaintext().build()
+                builder
+                    .setChannelProvider(
+                        FixedTransportChannelProvider.create(GrpcTransportChannel.create(channel))
+                    )
+                    .setCredentialsProvider(NoCredentialsProvider.create())
+            }
+            builder.build()
         }
 
     /**

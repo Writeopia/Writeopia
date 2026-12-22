@@ -21,7 +21,7 @@ fun accentWithContrast(accent: Color, background: Color, minContrast: Float = 4.
     return target
 }
 
-private fun contrastRatio(a: Color, b: Color): Float {
+internal fun contrastRatio(a: Color, b: Color): Float {
     val l1 = a.luminance()
     val l2 = b.luminance()
 

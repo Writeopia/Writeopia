@@ -20,8 +20,8 @@ import io.writeopia.api.core.auth.repository.insertUser
 import io.writeopia.api.core.auth.repository.legalAcceptancesOf
 import io.writeopia.api.core.auth.legal.LegalDocuments
 import io.writeopia.api.core.auth.repository.setUserStatusPendingDeletion
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.sdk.serialization.data.WorkspaceApi
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
@@ -143,6 +143,14 @@ class GoogleLoginIntegrationTest {
         assertEquals(user.id, db.getUserIdByExternalIdentity(PROVIDER_GOOGLE, subject))
         assertEquals(2, db.legalAcceptancesOf(user.id).size)
 
+        // The welcome email is announced in the transaction that made the account.
+        val signedUp = db.outboxEventQueries.selectByAggregateId(user.id).executeAsList()
+            .filter { it.topic == "user-signed-up" }
+        assertEquals(1, signedUp.size)
+        assertEquals("UserSignedUp", signedUp.single().event_type)
+        assertTrue(signedUp.single().payload.contains("\"email\":\"$testEmail\""))
+        assertTrue(signedUp.single().payload.contains("\"name\":\"Ana Silva\""))
+
         val workspaces = client.get("/api/workspace/user") {
             header("X-Forwarded-Authorization", "Bearer ${auth.accessToken}")
         }.body<List<WorkspaceApi>>()
@@ -172,8 +180,6 @@ class GoogleLoginIntegrationTest {
 
     @Test
     fun `matching email links the google identity to the existing account`() = testApplication {
-        // A Workspace account of the email's own domain: Google vouches for the address.
-        verifier.identity = identity.copy(hostedDomain = "example.com")
         installApp()
         val client = defaultClient()
 
@@ -199,9 +205,7 @@ class GoogleLoginIntegrationTest {
     }
 
     @Test
-    fun `an email google is not authoritative for is never linked to an existing account`() = testApplication {
-        // A consumer Google account made with an example.com address: verified once, maybe not
-        // owned by the same person anymore.
+    fun `matching email links an active account too, with no confirmation`() = testApplication {
         installApp()
         val client = defaultClient()
 
@@ -213,11 +217,13 @@ class GoogleLoginIntegrationTest {
             salt = "salt",
             status = UserStatus.ACTIVE,
         )
+        val existing = db.getUserByEmail(testEmail)!!
 
         val response = client.googleLogin()
 
-        assertEquals(HttpStatusCode.PreconditionFailed, response.status)
-        assertNull(db.getUserIdByExternalIdentity(PROVIDER_GOOGLE, subject))
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(existing.id, response.body<AuthResponse>().writeopiaUser.id)
+        assertEquals(existing.id, db.getUserIdByExternalIdentity(PROVIDER_GOOGLE, subject))
     }
 
     @Test

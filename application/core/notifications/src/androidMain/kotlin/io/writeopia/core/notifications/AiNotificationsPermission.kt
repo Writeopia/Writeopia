@@ -12,14 +12,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.writeopia.ai.task.AiTaskManager
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 
 private const val NOTIFICATIONS_REQUEST_CODE = 4101
 
 /**
- * Asks for the notifications permission the first time an AI task starts, since that's when the
- * progress notification is about to appear. Nothing happens before Android 13, which needs none.
+ * Asks for the notifications permission the first time an AI task starts or a presentation job
+ * is handed to WorkManager, since that's when the progress notification is about to appear. Nothing happens before Android 13, which needs none.
  */
 @Composable
 fun RequestAiNotificationsPermission(aiTaskManager: AiTaskManager = AiTaskManager.singleton()) {
@@ -28,7 +28,9 @@ fun RequestAiNotificationsPermission(aiTaskManager: AiTaskManager = AiTaskManage
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        aiTaskManager.tasks.filter { tasks -> tasks.isNotEmpty() }.first()
+        combine(aiTaskManager.tasks, WorkManagerPresentationJobFollower.followed) { tasks, followed ->
+            tasks.isNotEmpty() || followed
+        }.first { it }
 
         val granted = ContextCompat.checkSelfPermission(
             context,

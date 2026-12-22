@@ -33,6 +33,8 @@ internal fun ChooseNoteScreen(
     onCurrentFolderDeleted: () -> Unit = {},
     navigateToAncestor: (NotesNavigation) -> Unit = navigateToNotes,
     navigateToForceGraph: (() -> Unit)? = null,
+    navigateToPresentationEdit: ((String, String) -> Unit)? = null,
+    newPresentation: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val hasSelectedNotes by chooseNoteViewModel.hasSelectedNotes.collectAsState()
@@ -69,6 +71,8 @@ internal fun ChooseNoteScreen(
         onCurrentFolderDeleted = onCurrentFolderDeleted,
         navigateToAncestor = navigateToAncestor,
         navigateToForceGraph = navigateToForceGraph,
+        navigateToPresentationEdit = navigateToPresentationEdit,
+        newPresentation = newPresentation,
         modifier = modifier,
     )
 }

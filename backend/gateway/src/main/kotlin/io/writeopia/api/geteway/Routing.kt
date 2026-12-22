@@ -7,13 +7,16 @@ import io.ktor.server.routing.routing
 import io.writeopia.api.ai.routing.aiRoute
 import io.writeopia.api.ai.routing.localAiConfigRoute
 import io.writeopia.api.core.auth.routing.adminProtectedRoute
+import io.writeopia.api.core.auth.routing.appleAuthRoute
 import io.writeopia.api.core.auth.routing.authRoute
 import io.writeopia.api.core.auth.routing.cookieAuthRoute
 import io.writeopia.api.core.auth.routing.emailRoute
 import io.writeopia.api.core.auth.routing.googleAuthRoute
 import io.writeopia.api.core.auth.routing.passwordResetRoute
-import io.writeopia.api.core.auth.service.GoogleCodeExchanger
-import io.writeopia.api.core.auth.service.GoogleTokenVerifier
+import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
+import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
+import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
+import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.api.core.workspaces.routing.workspaceRoute
 import io.writeopia.api.core.workspaces.service.WorkspaceService
 import io.writeopia.api.documents.documents.TutorialsService
@@ -25,6 +28,7 @@ import io.writeopia.api.embeddings.Embeddings
 import io.writeopia.api.embeddings.EmbeddingsSetup
 import io.writeopia.api.genai.service.GenAiService
 import io.writeopia.databse.HikariCp
+import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.connection.logger
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.runBlocking
@@ -37,7 +41,10 @@ fun Application.configureRouting(
     embedder: Embedder? = null,
     embeddingStore: EmbeddingStore? = null,
     googleTokenVerifier: GoogleTokenVerifier,
-    googleCodeExchanger: GoogleCodeExchanger
+    googleCodeExchanger: GoogleCodeExchanger,
+    appleTokenVerifier: AppleTokenVerifier,
+    appleAuthorization: AppleAuthorizationClient,
+    allowlist: AccountAllowlist = AccountAllowlist.OPEN,
 ) {
     val useCloudAi = System.getenv("WRITEOPIA_USE_CLOUD_AI")?.toBoolean() == true
     val genAiService = if (useCloudAi) GenAiService() else null
@@ -57,7 +64,10 @@ fun Application.configureRouting(
                 useAi,
                 debugMode,
                 genAiService = genAiService,
-                embeddingService = embeddingService
+                embeddingService = embeddingService,
+                // Deletions take the embeddings also while new ones aren't made.
+                embeddingCleanupStore = embeddingService?.store
+                    ?: if (embeddingStore == null) EmbeddingsSetup.cleanupStore(HikariCp.driver()) else null,
             )
 
             val provisionWorkspaceForNewUser: (WriteopiaDbBackend, String, String, String) -> Unit =
@@ -81,11 +91,13 @@ fun Application.configureRouting(
                 writeopiaDb,
                 debugMode,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
+                appleAuthorization = appleAuthorization,
             )
 
             // Web-specific auth routes using HttpOnly cookies
-            cookieAuthRoute(writeopiaDb, debugMode)
+            cookieAuthRoute(writeopiaDb, debugMode, allowlist)
 
             // Sign in with Google (token-in-body and cookie variants)
             googleAuthRoute(
@@ -94,7 +106,19 @@ fun Application.configureRouting(
                 verifier = googleTokenVerifier,
                 exchanger = googleCodeExchanger,
                 provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
-                onWorkspaceProvisioned = onWorkspaceProvisioned
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
+            )
+
+            // Sign in with Apple (native iOS/macOS app, and the web app with cookies)
+            appleAuthRoute(
+                writeopiaDb,
+                debugMode,
+                verifier = appleTokenVerifier,
+                authorization = appleAuthorization,
+                provisionWorkspaceForNewUser = provisionWorkspaceForNewUser,
+                onWorkspaceProvisioned = onWorkspaceProvisioned,
+                allowlist = allowlist,
             )
 
             workspaceRoute(
@@ -110,7 +134,7 @@ fun Application.configureRouting(
                 }
             )
 
-            emailRoute(writeopiaDb)
+            emailRoute(writeopiaDb, allowlist)
 
             passwordResetRoute(writeopiaDb)
 

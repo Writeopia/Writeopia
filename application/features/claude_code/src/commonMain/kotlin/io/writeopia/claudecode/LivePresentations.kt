@@ -5,14 +5,14 @@ import io.writeopia.core.presentations.api.WebPresentationsApi
 import io.writeopia.sdk.models.utils.ResultData
 
 /**
- * The presentations Claude Code writes as web pages and publishes: the page goes to the backend,
- * which keeps it in a public bucket and answers with its link. Online workspaces only.
+ * The presentations Claude Code writes as web pages: the page goes to the backend, which keeps it
+ * private to the workspace unless it is published. Online workspaces only.
  */
 interface LivePresentations {
     /**
-     * Publishes [html]; with [presentationId], replaces that presentation's page and keeps its
-     * link. [folderId] is the folder whose documents menu shows it; null keeps the folder of a
-     * presentation published before.
+     * Saves [html]; with [presentationId], replaces that presentation's page. With [makePublic], it
+     * is published too; else a new one is private and one made before stays as it was. [folderId] is the folder whose documents menu shows it; null keeps the folder of a
+     * presentation made before.
      */
     suspend fun publish(
         documentId: String,
@@ -20,9 +20,10 @@ interface LivePresentations {
         html: String,
         presentationId: String?,
         folderId: String?,
+        makePublic: Boolean,
     ): Result<WebPresentation>
 
-    /** The presentations of [documentId] published so far. */
+    /** The presentations of [documentId], public or private. */
     suspend fun list(documentId: String): Result<List<WebPresentation>>
 }
 
@@ -39,9 +40,19 @@ class ApiLivePresentations(
         html: String,
         presentationId: String?,
         folderId: String?,
+        makePublic: Boolean,
     ): Result<WebPresentation> {
         val workspaceId = onlineWorkspaceId() ?: return Result.failure(Exception(OFFLINE))
-        return api.publish(workspaceId, documentId, title, html, presentationId, folderId).toResult()
+        val saved = api.publish(workspaceId, documentId, title, html, presentationId, folderId).toResult()
+        val presentation = saved.getOrNull()
+        if (!makePublic || presentation == null || presentation.isPublished) return saved
+
+        return api.setPublished(workspaceId, presentation.id, published = true).toResult().recoverCatching { error ->
+            throw Exception(
+                "The page was saved (presentation_id: ${presentation.id}) but making it public failed, so it may still be private: " +
+                    error.message
+            )
+        }
     }
 
     override suspend fun list(documentId: String): Result<List<WebPresentation>> {
@@ -58,7 +69,7 @@ class ApiLivePresentations(
 
     companion object {
         const val OFFLINE =
-            "Presentations are published by the Writeopia cloud: the person must sign in to an online " +
-                "workspace (premium) in the app. The offline workspace can't publish."
+            "Presentations are kept by the Writeopia cloud: the person must sign in to an online " +
+                "workspace (premium) in the app. The offline workspace can't have presentations."
     }
 }

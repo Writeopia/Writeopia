@@ -63,4 +63,35 @@ import WrStorage
         let missing = BillingPrices(defaultCurrency: "USD", suggestedCurrency: "BRL", prices: [BillingPrice(currency: "USD", monthlyAmountCents: 500, formatted: "$5.00")])
         #expect(missing.suggestedPrice == nil)
     }
+
+    @Test func theBillingSubscriptionIsReadWithTheLanguagesAndTimeZoneAndCancelled() async throws {
+        let body = #"{"source":"stripe","renews":false,"periodEnd":1800000000000,"periodEndText":"15 de janeiro de 2027"}"#
+        let transport = StubTransport([{ _ in (200, body) }, { _ in (200, body) }])
+        let tokens = InMemoryTokenStore(accessToken: "abc")
+        let api = AuthAPI(client: APIClient(transport: transport, tokenStore: tokens, baseURL: baseURL), tokenStore: tokens)
+
+        let read = try await api.billingSubscription(languages: ["pt-BR", "en"], timeZone: "America/Sao_Paulo")
+        let cancelled = try await api.cancelSubscription(languages: ["pt-BR"], timeZone: "UTC")
+
+        let expected = BillingSubscription(source: "stripe", renews: false, periodEnd: 1_800_000_000_000, periodEndText: "15 de janeiro de 2027")
+        #expect(read == expected)
+        #expect(cancelled == expected)
+        #expect(!expected.canCancel)
+        #expect(transport.requests[0].httpMethod == "GET")
+        #expect(transport.requests[0].url?.path() == "/api/billing/subscription")
+        let query = URLComponents(url: try #require(transport.requests[0].url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(query.first { $0.name == "languages" }?.value == "pt-BR,en")
+        #expect(query.first { $0.name == "timeZone" }?.value == "America/Sao_Paulo")
+        #expect(transport.requests[1].httpMethod == "POST")
+        #expect(transport.requests[1].url?.path() == "/api/billing/subscription/cancel")
+        #expect(transport.requests[1].value(forHTTPHeaderField: "Authorization") == "Bearer abc")
+    }
+
+    @Test func aFreeAccountHasNoSubscriptionToShow() throws {
+        let free = try JSONDecoder().decode(BillingSubscription.self, from: Data(#"{"source":null,"renews":false}"#.utf8))
+        #expect(free == BillingSubscription())
+        let play = BillingSubscription(source: "google_play", renews: true)
+        #expect(play.paidWithGooglePlay && !play.canCancel)
+        #expect(BillingSubscription(source: "stripe", renews: true).canCancel)
+    }
 }

@@ -15,8 +15,26 @@ object EndPoints {
     /** POST the Stripe Customer Portal where the signed-in user manages the subscription. */
     fun billingPortal() = "api/billing/portal"
 
+    /** GET what the signed-in user paid with Stripe, newest first. */
+    fun billingPayments() = "api/billing/payments"
+
+    /** GET who pays the signed-in user's subscription and whether it renews. */
+    fun billingSubscription() = "api/billing/subscription"
+
+    /**
+     * POST: stops the renewal of the signed-in user's Stripe subscription; premium stays until
+     * the end of the period paid for. A Google Play subscription is cancelled in Google Play.
+     */
+    fun billingCancelSubscription() = "api/billing/subscription/cancel"
+
     /** POST from Stripe: the subscription events, signed with the webhook secret. */
     fun billingWebhook() = "api/billing/webhook"
+
+    /**
+     * POST a Google Play subscription the signed-in user bought in the Android app: the backend
+     * checks it with Google, acknowledges it and answers the subscription.
+     */
+    fun billingGooglePlayPurchase() = "api/billing/google-play/purchase"
 
     fun localAiModels() = "api/tags"
 
@@ -80,6 +98,15 @@ object EndPoints {
     /** POST LaTeX; the backend renders it to a picture served by the CDN. */
     fun aiEquationRender() = "api/ai/equation/render"
 
+    /** POST the workspace interview so far; the cloud AI answers its next question or the summary. */
+    fun aiWorkspaceInterview() = "api/ai/workspace-interview/next"
+
+    /** POST a name and the structure the interview proposed; the backend creates the workspace with it. */
+    fun aiWorkspaceInterviewCreate() = "api/ai/workspace-interview/workspace"
+
+    /** POST the presentation interview so far; the cloud AI answers its next question or the brief. */
+    fun aiPresentationInterview() = "api/ai/presentation-interview/next"
+
     /** The header pictures of a workspace: GET lists them, POST adds an approved one. */
     fun workspaceHeaderImages(workspaceId: String = "{workspaceId}") = "api/ai/header-images/$workspaceId"
 
@@ -101,17 +128,49 @@ object EndPoints {
     fun generateWebPresentation(workspaceId: String = "{workspaceId}", documentId: String = "{documentId}") =
         "api/docs/workspace/$workspaceId/document/$documentId/web-presentations/generate"
 
+    /**
+     * POST: the cloud AI writes a presentation from a brief (the presentation assistant), with no
+     * document, and publishes it, in the background: answers 202 with a `WebPresentationJobApi`.
+     */
+    fun generateBriefWebPresentation(workspaceId: String = "{workspaceId}") =
+        "api/docs/workspace/$workspaceId/web-presentations/generate"
+
     /** GET: how a presentation the cloud AI is making goes (see `WebPresentationJobApi`). */
     fun webPresentationJob(workspaceId: String = "{workspaceId}", jobId: String = "{jobId}") =
         "api/docs/workspace/$workspaceId/web-presentation-job/$jobId"
+
+    /**
+     * Stops a job of [webPresentationJob] that hasn't ended (only its author): it ends failed and
+     * publishes nothing, unless it was publishing already. Answers the job as it is then.
+     */
+    fun cancelWebPresentationJob(workspaceId: String = "{workspaceId}", jobId: String = "{jobId}") =
+        "${webPresentationJob(workspaceId, jobId)}/cancel"
 
     /** Every presentation of a workspace written as a web page, for the documents menu. */
     fun workspaceWebPresentations(workspaceId: String = "{workspaceId}") =
         "api/docs/workspace/$workspaceId/web-presentations"
 
-    /** One presentation written as a web page: PUT moves it or sets its favorite, DELETE unpublishes it. */
+    /** One presentation: PUT moves it, sets its favorite or publishes/unpublishes it, DELETE deletes it. */
     fun webPresentation(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/web-presentation/$presentationId"
+
+    /** GET: where a member opens the presentation (a `WebPresentationLinkResponse`), private or not. */
+    fun webPresentationLink(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
+        "api/docs/workspace/$workspaceId/web-presentation/$presentationId/link"
+
+    /** Who may open the presentation (an `ItemAccessResponse`): GET reads it, POST adds a person by email. */
+    fun webPresentationAccess(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
+        "api/docs/workspace/$workspaceId/web-presentation/$presentationId/access"
+
+    /** DELETE: takes the presentation away from a person it was shared with. */
+    fun webPresentationAccessPerson(
+        workspaceId: String = "{workspaceId}",
+        presentationId: String = "{presentationId}",
+        accessId: String = "{accessId}",
+    ) = "${webPresentationAccess(workspaceId, presentationId)}/$accessId"
+
+    /** GET: a presentation for whoever may open it, member or not (a `SharedPresentationResponse`). */
+    fun sharedPresentation(presentationId: String = "{presentationId}") = "api/docs/shared/presentation/$presentationId"
 
     /** The texts of a presentation: GET reads them, PUT changes them and republishes the page. */
     fun webPresentationContent(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =

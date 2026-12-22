@@ -5,6 +5,12 @@ import io.writeopia.model.LocalAiWizardState
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * Shown as the only entry of [LocalAiConfigController.modelsForUrl] when the local AI has no
+ * model: a message, never a model that can be used.
+ */
+const val NO_LOCAL_AI_MODELS = "No models found"
+
 interface LocalAiConfigController {
 
     val localAiSelectedModelState: StateFlow<String>

@@ -27,6 +27,8 @@ import io.writeopia.di.LocalAiInjection
 import io.writeopia.notemenu.viewmodel.ChooseNoteKmpViewModel
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 import io.writeopia.notemenu.viewmodel.FolderStateController
+import io.writeopia.notemenu.viewmodel.PresentationEditViewModel
+import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
 import io.writeopia.sdk.persistence.core.di.RepositoryInjector
 import io.writeopia.sdk.repository.DocumentRepository
@@ -147,6 +149,16 @@ class NotesMenuKmpInjection private constructor(
     ): ChooseNoteViewModel =
         viewModel {
             provideChooseKmpNoteViewModel(notesNavigation)
+        }
+
+    @Composable
+    override fun providePresentationEditViewModel(): PresentationEditViewModel =
+        viewModel {
+            val authRepository = authCoreInjection.provideAuthRepository()
+            PresentationEditViewModel(
+                api = WorkspaceInjection.singleton().provideWebPresentationsApi(),
+                workspaceId = { authRepository.getWorkspace()?.id ?: Workspace.disconnectedWorkspace().id },
+            )
         }
 
     companion object {

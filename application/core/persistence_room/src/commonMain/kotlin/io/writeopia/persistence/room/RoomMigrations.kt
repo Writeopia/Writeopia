@@ -301,3 +301,14 @@ val MIGRATION_41_42 = object : Migration(41, 42) {
 /** What Room generates for StoryStepFtsEntity (`createAllTables`), word for word, so the schema check passes. */
 private const val STORY_STEP_FTS_CREATE =
     "CREATE VIRTUAL TABLE IF NOT EXISTS `STORY_STEP_FTS_TABLE` USING FTS4(`text` TEXT NOT NULL, `id` TEXT NOT NULL, `document_id` TEXT NOT NULL, `position` TEXT NOT NULL, tokenize=unicode61, notindexed=`id`, notindexed=`document_id`, notindexed=`position`)"
+
+/** The workspace interview of each user (WorkspaceInterviewRoomEntity). */
+val MIGRATION_42_43 = object : Migration(42, 43) {
+    override fun migrate(connection: SQLiteConnection) {
+        // What Room generates for WorkspaceInterviewRoomEntity, word for word.
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `WORKSPACE_INTERVIEW_ENTITY_TABLE` (`user_id` TEXT NOT NULL, " +
+                "`state_json` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`user_id`))"
+        )
+    }
+}

@@ -12,9 +12,6 @@ import java.util.Locale
  */
 object PriceFormat {
 
-    /** For a request without languages. */
-    private val DEFAULT_LOCALE: Locale = Locale.US
-
     /**
      * [cents] is in the minor unit of [currency] (centavos for BRL, yen for JPY: the decimals are
      * those of the currency). Written for the first of [languages] that is a known language.
@@ -34,13 +31,14 @@ object PriceFormat {
         }
         return format.format(amount)
     }
-
-    private fun localeOf(languages: List<LanguageTag>): Locale =
-        languages.firstNotNullOfOrNull { tag ->
-            runCatching {
-                Locale.Builder().setLanguage(tag.language).apply { tag.region?.let(::setRegion) }.build()
-            }.getOrNull()?.takeIf { it.language in KNOWN_LANGUAGES }
-        } ?: DEFAULT_LOCALE
-
-    private val KNOWN_LANGUAGES: Set<String> = Locale.getISOLanguages().toSet()
 }
+
+/** The locale of the first of [languages] that is a known language; en-US for none. */
+internal fun localeOf(languages: List<LanguageTag>): Locale =
+    languages.firstNotNullOfOrNull { tag ->
+        runCatching {
+            Locale.Builder().setLanguage(tag.language).apply { tag.region?.let(::setRegion) }.build()
+        }.getOrNull()?.takeIf { it.language in KNOWN_LANGUAGES }
+    } ?: Locale.US
+
+private val KNOWN_LANGUAGES: Set<String> = Locale.getISOLanguages().toSet()

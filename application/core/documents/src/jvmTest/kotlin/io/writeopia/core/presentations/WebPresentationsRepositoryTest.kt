@@ -9,6 +9,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.core.presentations.api.WebPresentationsApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -25,11 +26,16 @@ class WebPresentationsRepositoryTest {
     )
     private val requests = mutableListOf<String>()
 
-    private data class Remote(val id: String, var folderId: String, var favorite: Boolean)
+    private data class Remote(
+        val id: String,
+        var folderId: String,
+        var favorite: Boolean,
+        var published: Boolean = true
+    )
 
     private fun json(remote: Remote) =
         """{"id":"${remote.id}","documentId":"d","folderId":"${remote.folderId}","title":"${remote.id}",""" +
-            """"url":"https://slides.test/${remote.id}","sizeBytes":1,"createdAt":1,"updatedAt":2,"favorite":${remote.favorite}}"""
+            """"url":"${if (remote.published) "https://slides.test/${remote.id}" else ""}","sizeBytes":1,"createdAt":1,"updatedAt":2,"favorite":${remote.favorite}}"""
 
     private val api = WebPresentationsApi(
         HttpClient(
@@ -52,6 +58,7 @@ class WebPresentationsRepositoryTest {
                             ?: return@MockEngine respond("", HttpStatusCode.NotFound)
                         Regex("\"folderId\":\"([^\"]+)\"").find(body)?.let { target.folderId = it.groupValues[1] }
                         Regex("\"favorite\":(true|false)").find(body)?.let { target.favorite = it.groupValues[1] == "true" }
+                        Regex("\"published\":(true|false)").find(body)?.let { target.published = it.groupValues[1] == "true" }
                         respond("""{"presentation":${json(target)}}""", HttpStatusCode.OK, headers)
                     }
                     HttpMethod.Delete -> {
@@ -101,7 +108,22 @@ class WebPresentationsRepositoryTest {
     }
 
     @Test
-    fun `a presentation unpublished elsewhere leaves the menu`() = runTest {
+    fun `a presentation a job just published is kept, with no sync and a pending move kept`() = runTest {
+        online = false
+        val made =
+            WebPresentation(id = "p9", documentId = "", title = "Sky", url = "https://slides.test/p9", updatedAt = 3, folderId = "talks")
+
+        repository.keep(made, "w1")
+        assertEquals("talks" to false, cards()["p9"])
+        assertEquals("https://slides.test/p9", repository.listen("w1").first().first { it.id == "p9" }.url)
+
+        repository.move(listOf("p9"), "root", "w1")
+        repository.keep(made, "w1")
+        assertEquals("root" to false, cards()["p9"])
+    }
+
+    @Test
+    fun `a presentation deleted elsewhere leaves the menu`() = runTest {
         repository.sync("w1")
         remote.removeAll { it.id == "p2" }
 
@@ -111,15 +133,15 @@ class WebPresentationsRepositoryTest {
     }
 
     @Test
-    fun `unpublishing needs the backend`() = runTest {
+    fun `deleting needs the backend`() = runTest {
         repository.sync("w1")
         online = false
 
-        assertTrue(repository.unpublish(setOf("p1"), "w1").isFailure)
+        assertTrue(repository.delete(setOf("p1"), "w1").isFailure)
         assertEquals(setOf("p1", "p2"), cards().keys)
 
         online = true
-        assertTrue(repository.unpublish(setOf("p1"), "w1").isSuccess)
+        assertTrue(repository.delete(setOf("p1"), "w1").isSuccess)
         assertEquals(setOf("p2"), cards().keys)
         assertTrue(remote.none { it.id == "p1" })
     }

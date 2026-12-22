@@ -11,6 +11,7 @@ import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.controller.LocalAiConfigController
 import io.writeopia.model.ColorThemeOption
 import io.writeopia.common.utils.NotesNavigation
+import io.writeopia.notemenu.navigation.navigateBackToNotes
 import io.writeopia.notemenu.ui.screen.DesktopNotesMenu
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 
@@ -37,6 +38,7 @@ actual fun NotesMenuScreen(
     navigationBar: @Composable () -> Unit,
     isWideLayout: Boolean,
     sideMenuContent: @Composable () -> Unit,
+    onNewPresentation: (() -> Unit)?,
     modifier: Modifier
 ) {
     // Desktop/web already render their own permanent side menu via DesktopApp,
@@ -51,6 +53,7 @@ actual fun NotesMenuScreen(
         onNoteClick = onNoteClick,
         navigateToNotes = navigateToFolders,
         navigateToForceGraph = onForceGraphSelected,
+        navigateToAncestor = navigationController::navigateBackToNotes,
 //        addFolder = addFolder,
 //        editFolder = editFolder,
         modifier = modifier,

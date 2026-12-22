@@ -1,5 +1,6 @@
 package io.writeopia.editor.features.presentation.ui
 
+import io.writeopia.resources.WrStrings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,28 +21,30 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.commonui.sharing.ShareDialog
 import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
 
 /**
  * The Presentation dialog of the editor, like the sheet of the Mac app: the AI writes a deck of the
- * document and publishes it as a web page, which then lives in the documents menu. Only the deck
+ * document as a web page, private until shared, which then lives in the documents menu. Only the deck
  * just made is shown here, with its link.
  */
 @Composable
 fun PresentationsDialog(
     controller: PresentationsController,
+    openPresentation: (id: String, publicUrl: String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -49,6 +52,7 @@ fun PresentationsDialog(
     val error by controller.error.collectAsState()
     val created by controller.created.collectAsState()
     val stage by controller.stage.collectAsState()
+    var sharedPresentation by remember { mutableStateOf<WebPresentation?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -66,16 +70,20 @@ fun PresentationsDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "The AI writes a slide deck of this document and publishes it as a web page. " +
-                        "It shows in the documents menu, in the folder of this document, and anyone with " +
-                        "the link can open it.",
+                    text = "The AI writes a slide deck of this document as a web page. It shows in " +
+                        "the documents menu, in the folder of this document. Only the members of the " +
+                        "workspace can open it, until you share it.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 created?.let { page ->
                     Spacer(modifier = Modifier.height(16.dp))
-                    CreatedPresentation(page)
+                    CreatedPresentation(
+                        presentation = page,
+                        open = { openPresentation(page.id, page.url) },
+                        share = { sharedPresentation = page },
+                    )
                 }
 
                 if (error != null) {
@@ -100,6 +108,8 @@ fun PresentationsDialog(
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = controller::cancel) { Text("Cancel") }
+                        // Only closes the dialog: the job is followed apart from the editor.
+                        TextButton(onClick = onDismiss) { Text(WrStrings.paInBackground()) }
                     } else {
                         Row(
                             modifier = Modifier
@@ -129,21 +139,28 @@ fun PresentationsDialog(
             }
         }
     }
+
+    sharedPresentation?.let { presentation ->
+        ShareDialog(
+            title = presentation.title.ifBlank { "Untitled presentation" },
+            sharing = remember(presentation.id) { controller.sharing(presentation.id) },
+            onDismiss = { sharedPresentation = null },
+        )
+    }
 }
 
-/** The deck just published: its title and link open it in the browser, and the link can be copied. */
+/** The deck just made: a click opens it in the browser. */
 @Composable
-private fun CreatedPresentation(presentation: WebPresentation) {
-    val uriHandler = LocalUriHandler.current
-
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
-
+private fun CreatedPresentation(
+    presentation: WebPresentation,
+    open: () -> Unit,
+    share: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable { uriHandler.openUri(presentation.url) }
+            .clickable(onClick = open)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -163,15 +180,13 @@ private fun CreatedPresentation(presentation: WebPresentation) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = presentation.url,
+                text = "Click to open it in the browser",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        TextButton(onClick = { clipboard.setText(AnnotatedString(presentation.url)) }) {
-            Text("Copy link")
-        }
+        TextButton(onClick = share) { Text("Share") }
     }
 }
