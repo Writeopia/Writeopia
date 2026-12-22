@@ -56,7 +56,7 @@ class WebPresentationsServiceClosingTest {
             WebPresentationsService.WORKSPACE_BEING_DELETED,
             assertIs<WebPresentationsService.Content.Invalid>(result).message
         )
-        assertNull(storage.page(presentation.id))
+        assertNull(storage.read(workspaceId, presentation.id))
         assertNull(db.webPresentation(presentation.id, workspaceId))
     }
 
@@ -68,7 +68,7 @@ class WebPresentationsServiceClosingTest {
         val result = service.replacePage(workspaceId, presentation.id, "user", page.replace("Hello", "Bye"), basedOn = page)
 
         assertIs<WebPresentationsService.Result.Invalid>(result)
-        assertNull(storage.page(presentation.id))
+        assertNull(storage.read(workspaceId, presentation.id))
         assertNull(db.webPresentation(presentation.id, workspaceId))
     }
 }

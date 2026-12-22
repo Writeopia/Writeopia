@@ -72,7 +72,7 @@ class WebPresentationsApiTest {
         val result = api.publish("w1", "d1", "Sky", "<html></html>")
 
         assertEquals(
-            "Publishing presentations needs a premium account in an online workspace.",
+            "Presentations need a premium account in an online workspace.",
             assertIs<ResultData.Error<*>>(result).exception?.message
         )
     }
@@ -265,7 +265,7 @@ class WebPresentationsApiTest {
     }
 
     @Test
-    fun `lists and unpublishes`() = runTest {
+    fun `lists and deletes`() = runTest {
         val api = api { request ->
             if (request.method == HttpMethod.Get) {
                 respond("""{"presentations":[$presentationJson]}""", HttpStatusCode.OK, jsonHeaders)
@@ -275,11 +275,55 @@ class WebPresentationsApiTest {
         }
 
         val listed = api.presentations("w1", "d1")
-        val removed = api.unpublish("w1", "p1")
+        val removed = api.delete("w1", "p1")
 
         assertEquals(listOf("p1"), assertIs<ResultData.Complete<List<WebPresentation>>>(listed).data.map { it.id })
         assertIs<ResultData.Complete<Unit>>(removed)
         assertEquals("/api/docs/workspace/w1/web-presentation/p1", requests.last().url.encodedPath)
         assertEquals(HttpMethod.Delete, requests.last().method)
+    }
+
+    @Test
+    fun `a presentation opens where the backend says, even with a public link kept here`() = runTest {
+        val api = api { respond("""{"url":"https://signed.test/p1?key=1"}""", HttpStatusCode.OK, jsonHeaders) }
+
+        for (kept in listOf("", "https://pages.test/p1")) {
+            val link = api.link("w1", "p1", kept)
+            assertEquals("https://signed.test/p1?key=1", assertIs<ResultData.Complete<String>>(link).data)
+            assertEquals("/api/docs/workspace/w1/web-presentation/p1/link", requests.last().url.encodedPath)
+        }
+    }
+
+    @Test
+    fun `the public link kept here opens only when the backend doesn't answer`() = runTest {
+        val down = api { respond("", HttpStatusCode.BadGateway) }
+        val kept = down.link("w1", "p1", "https://pages.test/p1")
+        assertEquals("https://pages.test/p1", assertIs<ResultData.Complete<String>>(kept).data)
+        assertIs<ResultData.Error<*>>(down.link("w1", "p1", ""))
+
+        val deleted = api { respond("", HttpStatusCode.NotFound) }
+        assertIs<ResultData.Error<*>>(deleted.link("w1", "p1", "https://pages.test/p1"))
+    }
+
+    @Test
+    fun `the offline workspace sends nothing`() = runTest {
+        val api = api { error("no request expected") }
+        val offline = Workspace.disconnectedWorkspace().id
+
+        assertIs<ResultData.Error<*>>(api.link(offline, "p1", "https://pages.test/p1"))
+        assertIs<ResultData.Error<*>>(api.setPublished(offline, "p1", published = true))
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `publishing sends only the flag`() = runTest {
+        val api = api { respond("""{"presentation":$presentationJson}""", HttpStatusCode.OK, jsonHeaders) }
+
+        val result = api.setPublished("w1", "p1", published = true)
+
+        assertTrue(assertIs<ResultData.Complete<WebPresentation>>(result).data.isPublished)
+        assertEquals(HttpMethod.Put, requests.single().method)
+        val body = (requests.single().body as TextContent).text
+        assertTrue("\"published\":true" in body && "talks" !in body && "favorite\":true" !in body)
     }
 }

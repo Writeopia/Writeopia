@@ -43,7 +43,7 @@ sealed interface MenuItemUi : Node, Traversable {
 
     /**
      * A presentation Claude Code published: selected, favorited and moved like a document, opened
-     * in the browser ([url]) instead of the editor.
+     * in the browser instead of the editor. [url] is its public link, empty while it is private.
      */
     data class PresentationUi(
         override val documentId: String,
@@ -61,6 +61,8 @@ sealed interface MenuItemUi : Node, Traversable {
     ) : MenuItemUi {
 
         override val id: String = documentId
+
+        val isPublished: Boolean get() = url.isNotBlank()
 
         override fun addNotes(nodes: List<Node>) {
             throw IllegalStateException("A PresentationUi doesn't contain other items. Use FolderUi")

@@ -6,7 +6,6 @@ import io.writeopia.commonui.tabs.openInNewTabGestures
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import io.writeopia.sdk.utils.iterables.Rank
@@ -79,6 +78,8 @@ import io.writeopia.commonui.IconsPicker
 import io.writeopia.commonui.buttons.CommonButton
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.core.configuration.models.NotesArrangement
+import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationChange
+import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationChangeDialog
 import io.writeopia.notemenu.ui.dto.NotesSectionType
 import io.writeopia.notemenu.ui.dto.NotesUi
 import io.writeopia.notemenu.ui.dto.toSections
@@ -178,13 +179,16 @@ fun NotesCardsScreen(
     contentBottomPadding: Dp = 0.dp,
     /** Shown above the notes, full width, and scrolled with them. */
     header: (@Composable () -> Unit)? = null,
-    /** A published presentation was clicked: its id and its public link. */
+    /** A published presentation was clicked: its id and its public link (empty while private). */
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    onPublishPresentation: (String, Boolean) -> Unit = { _, _ -> },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
-    /** Why the last unpublish failed, shown until dismissed. */
+    /** Why the last change of a presentation failed, shown until dismissed. */
     presentationError: String? = null,
     onDismissPresentationError: () -> Unit = {},
 ) {
@@ -193,7 +197,7 @@ fun NotesCardsScreen(
     if (presentationError != null) {
         AlertDialog(
             onDismissRequest = onDismissPresentationError,
-            title = { Text("Could not unpublish the presentation") },
+            title = { Text("Could not change the presentation") },
             text = { Text(presentationError) },
             confirmButton = { TextButton(onClick = onDismissPresentationError) { Text("OK") } }
         )
@@ -248,7 +252,9 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
-                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onOpenPresentation = onOpenPresentation,
+                                    onDeletePresentation = onDeletePresentation,
+                                    onPublishPresentation = onPublishPresentation,
                                     onEditPresentation = onEditPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
@@ -274,7 +280,9 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
-                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onOpenPresentation = onOpenPresentation,
+                                    onDeletePresentation = onDeletePresentation,
+                                    onPublishPresentation = onPublishPresentation,
                                     onEditPresentation = onEditPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
@@ -299,7 +307,9 @@ fun NotesCardsScreen(
                                     contentPadding = contentPadding,
                                     header = header,
                                     onPresentationClick = onPresentationClick,
-                                    onUnpublishPresentation = onUnpublishPresentation,
+                                    onOpenPresentation = onOpenPresentation,
+                                    onDeletePresentation = onDeletePresentation,
+                                    onPublishPresentation = onPublishPresentation,
                                     onEditPresentation = onEditPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
@@ -429,7 +439,10 @@ private fun LazyStaggeredGridNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    onPublishPresentation: (String, Boolean) -> Unit = { _, _ -> },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
@@ -486,7 +499,9 @@ private fun LazyStaggeredGridNotes(
                             selectionListener = selectionListener,
                             position = i,
                             onClick = onPresentationClick,
-                            onUnpublish = onUnpublishPresentation,
+                            onOpen = onOpenPresentation,
+                            onDelete = onDeletePresentation,
+                            onPublish = onPublishPresentation,
                             onEdit = onEditPresentation,
                             onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
@@ -537,7 +552,10 @@ private fun LazyGridNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    onPublishPresentation: (String, Boolean) -> Unit = { _, _ -> },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
@@ -594,7 +612,9 @@ private fun LazyGridNotes(
                             selectionListener = selectionListener,
                             position = i,
                             onClick = onPresentationClick,
-                            onUnpublish = onUnpublishPresentation,
+                            onOpen = onOpenPresentation,
+                            onDelete = onDeletePresentation,
+                            onPublish = onPublishPresentation,
                             onEdit = onEditPresentation,
                             onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
@@ -644,7 +664,10 @@ private fun LazyColumnNotes(
     modifier: Modifier = Modifier,
     showTapToStart: Boolean = true,
     onPresentationClick: (String, String) -> Unit = { _, _ -> },
-    onUnpublishPresentation: (String) -> Unit = {},
+    /** "Open in the browser" of its menu, which opens it also while items are being selected. */
+    onOpenPresentation: (String, String) -> Unit = onPresentationClick,
+    onDeletePresentation: (String) -> Unit = {},
+    onPublishPresentation: (String, Boolean) -> Unit = { _, _ -> },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
@@ -705,7 +728,9 @@ private fun LazyColumnNotes(
                                 position = section.startPosition + i,
                                 asRow = true,
                                 onClick = onPresentationClick,
-                                onUnpublish = onUnpublishPresentation,
+                                onOpen = onOpenPresentation,
+                                onDelete = onDeletePresentation,
+                                onPublish = onPublishPresentation,
                                 onEdit = onEditPresentation,
                                 onOptions = onPresentationOptions,
                                 onDragIconClick = { onDragIconClick(menuItem.documentId) },
@@ -1185,10 +1210,10 @@ private fun DocumentItem(
 }
 
 /**
- * A presentation Claude Code published, among the documents: selected, dragged into folders and
+ * A presentation, among the documents: selected, dragged into folders and
  * favorited like a document card, with the same border. A click opens it in the browser (or
- * selects it, while selecting); the "…" menu copies its link or unpublishes it (its link stops
- * working for everyone, so it asks first). With [onOptions] the "…" hands the card to the screen
+ * selects it, while selecting); the "…" menu publishes it, copies its public link, makes it private
+ * again or deletes it, asking first when that changes who can open it. With [onOptions] the "…" hands the card to the screen
  * instead, which shows its own sheet (touch screens).
  */
 @Composable
@@ -1197,7 +1222,9 @@ private fun PresentationItem(
     selectionListener: (String, Boolean) -> Unit,
     position: Int,
     onClick: (String, String) -> Unit,
-    onUnpublish: (String) -> Unit,
+    onOpen: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onPublish: (String, Boolean) -> Unit,
     onEdit: (String, String) -> Unit,
     onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1207,9 +1234,8 @@ private fun PresentationItem(
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
-    val uriHandler = LocalUriHandler.current
     var showMenu by remember { mutableStateOf(false) }
-    var confirmUnpublish by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf<PresentationChange?>(null) }
     val backgroundColor = WriteopiaTheme.colorScheme.cardBg
 
     val optionsButton: @Composable () -> Unit = {
@@ -1238,21 +1264,38 @@ private fun PresentationItem(
                     text = { Text("Open in the browser") },
                     onClick = {
                         showMenu = false
-                        uriHandler.openUri(presentationUi.url)
+                        onOpen(presentationUi.documentId, presentationUi.url)
                     }
                 )
+                if (presentationUi.isPublished) {
+                    DropdownMenuItem(
+                        text = { Text("Copy link") },
+                        onClick = {
+                            showMenu = false
+                            clipboard.setText(AnnotatedString(presentationUi.url))
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Unpublish") },
+                        onClick = {
+                            showMenu = false
+                            confirming = PresentationChange.UNPUBLISH
+                        }
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = { Text("Publish to web") },
+                        onClick = {
+                            showMenu = false
+                            confirming = PresentationChange.PUBLISH
+                        }
+                    )
+                }
                 DropdownMenuItem(
-                    text = { Text("Copy link") },
+                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                     onClick = {
                         showMenu = false
-                        clipboard.setText(AnnotatedString(presentationUi.url))
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Unpublish", color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        showMenu = false
-                        confirmUnpublish = true
+                        confirming = PresentationChange.DELETE
                     }
                 )
             }
@@ -1290,7 +1333,7 @@ private fun PresentationItem(
                 if (asRow) {
                     ItemRow(
                         title = presentationUi.title.ifBlank { "Untitled presentation" },
-                        subtitle = PRESENTATION_SUBTITLE,
+                        subtitle = presentationSubtitle(presentationUi),
                         lastUpdatedAt = presentationUi.lastUpdatedAt,
                         isFavorite = presentationUi.isFavorite,
                         icon = {
@@ -1330,7 +1373,7 @@ private fun PresentationItem(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = PRESENTATION_SUBTITLE,
+                            text = presentationSubtitle(presentationUi),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -1356,22 +1399,13 @@ private fun PresentationItem(
         }
     }
 
-    if (confirmUnpublish) {
-        AlertDialog(
-            onDismissRequest = { confirmUnpublish = false },
-            title = { Text("Unpublish this presentation?") },
-            text = { Text("The link of \"${presentationUi.title}\" will stop working for everyone who has it.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmUnpublish = false
-                        onUnpublish(presentationUi.documentId)
-                    }
-                ) { Text("Unpublish", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmUnpublish = false }) { Text("Cancel") }
-            }
+    confirming?.let { change ->
+        PresentationChangeDialog(
+            change = change,
+            presentation = presentationUi,
+            onDismiss = { confirming = null },
+            onDelete = onDelete,
+            onPublish = onPublish,
         )
     }
 }
@@ -1463,7 +1497,8 @@ private val GRID_CARD_HEIGHT = 170.dp
 
 const val PRESENTATION_ITEM_TEST_TAG = "presentationItem_"
 
-private const val PRESENTATION_SUBTITLE = "Presentation · on the web"
+private fun presentationSubtitle(presentation: MenuItemUi.PresentationUi): String =
+    if (presentation.isPublished) "Presentation · on the web" else "Presentation · private"
 
 /** A picture in a grid card leaves room for the text under it. */
 private val GRID_CARD_IMAGE_MAX_HEIGHT = 50.dp

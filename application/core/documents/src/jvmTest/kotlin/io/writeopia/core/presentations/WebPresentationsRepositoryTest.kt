@@ -26,11 +26,16 @@ class WebPresentationsRepositoryTest {
     )
     private val requests = mutableListOf<String>()
 
-    private data class Remote(val id: String, var folderId: String, var favorite: Boolean)
+    private data class Remote(
+        val id: String,
+        var folderId: String,
+        var favorite: Boolean,
+        var published: Boolean = true
+    )
 
     private fun json(remote: Remote) =
         """{"id":"${remote.id}","documentId":"d","folderId":"${remote.folderId}","title":"${remote.id}",""" +
-            """"url":"https://slides.test/${remote.id}","sizeBytes":1,"createdAt":1,"updatedAt":2,"favorite":${remote.favorite}}"""
+            """"url":"${if (remote.published) "https://slides.test/${remote.id}" else ""}","sizeBytes":1,"createdAt":1,"updatedAt":2,"favorite":${remote.favorite}}"""
 
     private val api = WebPresentationsApi(
         HttpClient(
@@ -53,6 +58,7 @@ class WebPresentationsRepositoryTest {
                             ?: return@MockEngine respond("", HttpStatusCode.NotFound)
                         Regex("\"folderId\":\"([^\"]+)\"").find(body)?.let { target.folderId = it.groupValues[1] }
                         Regex("\"favorite\":(true|false)").find(body)?.let { target.favorite = it.groupValues[1] == "true" }
+                        Regex("\"published\":(true|false)").find(body)?.let { target.published = it.groupValues[1] == "true" }
                         respond("""{"presentation":${json(target)}}""", HttpStatusCode.OK, headers)
                     }
                     HttpMethod.Delete -> {
@@ -117,7 +123,7 @@ class WebPresentationsRepositoryTest {
     }
 
     @Test
-    fun `a presentation unpublished elsewhere leaves the menu`() = runTest {
+    fun `a presentation deleted elsewhere leaves the menu`() = runTest {
         repository.sync("w1")
         remote.removeAll { it.id == "p2" }
 
@@ -127,16 +133,32 @@ class WebPresentationsRepositoryTest {
     }
 
     @Test
-    fun `unpublishing needs the backend`() = runTest {
+    fun `deleting needs the backend`() = runTest {
         repository.sync("w1")
         online = false
 
-        assertTrue(repository.unpublish(setOf("p1"), "w1").isFailure)
+        assertTrue(repository.delete(setOf("p1"), "w1").isFailure)
         assertEquals(setOf("p1", "p2"), cards().keys)
 
         online = true
-        assertTrue(repository.unpublish(setOf("p1"), "w1").isSuccess)
+        assertTrue(repository.delete(setOf("p1"), "w1").isSuccess)
         assertEquals(setOf("p2"), cards().keys)
         assertTrue(remote.none { it.id == "p1" })
+    }
+
+    @Test
+    fun `unpublishing takes the public link off the card, publishing puts it back`() = runTest {
+        suspend fun url() = repository.listen("w1").first().first { it.id == "p1" }.url
+        repository.sync("w1")
+
+        assertTrue(repository.setPublished("p1", false, "w1").isSuccess)
+        assertEquals("", url())
+
+        assertTrue(repository.setPublished("p1", true, "w1").isSuccess)
+        assertEquals("https://slides.test/p1", url())
+
+        online = false
+        assertTrue(repository.setPublished("p1", false, "w1").isFailure)
+        assertEquals("https://slides.test/p1", url())
     }
 }

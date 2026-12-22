@@ -29,7 +29,7 @@ data class PresentationBrief(val title: String, val brief: String)
 data class StartedJob(val workspaceId: String, val jobId: String)
 
 /** A presentation made: its title and its public link. */
-data class MadePresentation(val title: String, val url: String)
+data class MadePresentation(val id: String, val title: String, val url: String)
 
 /** What the presentation assistant shows. */
 sealed interface PresentationAssistantUiState {
@@ -76,6 +76,9 @@ class PresentationAssistantViewModel(
     private val startJob: suspend (workspaceId: String, title: String, brief: String) -> ResultData<StartedJob>,
     private val follower: PresentationJobFollower,
     private val languageTags: () -> List<String>,
+    /** Where to open a presentation of a workspace, given its id and its public link (empty while private). */
+    private val link: suspend (workspaceId: String, id: String, publicUrl: String) -> ResultData<String> =
+        { _, _, publicUrl -> ResultData.Complete(publicUrl) },
     /**
      * Where the job is started: outlives this view model, so a job started just before the
      * assistant closes is still handed to [follower].
@@ -193,11 +196,17 @@ class PresentationAssistantViewModel(
         _state.value = when (update) {
             is PresentationJobUpdate.Working -> PresentationAssistantUiState.Generating(brief, update.stage)
             is PresentationJobUpdate.Done ->
-                PresentationAssistantUiState.Done(MadePresentation(update.presentation.title, update.presentation.url))
+                PresentationAssistantUiState.Done(
+                    MadePresentation(update.presentation.id, update.presentation.title, update.presentation.url)
+                )
 
             is PresentationJobUpdate.Failed -> PresentationAssistantUiState.GenerationFailed(brief, update.message)
         }
     }
+
+    /** Where to open the presentation just made; null when it can't be opened now (offline). */
+    suspend fun linkOf(presentation: MadePresentation): String? =
+        (link(openedIn.await().orEmpty(), presentation.id, presentation.url) as? ResultData.Complete)?.data
 
     private suspend fun nextTurn(answers: List<InterviewAnswer>): ResultData<InterviewTurn<PresentationBrief>> {
         lastError = null

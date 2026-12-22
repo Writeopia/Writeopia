@@ -147,9 +147,13 @@ object EndPoints {
     fun workspaceWebPresentations(workspaceId: String = "{workspaceId}") =
         "api/docs/workspace/$workspaceId/web-presentations"
 
-    /** One presentation written as a web page: PUT moves it or sets its favorite, DELETE unpublishes it. */
+    /** One presentation: PUT moves it, sets its favorite or publishes/unpublishes it, DELETE deletes it. */
     fun webPresentation(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
         "api/docs/workspace/$workspaceId/web-presentation/$presentationId"
+
+    /** GET: where a member opens the presentation (a `WebPresentationLinkResponse`), private or not. */
+    fun webPresentationLink(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =
+        "api/docs/workspace/$workspaceId/web-presentation/$presentationId/link"
 
     /** The texts of a presentation: GET reads them, PUT changes them and republishes the page. */
     fun webPresentationContent(workspaceId: String = "{workspaceId}", presentationId: String = "{presentationId}") =

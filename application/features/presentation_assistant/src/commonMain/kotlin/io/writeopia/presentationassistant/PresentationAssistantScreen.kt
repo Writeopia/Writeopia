@@ -10,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import io.writeopia.designsystem.forms.WrField
 import io.writeopia.designsystem.forms.WrTextField
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
+import kotlinx.coroutines.launch
 
 private const val TAG = "PresentationAssistant"
 
@@ -105,7 +107,7 @@ fun PresentationAssistantScreen(
                 }
             }
 
-            is PresentationAssistantUiState.Done -> Done(current.presentation, onClose)
+            is PresentationAssistantUiState.Done -> Done(current.presentation, viewModel::linkOf, onClose)
         }
     }
 }
@@ -202,21 +204,42 @@ private fun Generating(stage: String?, onInBackground: () -> Unit) {
 }
 
 @Composable
-private fun Done(presentation: MadePresentation, onClose: () -> Unit) {
+private fun Done(
+    presentation: MadePresentation,
+    linkOf: suspend (MadePresentation) -> String?,
+    onClose: () -> Unit,
+) {
     val colors = WriteopiaTheme.palette
     val uriHandler = LocalUriHandler.current
 
+    val coroutineScope = rememberCoroutineScope()
+    var failed by remember(presentation) { mutableStateOf(false) }
+    // A private presentation opens with a temporary link, asked each time.
+    val open: suspend () -> Unit = {
+        val link = linkOf(presentation)
+        failed = link == null || runCatching { uriHandler.openUri(link) }.isFailure
+    }
+
     // Opened once, like the editor's Presentation button; the button opens it again.
-    LaunchedEffect(presentation.url) { runCatching { uriHandler.openUri(presentation.url) } }
+    LaunchedEffect(presentation.id) { open() }
 
     TypedText(WrStrings.paDoneTitle(), WrTypography.headingLarge)
     Text(presentation.title, style = WrTypography.labelLarge, color = colors.textPrimary)
-    Text(presentation.url, style = WrTypography.bodySmall, color = colors.textSecondary, modifier = Modifier.testTag("$TAG.link"))
+    Text(
+        text = when {
+            failed -> "The presentation could not be opened. Please try again."
+            presentation.url.isBlank() -> "Only the members of the workspace can open it, until you publish it from the documents menu."
+            else -> presentation.url
+        },
+        style = WrTypography.bodySmall,
+        color = colors.textSecondary,
+        modifier = Modifier.testTag("$TAG.link")
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(WrSpacing.s100)) {
         WrButton(
             WrStrings.paOpen(),
-            onClick = { runCatching { uriHandler.openUri(presentation.url) } },
+            onClick = { coroutineScope.launch { open() } },
             kind = WrButtonKind.PRIMARY,
             fillsWidth = true,
         )

@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /**
- * Bottom sheet with the actions on one published presentation: editing it, opening it, copying its
- * link and unpublishing it. It's what the "…" of a presentation card opens on touch screens, where
+ * Bottom sheet with the actions on one presentation: editing it, opening it, publishing it (or
+ * copying its link and unpublishing it) and deleting it. It's what the "…" of a presentation card opens on touch screens, where
  * the desktop shows a dropdown menu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,8 +28,11 @@ internal fun PresentationOptionsSheet(
     onDismissRequest: () -> Unit,
     onEdit: () -> Unit,
     onOpen: () -> Unit,
+    isPublished: Boolean,
     onCopyLink: () -> Unit,
+    onPublish: () -> Unit,
     onUnpublish: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     sheetMaxWidth: Dp = 500.dp,
 ) {
@@ -56,8 +59,11 @@ internal fun PresentationOptionsSheet(
                 title = title.ifBlank { "Untitled presentation" },
                 onEdit = hideThen(onEdit),
                 onOpen = hideThen(onOpen),
+                isPublished = isPublished,
                 onCopyLink = hideThen(onCopyLink),
+                onPublish = hideThen(onPublish),
                 onUnpublish = hideThen(onUnpublish),
+                onDelete = hideThen(onDelete),
             )
 
             Spacer(modifier = Modifier.height(20.dp))

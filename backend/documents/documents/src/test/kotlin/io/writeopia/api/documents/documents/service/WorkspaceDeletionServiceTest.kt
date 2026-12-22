@@ -67,6 +67,7 @@ class WorkspaceDeletionServiceTest {
     fun `an admin deletes the workspace with its content and pages, other workspaces stay`() = runTest {
         val pages = DebugWebPresentationStorage(baseUrl = "http://test")
         pages.store(workspaceId, "page", "<html></html>".toByteArray())
+        pages.publish(workspaceId, "page", "<html></html>".toByteArray())
         pages.store(otherWorkspaceId, "other-page", "<html></html>".toByteArray())
 
         val result = WorkspaceDeletionService.deleteWorkspace(adminId, workspaceId, db, null, pages)
@@ -75,14 +76,15 @@ class WorkspaceDeletionServiceTest {
         assertNull(db.workspaceEntityQueries.getWorkspaceById(workspaceId).executeAsOneOrNull())
         assertTrue(db.documentEntityQueries.selectAllIdsByWorkspaceId(workspaceId).executeAsList().isEmpty())
         assertNull(db.workspaceToUserQueries.getUserRoleInWorkspace(workspaceId, editorId).executeAsOneOrNull())
-        assertNull(pages.page("page"))
+        assertNull(pages.read(workspaceId, "page"))
+        assertNull(pages.publicPage("page"))
 
         assertNotNull(db.workspaceEntityQueries.getWorkspaceById(otherWorkspaceId).executeAsOneOrNull())
         assertEquals(
             listOf(otherDocumentId),
             db.documentEntityQueries.selectAllIdsByWorkspaceId(otherWorkspaceId).executeAsList()
         )
-        assertNotNull(pages.page("other-page"))
+        assertNotNull(pages.read(otherWorkspaceId, "other-page"))
     }
 
     @Test

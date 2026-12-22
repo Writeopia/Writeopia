@@ -1,5 +1,6 @@
 package io.writeopia.api.gateway
 
+import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.request.delete
@@ -26,6 +27,7 @@ import io.writeopia.sdk.serialization.request.UpdateWebPresentationContentReques
 import io.writeopia.sdk.serialization.request.UpdateWebPresentationRequest
 import io.writeopia.sdk.serialization.response.PublishWebPresentationResponse
 import io.writeopia.sdk.serialization.response.WebPresentationContentResponse
+import io.writeopia.sdk.serialization.response.WebPresentationLinkResponse
 import io.writeopia.sdk.serialization.response.WebPresentationsResponse
 import java.util.Base64
 import java.util.UUID
@@ -50,37 +52,89 @@ class WebPresentationsIntegrationTest {
 
     private val page = "<!doctype html><html><body><section>Slide 1</section></body></html>"
 
+    private suspend fun HttpClient.setPublished(id: String, published: Boolean) =
+        put("$base/web-presentation/$id") {
+            contentType(ContentType.Application.Json)
+            setBody(UpdateWebPresentationRequest(published = published))
+        }.body<PublishWebPresentationResponse>().presentation!!
+
+    /** The page a member of the workspace opens, whether the presentation is public or not. */
+    private suspend fun HttpClient.openAsMember(id: String): String {
+        val url = get("$base/web-presentation/$id/link").body<WebPresentationLinkResponse>().url!!
+        return get(url.substring(url.indexOf("/api/"))).bodyAsText()
+    }
+
     @Test
-    fun `a published presentation is listed, opens by its public link and comes down when unpublished`() = testApplication {
+    fun `a new presentation is private, opens for members, and is public only while published`() = testApplication {
         application { module(db, debugMode = true) }
         val client = defaultClient()
 
-        val published = client.post("$base/document/$documentId/web-presentations") {
+        val saved = client.post("$base/document/$documentId/web-presentations") {
             contentType(ContentType.Application.Json)
             setBody(PublishWebPresentationRequest(title = "  Roadmap  ", html = page))
         }
-        assertEquals(HttpStatusCode.Created, published.status)
-        val presentation = assertNotNull(published.body<PublishWebPresentationResponse>().presentation)
+        assertEquals(HttpStatusCode.Created, saved.status)
+        val presentation = assertNotNull(saved.body<PublishWebPresentationResponse>().presentation)
+        val publicPath = "/api/presentation/${presentation.id}"
         assertEquals("Roadmap", presentation.title)
         assertEquals(documentId, presentation.documentId)
         assertEquals(page.toByteArray().size.toLong(), presentation.sizeBytes)
-        assertTrue(presentation.url.endsWith("/api/presentation/${presentation.id}"))
+        assertFalse(presentation.published)
+        assertEquals("", presentation.url)
+        assertEquals(HttpStatusCode.NotFound, client.get(publicPath).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("$publicPath?key=guess").status)
 
+        val link = client.get("$base/web-presentation/${presentation.id}/link")
+        assertEquals("no-store", link.headers[HttpHeaders.CacheControl])
+        assertEquals(page, client.openAsMember(presentation.id))
+
+        val published = client.setPublished(presentation.id, true)
+        assertTrue(published.published)
+        assertTrue(published.url.endsWith(publicPath))
         val listed = client.get("$base/document/$documentId/web-presentations").body<WebPresentationsResponse>()
-        assertEquals(listOf(presentation.id), listed.presentations.map { it.id })
+        assertEquals(listOf(published.url), listed.presentations.map { it.url })
 
         // Debug mode: the backend serves the page itself, in a sandbox of its own origin.
-        val public = client.get("/api/presentation/${presentation.id}")
+        val public = client.get(publicPath)
         assertEquals(HttpStatusCode.OK, public.status)
         assertEquals(page, public.bodyAsText())
         assertTrue(assertNotNull(public.headers["Content-Security-Policy"]).startsWith("sandbox allow-scripts"))
 
+        val private = client.setPublished(presentation.id, false)
+        assertFalse(private.published)
+        assertEquals("", private.url)
+        assertEquals(HttpStatusCode.NotFound, client.get(publicPath).status)
+        assertEquals(page, client.openAsMember(presentation.id))
+
+        assertEquals(published.url, client.setPublished(presentation.id, true).url)
         assertEquals(HttpStatusCode.OK, client.delete("$base/web-presentation/${presentation.id}").status)
-        assertEquals(HttpStatusCode.NotFound, client.get("/api/presentation/${presentation.id}").status)
+        assertEquals(HttpStatusCode.NotFound, client.get(publicPath).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("$base/web-presentation/${presentation.id}/link").status)
         assertTrue(
             client.get("$base/document/$documentId/web-presentations").body<WebPresentationsResponse>()
                 .presentations.isEmpty()
         )
+    }
+
+    @Test
+    fun `the link of a presentation is only given in its own workspace`() = testApplication {
+        application { module(db, debugMode = true) }
+        val client = defaultClient()
+        val saved = client.post("$base/document/$documentId/web-presentations") {
+            contentType(ContentType.Application.Json)
+            setBody(PublishWebPresentationRequest(title = "Secret", html = page))
+        }.body<PublishWebPresentationResponse>().presentation!!
+
+        val other = "/api/docs/workspace/another-workspace/web-presentation/${saved.id}"
+        assertEquals(HttpStatusCode.NotFound, client.get("$other/link").status)
+        val publish = client.put(other) {
+            contentType(ContentType.Application.Json)
+            setBody(UpdateWebPresentationRequest(published = true))
+        }
+        assertEquals(HttpStatusCode.NotFound, publish.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/presentation/${saved.id}").status)
+
+        client.delete("$base/web-presentation/${saved.id}")
     }
 
     @Test
@@ -160,7 +214,7 @@ class WebPresentationsIntegrationTest {
         assertEquals(published.id, answer.presentation?.id)
         assertEquals(published.url, answer.presentation?.url)
 
-        val page = client.get("/api/presentation/${published.id}").bodyAsText()
+        val page = client.openAsMember(published.id)
         assertTrue(page.contains("Start a book club"))
         assertFalse(page.contains("Create your fight club!"))
         assertFalse(page.contains("</script><script>alert(1)"))
@@ -208,7 +262,7 @@ class WebPresentationsIntegrationTest {
         val first = client.post("$base/document/$documentId/web-presentations") {
             contentType(ContentType.Application.Json)
             setBody(PublishWebPresentationRequest(title = "Draft", html = page))
-        }.body<PublishWebPresentationResponse>().presentation!!
+        }.body<PublishWebPresentationResponse>().presentation!!.let { client.setPublished(it.id, true) }
 
         val again = client.post("$base/document/$documentId/web-presentations") {
             contentType(ContentType.Application.Json)
@@ -217,6 +271,7 @@ class WebPresentationsIntegrationTest {
         assertEquals(HttpStatusCode.OK, again.status)
         val second = again.body<PublishWebPresentationResponse>().presentation!!
         assertEquals(first.id, second.id)
+        assertTrue(second.published)
         assertEquals(first.url, second.url)
         assertEquals(first.createdAt, second.createdAt)
         assertEquals("Final", second.title)

@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.commonui.presentations.rememberPresentationOpener
+import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.notemenu.viewmodel.EditableSlide
 import io.writeopia.notemenu.viewmodel.PresentationEditState
 import io.writeopia.notemenu.viewmodel.PresentationEditor
@@ -104,6 +105,8 @@ fun PresentationEditRoute(
 /** The edit screen of [state], with the dialogs it may show. */
 @Composable
 private fun PresentationEditContent(editor: PresentationEditor, state: PresentationEditState, modifier: Modifier) {
+    val openPresentation = rememberPresentationOpener(editor::link)
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         PresentationEditScreen(
             state = state,
@@ -116,6 +119,7 @@ private fun PresentationEditContent(editor: PresentationEditor, state: Presentat
                 onAddSlide = editor::addSlide,
                 onCancelAddSlide = editor::cancelAddSlide,
                 onRemoveSlide = editor::removeSlide,
+                onOpen = { presentation -> openPresentation(presentation.id, presentation.url) },
             ),
             modifier = modifier,
         )
@@ -147,6 +151,7 @@ class PresentationEditActions(
     val onAddSlide: (instruction: String) -> Unit = {},
     val onCancelAddSlide: () -> Unit = {},
     val onRemoveSlide: (index: Int) -> Unit = {},
+    val onOpen: (WebPresentation) -> Unit = {},
 )
 
 /**
@@ -163,7 +168,7 @@ fun PresentationEditScreen(
         TopBar(state, actions.onUpdate, actions.onClose)
         HorizontalDivider()
 
-        state.updated?.let { presentation -> UpdatedBanner(presentation.url) }
+        state.updated?.let { presentation -> UpdatedBanner(onOpen = { actions.onOpen(presentation) }) }
         state.error?.let { error ->
             Text(
                 text = error,
@@ -263,8 +268,7 @@ private fun UpdatingDialog(progress: String) {
 }
 
 @Composable
-private fun UpdatedBanner(url: String) {
-    val uriHandler = LocalUriHandler.current
+private fun UpdatedBanner(onOpen: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -275,7 +279,7 @@ private fun UpdatedBanner(url: String) {
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("Open") }
+        TextButton(onClick = onOpen) { Text("Open") }
     }
 }
 
