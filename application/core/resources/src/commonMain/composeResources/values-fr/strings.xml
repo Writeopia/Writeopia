@@ -493,6 +493,7 @@
   <string name="subscription_load_failed">Impossible de charger l\'abonnement.</string>
   <string name="subscription_manage">Gérer l\'abonnement</string>
   <string name="subscription_active">Actif</string>
+  <string name="subscription_status">Statut</string>
   <string name="subscription_manage_payment">Gérer le paiement</string>
   <string name="subscription_manage_payment_failed">Impossible d\'ouvrir la page de paiement. Veuillez réessayer.</string>
   <string name="subscription_payment_history">Historique des paiements</string>

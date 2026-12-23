@@ -31,6 +31,7 @@ import io.writeopia.common.utils.icons.all.CloudDownload
 import io.writeopia.common.utils.icons.all.CloudUpload
 import io.writeopia.common.utils.icons.all.Command
 import io.writeopia.common.utils.icons.all.Contrast
+import io.writeopia.common.utils.icons.all.CreditCard
 import io.writeopia.common.utils.icons.all.Crosshair
 import io.writeopia.common.utils.icons.all.Droplet
 import io.writeopia.common.utils.icons.all.Ellipsis
@@ -222,6 +223,8 @@ object WrIcons {
     val chart = ChartScatter
 
     val link = Link
+
+    val creditCard: ImageVector = CreditCard
 
     val highlight = highlighter
 
