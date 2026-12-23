@@ -168,6 +168,26 @@ class TextDrawer(
         var slashCommandFilter by remember { mutableStateOf("") }
         var slashStartPosition by remember { mutableIntStateOf(-1) }
 
+        // A new local id means the step was changed outside this field (a line break, a span,
+        // a typed update from Claude Code). The mobile list keeps this field for the step, so it
+        // keeps the focus and the virtual keyboard stays up; its text follows the step here.
+        // The same states are reset, not new ones made: the derived states above read them.
+        var drawnLocalId by remember { mutableStateOf(step.localId) }
+        if (drawnLocalId != step.localId) {
+            drawnLocalId = step.localId
+            spans = step.spans
+            val text = step.text
+            val reset = TextFieldValue(
+                Spans.createStringWithSpans(text, step.spans, isDarkTheme),
+                selection = drawInfo.selection?.toTextRange(text ?: "") ?: TextRange.Zero
+            )
+            inputText = reset
+            previousInputText = reset
+            showSlashCommandPopup = false
+            slashStartPosition = -1
+            slashCommandFilter = ""
+        }
+
         val selection by remember {
             derivedStateOf {
                 inputText.selection

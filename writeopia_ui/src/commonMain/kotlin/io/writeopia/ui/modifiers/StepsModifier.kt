@@ -15,7 +15,13 @@ object StepsModifier {
 
     fun modify(stories: List<DrawStory>, dragPosition: String): List<DrawStory> {
         val space = { StoryStep(type = StoryTypes.SPACE.type, localId = GenerateId.generate()) }
-        val onDragSpace = StoryStep(type = StoryTypes.ON_DRAG_SPACE.type, localId = "onDragSpace")
+        // A fixed id too: the mobile list keys items by id, and the drag space must stay the same
+        // item while it follows the drag.
+        val onDragSpace = StoryStep(
+            id = "onDragSpace",
+            type = StoryTypes.ON_DRAG_SPACE.type,
+            localId = "onDragSpace"
+        )
         val lastSpace = StoryStep(type = StoryTypes.LAST_SPACE.type)
 
         // Get the last story's position to check if we're dragging to the end
