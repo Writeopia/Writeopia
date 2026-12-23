@@ -1,6 +1,6 @@
 [versions]
 coilVersion = "3.7.0"
-googleGenai = "1.70.0"
+googleGenai = "2.12.0"
 jlatexmath = "1.0.7"
 media3 = "1.11.2"
 espressoCore = "3.7.0"
