@@ -379,10 +379,13 @@ class TextDrawer(
                         }
 
                         if (start == 0 || end == 0) {
+                            val editedLocalId = drawnLocalId
                             coroutineScope.launch {
                                 // Delay to avoid jumping to previous line too soon when erasing text
                                 delay(70)
-                                edit()
+                                // The step changed meanwhile (an undo, a line break): its text was
+                                // reset above, and this older one must not take its place.
+                                if (drawnLocalId == editedLocalId) edit()
                             }
                         } else {
                             edit()

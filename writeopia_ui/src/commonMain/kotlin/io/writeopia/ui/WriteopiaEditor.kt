@@ -110,6 +110,8 @@ private fun FollowFocus(listState: LazyListState, content: List<DrawStory>, focu
     val followed = remember { FollowedFocus(focus) }
 
     LaunchedEffect(focus) {
+        // No focus keeps the line followed last: the search takes the focus away and closing it
+        // gives it back to the same line, which must not scroll the list away from the match.
         if (focus == null || focus == followed.position) return@LaunchedEffect
         followed.position = focus
 
