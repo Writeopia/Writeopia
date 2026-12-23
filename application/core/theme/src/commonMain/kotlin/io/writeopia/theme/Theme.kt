@@ -1,5 +1,6 @@
 package io.writeopia.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -9,7 +10,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import io.github.kdroidfilter.platformtools.darkmodedetector.isSystemInDarkMode
 import io.writeopia.model.AccentColor
 
 private fun darkColorPalette(primary: Color, secondary: Color) = darkColorScheme(
@@ -82,7 +82,7 @@ val LocalWriteopiaColors = staticCompositionLocalOf {
 
 @Composable
 fun WriteopiaTheme(
-    darkTheme: Boolean = isSystemInDarkMode(),
+    darkTheme: Boolean = isSystemInDarkTheme(),
     accentColor: AccentColor = AccentColor.DYNAMIC,
     content: @Composable () -> Unit
 ) {

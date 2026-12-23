@@ -90,7 +90,7 @@ Writeopia/
 - **UI**: Compose Multiplatform 1.11.1, Material Design 3
 - **Persistence**: SQLDelight 2.3.2 (JVM/WASM/iOS), Room 2.8.4 (Android), PostgreSQL (backend)
 - **Networking**: Ktor 3.5.2 (client & server), WebSockets for real-time sync
-- **AI/ML**: Google GenAI 1.70.0 (Gemini API), Ollama (local LLM)
+- **AI/ML**: Google GenAI 2.12.0 (Gemini API), Ollama (local LLM)
 - **Serialization**: kotlinx.serialization 1.11.0
 - **Image Loading**: Coil 3.5.0
 - **Testing**: kotlin-test (multiplatform), embedded PostgreSQL (backend tests)

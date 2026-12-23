@@ -57,6 +57,7 @@ kotlin {
                 implementation(project(":application:features:auth"))
                 implementation(project(":application:core:auth_core"))
                 implementation(project(":application:core:genai"))
+                implementation(project(":application:core:local_ai"))
                 implementation(project(":application:features:writing_agent"))
 
                 implementation(libs.compose.navigation)

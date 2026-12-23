@@ -21,7 +21,11 @@ if (file("google-services.json").exists()) {
 
 android {
     namespace = "io.writeopia"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         val baseUrl = "https://writeopia.io"
