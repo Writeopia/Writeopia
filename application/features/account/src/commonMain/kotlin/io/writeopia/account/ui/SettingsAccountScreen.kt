@@ -58,6 +58,7 @@ fun SettingsAccountScreen(
     goToRegister: () -> Unit,
     switchSpace: () -> Unit,
     changeWorkspace: () -> Unit,
+    navigateToSubscription: () -> Unit,
     exportWorkspace: (String) -> Unit,
     resetExportState: () -> Unit,
     resetPassword: () -> Unit,
@@ -114,6 +115,14 @@ fun SettingsAccountScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             AccountMenuItem(
+                title = WrStrings.subscriptionTitle(),
+                icon = WrIcons.creditCard,
+                onClick = navigateToSubscription
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            AccountMenuItem(
                 title = WrStrings.exportWorkspace(),
                 icon = WrIcons.download,
                 onClick = { showExportDialog = true }
@@ -133,20 +142,6 @@ fun SettingsAccountScreen(
                 title = WrStrings.logout(),
                 icon = WrIcons.backArrowDesktop,
                 onClick = { showLogoutDialog = true }
-            )
-
-            SubscriptionSection(
-                signedIn = isLoggedIn,
-                titleStyle = MaterialTheme.typography.titleMedium,
-                actionButton = { text, destructive, onClick ->
-                    AccountMenuItem(
-                        title = text,
-                        icon = if (destructive) WrIcons.close else WrIcons.link,
-                        onClick = onClick,
-                        destructive = destructive
-                    )
-                },
-                modifier = Modifier.padding(top = 24.dp)
             )
 
             Spacer(modifier = Modifier.height(24.dp))

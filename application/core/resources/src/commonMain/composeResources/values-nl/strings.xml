@@ -493,6 +493,7 @@
   <string name="subscription_load_failed">Het abonnement kon niet worden geladen.</string>
   <string name="subscription_manage">Abonnement beheren</string>
   <string name="subscription_active">Actief</string>
+  <string name="subscription_status">Status</string>
   <string name="subscription_manage_payment">Betaling beheren</string>
   <string name="subscription_manage_payment_failed">Kan de betaalpagina niet openen. Probeer het opnieuw.</string>
   <string name="subscription_payment_history">Betalingsgeschiedenis</string>

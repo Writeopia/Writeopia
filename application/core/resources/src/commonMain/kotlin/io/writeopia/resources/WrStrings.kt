@@ -171,6 +171,7 @@ import writeopia.application.core.resources.generated.resources.ob_folder
 import writeopia.application.core.resources.generated.resources.ob_choose_ellipsis
 import writeopia.application.core.resources.generated.resources.ob_ready_to_use
 import writeopia.application.core.resources.generated.resources.ob_start_writing
+import writeopia.application.core.resources.generated.resources.subscription_status
 import writeopia.application.core.resources.generated.resources.subscription_title
 import writeopia.application.core.resources.generated.resources.subscription_renews_on
 import writeopia.application.core.resources.generated.resources.subscription_ends_on
@@ -2081,6 +2082,9 @@ object WrStrings {
 
     @Composable
     fun subscriptionActive() = stringResource(Res.string.subscription_active)
+
+    @Composable
+    fun subscriptionStatus() = stringResource(Res.string.subscription_status)
 
     @Composable
     fun subscriptionManagePayment() = stringResource(Res.string.subscription_manage_payment)

@@ -37,11 +37,12 @@ import io.writeopia.account.viewmodel.SubscriptionViewModel
 import io.writeopia.resources.WrStrings
 
 /** Google Play's page of the subscriptions of the signed-in Google account, this one first. */
-private const val GOOGLE_PLAY_SUBSCRIPTIONS =
+internal const val GOOGLE_PLAY_SUBSCRIPTIONS =
     "https://play.google.com/store/account/subscriptions?sku=writeopia_premium&package=io.writeopia"
 
 /**
- * The subscription in the account settings, shown only while one pays: its status, and "Manage
+ * The subscription in the account page of the desktop settings dialog (the phones have
+ * [SubscriptionScreen]), shown only while one pays: its status, and "Manage
  * subscription", which opens [ManageSubscriptionDialog]. [actionButton] draws a button the way the
  * screen draws its other buttons.
  */
@@ -91,7 +92,7 @@ fun SubscriptionSection(
 
 /** Active or cancelled, when it renews or ends, and whether Google Play charges it. */
 @Composable
-private fun SubscriptionStatus(state: SubscriptionUiState.Shown, color: Color) {
+internal fun SubscriptionStatus(state: SubscriptionUiState.Shown, color: Color) {
     val subscription = state.subscription
     val endDay = subscription.periodEndText
 
@@ -213,7 +214,7 @@ private fun ManageSubscriptionDialog(
 }
 
 @Composable
-private fun PaymentHistory(state: PaymentsUiState, paidWithGooglePlay: Boolean, onRetry: () -> Unit) {
+internal fun PaymentHistory(state: PaymentsUiState, paidWithGooglePlay: Boolean, onRetry: () -> Unit) {
     val style = MaterialTheme.typography.bodySmall
 
     when (state) {
@@ -242,12 +243,12 @@ private fun PaymentHistory(state: PaymentsUiState, paidWithGooglePlay: Boolean, 
 }
 
 @Composable
-private fun SmallSpinner() {
+internal fun SmallSpinner() {
     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
 }
 
 @Composable
-private fun CancelSubscriptionDialog(
+internal fun CancelSubscriptionDialog(
     endDay: String?,
     cancelling: Boolean,
     failed: Boolean,

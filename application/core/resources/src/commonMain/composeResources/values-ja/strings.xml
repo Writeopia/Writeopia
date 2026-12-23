@@ -493,6 +493,7 @@
   <string name="subscription_load_failed">サブスクリプションを読み込めませんでした。</string>
   <string name="subscription_manage">サブスクリプションを管理</string>
   <string name="subscription_active">有効</string>
+  <string name="subscription_status">ステータス</string>
   <string name="subscription_manage_payment">お支払いを管理</string>
   <string name="subscription_manage_payment_failed">お支払いページを開けませんでした。もう一度お試しください。</string>
   <string name="subscription_payment_history">お支払い履歴</string>

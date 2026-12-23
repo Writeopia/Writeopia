@@ -28,6 +28,7 @@ import io.writeopia.account.navigation.navigateToSettingsAi
 import io.writeopia.account.navigation.navigateToSettingsAppearance
 import io.writeopia.account.navigation.navigateToSettingsCloudAi
 import io.writeopia.account.navigation.navigateToSettingsHeaderImages
+import io.writeopia.account.navigation.navigateToSettingsSubscription
 import io.writeopia.account.navigation.navigateToSettingsTags
 import io.writeopia.account.navigation.navigateToSettingsWorkspace
 import io.writeopia.account.navigation.navigateToSettingsTeams
@@ -255,6 +256,7 @@ fun Navigation(
                 navigateToSettingsTeams = navController::navigateToSettingsTeams,
                 navigateToSettingsAppearance = navController::navigateToSettingsAppearance,
                 navigateToSettingsAccount = navController::navigateToSettingsAccount,
+                navigateToSettingsSubscription = navController::navigateToSettingsSubscription,
                 navigateToSettingsAi = navController::navigateToSettingsAi,
                 navigateToDocument = navController::navigateToNoteMobile,
                 navigateToSettingsCloudAi = navController::navigateToSettingsCloudAi,

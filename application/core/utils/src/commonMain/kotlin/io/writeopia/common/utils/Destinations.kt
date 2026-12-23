@@ -20,6 +20,7 @@ enum class Destinations(val id: String, val root: String) {
     SETTINGS_USER_EDIT("settings_user_edit", "Settings"),
     SETTINGS_APPEARANCE("settings_appearance", "Settings"),
     SETTINGS_ACCOUNT("settings_account", "Settings"),
+    SETTINGS_SUBSCRIPTION("settings_subscription", "Settings"),
     SETTINGS_AI("settings_ai", "Settings"),
     SETTINGS_CLOUD_AI("settings_cloud_ai", "Settings"),
     SETTINGS_WORKSPACE("settings_workspace", "Settings"),
