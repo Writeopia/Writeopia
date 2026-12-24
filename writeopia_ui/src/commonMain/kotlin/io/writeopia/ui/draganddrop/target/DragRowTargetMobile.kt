@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,12 +59,18 @@ fun DragRowTargetMobile(
     var maxSize by remember { mutableStateOf(DpSize(0.dp, 0.dp)) }
     val currentState = LocalDragTargetInfo.current
     val haptic = LocalHapticFeedback.current
+    // The gesture detectors outlive recompositions, and the row stays while its step changes
+    // (the mobile list keys rows by step id), so they read the latest step.
+    val currentDataToDrop by rememberUpdatedState(dataToDrop)
+    val currentContent by rememberUpdatedState(content)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragStop by rememberUpdatedState(onDragStop)
 
     val onDragStartInner: (Offset) -> Unit = { offset ->
-        onDragStart()
+        currentOnDragStart()
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
-        currentState.dataToDrop = dataToDrop
+        currentState.dataToDrop = currentDataToDrop
         currentState.isDragging = true
         currentState.dragPosition = currentPosition + offset
         currentState.draggableComposable = {
@@ -76,7 +83,7 @@ fun DragRowTargetMobile(
                             .copy(alpha = 0.6F)
                     )
             ) {
-                content()
+                currentContent()
             }
         }
     }
@@ -87,13 +94,13 @@ fun DragRowTargetMobile(
     }
 
     val onDragEnd = {
-        onDragStop()
+        currentOnDragStop()
         currentState.isDragging = false
         currentState.dragOffset = Offset.Zero
     }
 
     val onDragCancel = {
-        onDragStop()
+        currentOnDragStop()
         currentState.dragOffset = Offset.Zero
         currentState.isDragging = false
     }

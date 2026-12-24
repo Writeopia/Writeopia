@@ -47,6 +47,11 @@ internal fun TextEditor(
     listState: LazyListState = rememberLazyListState(),
     /** Padding inside the scroll, as for a top bar drawn over the document. */
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /**
+     * Keeps the line with the focus on screen (mobile, where a line drawn off screen can't take
+     * the focus without the virtual keyboard closing for a moment).
+     */
+    followFocus: Boolean = false,
 ) {
     val storyState by noteEditorViewModel.toDrawWithDecoration.collectAsState()
     val editable by noteEditorViewModel.isEditable.collectAsState()
@@ -57,7 +62,8 @@ internal fun TextEditor(
         LaunchedEffect(position, block = {
             noteEditorViewModel.scrollToPosition.collectLatest { position ->
                 if (position == -1) {
-                    listState.animateScrollBy(70F)
+                    // With followFocus the list already brings the new line in.
+                    if (!followFocus) listState.animateScrollBy(70F)
                 } else if (position != null) {
                     listState.scrollToItem(position, scrollOffset = -100)
                 }
@@ -131,6 +137,7 @@ internal fun TextEditor(
             editable = editable,
             listState = listState,
             keyFn = keyFn,
+            followFocus = followFocus,
             drawers = drawersFactory.create(
                 noteEditorViewModel.writeopiaManager,
                 onHeaderClick = noteEditorViewModel::onHeaderClick,

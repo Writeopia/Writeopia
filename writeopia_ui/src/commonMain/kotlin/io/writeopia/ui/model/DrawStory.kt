@@ -17,5 +17,12 @@ data class DrawStory(
 
     val desktopKey = storyStep.key + isSelected.let { if (it) 1 else 0 }
 
-    val mobileKey = storyStep.key + isSelected.let { if (it) 1 else 0 }
+    /**
+     * The step's [StoryStep.id], not its local id: a line break, a span or a typed update gives
+     * the step a new local id, and a new key would throw away the field being typed in. The
+     * focus would then leave every field until the next line was drawn, which closes the virtual
+     * keyboard for a moment when that line is below the screen. The drawers follow the new
+     * local id themselves (TextDrawer resets its text).
+     */
+    val mobileKey = storyStep.id.hashCode() + isSelected.let { if (it) 1 else 0 }
 }

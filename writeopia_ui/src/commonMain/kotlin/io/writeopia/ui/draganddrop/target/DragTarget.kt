@@ -7,6 +7,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,6 +28,9 @@ fun DragTarget(
     var currentPosition by remember { mutableStateOf(Offset.Zero) }
     val currentState = LocalDragTargetInfo.current
     val haptic = LocalHapticFeedback.current
+    // The gesture detector outlives recompositions, so it reads the latest step.
+    val currentDataToDrop by rememberUpdatedState(dataToDrop)
+    val currentContent by rememberUpdatedState(content)
 
     Box(
         modifier = modifier
@@ -39,10 +43,10 @@ fun DragTarget(
                 detectDragGesturesAfterLongPress(onDragStart = { offset ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
-                    currentState.dataToDrop = dataToDrop
+                    currentState.dataToDrop = currentDataToDrop
                     currentState.isDragging = true
                     currentState.dragPosition = currentPosition + offset
-                    currentState.draggableComposable = content
+                    currentState.draggableComposable = { currentContent() }
                 }, onDrag = { change, dragAmount ->
                     change.consume()
                     currentState.dragOffset += dragAmount
