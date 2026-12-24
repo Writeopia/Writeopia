@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,11 +19,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,10 +50,44 @@ import kotlinx.coroutines.launch
 
 /**
  * Who can open an item: its workspace or anyone with the link, and people outside the workspace,
- * by email. The same dialog as the webapp and the native iOS and Mac app.
+ * by email. The same dialog as the webapp and the native iOS and Mac app. For the desktop; touch
+ * screens use [ShareSheet].
  */
 @Composable
 fun ShareDialog(title: String, sharing: ItemSharing, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            ShareContent(title, sharing, onDismiss, Modifier.padding(24.dp))
+        }
+    }
+}
+
+/** [ShareDialog] in a bottom sheet, for touch screens. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShareSheet(title: String, sharing: ItemSharing, onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val coroutineScope = rememberCoroutineScope()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        ShareContent(
+            title = title,
+            sharing = sharing,
+            // "Done" slides the sheet away before it goes.
+            onDismiss = {
+                coroutineScope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+            },
+            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        )
+    }
+}
+
+@Composable
+private fun ShareContent(title: String, sharing: ItemSharing, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
@@ -98,96 +136,92 @@ fun ShareDialog(title: String, sharing: ItemSharing, onDismiss: () -> Unit) {
 
     LaunchedEffect(sharing) { run { access() } }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
-                Text(
-                    text = "Share \"$title\"",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+    Column(modifier = modifier.verticalScroll(rememberScrollState())) {
+        Text(
+            text = "Share \"$title\"",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+
+        access?.let { current ->
+            SectionTitle("Who can open it")
+            VisibilityOption(
+                text = "Workspace",
+                hint = "The members of the workspace, and the people you invite.",
+                selected = !current.isPublic,
+                enabled = !isWorking,
+                onSelect = { changeVisibility(false) },
+            )
+            VisibilityOption(
+                text = "Anyone with the link",
+                hint = "No account needed.",
+                selected = current.isPublic,
+                enabled = !isWorking,
+                onSelect = { changeVisibility(true) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            SectionTitle("People outside the workspace")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    placeholder = { Text("name@example.com") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { invite() }),
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                TextButton(onClick = ::invite, enabled = !isWorking && email.isNotBlank()) { Text("Invite") }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Hint("They get an email, and open it with a free account of that address.")
 
-                access?.let { current ->
-                    SectionTitle("Who can open it")
-                    VisibilityOption(
-                        text = "Workspace",
-                        hint = "The members of the workspace, and the people you invite.",
-                        selected = !current.isPublic,
-                        enabled = !isWorking,
-                        onSelect = { changeVisibility(false) },
-                    )
-                    VisibilityOption(
-                        text = "Anyone with the link",
-                        hint = "No account needed.",
-                        selected = current.isPublic,
-                        enabled = !isWorking,
-                        onSelect = { changeVisibility(true) },
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    SectionTitle("People outside the workspace")
+            Column(modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                current.people.forEach { person ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            placeholder = { Text("name@example.com") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { invite() }),
+                        Text(
+                            text = person.email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = ::invite, enabled = !isWorking && email.isNotBlank()) { Text("Invite") }
+                        Hint("Can view")
+                        TextButton(
+                            onClick = { coroutineScope.launch { run { remove(person.id) } } },
+                            enabled = !isWorking,
+                        ) { Text("Remove") }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Hint("They get an email, and open it with a free account of that address.")
-
-                    Column(modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                        current.people.forEach { person ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = person.email,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Hint("Can view")
-                                TextButton(
-                                    onClick = { coroutineScope.launch { run { remove(person.id) } } },
-                                    enabled = !isWorking,
-                                ) { Text("Remove") }
-                            }
-                        }
-                    }
-                }
-
-                error?.let { message ->
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (isWorking) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.weight(1f))
-                    val link = access?.link
-                    if (link != null) {
-                        TextButton(onClick = { clipboard.setText(AnnotatedString(link)) }) { Text("Copy link") }
-                    } else if (!isWorking) {
-                        TextButton(onClick = { coroutineScope.launch { run { access() } } }) { Text("Try again") }
-                    }
-                    TextButton(onClick = onDismiss) { Text("Done") }
                 }
             }
+        }
+
+        error?.let { message ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (isWorking) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Spacer(modifier = Modifier.weight(1f))
+            val link = access?.link
+            if (link != null) {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(link)) }) { Text("Copy link") }
+            } else if (!isWorking) {
+                TextButton(onClick = { coroutineScope.launch { run { access() } } }) { Text("Try again") }
+            }
+            TextButton(onClick = onDismiss) { Text("Done") }
         }
     }
 }

@@ -48,6 +48,6 @@ actual fun TextEditorScreen(
     )
 
     if (presentations != null) {
-        PresentationsHost(presentations)
+        PresentationsHost(presentations, shareAsSheet = true)
     }
 }

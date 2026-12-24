@@ -10,10 +10,11 @@ import io.writeopia.editor.features.presentation.viewmodel.PresentationsControll
 
 /**
  * The dialogs of the Presentation button, shared by every platform: the dialog that makes a deck,
- * the premium notice, and the opening of a deck just made in the browser.
+ * the premium notice, and the opening of a deck just made in the browser. Touch screens pass
+ * [shareAsSheet], so the sharing of a deck opens in a bottom sheet.
  */
 @Composable
-fun PresentationsHost(controller: PresentationsController) {
+fun PresentationsHost(controller: PresentationsController, shareAsSheet: Boolean = false) {
     val showDialog by controller.showDialog.collectAsState()
     val premiumRequested by controller.premiumRequested.collectAsState()
     val publishedPage by controller.publishedPage.collectAsState()
@@ -27,7 +28,12 @@ fun PresentationsHost(controller: PresentationsController) {
     }
 
     if (showDialog) {
-        PresentationsDialog(controller = controller, openPresentation = openPresentation, onDismiss = controller::hideDialog)
+        PresentationsDialog(
+            controller = controller,
+            openPresentation = openPresentation,
+            onDismiss = controller::hideDialog,
+            shareAsSheet = shareAsSheet,
+        )
     }
 
     if (premiumRequested) {
