@@ -163,7 +163,12 @@ fun Navigation(
     }
 
     SharedTransitionLayout {
-        NavHost(navController = navController, startDestination = startDestination) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            predictivePopEnterTransition = { swipeEdge -> systemBackEnter(swipeEdge) },
+            predictivePopExitTransition = { swipeEdge -> systemBackExit(swipeEdge) },
+        ) {
             notesMenuNavigation(
                 isDarkTheme = isDarkTheme,
                 notesMenuInjection = notesMenuInjection,
