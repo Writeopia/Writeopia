@@ -9,18 +9,24 @@ import androidx.compose.runtime.remember
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.commonui.sharing.ItemSharing
 import io.writeopia.commonui.sharing.ShareDialog
+import io.writeopia.commonui.sharing.ShareSheet
 
 internal val MenuItemUi.PresentationUi.shownTitle: String get() = title.ifBlank { "Untitled presentation" }
 
-/** Who can open the presentation. */
+/** Who can open the presentation: a bottom sheet on touch screens ([asSheet]), else a dialog. */
 @Composable
 internal fun PresentationShareDialog(
     presentation: MenuItemUi.PresentationUi,
     sharingOf: (String) -> ItemSharing?,
     onDismiss: () -> Unit,
+    asSheet: Boolean = false,
 ) {
     val sharing = remember(presentation.documentId) { sharingOf(presentation.documentId) } ?: return
-    ShareDialog(title = presentation.shownTitle, sharing = sharing, onDismiss = onDismiss)
+    if (asSheet) {
+        ShareSheet(title = presentation.shownTitle, sharing = sharing, onDismiss = onDismiss)
+    } else {
+        ShareDialog(title = presentation.shownTitle, sharing = sharing, onDismiss = onDismiss)
+    }
 }
 
 /** Asks before deleting a presentation. */

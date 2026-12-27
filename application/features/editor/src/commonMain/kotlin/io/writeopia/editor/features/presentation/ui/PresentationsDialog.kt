@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.commonui.sharing.ShareDialog
+import io.writeopia.commonui.sharing.ShareSheet
 import io.writeopia.core.presentations.api.WebPresentation
 import io.writeopia.editor.features.presentation.viewmodel.PresentationsController
 
@@ -46,7 +47,8 @@ fun PresentationsDialog(
     controller: PresentationsController,
     openPresentation: (id: String, publicUrl: String) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shareAsSheet: Boolean = false,
 ) {
     val isGenerating by controller.isGenerating.collectAsState()
     val error by controller.error.collectAsState()
@@ -141,11 +143,14 @@ fun PresentationsDialog(
     }
 
     sharedPresentation?.let { presentation ->
-        ShareDialog(
-            title = presentation.title.ifBlank { "Untitled presentation" },
-            sharing = remember(presentation.id) { controller.sharing(presentation.id) },
-            onDismiss = { sharedPresentation = null },
-        )
+        val title = presentation.title.ifBlank { "Untitled presentation" }
+        val sharing = remember(presentation.id) { controller.sharing(presentation.id) }
+        val dismiss = { sharedPresentation = null }
+        if (shareAsSheet) {
+            ShareSheet(title = title, sharing = sharing, onDismiss = dismiss)
+        } else {
+            ShareDialog(title = title, sharing = sharing, onDismiss = dismiss)
+        }
     }
 }
 

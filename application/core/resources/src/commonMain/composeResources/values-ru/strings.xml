@@ -493,6 +493,7 @@
   <string name="subscription_load_failed">Не удалось загрузить подписку.</string>
   <string name="subscription_manage">Управление подпиской</string>
   <string name="subscription_active">Активна</string>
+  <string name="subscription_status">Статус</string>
   <string name="subscription_manage_payment">Управление оплатой</string>
   <string name="subscription_manage_payment_failed">Не удалось открыть страницу оплаты. Попробуйте ещё раз.</string>
   <string name="subscription_payment_history">История платежей</string>

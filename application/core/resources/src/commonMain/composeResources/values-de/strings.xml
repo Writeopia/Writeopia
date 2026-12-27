@@ -493,6 +493,7 @@
   <string name="subscription_load_failed">Das Abo konnte nicht geladen werden.</string>
   <string name="subscription_manage">Abo verwalten</string>
   <string name="subscription_active">Aktiv</string>
+  <string name="subscription_status">Status</string>
   <string name="subscription_manage_payment">Zahlung verwalten</string>
   <string name="subscription_manage_payment_failed">Die Zahlungsseite konnte nicht geöffnet werden. Bitte versuche es erneut.</string>
   <string name="subscription_payment_history">Zahlungsverlauf</string>

@@ -62,7 +62,7 @@ class ImageDrawer(
 
     @Composable
     override fun Step(step: StoryStep, drawInfo: DrawInfo) {
-        val dropInfo = remember { DropInfo(step, drawInfo.position) }
+        val dropInfo = remember(step, drawInfo.position) { DropInfo(step, drawInfo.position) }
         val interactionSource = remember { MutableInteractionSource() }
 
         SelectableByDrag { isInsideDrag ->
