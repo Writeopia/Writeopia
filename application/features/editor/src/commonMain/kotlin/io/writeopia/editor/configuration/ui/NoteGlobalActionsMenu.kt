@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.writeopia.commonui.buttons.verticalPaddingCommonButton
 import io.writeopia.editor.features.editor.ui.desktop.edit.menu.DeleteButton
@@ -71,6 +72,11 @@ internal fun NoteGlobalActionsMenu(
     onIconClick: () -> Unit = {},
     /** Opens the search inside the document. */
     onSearchClick: () -> Unit = {},
+    /**
+     * Space above the actions, inside the scroll: the menu covers the whole screen, top bar
+     * included, and its actions start below the bar.
+     */
+    topPadding: Dp = 0.dp,
 ) {
     Box(
         modifier = Modifier
@@ -81,7 +87,7 @@ internal fun NoteGlobalActionsMenu(
     ) {
         // Scrolls when the actions don't fit, like on small screens or with large fonts
         Column(modifier = Modifier.widthIn(max = 500.dp).verticalScroll(rememberScrollState())) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(16.dp + topPadding))
 
             Title(WrStrings.actions())
 

@@ -60,6 +60,7 @@ import io.writeopia.commonui.DimBars
 import io.writeopia.commonui.SCREEN_DIM_COLOR
 import io.writeopia.notemenu.ui.screen.documents.ADD_NOTE_TEST_TAG
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditBackHandler
+import io.writeopia.notemenu.utils.addMenuIconsInAccent
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
 
@@ -277,17 +278,25 @@ private fun AddMenuRow(text: String, icon: ImageVector, tag: String, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Android draws them like the other icons of the app, not in the accent color.
+        val accent = addMenuIconsInAccent()
+        val iconColor = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        val circleColor = if (accent) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+        }
         Box(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                .background(circleColor),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = iconColor,
                 modifier = Modifier.size(20.dp),
             )
         }
