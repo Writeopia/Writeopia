@@ -33,9 +33,9 @@ fun WriteopiaDbBackend.getAiUsageSummary(
     val result =
         aiUsageEntityQueries.sumByUserIdAndDateRange(userId, fromTime, toTime).executeAsOne()
     return AiUsageSummary(
-        totalInputTokens = result.total_input_tokens.toLong(),
-        totalOutputTokens = result.total_output_tokens.toLong(),
-        totalTokens = result.total_tokens.toLong(),
+        totalInputTokens = (result.total_input_tokens ?: 0).toLong(),
+        totalOutputTokens = (result.total_output_tokens ?: 0).toLong(),
+        totalTokens = (result.total_tokens ?: 0).toLong(),
         requestCount = result.request_count
     )
 }
