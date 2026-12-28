@@ -277,7 +277,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           # Each service's modules, followed through their project(...) dependencies: keep them
           # in step with the build.gradle.kts files. Plus what every build reads, and the
