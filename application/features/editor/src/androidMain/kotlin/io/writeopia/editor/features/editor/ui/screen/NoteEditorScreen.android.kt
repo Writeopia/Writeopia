@@ -425,6 +425,9 @@ internal fun NoteEditorScreen(
 
             AnimatedVisibility(
                 visible = showGlobalMenu,
+                // This box reaches under the top bar (the document scrolls behind it): the menu
+                // starts below the bar, so none of its buttons are hidden.
+                modifier = Modifier.padding(top = contentTopPadding),
                 enter = slideInVertically(
                     animationSpec = spring(
                         dampingRatio = 0.8F,
