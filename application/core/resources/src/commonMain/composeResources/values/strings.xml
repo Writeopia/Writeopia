@@ -493,6 +493,7 @@
   <string name="subscription_load_failed">Could not load the subscription.</string>
   <string name="subscription_manage">Manage subscription</string>
   <string name="subscription_active">Active</string>
+  <string name="subscription_status">Status</string>
   <string name="subscription_manage_payment">Manage payment</string>
   <string name="subscription_manage_payment_failed">Could not open the payment page. Please try again.</string>
   <string name="subscription_payment_history">Payment history</string>

@@ -493,6 +493,7 @@
   <string name="subscription_load_failed">无法加载订阅信息。</string>
   <string name="subscription_manage">管理订阅</string>
   <string name="subscription_active">有效</string>
+  <string name="subscription_status">状态</string>
   <string name="subscription_manage_payment">管理付款</string>
   <string name="subscription_manage_payment_failed">无法打开付款页面，请重试。</string>
   <string name="subscription_payment_history">付款记录</string>

@@ -186,6 +186,7 @@ internal fun NoteEditorScreen(
                     DefaultDrawersNative,
                     Modifier.weight(1F).padding(horizontal = 6.dp),
                     keyFn = { drawStory -> drawStory.mobileKey },
+                    followFocus = true,
                     onDocumentLinkClick = onDocumentLinkClick,
                     onDrawingClick = onDrawingClick,
                     contentPadding = PaddingValues(

@@ -331,6 +331,7 @@ internal fun MobileChooseNoteScreen(
                             presentation = presentation,
                             sharingOf = chooseNoteViewModel::presentationSharing,
                             onDismiss = { presentationToShare = null },
+                            asSheet = true,
                         )
                     }
 

@@ -40,6 +40,7 @@ import io.writeopia.account.ui.SettingsAiScreen
 import io.writeopia.account.ui.SettingsAppearanceScreen
 import io.writeopia.account.ui.SettingsCloudAiScreen
 import io.writeopia.account.ui.SettingsTeamsScreen
+import io.writeopia.account.ui.SubscriptionScreen
 import io.writeopia.account.ui.UserAddScreen
 import io.writeopia.account.ui.UserEditScreen
 import io.writeopia.account.ui.UserSearchScreen
@@ -61,6 +62,10 @@ fun NavController.navigateToSettingsAppearance() {
 
 fun NavController.navigateToSettingsAccount() {
     navigate(Destinations.SETTINGS_ACCOUNT.id)
+}
+
+fun NavController.navigateToSettingsSubscription() {
+    navigate(Destinations.SETTINGS_SUBSCRIPTION.id)
 }
 
 fun NavController.navigateToSettingsAi() {
@@ -133,6 +138,7 @@ fun NavGraphBuilder.accountMenuNavigation(
     navigateToSettingsTeams: () -> Unit,
     navigateToSettingsAppearance: () -> Unit,
     navigateToSettingsAccount: () -> Unit,
+    navigateToSettingsSubscription: () -> Unit,
     navigateToSettingsAi: () -> Unit,
     navigateToDocument: (id: String, title: String) -> Unit = { _, _ -> },
     navigateToSettingsCloudAi: () -> Unit,
@@ -695,6 +701,7 @@ fun NavGraphBuilder.accountMenuNavigation(
                         navigateToChooseWorkspace()
                     }
                 },
+                navigateToSubscription = navigateToSettingsSubscription,
                 exportWorkspace = { workspaceId ->
                     accountMenuViewModel.exportWorkspace(workspaceId)
                 },
@@ -716,6 +723,30 @@ fun NavGraphBuilder.accountMenuNavigation(
                     }
                 }
             )
+        }
+    }
+
+    composable(
+        Destinations.SETTINGS_SUBSCRIPTION.id,
+        enterTransition = { slideInHorizontally(initialOffsetX = { intSize -> intSize }) },
+        exitTransition = { slideOutHorizontally(targetOffsetX = { intSize -> intSize }) }
+    ) {
+        SettingsScaffold(
+            title = WrStrings.subscriptionTitle(),
+            isToolbarVisible = isToolbarVisible,
+            navigationClick = navigationClick
+        ) { paddingValues ->
+            val (outerPadding, contentTopPadding, contentBottomPadding) = paddingValues.splitForTopBar()
+
+            ScrollingSettingsPage(
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
+                    .padding(outerPadding),
+                nestedScrollConnection = nestedScrollConnection,
+                contentTopPadding = contentTopPadding,
+                contentBottomPadding = contentBottomPadding,
+            ) {
+                SubscriptionScreen()
+            }
         }
     }
 
