@@ -323,7 +323,10 @@ class PresentationsControllerTest {
         // The listener is queued, not run: cancelled before its first line.
         val queued = StandardTestDispatcher(testScheduler)
         val requests = mutableListOf<String>()
-        val controller = controller(online, Tier.PREMIUM, api(requests), dispatcher = queued)
+        // The start request answers only after the cancel: the mock engine answers on its own
+        // thread, and an answer before the cancel would have the job followed instead.
+        val hold = CompletableDeferred<Unit>()
+        val controller = controller(online, Tier.PREMIUM, api(requests, hold = hold), dispatcher = queued)
 
         controller.generate()
         assertTrue(controller.isGenerating.value)
@@ -331,6 +334,7 @@ class PresentationsControllerTest {
 
         assertFalse(controller.isGenerating.value)
         assertNull(controller.stage.value)
+        hold.complete(Unit)
         advanceUntilIdle()
         assertFalse(controller.isGenerating.value)
         // The job the start request got is stopped on the backend once it answers.
