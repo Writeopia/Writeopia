@@ -461,6 +461,10 @@ internal fun NoteEditorScreen(
                         noteEditorViewModel.onMoreOptionsClick()
                         noteEditorViewModel.showSearch()
                     },
+                    // This box reaches under the top bar (the document scrolls behind it): the
+                    // menu still covers all of it, so nothing behind can be tapped when the bar
+                    // fades, and its actions start below the bar, so none is hidden.
+                    topPadding = contentTopPadding,
                 )
             }
 
