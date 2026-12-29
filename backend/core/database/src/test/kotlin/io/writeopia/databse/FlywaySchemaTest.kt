@@ -17,8 +17,8 @@ import kotlin.test.fail
  * debug mode and tests (`createWriteopiaSchema`: the SQLDelight `.sq` files plus the tables
  * outside them). A `.sq` change without its V file, or the reverse, fails here.
  *
- * Compared: the columns (type, nullability, default), the constraints and the indexes of the
- * public schema, Flyway's own history table left out.
+ * Compared: the columns (type, nullability, default), the constraints, the indexes and the
+ * partition keys of the public schema, Flyway's own history table left out.
  */
 class FlywaySchemaTest {
 
@@ -67,11 +67,13 @@ class FlywaySchemaTest {
 
     @Test
     fun `migration file names follow the Flyway convention`() {
-        val pattern = Regex("""V\d+(_\d+)*__[a-z0-9_]+\.sql""")
+        // V1 is the baseline; every later migration is dated, so branches never take the same
+        // version and Flyway never meets one below a version production already ran.
+        val pattern = Regex("""V1__baseline\.sql|V\d{8}_\d+__[a-z0-9_]+\.sql""")
         val files = migrationsDir().listFiles().orEmpty().map { it.name }.filter { it.endsWith(".sql") }
         assertTrue(files.isNotEmpty(), "No migrations in ${migrationsDir()}")
         val wrong = files.filterNot(pattern::matches)
-        assertEquals(emptyList(), wrong, "Name migrations V<version>__<snake_case>.sql")
+        assertEquals(emptyList(), wrong, "Name migrations V<yyyymmdd>_<n>__<snake_case>.sql")
     }
 
     private fun newDatabase(name: String): DataSource {
@@ -121,6 +123,15 @@ class FlywaySchemaTest {
                 SELECT 'index', tablename, indexdef
                 FROM pg_indexes
                 WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
+                """.trimIndent()
+            )
+            collect(
+                """
+                SELECT 'partition', rel.relname, pg_get_partkeydef(rel.oid)
+                FROM pg_partitioned_table part
+                JOIN pg_class rel ON rel.oid = part.partrelid
+                JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+                WHERE ns.nspname = 'public'
                 """.trimIndent()
             )
             rows

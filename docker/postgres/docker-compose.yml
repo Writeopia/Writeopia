@@ -18,8 +18,8 @@ services:
     restart: unless-stopped
 
   # The production migrations (backend/db/migrations) on this database, the way the
-  # writeopia-db-migrate job runs them: `docker compose --profile migrate run --rm migrate`
-  # (or `... run --rm migrate info`). init.sql already made the V1 schema, so Flyway marks V1
+  # writeopia-db-migrate job runs them: `docker compose --profile migrate run --rm --build migrate`
+  # (or `... run --rm --build migrate info`; `--build` copies in the V files added since). init.sql already made the V1 schema, so Flyway marks V1
   # as applied the first time (baselineOnMigrate) and runs the later V files.
   migrate:
     profiles: ["migrate"]
