@@ -165,8 +165,10 @@ class BillingService(
                 )
             }
 
-        val app = db.appStoreSubscriptionQueries.selectByUserId(userId).executeAsList()
+        // A renewing one first: one that ends later but won't renew must not hide it.
+        val apps = db.appStoreSubscriptionQueries.selectByUserId(userId).executeAsList()
             .filter { AppStoreStatus.grantsPremium(it.status) }
+        val app = apps.filter { it.auto_renew }.ifEmpty { apps }
             .maxByOrNull { it.expires_at ?: 0 }
             ?.let {
                 SubscriptionState(

@@ -71,13 +71,29 @@ object AppStoreApi {
                 }
             }
 
-            // 404: not a transaction of this environment (4040010), or none at all.
-            if (status == 404) continue
+            if (status == 404) {
+                // Apple answers some passing failures with 404 too: those are retried later (the
+                // app reports again, Apple sends the notification again), never read as unknown.
+                val code = errorCode(body)
+                check(code !in RETRYABLE_NOT_FOUND) { "The App Store answered 404 with retryable error $code" }
+                // Not a transaction of this environment (4040010), or none at all.
+                continue
+            }
             check(status in 200..299) { "The App Store answered $status: ${body.take(300)}" }
             return parse(body, env)
         }
         throw AppStoreTransactionNotFoundException("No App Store environment knows the transaction")
     }
+
+    /**
+     * 404 error codes Apple says to retry: AccountNotFoundRetryableError,
+     * AppNotFoundRetryableError, OriginalTransactionIdNotFoundRetryableError.
+     */
+    private val RETRYABLE_NOT_FOUND = setOf(4040002L, 4040004L, 4040006L)
+
+    private fun errorCode(body: String): Long? = runCatching {
+        json.parseToJsonElement(body).jsonObject["errorCode"]?.jsonPrimitive?.longOrNull
+    }.getOrNull()
 
     /** The bearer token of the Server API: valid five minutes (Apple allows up to an hour). */
     internal fun token(config: AppStoreConfig, issuedAt: Instant): String = JWT.create()

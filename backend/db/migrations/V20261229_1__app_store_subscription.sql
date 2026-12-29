@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS app_store_subscription (
   environment TEXT NOT NULL DEFAULT 'Production',
   premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
   updated_at BIGINT NOT NULL,
-  observed_at BIGINT NOT NULL DEFAULT 0
+  observed_at BIGINT NOT NULL DEFAULT 0,
+  reconciled_at BIGINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_app_store_subscription_user_id ON app_store_subscription(user_id);

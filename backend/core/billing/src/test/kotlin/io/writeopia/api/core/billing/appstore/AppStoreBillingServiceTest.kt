@@ -15,6 +15,9 @@ import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sql.WriteopiaDbBackend
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -337,5 +340,110 @@ class AppStoreBillingServiceTest {
         assertEquals(BillingService.SubscriptionState.APP_STORE, state.source)
         assertFalse(state.renews)
         assertEquals(apple.subscriptions.getValue(original).expiresAtMs, state.periodEndMs)
+    }
+
+    @Test
+    fun `a retryable 404 from Apple is an error, not an unknown purchase`() = runBlocking<Unit> {
+        val userId = db.insertTestUser()
+        apple.notFoundCode = 4040006 // OriginalTransactionIdNotFoundRetryableError
+
+        assertFailsWith<IllegalStateException> { AppStoreBillingService.confirm(context, userId, originalId()) }
+        assertFailsWith<IllegalStateException> {
+            AppStoreBillingService.handleNotification(context, originalId(), AppStoreEnvironment.PRODUCTION)
+        }
+    }
+
+    @Test
+    fun `every subscription Apple answers is recorded, not only the first`() = runBlocking<Unit> {
+        val userId = db.insertTestUser()
+        val expired = originalId()
+        val active = originalId()
+        apple.put(expired, appAccountToken = userId, status = 2, customer = userId)
+        apple.put(active, appAccountToken = userId, customer = userId)
+
+        val result = AppStoreBillingService.confirm(context, userId, active)
+
+        assertEquals(AppStoreBillingService.ConfirmResult.Confirmed(Tier.PREMIUM), result)
+        assertEquals(AppStoreStatus.EXPIRED, rowOf(expired)?.status)
+        assertEquals(AppStoreStatus.ACTIVE, rowOf(active)?.status)
+
+        apple.update(active) { it.copy(status = 5) }
+        AppStoreBillingService.handleNotification(context, active, AppStoreEnvironment.PRODUCTION)
+        assertEquals(AppStoreStatus.REVOKED, rowOf(active)?.status)
+        assertEquals("FREE", db.accountTypeOf(userId))
+    }
+
+    @Test
+    fun `of two first claims at once the second one is told it belongs elsewhere`() = runBlocking<Unit> {
+        val first = db.insertTestUser()
+        val second = db.insertTestUser()
+        val original = originalId()
+        apple.put(original, appAccountToken = null)
+
+        // The first claim's row, written and not committed yet.
+        val written = CountDownLatch(1)
+        val commit = CountDownLatch(1)
+        val firstClaim = thread {
+            db.transaction {
+                db.appStoreSubscriptionQueries.upsert(original, first, "p", AppStoreStatus.ACTIVE, null, true, "Production", 1, 1)
+                written.countDown()
+                commit.await(10, TimeUnit.SECONDS)
+            }
+        }
+        written.await(10, TimeUnit.SECONDS)
+
+        // The second claim takes its snapshot, finds no row and waits on the first one's insert.
+        var result: AppStoreBillingService.ConfirmResult? = null
+        val secondClaim = thread { result = runBlocking { AppStoreBillingService.confirm(context, second, original) } }
+        Thread.sleep(1500)
+        commit.countDown()
+        firstClaim.join()
+        secondClaim.join()
+
+        assertEquals(AppStoreBillingService.ConfirmResult.OwnedElsewhere, result)
+        assertEquals(first, rowOf(original)?.user_id)
+    }
+
+    @Test
+    fun `the reconciliation takes the subscriptions it tried longest ago first`() = runBlocking<Unit> {
+        var now = 10_000L
+        val clocked = AppStoreContext(db, apple.config, client = apple.client, clock = { now })
+        val userId = db.insertTestUser()
+        val older = originalId()
+        val newer = originalId()
+        // Apple still says ACTIVE for both, so they stay overdue after each read.
+        apple.put(older, appAccountToken = userId, expiresAtMs = 1_000, customer = older)
+        apple.put(newer, appAccountToken = userId, expiresAtMs = 2_000, customer = newer)
+        AppStoreBillingService.confirm(clocked, userId, older)
+        AppStoreBillingService.confirm(clocked, userId, newer)
+
+        suspend fun readByReconciliation(): String {
+            apple.requests.clear()
+            now++
+            AppStoreBillingService.reconcileOverdue(clocked, limit = 1).let { (read, _) -> assertEquals(1, read) }
+            return apple.requests.single().url.segments.last()
+        }
+
+        assertEquals(older, readByReconciliation())
+        assertEquals(newer, readByReconciliation())
+        assertEquals(older, readByReconciliation())
+    }
+
+    @Test
+    fun `the subscription shown is a renewing one before one that ends later`() = runBlocking<Unit> {
+        val service = BillingService(db, FakeStripeGateway())
+        val userId = db.insertTestUser()
+        val renewing = originalId()
+        val cancelled = originalId()
+        apple.put(renewing, appAccountToken = userId, expiresAtMs = System.currentTimeMillis() + DAY)
+        apple.put(cancelled, appAccountToken = userId, expiresAtMs = System.currentTimeMillis() + 30 * DAY, autoRenew = false)
+        AppStoreBillingService.confirm(context, userId, renewing)
+        AppStoreBillingService.confirm(context, userId, cancelled)
+
+        val state = service.subscription(userId)
+
+        assertEquals(BillingService.SubscriptionState.APP_STORE, state.source)
+        assertTrue(state.renews)
+        assertEquals(apple.subscriptions.getValue(renewing).expiresAtMs, state.periodEndMs)
     }
 }

@@ -24,7 +24,9 @@ CREATE TABLE app_store_subscription (
   updated_at BIGINT NOT NULL,
   -- Epoch milliseconds: when the read from Apple that wrote this state started. A read that
   -- started earlier never overwrites it.
-  observed_at BIGINT NOT NULL DEFAULT 0
+  observed_at BIGINT NOT NULL DEFAULT 0,
+  -- Epoch milliseconds: when the reconciliation last tried to read it again, failed or not.
+  reconciled_at BIGINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX idx_app_store_subscription_user_id ON app_store_subscription(user_id);
@@ -40,7 +42,8 @@ SELECT *
 FROM app_store_subscription
 WHERE user_id = ?;
 
--- Callers check observed_at first, with the account locked.
+-- Callers check observed_at first, with the account locked, and read the row again after it:
+-- user_id is never changed, so a row another user claimed meanwhile is still theirs.
 upsert:
 INSERT INTO app_store_subscription(original_transaction_id, user_id, product_id, status, expires_at, auto_renew, environment, updated_at, observed_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -54,15 +57,21 @@ ON CONFLICT(original_transaction_id) DO UPDATE SET
   observed_at = EXCLUDED.observed_at;
 
 -- Subscriptions whose paid period ended while their status still grants premium: Apple's
--- notification about it was lost or is late. The reconciliation reads them again.
+-- notification about it was lost or is late. The reconciliation reads them again, the ones it
+-- tried longest ago first, so the same rows can't fill every batch.
 selectOverdue:
 SELECT original_transaction_id, environment
 FROM app_store_subscription
 WHERE status IN ('ACTIVE', 'GRACE_PERIOD')
   AND expires_at IS NOT NULL
   AND expires_at < ?
-ORDER BY expires_at
+ORDER BY reconciled_at, expires_at
 LIMIT ?;
+
+markReconciled:
+UPDATE app_store_subscription
+SET reconciled_at = ?
+WHERE original_transaction_id = ?;
 
 updateStatus:
 UPDATE app_store_subscription

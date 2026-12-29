@@ -39,6 +39,8 @@ class FakeAppStore {
         val productId: String = AppStoreConfig.DEFAULT_PRODUCT_ID,
         val bundleId: String = AppStoreConfig.DEFAULT_BUNDLE_ID,
         val transactionIds: Set<String> = emptySet(),
+        /** Subscriptions of the same customer are answered together, in the order put. */
+        val customer: String? = null,
     )
 
     val subscriptions = mutableMapOf<String, Subscription>()
@@ -46,6 +48,9 @@ class FakeAppStore {
     /** The urls asked, in order. */
     val requests = mutableListOf<HttpRequestData>()
     var fail = false
+
+    /** The `errorCode` of the 404 for an unknown transaction (4040010: not found, for good). */
+    var notFoundCode = 4040010L
 
     private val keyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
     val publicKey = keyPair.public as ECPublicKey
@@ -70,9 +75,11 @@ class FakeAppStore {
         productId: String = AppStoreConfig.DEFAULT_PRODUCT_ID,
         bundleId: String = AppStoreConfig.DEFAULT_BUNDLE_ID,
         transactionIds: Set<String> = emptySet(),
+        customer: String? = null,
     ) {
         subscriptions[originalTransactionId] = Subscription(
             originalTransactionId, environment, status, expiresAtMs, autoRenew, appAccountToken, productId, bundleId, transactionIds,
+            customer,
         )
     }
 
@@ -88,10 +95,13 @@ class FakeAppStore {
         val transactionId = request.url.segments.last()
         val subscription = subscriptions.values.firstOrNull {
             it.environment == environment && (it.originalTransactionId == transactionId || transactionId in it.transactionIds)
-        } ?: return respond("""{"errorCode":4040010,"errorMessage":"Transaction id not found."}""", HttpStatusCode.NotFound)
+        } ?: return respond("""{"errorCode":$notFoundCode,"errorMessage":"Not found."}""", HttpStatusCode.NotFound)
+        val all = subscription.customer
+            ?.let { customer -> subscriptions.values.filter { it.environment == environment && it.customer == customer } }
+            ?: listOf(subscription)
 
         return respond(
-            subscription.toJson().toString(),
+            answerFor(all).toString(),
             HttpStatusCode.OK,
             headersOf(HttpHeaders.ContentType, "application/json"),
         )
@@ -142,42 +152,44 @@ class FakeAppStore {
     }
 }
 
-/** The answer of `GET /inApps/v1/subscriptions/{transactionId}`. */
-private fun FakeAppStore.Subscription.toJson(): JsonObject = buildJsonObject {
-    put("environment", environment.appleName)
-    put("bundleId", bundleId)
+/** The answer of `GET /inApps/v1/subscriptions/{transactionId}`: [all] in one group. */
+private fun answerFor(all: List<FakeAppStore.Subscription>): JsonObject = buildJsonObject {
+    put("environment", all.first().environment.appleName)
+    put("bundleId", all.first().bundleId)
     putJsonArray("data") {
         addJsonObject {
             put("subscriptionGroupIdentifier", "21000000")
             putJsonArray("lastTransactions") {
-                addJsonObject {
-                    put("originalTransactionId", originalTransactionId)
-                    put("status", status)
-                    put(
-                        "signedTransactionInfo",
-                        FakeAppStore.jws(
-                            buildJsonObject {
-                                put("transactionId", transactionIds.firstOrNull() ?: originalTransactionId)
-                                put("originalTransactionId", originalTransactionId)
-                                put("bundleId", bundleId)
-                                put("productId", productId)
-                                expiresAtMs?.let { put("expiresDate", it) }
-                                appAccountToken?.let { put("appAccountToken", it) }
-                                put("environment", environment.appleName)
-                            }
-                        ),
-                    )
-                    put(
-                        "signedRenewalInfo",
-                        FakeAppStore.jws(
-                            buildJsonObject {
-                                put("originalTransactionId", originalTransactionId)
-                                put("autoRenewStatus", if (autoRenew) 1 else 0)
-                            }
-                        ),
-                    )
-                }
+                all.forEach { add(it.lastTransaction()) }
             }
         }
     }
+}
+
+private fun FakeAppStore.Subscription.lastTransaction(): JsonObject = buildJsonObject {
+    put("originalTransactionId", originalTransactionId)
+    put("status", status)
+    put(
+        "signedTransactionInfo",
+        FakeAppStore.jws(
+            buildJsonObject {
+                put("transactionId", transactionIds.firstOrNull() ?: originalTransactionId)
+                put("originalTransactionId", originalTransactionId)
+                put("bundleId", bundleId)
+                put("productId", productId)
+                expiresAtMs?.let { put("expiresDate", it) }
+                appAccountToken?.let { put("appAccountToken", it) }
+                put("environment", environment.appleName)
+            }
+        ),
+    )
+    put(
+        "signedRenewalInfo",
+        FakeAppStore.jws(
+            buildJsonObject {
+                put("originalTransactionId", originalTransactionId)
+                put("autoRenewStatus", if (autoRenew) 1 else 0)
+            }
+        ),
+    )
 }
