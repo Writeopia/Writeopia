@@ -12,6 +12,9 @@ import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
+import io.writeopia.api.core.billing.appstore.AppStoreBillingService
+import io.writeopia.api.core.billing.appstore.AppStoreContext
+import io.writeopia.api.core.billing.appstore.AppStoreNotification
 import io.writeopia.api.core.billing.googleplay.GooglePlayBillingService
 import io.writeopia.api.core.billing.googleplay.GooglePlayContext
 import io.writeopia.api.core.billing.googleplay.dto.PlayDeveloperNotification
@@ -24,6 +27,7 @@ import io.writeopia.api.core.locale.PriceFormat
 import io.writeopia.app.endpoints.EndPoints
 import io.writeopia.pubsub.AccountDeletionEventPayload
 import io.writeopia.pubsub.decodePubsubPushData
+import io.writeopia.sdk.serialization.request.AppStorePurchaseRequest
 import io.writeopia.sdk.serialization.request.BillingCheckoutRequest
 import io.writeopia.sdk.serialization.request.BillingPortalRequest
 import io.writeopia.sdk.serialization.request.GooglePlayPurchaseRequest
@@ -51,11 +55,14 @@ private val json = Json { ignoreUnknownKeys = true }
  * [subscriptionCancelled] tells the account-deletion saga that the user can no longer be charged
  * (publishes `account-deletion-billing-completed`); the saga deletes the user only after it.
  * [googlePlay]: the subscriptions bought in the Android app; null where it isn't set up (tests).
+ * [appStore]: the subscriptions bought in the native iOS/macOS app; null without the In-App
+ * Purchase key, its routes then answering 503.
  */
 class Billing(
     val service: BillingService,
     val webhook: StripeWebhook,
     val googlePlay: GooglePlayContext? = null,
+    val appStore: AppStoreContext? = null,
     val subscriptionCancelled: suspend (userId: String) -> Unit,
 )
 
@@ -91,6 +98,13 @@ class Billing(
  * - `POST /api/billing/internal/reconciliation/google-play`: Cloud Scheduler, every hour. Reads
  *   again the Play subscriptions whose paid period ended while they still grant premium (their
  *   notification was lost or is late). Not in API Gateway; Cloud Run IAM, like the above.
+ * - `POST /api/billing/app-store/purchase`: an App Store purchase the signed-in user made in the
+ *   native iOS/macOS app (`{"transactionId"}`): read from the App Store Server API, and the
+ *   subscription answered (`SubscriptionResponse`); 409 when it belongs to another account.
+ * - `POST /api/billing/app-store/notifications`: App Store Server Notifications V2. Public, like
+ *   the Stripe webhook: the notification only names a transaction, read again from Apple.
+ * - `POST /api/billing/internal/reconciliation/app-store`: Cloud Scheduler, every hour, like the
+ *   Google Play one.
  *
  * Without [billing] (not configured, in debug mode only) every route answers 503.
  *
@@ -210,6 +224,57 @@ fun Routing.billingRoute(
             GooglePlayBillingService.ConfirmResult.UnknownUser ->
                 call.respond(HttpStatusCode.NotFound, "User not found")
         }
+    }
+
+    post("/${EndPoints.billingAppStorePurchase()}") {
+        val appStore = billing?.appStore ?: return@post notConfigured()
+        val userId = signedInUser(debugMode, tokenVerifier) ?: return@post
+
+        val request = try {
+            json.decodeFromString<AppStorePurchaseRequest>(call.receiveText())
+        } catch (e: IllegalArgumentException) {
+            call.respond(HttpStatusCode.BadRequest, "Invalid body")
+            return@post
+        }
+
+        val result = try {
+            withContext(io) { AppStoreBillingService.confirm(appStore, userId, request.transactionId) }
+        } catch (e: Exception) {
+            // The app reports the purchase again later (Transaction.updates, the paywall).
+            logger.error("Could not confirm the App Store purchase of user {}", userId, e)
+            call.respond(HttpStatusCode.ServiceUnavailable, "The App Store could not be reached")
+            return@post
+        }
+
+        when (result) {
+            is AppStoreBillingService.ConfirmResult.Confirmed -> call.respond(
+                HttpStatusCode.OK,
+                SubscriptionResponse(premium = result.tier == Tier.PREMIUM, tier = result.tier.tierName()),
+            )
+
+            AppStoreBillingService.ConfirmResult.OwnedElsewhere ->
+                call.respond(HttpStatusCode.Conflict, "The purchase belongs to another account")
+
+            AppStoreBillingService.ConfirmResult.InvalidPurchase ->
+                call.respond(HttpStatusCode.BadRequest, "Not a purchase of the subscription")
+
+            AppStoreBillingService.ConfirmResult.UnknownUser ->
+                call.respond(HttpStatusCode.NotFound, "User not found")
+        }
+    }
+
+    post("/${EndPoints.billingAppStoreNotifications()}") {
+        handleAppStoreNotification(billing, io)
+    }
+
+    post("/api/billing/internal/reconciliation/app-store") {
+        val appStore = billing?.appStore ?: return@post notConfigured()
+
+        val (read, failed) = withContext(io) { AppStoreBillingService.reconcileOverdue(appStore) }
+        call.respond(
+            if (failed == 0) HttpStatusCode.OK else HttpStatusCode.InternalServerError,
+            "$read read, $failed failed",
+        )
     }
 
     post("/api/billing/internal/events/google-play") {
@@ -352,6 +417,8 @@ private suspend fun RoutingContext.handleAccountDeletionRequested(billing: Billi
         withContext(io) {
             billing.service.handleAccountDeletion(payload.userId)
             billing.googlePlay?.let { GooglePlayBillingService.handleAccountDeletion(it, payload.userId) }
+            // Apple can't cancel it for us: the app asked the user to cancel it in the App Store.
+            billing.appStore?.let { AppStoreBillingService.handleAccountDeletion(it, payload.userId) }
         }
         // Only after Stripe and Google Play confirmed: a failure here is retried, and cancelling
         // again is harmless.
@@ -389,6 +456,40 @@ private suspend fun RoutingContext.handleGooglePlayNotification(billing: Billing
             withContext(io) { GooglePlayBillingService.handleNotification(googlePlay, token) }
         } catch (e: Exception) {
             logger.error("Google Play notification failed", e)
+            call.respond(HttpStatusCode.InternalServerError, "Could not handle the notification")
+            return
+        }
+    }
+
+    call.respond(HttpStatusCode.OK)
+}
+
+/** Apple sends again a notification answered with anything but a 2xx (5 times over 3 days). */
+private suspend fun RoutingContext.handleAppStoreNotification(billing: Billing?, io: CoroutineDispatcher) {
+    val appStore = billing?.appStore ?: return notConfigured()
+
+    val notification = try {
+        AppStoreNotification.parse(call.receiveText())
+    } catch (e: IllegalArgumentException) {
+        logger.error("Unreadable App Store notification", e)
+        call.respond(HttpStatusCode.BadRequest, "Unreadable notification")
+        return
+    }
+
+    val transactionId = notification.transactionId
+    when {
+        notification.isTest -> logger.info("App Store test notification received")
+
+        notification.bundleId != appStore.config.bundleId ->
+            logger.warn("App Store notification for another app: {}", notification.bundleId)
+
+        transactionId == null -> logger.info("App Store notification {} without a transaction: ignored", notification.type)
+
+        else -> try {
+            logger.info("App Store notification {} {}", notification.type, notification.subtype ?: "")
+            withContext(io) { AppStoreBillingService.handleNotification(appStore, transactionId, notification.environment) }
+        } catch (e: Exception) {
+            logger.error("App Store notification failed", e)
             call.respond(HttpStatusCode.InternalServerError, "Could not handle the notification")
             return
         }

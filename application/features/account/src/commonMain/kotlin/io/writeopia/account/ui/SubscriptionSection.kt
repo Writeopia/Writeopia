@@ -40,6 +40,16 @@ import io.writeopia.resources.WrStrings
 internal const val GOOGLE_PLAY_SUBSCRIPTIONS =
     "https://play.google.com/store/account/subscriptions?sku=writeopia_premium&package=io.writeopia"
 
+/** Apple's page of the subscriptions of the signed-in Apple ID. */
+internal const val APP_STORE_SUBSCRIPTIONS = "https://apps.apple.com/account/subscriptions"
+
+/** The page of the store that charges the subscription; null when Stripe does. */
+internal fun SubscriptionUiState.Shown.storePage(): String? = when {
+    paidWithGooglePlay -> GOOGLE_PLAY_SUBSCRIPTIONS
+    paidWithAppStore -> APP_STORE_SUBSCRIPTIONS
+    else -> null
+}
+
 /**
  * The subscription in the account page of the desktop settings dialog (the phones have
  * [SubscriptionScreen]), shown only while one pays: its status, and "Manage
@@ -106,13 +116,14 @@ internal fun SubscriptionStatus(state: SubscriptionUiState.Shown, color: Color) 
             endDay != null -> add(WrStrings.subscriptionEndsOn(endDay))
         }
         if (state.paidWithGooglePlay) add(WrStrings.subscriptionGooglePlay())
+        if (state.paidWithAppStore) add(WrStrings.subscriptionAppStore())
     }
     lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = color) }
 }
 
 /**
  * The status, the payments made, and the ways to change the subscription: "Manage payment" opens
- * the page of whoever charges it (Google Play or Stripe), and a Stripe one is cancelled here too.
+ * the page of whoever charges it (Google Play, the App Store or Stripe), and a Stripe one is cancelled here too.
  */
 @Composable
 private fun ManageSubscriptionDialog(
@@ -156,7 +167,7 @@ private fun ManageSubscriptionDialog(
                 Spacer(Modifier.height(16.dp))
                 Text(WrStrings.subscriptionPaymentHistory(), style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
-                PaymentHistory(payments, state.paidWithGooglePlay, onRetry = viewModel.payments::load)
+                PaymentHistory(payments, state.paidWithGooglePlay, state.paidWithAppStore, onRetry = viewModel.payments::load)
 
                 if (stripePage == StripePageState.FAILED) {
                     Spacer(Modifier.height(8.dp))
@@ -179,8 +190,9 @@ private fun ManageSubscriptionDialog(
             TextButton(
                 enabled = !opening,
                 onClick = {
-                    if (state.paidWithGooglePlay) {
-                        openPage(GOOGLE_PLAY_SUBSCRIPTIONS)
+                    val store = state.storePage()
+                    if (store != null) {
+                        openPage(store)
                     } else {
                         viewModel.payments.openStripePage(openPage)
                     }
@@ -214,7 +226,12 @@ private fun ManageSubscriptionDialog(
 }
 
 @Composable
-internal fun PaymentHistory(state: PaymentsUiState, paidWithGooglePlay: Boolean, onRetry: () -> Unit) {
+internal fun PaymentHistory(
+    state: PaymentsUiState,
+    paidWithGooglePlay: Boolean,
+    paidWithAppStore: Boolean,
+    onRetry: () -> Unit,
+) {
     val style = MaterialTheme.typography.bodySmall
 
     when (state) {
@@ -232,9 +249,11 @@ internal fun PaymentHistory(state: PaymentsUiState, paidWithGooglePlay: Boolean,
                     Text(payment.amountText, style = style)
                 }
             }
-            // Google gives the backend no list of payments: they are seen there.
+            // Google and Apple give the backend no list of payments: they are seen there.
             if (paidWithGooglePlay) {
                 Text(WrStrings.subscriptionGooglePlayPayments(), style = style)
+            } else if (paidWithAppStore) {
+                Text(WrStrings.subscriptionAppStorePayments(), style = style)
             } else if (state.payments.isEmpty()) {
                 Text(WrStrings.subscriptionNoPayments(), style = style)
             }

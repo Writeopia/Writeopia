@@ -484,6 +484,7 @@
   <string name="subscription_renews_on">Si rinnova il %1$s</string>
   <string name="subscription_ends_on">Annullato. Premium fino al %1$s</string>
   <string name="subscription_google_play">Pagato tramite Google Play</string>
+  <string name="subscription_app_store">Pagato tramite l'App Store</string>
   <string name="subscription_cancel">Annulla abbonamento</string>
   <string name="subscription_cancel_title">Annullare l\'abbonamento?</string>
   <string name="subscription_cancel_message">Non si rinnoverà più. Resti premium fino al %1$s, poi l\'account torna gratuito.</string>
@@ -500,6 +501,7 @@
   <string name="subscription_no_payments">Ancora nessun pagamento.</string>
   <string name="subscription_payments_failed">Impossibile caricare i pagamenti.</string>
   <string name="subscription_google_play_payments">I tuoi pagamenti di Google Play sono elencati in Google Play.</string>
+  <string name="subscription_app_store_payments">I tuoi pagamenti dell'App Store sono elencati nell'App Store.</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">Puoi averli entrambi e passare dall’uno all’altro in Impostazioni › Account.</string>
   <string name="ob_space_subtitle_mobile">Cambia quando vuoi in Impostazioni › Account.</string>

@@ -86,7 +86,12 @@ fun SubscriptionScreen(
             Spacer(Modifier.height(24.dp))
 
             SectionTitle(WrStrings.subscriptionPaymentHistory())
-            PaymentHistory(payments, shown?.paidWithGooglePlay == true, onRetry = viewModel.payments::load)
+            PaymentHistory(
+                payments,
+                paidWithGooglePlay = shown?.paidWithGooglePlay == true,
+                paidWithAppStore = shown?.paidWithAppStore == true,
+                onRetry = viewModel.payments::load,
+            )
 
             if (shown != null) {
                 Spacer(Modifier.height(24.dp))
@@ -122,8 +127,9 @@ private fun ManageSubscription(
     Button(
         enabled = !opening,
         onClick = {
-            if (state.paidWithGooglePlay) {
-                openPage(GOOGLE_PLAY_SUBSCRIPTIONS)
+            val store = state.storePage()
+            if (store != null) {
+                openPage(store)
             } else {
                 viewModel.payments.openStripePage(openPage)
             }

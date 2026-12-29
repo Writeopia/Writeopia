@@ -175,6 +175,8 @@ import writeopia.application.core.resources.generated.resources.subscription_sta
 import writeopia.application.core.resources.generated.resources.subscription_title
 import writeopia.application.core.resources.generated.resources.subscription_renews_on
 import writeopia.application.core.resources.generated.resources.subscription_ends_on
+import writeopia.application.core.resources.generated.resources.subscription_app_store
+import writeopia.application.core.resources.generated.resources.subscription_app_store_payments
 import writeopia.application.core.resources.generated.resources.subscription_google_play
 import writeopia.application.core.resources.generated.resources.subscription_cancel
 import writeopia.application.core.resources.generated.resources.subscription_cancel_title
@@ -2057,6 +2059,9 @@ object WrStrings {
     fun subscriptionGooglePlay() = stringResource(Res.string.subscription_google_play)
 
     @Composable
+    fun subscriptionAppStore() = stringResource(Res.string.subscription_app_store)
+
+    @Composable
     fun subscriptionCancel() = stringResource(Res.string.subscription_cancel)
 
     @Composable
@@ -2103,6 +2108,9 @@ object WrStrings {
 
     @Composable
     fun subscriptionGooglePlayPayments() = stringResource(Res.string.subscription_google_play_payments)
+
+    @Composable
+    fun subscriptionAppStorePayments() = stringResource(Res.string.subscription_app_store_payments)
 
     // Onboarding, as the native apps.
 
