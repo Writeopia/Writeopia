@@ -1,5 +1,6 @@
 package io.writeopia.api.core.billing
 
+import io.writeopia.api.core.billing.appstore.model.AppStoreStatus
 import io.writeopia.api.core.billing.googleplay.model.PlaySubscriptionState
 import io.writeopia.api.core.billing.stripe.CHECKOUT_PAGE_VERSION
 import io.writeopia.api.core.billing.stripe.StripeEvent
@@ -145,7 +146,7 @@ class BillingService(
      * Who pays the user's subscription and whether it renews: Stripe first (a user who pays both
      * ways can cancel the Stripe one here), then Google Play, else none (free, or premium given by
      * hand). Reads the Stripe subscriptions from Stripe: the database doesn't keep whether one
-     * renews.
+     * renews. The App Store is asked last, like Google Play.
      */
     fun subscription(userId: String): SubscriptionState {
         val customer = db.billingCustomerQueries.selectByUserId(userId).executeAsOneOrNull()
@@ -164,9 +165,25 @@ class BillingService(
                 )
             }
 
+        val app = db.appStoreSubscriptionQueries.selectByUserId(userId).executeAsList()
+            .filter { AppStoreStatus.grantsPremium(it.status) }
+            .maxByOrNull { it.expires_at ?: 0 }
+            ?.let {
+                SubscriptionState(
+                    source = SubscriptionState.APP_STORE,
+                    renews = it.auto_renew,
+                    periodEndMs = it.expires_at,
+                )
+            }
+
         // The one still charging the user is the one to show: a cancelled Stripe subscription must
-        // not hide a Google Play one that renews.
-        return play?.takeIf { it.renews } ?: stripeState ?: play ?: SubscriptionState.NONE
+        // not hide a Google Play or App Store one that renews.
+        return play?.takeIf { it.renews }
+            ?: app?.takeIf { it.renews }
+            ?: stripeState
+            ?: play
+            ?: app
+            ?: SubscriptionState.NONE
     }
 
     /** What the user paid with Stripe, newest first; empty when they never went to Checkout. */
@@ -228,7 +245,7 @@ class BillingService(
     }
 
     /**
-     * @property source [STRIPE], [GOOGLE_PLAY], or null when no subscription pays.
+     * @property source [STRIPE], [GOOGLE_PLAY], [APP_STORE], or null when no subscription pays.
      * @property renews Whether it renews at [periodEndMs]; false once cancelled.
      * @property periodEndMs When the period paid for ends (or the subscription, once cancelled).
      */
@@ -236,6 +253,7 @@ class BillingService(
         companion object {
             const val STRIPE = BillingSubscriptionResponse.STRIPE
             const val GOOGLE_PLAY = BillingSubscriptionResponse.GOOGLE_PLAY
+            const val APP_STORE = BillingSubscriptionResponse.APP_STORE
             val NONE = SubscriptionState(source = null, renews = false, periodEndMs = null)
         }
     }

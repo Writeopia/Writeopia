@@ -8,6 +8,8 @@ import io.writeopia.api.core.auth.utils.installAuth
 import io.writeopia.api.core.billing.Billing
 import io.writeopia.api.core.billing.BillingConfig
 import io.writeopia.api.core.billing.BillingService
+import io.writeopia.api.core.billing.appstore.AppStoreContext
+import io.writeopia.api.core.billing.appstore.model.AppStoreConfig
 import io.writeopia.api.core.billing.googleplay.GooglePlayContext
 import io.writeopia.api.core.billing.googleplay.model.GooglePlayConfig
 import io.writeopia.api.core.billing.stripe.StripeApiGateway
@@ -64,6 +66,8 @@ private fun createBilling(debugMode: Boolean): Billing? {
     return Billing(
         service = BillingService(db, StripeApiGateway(config)),
         googlePlay = GooglePlayContext(db, googlePlay),
+        // Null without the In-App Purchase key: the App Store routes answer 503.
+        appStore = AppStoreConfig.fromEnv()?.let { AppStoreContext(db, it) },
         webhook = StripeWebhook(config.webhookSecret),
         subscriptionCancelled = { userId ->
             PubsubPublisher.publish(

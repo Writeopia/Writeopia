@@ -38,6 +38,10 @@ sealed interface SubscriptionUiState {
 
         val paidWithGooglePlay: Boolean
             get() = subscription.source == BillingSubscriptionResponse.GOOGLE_PLAY
+
+        /** Bought in the native iOS/macOS app: cancelled in the App Store. */
+        val paidWithAppStore: Boolean
+            get() = subscription.source == BillingSubscriptionResponse.APP_STORE
     }
 }
 

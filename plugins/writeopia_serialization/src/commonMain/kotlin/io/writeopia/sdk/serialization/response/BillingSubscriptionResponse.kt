@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * (`GET /api/billing/subscription`, and the answer of `POST /api/billing/subscription/cancel`).
  *
  * @property source "stripe" (cancelled from the apps), "google_play" (cancelled in Google Play),
- * or null when no subscription pays: free, or premium given by hand.
+ * "app_store" (cancelled in the App Store), or null when no subscription pays: free, or premium given by hand.
  * @property renews Whether it renews at [periodEnd]; false once the renewal was cancelled.
  * @property periodEnd When the period paid for ends, in epoch milliseconds: the last day of
  * premium once cancelled.
@@ -24,5 +24,6 @@ data class BillingSubscriptionResponse(
     companion object {
         const val STRIPE = "stripe"
         const val GOOGLE_PLAY = "google_play"
+        const val APP_STORE = "app_store"
     }
 }

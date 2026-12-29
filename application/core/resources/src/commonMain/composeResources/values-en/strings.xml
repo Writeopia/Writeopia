@@ -484,6 +484,7 @@
   <string name="subscription_renews_on">Renews on %1$s</string>
   <string name="subscription_ends_on">Cancelled. Premium until %1$s</string>
   <string name="subscription_google_play">Paid through Google Play</string>
+  <string name="subscription_app_store">Paid through the App Store</string>
   <string name="subscription_cancel">Cancel subscription</string>
   <string name="subscription_cancel_title">Cancel your subscription?</string>
   <string name="subscription_cancel_message">It stops renewing. You keep premium until %1$s, then the account goes back to free.</string>
@@ -500,6 +501,7 @@
   <string name="subscription_no_payments">No payments yet.</string>
   <string name="subscription_payments_failed">Could not load the payments.</string>
   <string name="subscription_google_play_payments">Your Google Play payments are listed in Google Play.</string>
+  <string name="subscription_app_store_payments">Your App Store payments are listed in the App Store.</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">You can have both and switch anytime in Settings › Account.</string>
   <string name="ob_space_subtitle_mobile">Switch anytime in Settings › Account.</string>

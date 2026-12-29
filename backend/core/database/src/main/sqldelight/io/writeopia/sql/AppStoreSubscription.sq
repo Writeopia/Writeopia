@@ -1,0 +1,80 @@
+-- The App Store subscriptions bought in the native iOS/macOS app, one row per subscription
+-- (Apple's original transaction id, the same across renewals), written by the billing service
+-- from the app (POST /api/billing/app-store/purchase) and from App Store Server Notifications V2.
+-- Each row is the state the App Store Server API answered last; user_entity.account_type stays
+-- the one source of truth for premium.
+--
+-- Apple can't cancel a subscription for us: the account-deletion saga only removes these rows.
+CREATE TABLE app_store_subscription (
+  original_transaction_id TEXT PRIMARY KEY,
+  -- The Writeopia user it counts for: its appAccountToken, or the first user who reported it.
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL,
+  -- ACTIVE, GRACE_PERIOD, BILLING_RETRY, EXPIRED or REVOKED (Apple's status 1, 4, 3, 2, 5).
+  status TEXT NOT NULL,
+  -- Epoch milliseconds: the end of the period paid for.
+  expires_at BIGINT,
+  -- Whether it renews at expires_at (Apple's autoRenewStatus).
+  auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
+  -- Production or Sandbox: where the App Store Server API knows it.
+  environment TEXT NOT NULL DEFAULT 'Production',
+  -- Whether the billing service made the user PREMIUM through it. Only then may it make them
+  -- FREE again: a user made premium by hand keeps it.
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL,
+  -- Epoch milliseconds: when the read from Apple that wrote this state started. A read that
+  -- started earlier never overwrites it.
+  observed_at BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_app_store_subscription_user_id ON app_store_subscription(user_id);
+
+selectByOriginalTransactionId:
+SELECT *
+FROM app_store_subscription
+WHERE original_transaction_id = ?
+LIMIT 1;
+
+selectByUserId:
+SELECT *
+FROM app_store_subscription
+WHERE user_id = ?;
+
+-- Callers check observed_at first, with the account locked.
+upsert:
+INSERT INTO app_store_subscription(original_transaction_id, user_id, product_id, status, expires_at, auto_renew, environment, updated_at, observed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(original_transaction_id) DO UPDATE SET
+  product_id = EXCLUDED.product_id,
+  status = EXCLUDED.status,
+  expires_at = EXCLUDED.expires_at,
+  auto_renew = EXCLUDED.auto_renew,
+  environment = EXCLUDED.environment,
+  updated_at = EXCLUDED.updated_at,
+  observed_at = EXCLUDED.observed_at;
+
+-- Subscriptions whose paid period ended while their status still grants premium: Apple's
+-- notification about it was lost or is late. The reconciliation reads them again.
+selectOverdue:
+SELECT original_transaction_id, environment
+FROM app_store_subscription
+WHERE status IN ('ACTIVE', 'GRACE_PERIOD')
+  AND expires_at IS NOT NULL
+  AND expires_at < ?
+ORDER BY expires_at
+LIMIT ?;
+
+updateStatus:
+UPDATE app_store_subscription
+SET status = ?, updated_at = ?
+WHERE original_transaction_id = ?;
+
+updatePremiumGranted:
+UPDATE app_store_subscription
+SET premium_granted = ?, updated_at = ?
+WHERE user_id = ?;
+
+deleteByUserId:
+DELETE
+FROM app_store_subscription
+WHERE user_id = ?;
