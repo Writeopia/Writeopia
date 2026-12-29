@@ -13,6 +13,9 @@ CREATE TABLE item_access_entity (
   UNIQUE (item_type, item_id, email)
 );
 
+CREATE INDEX idx_item_access_workspace ON item_access_entity(workspace_id);
+CREATE INDEX idx_item_access_email ON item_access_entity(email);
+
 selectByItem:
 SELECT *
 FROM item_access_entity

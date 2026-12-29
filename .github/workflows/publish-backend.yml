@@ -82,20 +82,29 @@ jobs:
             context: './backend/micro/renderer'
             image: writeopia-renderer
             ghcr: false
+          # The Flyway migrations (backend/db/migrations), run by the writeopia-db-migrate
+          # Cloud Run Job. Nothing to compile: the image only copies the SQL files.
+          - service: db-migrate
+            context: './backend/db'
+            image: writeopia-db-migrate
+            ghcr: false
     steps:
       - name: Check out code
         uses: actions/checkout@v7
 
       - name: Set up JDK 21
+        if: matrix.gradle_module
         uses: actions/setup-java@v6
         with:
           distribution: zulu
           java-version: '21'
 
       - name: Setup Gradle
+        if: matrix.gradle_module
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build ${{ matrix.service }}
+        if: matrix.gradle_module
         run: ./gradlew ${{ matrix.gradle_module }}
 
       - name: Authenticate to Google Cloud

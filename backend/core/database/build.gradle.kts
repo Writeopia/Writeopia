@@ -32,6 +32,17 @@ dependencies {
     //
 
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.database.embedded.postgres)
+    // FlywaySchemaTest: the production migrations (backend/db/migrations) against the schema.
+    testImplementation(libs.flyway.core)
+    testImplementation(libs.flyway.database.postgresql)
+}
+
+val flywayMigrations = rootProject.layout.projectDirectory.dir("backend/db/migrations")
+
+tasks.test {
+    inputs.dir(flywayMigrations).withPropertyName("flywayMigrations")
+    systemProperty("writeopia.flyway.migrations", flywayMigrations.asFile.absolutePath)
 }
 
 sqldelight {

@@ -6,6 +6,8 @@ CREATE TABLE item_invitation_entity (
   created_at BIGINT NOT NULL
 );
 
+CREATE INDEX idx_item_invitation_user ON item_invitation_entity(user_id, created_at);
+
 insert:
 INSERT INTO item_invitation_entity(user_id, created_at)
 VALUES (?, ?);
