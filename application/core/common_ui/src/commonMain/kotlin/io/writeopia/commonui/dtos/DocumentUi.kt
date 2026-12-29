@@ -2,6 +2,7 @@ package io.writeopia.commonui.dtos
 
 import io.writeopia.common.utils.Node
 import io.writeopia.sdk.models.document.Folder
+import io.writeopia.common.utils.presentations.LocalPresentationState
 import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.utils.Traversable
@@ -58,6 +59,8 @@ sealed interface MenuItemUi : Node, Traversable {
         override val icon: MenuItem.Icon? = null,
         /** Epoch milliseconds; 0 when it is not known. */
         val lastUpdatedAt: Long = 0,
+        /** Set when it was made on this computer by the local AI. */
+        val local: LocalPresentationState? = null,
     ) : MenuItemUi {
 
         override val id: String = documentId

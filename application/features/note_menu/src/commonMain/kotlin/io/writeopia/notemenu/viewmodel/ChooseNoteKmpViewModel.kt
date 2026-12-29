@@ -48,6 +48,8 @@ import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.user.Tier
 import io.writeopia.sdk.models.user.WriteopiaUser
+import io.writeopia.localpresentations.LocalPresentations
+import io.writeopia.localpresentations.LocalPresentationsConnection
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
@@ -111,6 +113,8 @@ internal class ChooseNoteKmpViewModel(
     private val presentationChanges: Flow<Unit> = WebPresentationsApi.changes,
     /** Reads and changes the texts of presentations; null where there is no backend. */
     private val webPresentationsApi: WebPresentationsApi? = null,
+    /** The presentations made on this computer: only the desktop has them. */
+    private val localPresentationsLibrary: LocalPresentations? = LocalPresentationsConnection.presentations,
     private val documentsSummarizer: DocumentsSummarizer = DocumentsSummarizer(
         notesUseCase = notesUseCase,
         authRepository = authRepository,
@@ -137,7 +141,10 @@ internal class ChooseNoteKmpViewModel(
         webPresentationsApi?.sharing(id, workspaceId = ::getWorkspaceId)
 
     override suspend fun presentationLink(id: String, publicUrl: String): ResultData<String> =
-        webPresentationsApi?.link(getWorkspaceId(), id, publicUrl) ?: super.presentationLink(id, publicUrl)
+        localPresentations?.takeIf { it.has(id) }?.let { local ->
+            runCatching { ResultData.Complete(local.library.url(id)) }
+                .getOrElse { ResultData.Error(it as? Exception) }
+        } ?: webPresentationsApi?.link(getWorkspaceId(), id, publicUrl) ?: super.presentationLink(id, publicUrl)
 
     override fun clearPresentationError() {
         _presentationError.value = null
@@ -145,6 +152,14 @@ internal class ChooseNoteKmpViewModel(
 
     override val presentationEditor: PresentationEditor? = webPresentationsApi?.let { api ->
         PresentationEditor(viewModelScope, api, workspaceId = { getWorkspaceId() })
+    }
+
+    override val localPresentations: LocalPresentationsController? =
+        localPresentationsLibrary?.let { LocalPresentationsController(it, viewModelScope) }
+
+    override fun editPresentation(id: String, title: String) {
+        val local = localPresentations
+        if (local?.has(id) == true) local.edit(id) else super.editPresentation(id, title)
     }
 
     init {
@@ -373,7 +388,10 @@ internal class ChooseNoteKmpViewModel(
     override val showAddMenuState: StateFlow<Boolean> = _showAddMenuState
 
     override val canCreatePresentation: StateFlow<Boolean> by lazy {
-        if (webPresentationsApi == null) {
+        if (localPresentationsLibrary != null) {
+            // Without an online workspace too: the assistant says how to set up the local AI.
+            MutableStateFlow(true)
+        } else if (webPresentationsApi == null) {
             MutableStateFlow(false)
         } else {
             authRepository.listenForWorkspace()

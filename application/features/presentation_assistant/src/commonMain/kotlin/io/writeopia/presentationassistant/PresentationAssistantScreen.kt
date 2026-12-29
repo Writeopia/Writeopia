@@ -34,6 +34,7 @@ import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.feedback.WrErrorText
 import io.writeopia.designsystem.forms.WrField
 import io.writeopia.designsystem.forms.WrTextField
+import io.writeopia.resources.LocalPresentationStrings
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.launch
@@ -54,23 +55,32 @@ fun PresentationAssistantScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
+    val ai by viewModel.ai.collectAsState()
     val firstQuestion = InterviewQuestion(text = WrStrings.paFirstQuestion(), options = emptyList())
 
     LaunchedEffect(Unit) { viewModel.start(firstQuestion) }
 
     // The brief takes the whole height, so a long one reads without scrolling the screen.
     AssistantFrame(modifier = modifier, onClose = onClose, fillHeight = state is PresentationAssistantUiState.Ready) {
-        AssistantHeader(WrStrings.paEyebrow())
+        AssistantHeader(WrStrings.paEyebrow()) { AiChoice(ai, onPick = viewModel::pick) }
 
         when (val current = state) {
             PresentationAssistantUiState.Idle,
             PresentationAssistantUiState.Thinking -> ThinkingDots(Modifier.testTag("$TAG.thinking"))
+
+            PresentationAssistantUiState.NeedsSetup -> Text(
+                LocalPresentationStrings.setup(),
+                style = WrTypography.bodyLarge,
+                color = WriteopiaTheme.palette.textPrimary,
+                modifier = Modifier.testTag("$TAG.setup"),
+            )
 
             is PresentationAssistantUiState.Asking -> InterviewAsking(
                 question = current.question,
                 onAnswer = viewModel::answer,
                 tagPrefix = TAG,
                 placeholder = if (current.number == 1) WrStrings.paDescribePlaceholder() else WrStrings.waDescribePlaceholder(),
+                refusal = { answer -> tooLong(ai.selected).takeIf { viewModel.isTooLong(answer) } },
             )
 
             is PresentationAssistantUiState.Failed -> InterviewFailed(
@@ -86,7 +96,13 @@ fun PresentationAssistantScreen(
                 onStartOver = { viewModel.startOver(firstQuestion) },
             )
 
-            is PresentationAssistantUiState.Generating -> Generating(current.stage, onInBackground = onClose)
+            is PresentationAssistantUiState.Generating -> Generating(
+                stage = when (ai.selected) {
+                    PresentationAi.CLOUD -> WebPresentationsApi.stageText(current.stage.orEmpty())
+                    PresentationAi.LOCAL -> current.stage.orEmpty()
+                },
+                onInBackground = onClose,
+            )
 
             is PresentationAssistantUiState.GenerationFailed -> {
                 WrErrorText(current.message ?: WrStrings.waError())
@@ -110,6 +126,12 @@ fun PresentationAssistantScreen(
             is PresentationAssistantUiState.Done -> Done(current.presentation, viewModel::linkOf, onClose)
         }
     }
+}
+
+@Composable
+private fun tooLong(ai: PresentationAi): String = when (ai) {
+    PresentationAi.CLOUD -> LocalPresentationStrings.tooLong()
+    PresentationAi.LOCAL -> LocalPresentationStrings.tooLongLocal()
 }
 
 @Composable
@@ -186,11 +208,11 @@ private fun ColumnScope.Ready(
 }
 
 @Composable
-private fun Generating(stage: String?, onInBackground: () -> Unit) {
+private fun Generating(stage: String, onInBackground: () -> Unit) {
     Text(WrStrings.paGenerating(), style = WrTypography.headingMedium, color = WriteopiaTheme.palette.textPrimary)
     ThinkingDots(
         modifier = Modifier.testTag("$TAG.generating"),
-        label = WebPresentationsApi.stageText(stage.orEmpty()),
+        label = stage,
     )
     // The job is followed apart from this screen (PresentationJobFollower): leaving keeps it going.
     Text(WrStrings.paInBackgroundHint(), style = WrTypography.bodyMedium, color = WriteopiaTheme.palette.textSecondary)
@@ -221,13 +243,14 @@ private fun Done(
     }
 
     // Opened once, like the editor's Presentation button; the button opens it again.
-    LaunchedEffect(presentation.id) { open() }
+    LaunchedEffect(presentation.id) { if (!presentation.isOpen) open() }
 
     TypedText(WrStrings.paDoneTitle(), WrTypography.headingLarge)
     Text(presentation.title, style = WrTypography.labelLarge, color = colors.textPrimary)
     Text(
         text = when {
-            failed -> "The presentation could not be opened. Please try again."
+            failed -> LocalPresentationStrings.notOpened()
+            presentation.ai == PresentationAi.LOCAL -> LocalPresentationStrings.note()
             presentation.url.isBlank() -> "Only the members of the workspace can open it, until you publish it from the documents menu."
             else -> presentation.url
         },

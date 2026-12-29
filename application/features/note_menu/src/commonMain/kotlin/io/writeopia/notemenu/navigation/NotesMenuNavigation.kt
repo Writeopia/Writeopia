@@ -178,10 +178,12 @@ fun NavGraphBuilder.notesMenuNavigation(
         val folderId = backStackEntry.savedStateHandle.get<String?>(PRESENTATION_FOLDER)?.decodeFromNavigation()
             ?: NotesNavigation.Root.id
 
-        PresentationAssistantScreen(
-            viewModel = PresentationAssistantInjector.provideViewModel(folderId),
-            onClose = { navigationController.popBackStack() },
-        )
+        PresentationAssistantInjector.rememberAvailableAis()?.let { ais ->
+            PresentationAssistantScreen(
+                viewModel = PresentationAssistantInjector.provideViewModel(folderId, ais),
+                onClose = { navigationController.popBackStack() },
+            )
+        }
     }
 
     composable(route = Destinations.MAIN_APP.id) { backStackEntry ->

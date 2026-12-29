@@ -74,6 +74,8 @@ kotlin {
                 implementation(project(":application:core:documents"))
                 // Runs the generation as an AI task, so it outlives the assistant.
                 implementation(project(":application:core:local_ai"))
+                // Makes it on this computer instead, on the desktop.
+                implementation(project(":application:core:local_presentations"))
 
                 implementation(compose.runtime)
                 implementation(compose.foundation)

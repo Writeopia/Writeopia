@@ -69,6 +69,9 @@ interface ChooseNoteViewModel : FolderController {
     /** Edits the texts of the presentations made by the cloud AI; null where there is no backend. */
     val presentationEditor: PresentationEditor? get() = null
 
+    /** The presentations made on this computer; null where there are none. */
+    val localPresentations: LocalPresentationsController? get() = null
+
     /** Opens the edit screen of a presentation. */
     fun editPresentation(id: String, title: String) {
         presentationEditor?.open(id, title)
@@ -94,7 +97,7 @@ interface ChooseNoteViewModel : FolderController {
 
     val showAddMenuState: StateFlow<Boolean>
 
-    /** Whether the "+" menu offers Presentation: only in an online workspace (presentations are published). */
+    /** Whether the "+" menu offers Presentation: in an online workspace, and on the desktop also without one. */
     val canCreatePresentation: StateFlow<Boolean>
 
     val editFolderState: StateFlow<Folder?>

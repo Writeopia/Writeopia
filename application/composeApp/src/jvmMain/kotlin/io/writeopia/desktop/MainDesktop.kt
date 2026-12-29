@@ -9,6 +9,8 @@ import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.notemenu.data.usecase.NotesNavigationUseCase
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
+import io.writeopia.localpresentations.LocalPresentationsInstaller
+import io.writeopia.di.LocalAiInjection
 import io.writeopia.core.folders.di.FoldersInjector
 import io.writeopia.claudecode.RepositoryLiveFolders
 import io.writeopia.claudecode.RepositoryLiveReader
@@ -326,6 +328,13 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
                     baseUrl = "https://writeopia.io"
                 )
                 WritingAgentInjection.initialize(baseUrl = "https://writeopia.io")
+                // The presentations made with the local AI, kept as files next to the database
+                remember {
+                    LocalPresentationsInstaller.install(folder = File(appDirectory, "presentations")) {
+                        val userId = AuthCoreInjectionNeo.singleton().provideAuthRepository().getUser().id
+                        LocalAiInjection.singleton().provideStructuredAi(userId)
+                    }
+                }
                 // The local MCP server for Claude Code, off until turned on in the settings
                 remember {
                     ClaudeCodeServer.install(

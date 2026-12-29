@@ -168,9 +168,9 @@ private fun CloseButton(onClose: () -> Unit, modifier: Modifier) {
     }
 }
 
-/** The AI mark and [eyebrow] above the assistant's words. */
+/** The AI mark and [eyebrow] above the assistant's words, and [trailing] at the end of the row. */
 @Composable
-fun AssistantHeader(eyebrow: String) {
+fun AssistantHeader(eyebrow: String, trailing: @Composable () -> Unit = {}) {
     val colors = WriteopiaTheme.palette
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WrSpacing.s150)) {
         Box(
@@ -179,7 +179,8 @@ fun AssistantHeader(eyebrow: String) {
         ) {
             Icon(WrIcons.ai, contentDescription = null, tint = colors.ai, modifier = Modifier.size(WrSizes.iconSm))
         }
-        Text(eyebrow, style = WrTypography.overline, color = colors.ai)
+        Text(eyebrow, style = WrTypography.overline, color = colors.ai, modifier = Modifier.weight(1f))
+        trailing()
     }
 }
 
@@ -245,6 +246,11 @@ fun InterviewAsking(
     onAnswer: (String) -> Unit,
     tagPrefix: String,
     placeholder: String = WrStrings.waDescribePlaceholder(),
+    /**
+     * Why the text can't be sent, null when it can. Without it the text box takes at most
+     * [InterviewFlow.MAX_ANSWER_LENGTH] characters.
+     */
+    refusal: (@Composable (String) -> String?)? = null,
 ) {
     val freeTextOnly = question.options.isEmpty()
     var typed by remember(question) { mutableStateOf(false) }
@@ -274,18 +280,20 @@ fun InterviewAsking(
         }
 
         if (describing) {
+            val refused = refusal?.invoke(description)
             DescriptionField(
                 value = description,
-                onValueChange = { description = it.take(InterviewFlow.MAX_ANSWER_LENGTH) },
+                onValueChange = { description = if (refusal == null) it.take(InterviewFlow.MAX_ANSWER_LENGTH) else it },
                 placeholder = placeholder,
                 minLines = if (freeTextOnly) 5 else 3,
                 modifier = Modifier.testTag("$tagPrefix.description"),
             )
+            if (refused != null) WrErrorText(refused)
             WrButton(
                 text = WrStrings.waSend(),
                 onClick = { onAnswer(description) },
                 kind = WrButtonKind.PRIMARY,
-                enabled = description.isNotBlank(),
+                enabled = description.isNotBlank() && refused == null,
                 fillsWidth = true,
                 modifier = Modifier.testTag("$tagPrefix.send")
             )
