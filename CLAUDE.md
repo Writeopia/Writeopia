@@ -267,10 +267,16 @@ See `CLAUDE_CODE_WRITEOPIA_MANUAL.md` for complete document format specification
 
 ### Database Schema Changes
 
-**SQLDelight** (used by most platforms):
-1. Edit `.sq` files in `backend/core/database/src/main/sqldelight/`
-2. Schema migrations are defined in the same `.sq` files
-3. Run `./gradlew generateSqlDelightInterface` to regenerate Kotlin code
+**Backend (PostgreSQL)**: a change goes in three places in this repo, in the same PR:
+1. The `.sq` files in `backend/core/database/src/main/sqldelight/` (or the stores outside SQLDelight: tombstones, search, embeddings). They make the schema of debug mode and tests (`createWriteopiaSchema`). Run `./gradlew generateSqlDelightInterface` to regenerate Kotlin code.
+2. A new Flyway migration in `backend/db/migrations/`, named `V<yyyymmdd>_<n>__<snake_case>.sql` (dated, so two branches don't take the same number; Flyway refuses one older than the last applied, so re-date it if another lands first). Never edit an applied file (Flyway checks its checksum); write `IF NOT EXISTS` all the same. `V1__baseline.sql` is the schema as it was when Flyway came in, never run on production (it was marked applied with `flyway baseline`). A migration that needs `CREATE INDEX CONCURRENTLY` (or anything else that can't run in a transaction) must be alone in its file, with a sidecar `<same name>.sql.conf` holding `executeInTransaction=false`.
+3. `docker/postgres/init.sql`, for a fresh local Docker database (`docker compose --profile migrate run --rm migrate` then applies the migrations to an existing one).
+
+`FlywaySchemaTest` (`:backend:core:database:test`) runs every migration on an embedded Postgres and fails if the columns, constraints or indexes differ from `createWriteopiaSchema`. Production runs the migrations with the Cloud Run Job `writeopia-db-migrate`: the image is `backend/db/Dockerfile` (stock Flyway image + the SQL files), built by `publish-backend.yml` with the services' tag, and started from WriteopiaScripts2's manual `DB migrate` workflow. Left out of Flyway, as before: what needs a superuser or the `postgres` database (pgvector, pg_cron, pg_partman scripts in WriteopiaScripts2 `db-migrations/`). Older features below that say "hand-run `db-migrations/<feature>/`" predate Flyway: those scripts were run before the baseline.
+
+**SQLDelight** (app local databases):
+1. Edit `.sq` files and add a numbered `.sqm` migration
+2. Run `./gradlew generateSqlDelightInterface` to regenerate Kotlin code
 
 **Room** (Android only):
 1. Edit entity classes in `application/core/persistence_room` or `plugins/writeopia_persistence_room`

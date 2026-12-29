@@ -23,6 +23,8 @@ CREATE TABLE story_step_entity (
   depth INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE INDEX idx_story_step_document_id ON story_step_entity(document_id);
+
 selectByDocumentId:
 SELECT *
 FROM story_step_entity
