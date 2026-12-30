@@ -47,11 +47,14 @@ import io.writeopia.ai.task.ui.AiTaskIndicator
 import io.writeopia.commonui.dialogs.confirmation.DeleteConfirmationDialog
 import io.writeopia.notemenu.ui.screen.documents.NotesCardsScreen
 import io.writeopia.notemenu.ui.screen.file.fileChooserLoad
+import io.writeopia.notemenu.ui.screen.file.saveHtml
 import io.writeopia.notemenu.ui.screen.menu.CreateFolderDialog
 import io.writeopia.notemenu.ui.screen.menu.EditFileDialog
 import io.writeopia.commonui.folders.MoveSelectionDialog
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 import io.writeopia.notemenu.viewmodel.ConfigState
+import io.writeopia.notemenu.viewmodel.LocalPresentationAction
+import io.writeopia.notemenu.ui.screen.presentation.LocalPresentationsHost
 import io.writeopia.notemenu.viewmodel.getPath
 import io.writeopia.notemenu.viewmodel.toNumberDesktop
 
@@ -80,6 +83,8 @@ fun DesktopNotesMenu(
     val canCreatePresentation by chooseNoteViewModel.canCreatePresentation.collectAsState()
     // The edit screen of a presentation, over the menu while one is open.
     chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
+    val localPresentations = chooseNoteViewModel.localPresentations
+    localPresentations?.let { local -> LocalPresentationsHost(local, openInBrowser = { openPresentation(it, "") }) }
 
     LaunchedEffect(
         key1 = "refresh",
@@ -140,12 +145,19 @@ fun DesktopNotesMenu(
                         isDarkTheme = isDarkTheme,
                         documents = chooseNoteViewModel.documentsState.collectAsState().value,
                         onPresentationClick = { id, url ->
-                            if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
+                            val isHandled = chooseNoteViewModel.handleMenuItemTap(id) || localPresentations?.waitFor(id) == true
+                            if (!isHandled) openPresentation(id, url)
                         },
                         onOpenPresentation = openPresentation,
                         onDeletePresentation = chooseNoteViewModel::deletePresentation,
                         presentationSharing = chooseNoteViewModel::presentationSharing,
                         onEditPresentation = chooseNoteViewModel::editPresentation,
+                        onLocalPresentation = { id, action ->
+                            when (action) {
+                                LocalPresentationAction.CONTINUE -> localPresentations?.resume(id)
+                                LocalPresentationAction.EXPORT -> localPresentations?.export(id, ::saveHtml)
+                            }
+                        },
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
                         showAddMenuState = chooseNoteViewModel.showAddMenuState,

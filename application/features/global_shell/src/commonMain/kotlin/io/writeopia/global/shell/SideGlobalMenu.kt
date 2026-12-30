@@ -1,5 +1,8 @@
 package io.writeopia.global.shell
 
+import io.writeopia.resources.LocalPresentationTexts
+import io.writeopia.localpresentations.LocalPresentationsConnection
+import io.writeopia.sdk.models.utils.ResultData
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -229,7 +232,7 @@ fun SideGlobalMenu(
                             changeIcon = changeIcon,
                             openPresentation = { presentation ->
                                 openLink {
-                                    WebPresentationsInjector.provideApi()
+                                    openLocalPresentation(presentation) ?: WebPresentationsInjector.provideApi()
                                         .link(presentation.workspaceId, presentation.id, presentation.url)
                                 }
                             },
@@ -404,4 +407,17 @@ private enum class ShowContent {
     HIDE,
     ICONS,
     FULL
+}
+
+/** Where to open a presentation made on this computer; null for the published ones. */
+private suspend fun openLocalPresentation(presentation: MenuItemUi.PresentationUi): ResultData<String>? {
+    val state = presentation.local ?: return null
+    val library = LocalPresentationsConnection.presentations ?: return null
+    return when {
+        state.canBeOpened -> runCatching { ResultData.Complete(library.url(presentation.id)) }
+            .getOrElse { ResultData.Error(it as? Exception) }
+
+        state.isWorking -> ResultData.Error(Exception(LocalPresentationTexts.planning()))
+        else -> ResultData.Error(Exception(LocalPresentationTexts.stopped()))
+    }
 }

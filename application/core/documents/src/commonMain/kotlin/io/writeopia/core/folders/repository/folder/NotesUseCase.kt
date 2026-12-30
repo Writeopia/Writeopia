@@ -5,6 +5,8 @@ package io.writeopia.core.folders.repository.folder
 import kotlinx.coroutines.flow.flowOf
 import io.writeopia.core.presentations.di.WebPresentationsInjector
 import io.writeopia.core.presentations.WebPresentationsRepository
+import io.writeopia.localpresentations.LocalPresentations
+import io.writeopia.localpresentations.LocalPresentationsConnection
 import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.common.utils.collections.merge
@@ -38,9 +40,13 @@ class NotesUseCase internal constructor(
      * none. Resolved on first use: the use case is made before the app's injection is ready.
      */
     private val webPresentationsProvider: () -> WebPresentationsRepository? = { null },
+    /** The ones made on this computer, listed with them; null where there are none. */
+    private val localPresentationsProvider: () -> LocalPresentations? = { LocalPresentationsConnection.presentations },
 ) {
 
     private val webPresentations: WebPresentationsRepository? by lazy(webPresentationsProvider)
+
+    private val localPresentations: LocalPresentations? get() = localPresentationsProvider()
 
     suspend fun createFolder(
         name: String,
@@ -93,7 +99,7 @@ class NotesUseCase internal constructor(
             }
 
             is MenuItemUi.PresentationUi -> {
-                webPresentations?.move(listOf(menuItem.documentId), parentId, menuItem.workspaceId)
+                movePresentation(menuItem.documentId, parentId, menuItem.workspaceId)
                 return
             }
         }
@@ -155,7 +161,8 @@ class NotesUseCase internal constructor(
     ): List<MenuItem> {
         val folders = loadFoldersByIds(ids)
         val documents = loadDocumentsByIds(ids, workspaceId)
-        val presentations = webPresentations?.byIds(ids, workspaceId).orEmpty()
+        val presentations = webPresentations?.byIds(ids, workspaceId).orEmpty() +
+            localPresentations?.menuItems(ids.toSet(), workspaceId).orEmpty()
 
         return (folders + documents + presentations)
     }
@@ -193,8 +200,17 @@ class NotesUseCase internal constructor(
             }
         }
 
-    private fun listenForPresentations(workspaceId: String): Flow<List<PresentationMenuItem>> =
-        webPresentations?.listen(workspaceId) ?: flowOf(emptyList())
+    private fun listenForPresentations(workspaceId: String): Flow<List<PresentationMenuItem>> {
+        val published = webPresentations?.listen(workspaceId) ?: flowOf(emptyList())
+        val local = localPresentations?.listen(workspaceId) ?: return published
+        return combine(published, local) { web, here -> web + here }
+    }
+
+    /** Each only changes the ones it has. */
+    private suspend fun movePresentation(id: String, parentId: String, workspaceId: String) {
+        webPresentations?.move(listOf(id), parentId, workspaceId)
+        localPresentations?.move(listOf(id), parentId)
+    }
 
     /**
      * The presentations by the folder whose menu shows them; the ones whose folder is gone go to
@@ -370,9 +386,14 @@ class NotesUseCase internal constructor(
     suspend fun getSoftDeletedFolders(workspaceId: String): List<Folder> =
         folderRepository.getSoftDeletedFolders(workspaceId)
 
-    /** Deletes the presentations (needs the network); the reason when some could not be. */
-    suspend fun deletePresentations(ids: Set<String>, workspaceId: String): Result<Unit> =
-        webPresentations?.delete(ids, workspaceId) ?: Result.success(Unit)
+    /** Deletes the presentations (the published ones need the network); the reason when some could not be. */
+    suspend fun deletePresentations(ids: Set<String>, workspaceId: String): Result<Unit> {
+        val here = ids.filter { id -> localPresentations?.contains(id) == true }.toSet()
+        here.forEach { id -> localPresentations?.delete(id) }
+        val published = ids - here
+        if (published.isEmpty()) return Result.success(Unit)
+        return webPresentations?.delete(published, workspaceId) ?: Result.success(Unit)
+    }
 
     /** Sends the presentations' local changes and reads them again from the backend. */
     suspend fun syncPresentations(workspaceId: String): Boolean = webPresentations?.sync(workspaceId) ?: false
@@ -398,6 +419,7 @@ class NotesUseCase internal constructor(
     private suspend fun setDocumentsFavorite(ids: Set<String>, workspaceId: String, favorite: Boolean) {
         // The presentations among the ids: kept here, sent with their next sync.
         webPresentations?.setFavorite(ids, favorite, workspaceId)
+        localPresentations?.setFavorite(ids, favorite)
 
         // Only the documents among the ids: the folders have no record, they travel whole.
         val documentIds = documentRepository.loadDocumentByIds(ids.toList(), workspaceId)
@@ -521,7 +543,7 @@ class NotesUseCase internal constructor(
             }
 
             is PresentationMenuItem -> {
-                webPresentations?.move(listOf(menuItem.id), parentId, menuItem.workspaceId)
+                movePresentation(menuItem.id, parentId, menuItem.workspaceId)
                 return
             }
         }

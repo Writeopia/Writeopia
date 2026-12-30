@@ -62,6 +62,7 @@ fun MenuItem.toUiCard(
             workspaceId = workspaceId,
             highlighted = highlighted,
             lastUpdatedAt = lastUpdatedAt.toEpochMilliseconds(),
+            local = local,
         )
 
         else -> throw IllegalArgumentException("MenuItemUi could not me created")

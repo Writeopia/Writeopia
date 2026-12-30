@@ -230,7 +230,7 @@ class PresentationAssistantViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            PresentationAssistantViewModel.WORKSPACE_CHANGED,
+            CloudPresentationMaker.WORKSPACE_CHANGED,
             assertIs<PresentationAssistantUiState.GenerationFailed>(viewModel.state.value).message
         )
         assertTrue(generated.isEmpty())

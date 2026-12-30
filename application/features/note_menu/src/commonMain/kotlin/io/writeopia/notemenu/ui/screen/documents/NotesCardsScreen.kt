@@ -84,6 +84,9 @@ import io.writeopia.notemenu.ui.dto.NotesUi
 import io.writeopia.notemenu.ui.dto.toSections
 import io.writeopia.notemenu.ui.screen.FolderSharedKeys
 import io.writeopia.notemenu.utils.minimalNoteCardWidth
+import io.writeopia.common.utils.presentations.LocalPresentationState
+import io.writeopia.notemenu.viewmodel.LocalPresentationAction
+import io.writeopia.resources.LocalPresentationStrings
 import io.writeopia.resources.WrStrings
 import io.writeopia.sdk.model.draganddrop.DropInfo
 import io.writeopia.sdk.models.story.StoryTypes
@@ -185,6 +188,7 @@ fun NotesCardsScreen(
     onDeletePresentation: (String) -> Unit = {},
     presentationSharing: (String) -> ItemSharing? = { null },
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    onLocalPresentation: (String, LocalPresentationAction) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
     /** Why the last change of a presentation failed, shown until dismissed. */
@@ -261,6 +265,7 @@ fun NotesCardsScreen(
                                     onDeletePresentation = onDeletePresentation,
                                     onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
+                                    onLocalPresentation = onLocalPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
                             }
@@ -289,6 +294,7 @@ fun NotesCardsScreen(
                                     onDeletePresentation = onDeletePresentation,
                                     onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
+                                    onLocalPresentation = onLocalPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
                             }
@@ -316,6 +322,7 @@ fun NotesCardsScreen(
                                     onDeletePresentation = onDeletePresentation,
                                     onSharePresentation = { presentationToShare = it },
                                     onEditPresentation = onEditPresentation,
+                                    onLocalPresentation = onLocalPresentation,
                                     onPresentationOptions = onPresentationOptions,
                                 )
                             }
@@ -449,6 +456,7 @@ private fun LazyStaggeredGridNotes(
     onDeletePresentation: (String) -> Unit = {},
     onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    onLocalPresentation: (String, LocalPresentationAction) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
@@ -508,6 +516,7 @@ private fun LazyStaggeredGridNotes(
                             onDelete = onDeletePresentation,
                             onShare = onSharePresentation,
                             onEdit = onEditPresentation,
+                            onLocalAction = onLocalPresentation,
                             onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem(),
@@ -562,6 +571,7 @@ private fun LazyGridNotes(
     onDeletePresentation: (String) -> Unit = {},
     onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    onLocalPresentation: (String, LocalPresentationAction) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
@@ -621,6 +631,7 @@ private fun LazyGridNotes(
                             onDelete = onDeletePresentation,
                             onShare = onSharePresentation,
                             onEdit = onEditPresentation,
+                            onLocalAction = onLocalPresentation,
                             onOptions = onPresentationOptions,
                             onDragIconClick = { onDragIconClick(menuItem.documentId) },
                             modifier = Modifier.animateItem().height(GRID_CARD_HEIGHT),
@@ -674,6 +685,7 @@ private fun LazyColumnNotes(
     onDeletePresentation: (String) -> Unit = {},
     onSharePresentation: (MenuItemUi.PresentationUi) -> Unit = {},
     onEditPresentation: (String, String) -> Unit = { _, _ -> },
+    onLocalPresentation: (String, LocalPresentationAction) -> Unit = { _, _ -> },
     /** When set, the "…" of a presentation calls it (touch screens show a sheet) instead of a dropdown. */
     onPresentationOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
 ) {
@@ -737,6 +749,7 @@ private fun LazyColumnNotes(
                                 onDelete = onDeletePresentation,
                                 onShare = onSharePresentation,
                                 onEdit = onEditPresentation,
+                                onLocalAction = onLocalPresentation,
                                 onOptions = onPresentationOptions,
                                 onDragIconClick = { onDragIconClick(menuItem.documentId) },
                                 modifier = Modifier.animateItem(),
@@ -1230,6 +1243,7 @@ private fun PresentationItem(
     onDelete: (String) -> Unit,
     onShare: (MenuItemUi.PresentationUi) -> Unit,
     onEdit: (String, String) -> Unit,
+    onLocalAction: (String, LocalPresentationAction) -> Unit,
     onDragIconClick: () -> Unit,
     modifier: Modifier = Modifier,
     onOptions: ((MenuItemUi.PresentationUi) -> Unit)? = null,
@@ -1240,6 +1254,7 @@ private fun PresentationItem(
     var isDeleting by remember { mutableStateOf(false) }
     val backgroundColor = WriteopiaTheme.colorScheme.cardBg
 
+    val closeMenu = { showMenu = false }
     val optionsButton: @Composable () -> Unit = {
         Box {
             Icon(
@@ -1255,34 +1270,30 @@ private fun PresentationItem(
                     .size(20.dp)
             )
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Edit") },
-                    onClick = {
-                        showMenu = false
+                val local = presentationUi.local
+                if (local == null || local.canBeOpened) {
+                    MenuEntry(LocalPresentationStrings.edit(), closeMenu) {
                         onEdit(presentationUi.documentId, presentationUi.title)
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Open in the browser") },
-                    onClick = {
-                        showMenu = false
+                    MenuEntry(LocalPresentationStrings.openBrowser(), closeMenu) {
                         onOpen(presentationUi.documentId, presentationUi.url)
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Share") },
-                    onClick = {
-                        showMenu = false
-                        onShare(presentationUi)
+                }
+                when (local) {
+                    null -> MenuEntry("Share", closeMenu) { onShare(presentationUi) }
+
+                    LocalPresentationState.STOPPED, LocalPresentationState.UNFINISHED ->
+                        MenuEntry(LocalPresentationStrings.continueWriting(), closeMenu) {
+                            onLocalAction(presentationUi.documentId, LocalPresentationAction.CONTINUE)
+                        }
+
+                    LocalPresentationState.READY -> MenuEntry(LocalPresentationStrings.export(), closeMenu) {
+                        onLocalAction(presentationUi.documentId, LocalPresentationAction.EXPORT)
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        showMenu = false
-                        isDeleting = true
-                    }
-                )
+
+                    LocalPresentationState.PLANNING, LocalPresentationState.WRITING -> Unit
+                }
+                MenuEntry(WrStrings.delete(), closeMenu, MaterialTheme.colorScheme.error) { isDeleting = true }
             }
         }
     }
@@ -1390,6 +1401,17 @@ private fun PresentationItem(
 }
 
 @Composable
+private fun MenuEntry(text: String, closeMenu: () -> Unit, color: Color = Color.Unspecified, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text, color = color) },
+        onClick = {
+            closeMenu()
+            onClick()
+        }
+    )
+}
+
+@Composable
 private fun EmptyMessage(message: String, newNote: (() -> Unit)?) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -1476,8 +1498,13 @@ private val GRID_CARD_HEIGHT = 170.dp
 
 const val PRESENTATION_ITEM_TEST_TAG = "presentationItem_"
 
-private fun presentationSubtitle(presentation: MenuItemUi.PresentationUi): String =
-    if (presentation.isPublished) "Presentation · on the web" else "Presentation · private"
+@Composable
+private fun presentationSubtitle(presentation: MenuItemUi.PresentationUi): String = when (presentation.local) {
+    null -> if (presentation.isPublished) "Presentation · on the web" else "Presentation · private"
+    LocalPresentationState.PLANNING, LocalPresentationState.WRITING -> LocalPresentationStrings.cardWriting()
+    LocalPresentationState.STOPPED, LocalPresentationState.UNFINISHED -> LocalPresentationStrings.cardUnfinished()
+    LocalPresentationState.READY -> LocalPresentationStrings.cardReady()
+}
 
 /** A picture in a grid card leaves room for the text under it. */
 private val GRID_CARD_IMAGE_MAX_HEIGHT = 50.dp

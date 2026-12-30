@@ -270,6 +270,7 @@ import writeopia.application.core.resources.generated.resources.documents_graph
 import writeopia.application.core.resources.generated.resources.graph_section
 import writeopia.application.core.resources.generated.resources.untitled
 import writeopia.application.core.resources.generated.resources.undo
+import writeopia.application.core.resources.generated.resources.redo
 import writeopia.application.core.resources.generated.resources.moved_item_to_folder
 import writeopia.application.core.resources.generated.resources.moved_items_to_folder
 import writeopia.application.core.resources.generated.resources.graph_card_kind_document
@@ -824,6 +825,9 @@ object WrStrings {
     @Composable
     fun moveSelectionConfirmation(folderTitle: String) =
         stringResource(Res.string.move_selection_confirmation, folderTitle)
+
+    @Composable
+    fun redo() = stringResource(Res.string.redo)
 
     @Composable
     fun undo() = stringResource(Res.string.undo)
