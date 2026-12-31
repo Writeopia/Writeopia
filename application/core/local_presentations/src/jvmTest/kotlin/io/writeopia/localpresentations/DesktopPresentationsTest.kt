@@ -112,6 +112,18 @@ class DesktopPresentationsTest {
     }
 
     @Test
+    fun theFailureIsKnownOnceTheWorkEnds() = runBlocking {
+        val library = start()
+        val id = library.create(garden)
+        repeat(2000) {
+            assertNotNull(library.finish(id).failure, "try $it")
+            library.resume(id)
+        }
+        library.finish(id)
+        Unit
+    }
+
+    @Test
     fun aDeletedPresentationStopsBeingWritten() = runBlocking {
         val library = start()
         var id = ""

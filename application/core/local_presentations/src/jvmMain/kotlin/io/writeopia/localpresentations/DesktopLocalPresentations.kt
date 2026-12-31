@@ -108,11 +108,13 @@ internal class DesktopLocalPresentations(
     override fun isWorking(id: String): Boolean = activeTasks().any { presentationOf(it) == id }
 
     override fun activity(id: String): Flow<LocalPresentationActivity> =
-        combine(activities, aiTasks.tasks, rewritten) { activities, tasks, rewritten ->
+        combine(activities, aiTasks.tasks, rewritten) { _, tasks, _ ->
             val active = tasks.activeIds().filter { presentationOf(it) == id }
-            (activities[id] ?: LocalPresentationActivity()).copy(
+            // Read after the tasks, not as combined: a failure is kept before its task ends, but the
+            // end may arrive here first, and the work would look finished without a failure.
+            (activities.value[id] ?: LocalPresentationActivity()).copy(
                 isWorking = active.isNotEmpty(),
-                rewriting = active.mapNotNull { rewritten[it] }.toSet(),
+                rewriting = active.mapNotNull { rewritten.value[it] }.toSet(),
             )
         }.distinctUntilChanged()
 
