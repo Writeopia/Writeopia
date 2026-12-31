@@ -12,6 +12,11 @@
 #   - postrm (remove, purge) deletes that file, so no source is left whose key is gone.
 # The paths and the line are the ones of the manual instructions (scripts/apt/README.md), so a
 # machine set up by hand ends with the same single source, not a duplicate.
+#
+# It also lets the package install on Debian 13 and Ubuntu 24.04+, where the 64-bit time_t
+# transition renamed two libraries jpackage lists (it copies the names of the Ubuntu 22.04 that
+# builds it): `libasound2` becomes `libasound2t64 | libasound2`, and `libpng16-16`
+# `libpng16-16t64 | libpng16-16`, so the old names still work on Debian 12 and Ubuntu 22.04.
 
 set -euo pipefail
 
@@ -44,6 +49,14 @@ if grep -qsF "$MARKER" "$control/postinst"; then
   echo "$DEB already adds the apt source" >&2
   exit 1
 fi
+
+# Whole package names only (not libasound2-data, nor a name that already ends in t64).
+perl -pi -e '
+  if (/^Depends:/) {
+    s/(?<![\w.+-])libasound2(?![\w.+-])/libasound2t64 | libasound2/g;
+    s/(?<![\w.+-])libpng16-16(?![\w.+-])/libpng16-16t64 | libpng16-16/g;
+  }
+' "$control/control"
 
 mkdir -p "$root$(dirname "$KEYRING")"
 gpg --batch --yes --dearmor --output "$root$KEYRING" "$KEY"
