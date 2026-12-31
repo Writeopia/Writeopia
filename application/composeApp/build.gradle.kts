@@ -151,7 +151,7 @@ compose.desktop {
             }
 
             linux {
-                packageVersion = "0.62.3"
+                packageVersion = "0.62.4"
                 iconFile.set(iconsRoot.resolve("icon-linux.png"))
                 appCategory = "Office"
             }

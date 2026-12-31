@@ -92,8 +92,6 @@ interface ChooseNoteViewModel : FolderController {
 
     val titlesToDelete: StateFlow<List<String>>
 
-    val showAddMenuState: StateFlow<Boolean>
-
     /** Whether the "+" menu offers Presentation: only in an online workspace (presentations are published). */
     val canCreatePresentation: StateFlow<Boolean>
 
@@ -114,10 +112,6 @@ interface ChooseNoteViewModel : FolderController {
     fun showEditMenu()
 
     fun showSortMenu()
-
-    fun showAddMenu()
-
-    fun hideAddMenu()
 
     fun cancelEditMenu()
 

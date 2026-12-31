@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
@@ -31,6 +33,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -41,10 +45,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -64,7 +75,14 @@ import io.writeopia.notemenu.utils.addMenuIconsInAccent
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
 
-/** What the add menu of the phone shares between its button and its card. */
+/**
+ * Where the card goes on a wide screen (the desktop): [width] wide instead of the width of the
+ * screen, its bottom end corner where the one of the button is, [end] and [bottom] from the edges.
+ */
+@Immutable
+internal data class AddMenuAnchor(val end: Dp, val bottom: Dp, val width: Dp = 320.dp)
+
+/** What the add menu shares between its button and its card. */
 @Stable
 internal class AddMenuState {
     var expanded by mutableStateOf(false)
@@ -121,8 +139,8 @@ private val MENU_BOUNDS = BoundsTransform { _, _ ->
 private fun <T> menuTween() = tween<T>(ADD_MENU_ANIMATION_MILLIS, easing = FastOutSlowInEasing)
 
 /**
- * The "+" of the phone. A tap grows it into [AddMenuCard], the width of the screen, where it was
- * (Slack-like): the two share their bounds, so the button stretches into the card and back.
+ * The "+" of the documents menu. A tap grows it into [AddMenuCard], where it was (Slack-like):
+ * the two share their bounds, so the button stretches into the card and back.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -163,6 +181,9 @@ internal fun SharedTransitionScope.AddMenuButton(
  * The card the "+" grows into: as wide as the screen (with a margin), its bottom where the
  * button's was, over a dimmed screen. Back, a tap outside or a choice brings the button back.
  * [newPresentation] null hides Presentation (the private space).
+ *
+ * With an [anchor] (the desktop) the card is a menu in the corner of the button: the screen is not
+ * dimmed, since the side menu and the header around it wouldn't be, and Esc closes it too.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -172,6 +193,7 @@ internal fun SharedTransitionScope.AddMenuCard(
     newFolder: () -> Unit,
     newPresentation: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    anchor: AddMenuAnchor? = null,
 ) {
     PresentationEditBackHandler(enabled = state.expanded, onBack = state::close)
     // The bars the app draws around the screen (the bottom navigation) dim with it.
@@ -184,10 +206,10 @@ internal fun SharedTransitionScope.AddMenuCard(
     var hostBottom by remember { mutableFloatStateOf(Float.NaN) }
     val density = LocalDensity.current
     // From the bottom of this layer up to the bottom of the button.
-    val bottomGap = if (hostBottom.isNaN() || state.buttonBottom.isNaN()) {
-        16.dp
-    } else {
-        with(density) { (hostBottom - state.buttonBottom).coerceAtLeast(0f).toDp() }
+    val bottomGap = when {
+        anchor != null -> anchor.bottom
+        hostBottom.isNaN() || state.buttonBottom.isNaN() -> 16.dp
+        else -> with(density) { (hostBottom - state.buttonBottom).coerceAtLeast(0f).toDp() }
     }
 
     Box(
@@ -196,13 +218,13 @@ internal fun SharedTransitionScope.AddMenuCard(
             .onGloballyPositioned { coordinates ->
                 hostBottom = coordinates.positionInRoot().y + coordinates.size.height
             },
-        contentAlignment = Alignment.BottomCenter,
+        contentAlignment = if (anchor != null) Alignment.BottomEnd else Alignment.BottomCenter,
     ) {
         AnimatedVisibility(visible = state.expanded, enter = fadeIn(menuTween()), exit = fadeOut(menuTween())) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(SCREEN_DIM_COLOR)
+                    .then(if (anchor == null) Modifier.background(SCREEN_DIM_COLOR) else Modifier)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -216,8 +238,14 @@ internal fun SharedTransitionScope.AddMenuCard(
             visible = state.expanded,
             enter = fadeIn(menuTween()),
             exit = fadeOut(menuTween()),
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomGap),
+            modifier = Modifier.padding(start = 16.dp, end = anchor?.end ?: 16.dp, bottom = bottomGap),
         ) {
+            val focusRequester = remember { FocusRequester() }
+            if (anchor != null) {
+                // So Esc reaches the card, and Tab goes to its options.
+                LaunchedEffect(Unit) { focusRequester.requestFocus() }
+            }
+
             Surface(
                 shape = state.shape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -232,7 +260,21 @@ internal fun SharedTransitionScope.AddMenuCard(
                         resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                         clipInOverlayDuringTransition = OverlayClip(state.shape),
                     )
-                    .fillMaxWidth()
+                    .then(
+                        if (anchor != null) {
+                            Modifier
+                                .width(anchor.width)
+                                .onKeyEvent { event ->
+                                    val isEscape = event.key == Key.Escape
+                                    if (isEscape && event.type == KeyEventType.KeyDown) state.close()
+                                    isEscape
+                                }
+                                .focusRequester(focusRequester)
+                                .focusable()
+                        } else {
+                            Modifier.fillMaxWidth()
+                        }
+                    )
                     .testTag("AddMenu.card"),
             ) {
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {

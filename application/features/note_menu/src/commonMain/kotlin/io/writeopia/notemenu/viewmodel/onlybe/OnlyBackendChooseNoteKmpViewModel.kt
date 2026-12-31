@@ -144,9 +144,6 @@ internal class OnlyBackendChooseNoteKmpViewModel(
     private val _titlesToDelete = MutableStateFlow<List<String>>(emptyList())
     override val titlesToDelete: StateFlow<List<String>> = _titlesToDelete.asStateFlow()
 
-    private val _showAddMenuState = MutableStateFlow(false)
-    override val showAddMenuState: StateFlow<Boolean> = _showAddMenuState.asStateFlow()
-
     // The web lists no presentations.
     override val canCreatePresentation: StateFlow<Boolean> = MutableStateFlow(false)
 
@@ -319,14 +316,6 @@ internal class OnlyBackendChooseNoteKmpViewModel(
 
     override fun cancelSortMenu() {
         _showSortMenuState.value = false
-    }
-
-    override fun showAddMenu() {
-        _showAddMenuState.value = true
-    }
-
-    override fun hideAddMenu() {
-        _showAddMenuState.value = false
     }
 
     override fun listArrangementSelected() {
