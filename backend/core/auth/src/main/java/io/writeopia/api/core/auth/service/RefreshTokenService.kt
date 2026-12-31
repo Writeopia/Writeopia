@@ -4,7 +4,9 @@ package io.writeopia.api.core.auth.service
 
 import io.writeopia.api.core.auth.hash.HashUtils
 import io.writeopia.api.core.auth.hash.toBase64
+import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.getUserById
+import io.writeopia.api.core.auth.repository.getUserStatus
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.connection.logger
@@ -105,6 +107,12 @@ object RefreshTokenService {
                 logger.warn("Token refresh FAILED: user $userId is not on the allowlist")
                 return null
             }
+        }
+
+        // Suspending revokes the tokens; this refuses one made by a request that ran meanwhile.
+        if (getUserStatus(userId) == UserStatus.SUSPENDED) {
+            logger.warn("Token refresh FAILED: user $userId is suspended")
+            return null
         }
 
         // Already used: a refresh whose answer never reached the app, or a replay.

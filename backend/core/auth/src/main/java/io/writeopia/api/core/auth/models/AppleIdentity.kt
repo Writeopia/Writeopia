@@ -47,4 +47,7 @@ sealed class AppleLoginResult {
 
     /** The email is not on this environment's allowlist: no account, no token. */
     data object NotAllowed : AppleLoginResult()
+
+    /** A system admin suspended the account. */
+    data object Suspended : AppleLoginResult()
 }

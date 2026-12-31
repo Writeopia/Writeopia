@@ -309,6 +309,10 @@ object AppleAuthService {
             logger.info("Apple login refused, account ${user.id} not on the allowlist")
             return AppleLoginResult.NotAllowed
         }
+        if (current.status == UserStatus.SUSPENDED) {
+            logger.info("Apple login refused, account ${user.id} is suspended")
+            return AppleLoginResult.Suspended
+        }
         return AppleLoginResult.Success(current, writeopiaDb.generateAndStoreTokens(current.id), created)
     }
 

@@ -7,8 +7,8 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.cors.routing.CORS
 
 /**
- * The CORS rules of every backend service: the web apps at writeopia.io and app.writeopia.io,
- * and in staging mode the staging web apps at stg.writeopia.io and app.stg.writeopia.io.
+ * The CORS rules of every backend service: the web apps at writeopia.io, app.writeopia.io and
+ * admin.writeopia.io (WriteopiaAdmin), and in staging mode the same ones under stg.writeopia.io.
  */
 fun Application.installCORS(
     stagingMode: Boolean = System.getenv("WRITEOPIA_STAGING_MODE")?.toBoolean() ?: false
@@ -16,10 +16,12 @@ fun Application.installCORS(
     install(CORS) {
         allowHost("writeopia.io", schemes = listOf("https"))
         allowHost("app.writeopia.io", schemes = listOf("https"))
+        allowHost("admin.writeopia.io", schemes = listOf("https"))
 
         if (stagingMode) {
             allowHost("stg.writeopia.io", schemes = listOf("https"))
             allowHost("app.stg.writeopia.io", schemes = listOf("https"))
+            allowHost("admin.stg.writeopia.io", schemes = listOf("https"))
         }
 
         allowHeader(HttpHeaders.ContentType)

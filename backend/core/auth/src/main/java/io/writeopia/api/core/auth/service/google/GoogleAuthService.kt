@@ -148,6 +148,11 @@ object GoogleAuthService {
             return GoogleLoginResult.NotAllowed
         }
 
+        if (user.status == UserStatus.SUSPENDED) {
+            logger.info("Google login refused, account ${user.id} is suspended")
+            return GoogleLoginResult.Suspended
+        }
+
         val tokenPair = writeopiaDb.generateAndStoreTokens(user.id)
         return GoogleLoginResult.Success(user, tokenPair, created = existing is Existing.None)
     }

@@ -9,7 +9,7 @@ CREATE TABLE user_entity (
   confirmation_code TEXT,
   confirmation_code_expiry BIGINT,
   account_type TEXT NOT NULL DEFAULT 'FREE',
-  -- EMAIL_CONFIRMATION_PENDING | ACTIVE | DELETION_PENDING - see UserStatus in the app repo.
+  -- EMAIL_CONFIRMATION_PENDING | ACTIVE | DELETION_PENDING | SUSPENDED - see UserStatus in the app repo.
   status TEXT NOT NULL DEFAULT 'EMAIL_CONFIRMATION_PENDING'
 );
 
@@ -70,13 +70,13 @@ SET status = 'ACTIVE'
 WHERE email = ?;
 
 -- Atomically enables the account and clears its confirmation code in one statement, but only
--- if it isn't pending deletion. Used by the email-confirmation flow so there's no window
+-- if it isn't pending deletion or suspended by an admin. Used by the email-confirmation flow so there's no window
 -- between checking the status and applying the update where a concurrent deletion could sneak
--- in. Returns 0 rows affected if the account is DELETION_PENDING - see EmailRouting.kt.
+-- in. Returns 0 rows affected if the account is DELETION_PENDING or SUSPENDED - see EmailRouting.kt.
 confirmEmailIfNotPendingDeletion:
 UPDATE user_entity
 SET status = 'ACTIVE', confirmation_code = NULL, confirmation_code_expiry = NULL
-WHERE email = ? AND status != 'DELETION_PENDING';
+WHERE email = ? AND status NOT IN ('DELETION_PENDING', 'SUSPENDED');
 
 disableUserByEmail:
 UPDATE user_entity
@@ -152,3 +152,51 @@ SELECT account_type, status
 FROM user_entity
 WHERE id = ?
 FOR UPDATE;
+
+
+-- The users of the admin web app, newest first. An empty :status or :accountType means any;
+-- :search is escaped for LIKE and matches part of the name, username or email, :exactId the
+-- whole id. Never selects the password, the salt or the confirmation code.
+adminSearchUsers:
+SELECT id, name, username, email, created_at, account_type, status,
+  EXISTS(
+    SELECT 1 FROM user_permission
+    WHERE user_permission.user_id = user_entity.id AND user_permission.permission = 'system_admin'
+  ) AS is_system_admin
+FROM user_entity
+WHERE (:status = '' OR status = :status)
+  AND (:accountType = '' OR account_type = :accountType)
+  AND (
+    name ILIKE '%' || :search || '%' ESCAPE '\'
+    OR username ILIKE '%' || :search || '%' ESCAPE '\'
+    OR email ILIKE '%' || :search || '%' ESCAPE '\'
+    OR id = :exactId
+  )
+ORDER BY created_at DESC, id ASC
+LIMIT :limit
+OFFSET :offset;
+
+-- How many users adminSearchUsers finds in all its pages.
+adminCountUsers:
+SELECT COUNT(*)
+FROM user_entity
+WHERE (:status = '' OR status = :status)
+  AND (:accountType = '' OR account_type = :accountType)
+  AND (
+    name ILIKE '%' || :search || '%' ESCAPE '\'
+    OR username ILIKE '%' || :search || '%' ESCAPE '\'
+    OR email ILIKE '%' || :search || '%' ESCAPE '\'
+    OR id = :exactId
+  );
+
+-- Suspends the account and drops its pending code. 0 rows when it is being deleted.
+suspendUser:
+UPDATE user_entity
+SET status = 'SUSPENDED', confirmation_code = NULL, confirmation_code_expiry = NULL
+WHERE id = ? AND status != 'DELETION_PENDING';
+
+-- Makes a suspended or never confirmed account usable. 0 rows when it is being deleted.
+activateUser:
+UPDATE user_entity
+SET status = 'ACTIVE', confirmation_code = NULL, confirmation_code_expiry = NULL
+WHERE id = ? AND status != 'DELETION_PENDING';

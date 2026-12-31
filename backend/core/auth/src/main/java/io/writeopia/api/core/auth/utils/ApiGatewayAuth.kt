@@ -18,6 +18,17 @@ private const val COOKIE_ACCESS_TOKEN = "writeopia_access"
  * @return userId if found, null otherwise
  */
 fun ApplicationCall.getUserIdFromApiGateway(debugMode: Boolean = false): String? {
+    val token = getForwardedToken(debugMode)
+    return try {
+        val decodedJWT = JWT.decode(token)
+        decodedJWT.getClaim("userId").asString()
+    } catch (e: Exception) {
+        if (debugMode) return Random.nextInt().toString() else null
+    }
+}
+
+/** The caller's access token as the API Gateway forwards it, not verified; null when there is none. */
+internal fun ApplicationCall.getForwardedToken(debugMode: Boolean = false): String? {
     val forwardedAuth = run {
         if (!debugMode) {
             return@run request.headers["X-Forwarded-Authorization"]
@@ -27,16 +38,10 @@ fun ApplicationCall.getUserIdFromApiGateway(debugMode: Boolean = false): String?
             ?: request.cookies[COOKIE_ACCESS_TOKEN]
     }
 
-    val token = if (forwardedAuth?.startsWith("Bearer ", ignoreCase = true) == true) {
+    return if (forwardedAuth?.startsWith("Bearer ", ignoreCase = true) == true) {
         forwardedAuth.substring(7).trim()
     } else {
         forwardedAuth
-    }
-    return try {
-        val decodedJWT = JWT.decode(token)
-        decodedJWT.getClaim("userId").asString()
-    } catch (e: Exception) {
-        if (debugMode) return Random.nextInt().toString() else null
     }
 }
 

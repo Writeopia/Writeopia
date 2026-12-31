@@ -13,6 +13,7 @@ import io.writeopia.api.core.auth.models.LoginResult
 import io.writeopia.api.core.auth.models.toApi
 import io.writeopia.api.core.auth.service.AuthService
 import io.writeopia.api.core.auth.service.RefreshTokenService
+import io.writeopia.api.core.auth.utils.ACCOUNT_SUSPENDED_MESSAGE
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.connection.logger
@@ -108,6 +109,9 @@ fun Routing.cookieAuthRoute(
 
                 LoginResult.NotAllowed ->
                     call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+
+                LoginResult.Suspended ->
+                    call.respond(HttpStatusCode.Unauthorized, ACCOUNT_SUSPENDED_MESSAGE)
             }
         } catch (e: Exception) {
             logger.error("Web login internal error: ${e.message}", e)

@@ -52,6 +52,12 @@ SELECT subject, refresh_token, client_id
 FROM external_identity
 WHERE user_id = ? AND provider = ? AND refresh_token IS NOT NULL;
 
+selectProvidersByUser:
+SELECT DISTINCT provider
+FROM external_identity
+WHERE user_id = ?
+ORDER BY provider;
+
 deleteByUserId:
 DELETE
 FROM external_identity

@@ -12,6 +12,7 @@ import io.writeopia.api.core.auth.models.toApi
 import io.writeopia.api.core.auth.service.google.GoogleAuthService
 import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
+import io.writeopia.api.core.auth.utils.ACCOUNT_SUSPENDED_MESSAGE
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AuthResponse
@@ -124,6 +125,9 @@ fun Routing.googleAuthRoute(
             // 401, not 403: the apps read a 403 here as account deletion.
             GoogleLoginResult.NotAllowed ->
                 call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+
+            GoogleLoginResult.Suspended ->
+                call.respond(HttpStatusCode.Unauthorized, ACCOUNT_SUSPENDED_MESSAGE)
         }
     }
 

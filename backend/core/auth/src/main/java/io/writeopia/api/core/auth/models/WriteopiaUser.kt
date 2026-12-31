@@ -18,7 +18,14 @@ enum class UserStatus(val value: String) {
     ACTIVE("ACTIVE"),
 
     /** Account-deletion saga in flight (see AccountDeletionService) - login is rejected. */
-    DELETION_PENDING("DELETION_PENDING");
+    DELETION_PENDING("DELETION_PENDING"),
+
+    /**
+     * Blocked by a system admin (see AdminUserService) - no way of signing in works, and only an
+     * admin can bring it back. Unlike EMAIL_CONFIRMATION_PENDING, which the user can leave alone
+     * (an email code, or signing in with Google or Apple).
+     */
+    SUSPENDED("SUSPENDED");
 
     companion object {
         /** Defaults to the most restrictive state on an unrecognized value, fail-closed. */
