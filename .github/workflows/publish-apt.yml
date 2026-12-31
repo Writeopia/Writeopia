@@ -18,6 +18,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The repository key apt users trust (scripts/apt/writeopia-archive-keyring.asc).
+  SIGNING_KEY_FINGERPRINT: B599878C2F869061341647C2E901AE90BEF94A8E
+
 jobs:
   build_deb:
     name: Build deb (${{ matrix.arch }})
@@ -42,6 +46,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Generate linux app
         run: ./gradlew packageReleaseDeb --stacktrace
+      # Installing the downloaded .deb then adds the apt repository, so updates come with
+      # `apt upgrade`. Done here, not in the publish job, so a re-run publishes the same bytes.
+      - name: Make the deb add the apt repository
+        run: |
+          for deb in application/composeApp/build/compose/binaries/main-release/deb/*.deb; do
+            bash scripts/apt/add-apt-source.sh "$deb" scripts/apt/writeopia-archive-keyring.asc "$SIGNING_KEY_FINGERPRINT"
+          done
       - name: Upload deb
         uses: actions/upload-artifact@v7
         with:
@@ -61,7 +72,6 @@ jobs:
       contents: read
       id-token: write
     env:
-      SIGNING_KEY_FINGERPRINT: B599878C2F869061341647C2E901AE90BEF94A8E
       # The first bucket is the canonical repository (it keeps every old .deb); the second
       # serves writeopia.io/apt through the load balancer.
       BUCKETS: writeopia-apps-download2 writeopia-landing-page
