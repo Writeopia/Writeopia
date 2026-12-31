@@ -8,4 +8,7 @@ actual object EnvUtils {
 
     actual fun isMacOs(): Boolean =
         System.getProperty("os.name")?.lowercase()?.contains("mac") == true
+
+    actual fun isLinux(): Boolean =
+        System.getProperty("os.name")?.lowercase()?.contains("linux") == true
 }

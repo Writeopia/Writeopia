@@ -83,6 +83,7 @@ fun SideGlobalMenu(
     openInNewTab: ((String, String, Boolean) -> Unit)? = null,
 ) {
     val openLink = rememberLinkOpener()
+    val hasOwnTitleBar = remember { EnvUtils.isLinux() }
     val widthState by derivedStateOf { width }
 
     val widthAnimatedState by animateDpAsState(widthState)
@@ -110,29 +111,35 @@ fun SideGlobalMenu(
                     },
                     contentPadding = PaddingValues(bottom = 40.dp)
                 ) {
-                    item {
-                        // The strip under the window title bar, where a spinner shows while
-                        // the app syncs with the cloud.
-                        Box(
-                            modifier = Modifier.height(48.dp).fillMaxWidth()
-                                .combinedClickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onDoubleClick = toggleMaxScreen,
-                                    onClick = {}
+                    if (hasOwnTitleBar) {
+                        // Linux draws its own title bar above the window, so the menu starts
+                        // right away; the sync spinner sits at the end of the Search row.
+                        item { Spacer(modifier = Modifier.height(8.dp)) }
+                    } else {
+                        item {
+                            // The strip under the window title bar, where a spinner shows while
+                            // the app syncs with the cloud.
+                            Box(
+                                modifier = Modifier.height(48.dp).fillMaxWidth()
+                                    .combinedClickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onDoubleClick = toggleMaxScreen,
+                                        onClick = {}
+                                    )
+                            ) {
+                                SyncingIndicator(
+                                    isSyncingState = isSyncingState,
+                                    showContent = showContent,
+                                    modifier = Modifier.align(
+                                        if (showContent == ShowContent.FULL) {
+                                            Alignment.CenterStart
+                                        } else {
+                                            Alignment.Center
+                                        }
+                                    )
                                 )
-                        ) {
-                            SyncingIndicator(
-                                isSyncingState = isSyncingState,
-                                showContent = showContent,
-                                modifier = Modifier.align(
-                                    if (showContent == ShowContent.FULL) {
-                                        Alignment.CenterStart
-                                    } else {
-                                        Alignment.Center
-                                    }
-                                )
-                            )
+                            }
                         }
                     }
 
@@ -142,7 +149,17 @@ fun SideGlobalMenu(
                             iconVector = WrIcons.search,
                             contentDescription = WrStrings.search(),
                             text = WrStrings.search(),
-                            click = searchClick
+                            click = searchClick,
+                            trailingContent = if (hasOwnTitleBar) {
+                                {
+                                    SyncingIndicator(
+                                        isSyncingState = isSyncingState,
+                                        showContent = ShowContent.ICONS,
+                                    )
+                                }
+                            } else {
+                                null
+                            }
                         )
                     }
 

@@ -6,4 +6,6 @@ actual object EnvUtils {
     actual fun getLocalAiUrl(): String? = null
 
     actual fun isMacOs(): Boolean = false
+
+    actual fun isLinux(): Boolean = false
 }
