@@ -10,6 +10,7 @@ import io.writeopia.app.dto.ai.InterviewAnswer
 import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import io.writeopia.core.presentations.jobs.PresentationJobFollower
 import io.writeopia.core.presentations.jobs.PresentationJobUpdate
+import io.writeopia.localpresentations.LocalAiStatus
 import io.writeopia.localpresentations.LocalInterviewAnswer
 import io.writeopia.localpresentations.LocalPresentations
 import io.writeopia.localpresentations.PresentationRequest
@@ -56,10 +57,14 @@ enum class PresentationAi {
 data class PresentationAiChoice(
     val options: List<PresentationAi>,
     val selected: PresentationAi,
-    val isLocalReady: Boolean,
+    val localAi: LocalAiStatus,
 ) {
-    /** The local AI was chosen before it was set up. */
-    val needsSetup: Boolean get() = selected == PresentationAi.LOCAL && !isLocalReady
+    /** The local AI was chosen, and can't be asked: it isn't set up, or is refused. */
+    val needsSetup: Boolean get() = selected == PresentationAi.LOCAL && localAi !is LocalAiStatus.Ready
+
+    /** Where what the person writes is sent, when the local AI chosen is on another computer. */
+    val otherComputer: String?
+        get() = (localAi as? LocalAiStatus.Ready)?.otherComputer.takeIf { selected == PresentationAi.LOCAL }
 }
 
 /** What the presentation assistant shows. */
@@ -172,10 +177,10 @@ class PresentationAssistantViewModel(
     private val choiceLoaded = viewModelScope.launch {
         val library = openedIn.await()?.let(localPresentations) ?: return@launch
         this@PresentationAssistantViewModel.library = library
-        val isLocalReady = library.isAiReady()
+        val localAi = library.ai()
         val options = if (isCloudReady()) listOf(PresentationAi.CLOUD, PresentationAi.LOCAL) else listOf(PresentationAi.LOCAL)
-        val selected = if (isLocalReady && prefersLocal()) PresentationAi.LOCAL else options.first()
-        _aiChoice.value = PresentationAiChoice(options, selected, isLocalReady)
+        val selected = if (localAi is LocalAiStatus.Ready && prefersLocal()) PresentationAi.LOCAL else options.first()
+        _aiChoice.value = PresentationAiChoice(options, selected, localAi)
         // Apart: loading a model can take minutes, and the interview waits only for the choice.
         if (selected == PresentationAi.LOCAL) viewModelScope.launch { library.prewarm() }
     }

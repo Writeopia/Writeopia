@@ -37,6 +37,8 @@ import writeopia.application.core.resources.generated.resources.pa_title_rules
 import writeopia.application.core.resources.generated.resources.pa_local_done
 import writeopia.application.core.resources.generated.resources.pa_local_done_title
 import writeopia.application.core.resources.generated.resources.pa_too_long
+import writeopia.application.core.resources.generated.resources.pa_local_other_computer
+import writeopia.application.core.resources.generated.resources.pa_local_refused
 import writeopia.application.core.resources.generated.resources.pa_local_setup
 import writeopia.application.core.resources.generated.resources.pa_ai_local
 import writeopia.application.core.resources.generated.resources.pa_ai_cloud
@@ -2603,6 +2605,12 @@ object WrStrings {
 
     @Composable
     fun paLocalSetup() = stringResource(Res.string.pa_local_setup)
+
+    @Composable
+    fun paLocalRefused(computer: String) = stringResource(Res.string.pa_local_refused, computer)
+
+    @Composable
+    fun paLocalOtherComputer(computer: String) = stringResource(Res.string.pa_local_other_computer, computer)
 
     @Composable
     fun paTooLong() = stringResource(Res.string.pa_too_long)

@@ -44,6 +44,7 @@ import io.writeopia.designsystem.feedback.WrPill
 import io.writeopia.designsystem.feedback.WrPillKind
 import io.writeopia.designsystem.forms.WrField
 import io.writeopia.designsystem.forms.WrTextField
+import io.writeopia.localpresentations.LocalAiStatus
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.launch
@@ -76,14 +77,23 @@ fun PresentationAssistantScreen(
         AssistantHeader(WrStrings.paEyebrow())
         val isFirstQuestion = (state as? PresentationAssistantUiState.Asking)?.number == 1
         aiChoice?.let { choice -> AiChoice(choice, canChange = isFirstQuestion, onSelect = viewModel::selectAi) }
+        aiChoice?.otherComputer?.let { computer ->
+            Text(
+                WrStrings.paLocalOtherComputer(computer),
+                style = WrTypography.bodyMedium,
+                color = WriteopiaTheme.palette.textSecondary,
+                modifier = Modifier.testTag("$TAG.otherComputer"),
+            )
+        }
 
         when (val current = state) {
             PresentationAssistantUiState.Idle,
             PresentationAssistantUiState.Thinking -> ThinkingDots(Modifier.testTag("$TAG.thinking"))
 
             is PresentationAssistantUiState.Asking -> if (aiChoice?.needsSetup == true) {
+                val refused = aiChoice?.localAi as? LocalAiStatus.Refused
                 Text(
-                    WrStrings.paLocalSetup(),
+                    if (refused != null) WrStrings.paLocalRefused(refused.computer) else WrStrings.paLocalSetup(),
                     style = WrTypography.bodyLarge,
                     color = WriteopiaTheme.palette.textPrimary,
                     modifier = Modifier.testTag("$TAG.setup"),

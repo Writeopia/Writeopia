@@ -666,6 +666,8 @@
   <string name="pa_ai_cloud">Cloud-AI</string>
   <string name="pa_ai_local">Lokale AI</string>
   <string name="pa_local_setup">Stel de lokale AI in bij Instellingen om presentaties op deze computer te maken.</string>
+  <string name="pa_local_refused">De lokale AI draait op een andere computer (%1$s). In de privéruimte worden presentaties alleen gemaakt met een AI op deze computer, zodat niets deze verlaat. Wijzig het adres bij Instellingen.</string>
+  <string name="pa_local_other_computer">De lokale AI draait op een andere computer (%1$s). Wat je hier schrijft, wordt daarheen gestuurd.</string>
   <string name="pa_too_long">Deze tekst is te lang. Maak hem korter.</string>
   <string name="pa_local_done_title">Je presentatie staat op deze computer</string>
   <string name="pa_local_done">Hij staat bij je documenten. De dia’s verschijnen in de browser terwijl ze worden geschreven.</string>

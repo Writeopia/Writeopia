@@ -665,6 +665,8 @@
   <string name="pa_ai_cloud">클라우드 AI</string>
   <string name="pa_ai_local">로컬 AI</string>
   <string name="pa_local_setup">이 컴퓨터에서 프레젠테이션을 만들려면 설정에서 로컬 AI를 설정하세요.</string>
+  <string name="pa_local_refused">로컬 AI가 다른 컴퓨터(%1$s)에서 실행되고 있습니다. 프라이빗 공간에서는 내용이 밖으로 나가지 않도록 이 컴퓨터의 AI로만 프레젠테이션을 만듭니다. 설정에서 주소를 변경하세요.</string>
+  <string name="pa_local_other_computer">로컬 AI가 다른 컴퓨터(%1$s)에서 실행되고 있습니다. 여기에 쓰는 내용은 그 컴퓨터로 전송됩니다.</string>
   <string name="pa_too_long">텍스트가 너무 깁니다. 줄여 주세요.</string>
   <string name="pa_local_done_title">프레젠테이션이 이 컴퓨터에 있습니다</string>
   <string name="pa_local_done">문서와 함께 저장됩니다. 슬라이드는 작성되는 대로 브라우저에 표시됩니다.</string>

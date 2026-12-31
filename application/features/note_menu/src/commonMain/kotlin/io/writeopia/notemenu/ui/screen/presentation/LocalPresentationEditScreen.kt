@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.icons.WrIcons
+import io.writeopia.localpresentations.LocalAiStatus
 import io.writeopia.localpresentations.LocalPresentationActivity
 import io.writeopia.localpresentations.LocalPresentations
 import io.writeopia.localpresentations.Slide
@@ -96,7 +97,8 @@ fun LocalPresentationEditScreen(
 ) {
     val presentations by library.presentations.collectAsState()
     val activity by remember(library, id) { library.activity(id) }.collectAsState(LocalPresentationActivity())
-    val hasAi by produceState(false, library) { value = library.isAiReady() }
+    val ai by produceState<LocalAiStatus>(LocalAiStatus.NotSetUp, library) { value = library.ai() }
+    val hasAi = ai is LocalAiStatus.Ready
     var wish by remember { mutableStateOf<Wish?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -157,6 +159,11 @@ fun LocalPresentationEditScreen(
                                     )
                                 }
                             }
+                            (ai as? LocalAiStatus.Refused)?.let {
+                                Hint(
+                                    "The local AI runs on another computer (${it.computer}), so it can't write slides in the private space."
+                                )
+                            }
                             if (!activity.isUnsaved) Hint("Changes are saved and shown in the browser as you make them.")
                         }
                     }
@@ -189,6 +196,7 @@ fun LocalPresentationEditScreen(
     wish?.let { current ->
         WishDialog(
             isRewrite = current is Wish.Rewrite,
+            otherComputer = (ai as? LocalAiStatus.Ready)?.otherComputer,
             onAsk = { words ->
                 wish = null
                 when (current) {
@@ -439,7 +447,7 @@ private fun SyncedTextField(
 }
 
 @Composable
-private fun WishDialog(isRewrite: Boolean, onAsk: (String) -> Unit, onDismiss: () -> Unit) {
+private fun WishDialog(isRewrite: Boolean, otherComputer: String?, onAsk: (String) -> Unit, onDismiss: () -> Unit) {
     var words by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -447,7 +455,13 @@ private fun WishDialog(isRewrite: Boolean, onAsk: (String) -> Unit, onDismiss: (
         title = { Text(if (isRewrite) "Rewrite this slide" else "Add a slide") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Your local AI writes it.")
+                Text(
+                    if (otherComputer == null) {
+                        "Your local AI writes it."
+                    } else {
+                        "Your local AI writes it. It runs on another computer ($otherComputer): the presentation is sent there."
+                    }
+                )
                 OutlinedTextField(
                     value = words,
                     onValueChange = { words = it.take(MAX_WISH_LENGTH) },

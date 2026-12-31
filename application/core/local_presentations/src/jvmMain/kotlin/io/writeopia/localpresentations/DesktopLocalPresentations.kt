@@ -4,6 +4,7 @@ import io.writeopia.ai.task.AiTaskManager
 import io.writeopia.ai.task.AiTaskStatus
 import io.writeopia.ai.task.AiTaskType
 import io.writeopia.aiinterview.InterviewTurn
+import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.structured.LocalAiUnreachableException
 import io.writeopia.structured.StructuredAi
 import io.writeopia.structured.StructuredAnswerException
@@ -61,7 +62,14 @@ class DesktopPresentations(
         libraries.getOrPut(workspaceId) {
             // The id of a workspace never leads out of the folder.
             val name = workspaceId.replace(Regex("[^A-Za-z0-9_-]"), "_")
-            DesktopLocalPresentations(PresentationFiles(folder.resolve(name)), aiTasks, ai, server::url, browser)
+            DesktopLocalPresentations(
+                PresentationFiles(folder.resolve(name)),
+                aiTasks,
+                ai,
+                server::url,
+                browser,
+                isPrivate = workspaceId == Workspace.disconnectedWorkspace().id,
+            )
         }
     }
 
@@ -71,9 +79,11 @@ class DesktopPresentations(
 internal class DesktopLocalPresentations(
     private val files: PresentationFiles,
     private val aiTasks: AiTaskManager,
-    private val ai: suspend () -> StructuredAi?,
+    private val model: suspend () -> StructuredAi?,
     private val urlOf: suspend (String) -> String,
     private val browser: (url: String) -> Boolean,
+    /** The private space: only a model on this computer may read it. */
+    private val isPrivate: Boolean = false,
 ) : LocalPresentations {
     private val catalog = SlidesFramework.catalog
     private val lock = Any()
@@ -127,26 +137,51 @@ internal class DesktopLocalPresentations(
 
     // MARK: Making
 
-    override suspend fun isAiReady(): Boolean = ai() != null
-
-    override suspend fun prewarm() {
-        ai()?.prewarm()
+    private fun statusOf(model: StructuredAi?): LocalAiStatus {
+        val computer = model?.otherComputer
+        return when {
+            model == null -> LocalAiStatus.NotSetUp
+            computer != null && isPrivate -> LocalAiStatus.Refused(computer)
+            else -> LocalAiStatus.Ready(computer)
+        }
     }
 
-    override suspend fun interview(request: PresentationRequest): LocalInterviewAnswer {
-        val ai = ai() ?: return LocalInterviewAnswer.Failed(NO_AI)
-        return try {
-            when (val turn = LocalPresentationInterview(ai).next(request)) {
-                is InterviewTurn.Question -> LocalInterviewAnswer.Question(turn.question.text, turn.question.options)
-                is InterviewTurn.Conclusion -> LocalInterviewAnswer.Understood(turn.result)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: LocalAiUnreachableException) {
-            LocalInterviewAnswer.Failed(UNREACHABLE)
-        } catch (e: Exception) {
-            LocalInterviewAnswer.Failed(e.message ?: "The local AI couldn't answer. Please try again.")
+    override suspend fun ai(): LocalAiStatus = statusOf(model())
+
+    /** The only way to the model: throws [NoAiException], which says why, when it can't be asked. */
+    private suspend fun allowedModel(): StructuredAi {
+        val model = model()
+        return when (val status = statusOf(model)) {
+            is LocalAiStatus.Ready -> checkNotNull(model)
+            LocalAiStatus.NotSetUp -> throw NoAiException(NO_AI)
+            is LocalAiStatus.Refused -> throw NoAiException(
+                "The local AI runs on another computer (${status.computer}). In the private space, presentations " +
+                    "are only made with an AI on this computer, so nothing leaves it. Change its address in Settings."
+            )
         }
+    }
+
+    private class NoAiException(message: String) : Exception(message)
+
+    override suspend fun prewarm() {
+        try {
+            allowedModel().prewarm()
+        } catch (_: NoAiException) {
+            // Only a head start: the interview says why.
+        }
+    }
+
+    override suspend fun interview(request: PresentationRequest): LocalInterviewAnswer = try {
+        when (val turn = LocalPresentationInterview(allowedModel()).next(request)) {
+            is InterviewTurn.Question -> LocalInterviewAnswer.Question(turn.question.text, turn.question.options)
+            is InterviewTurn.Conclusion -> LocalInterviewAnswer.Understood(turn.result)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: LocalAiUnreachableException) {
+        LocalInterviewAnswer.Failed(UNREACHABLE)
+    } catch (e: Exception) {
+        LocalInterviewAnswer.Failed(e.message ?: "The local AI couldn't answer. Please try again.")
     }
 
     override fun create(request: PresentationRequest, folderId: String): String {
@@ -187,7 +222,7 @@ internal class DesktopLocalPresentations(
         work: suspend (PresentationGenerator) -> String?,
     ) = aiTasks.enqueueTask(task, AiTaskType.PRESENTATION, description) {
         val failure = try {
-            ai()?.let { work(PresentationGenerator(it, catalog)) ?: return@enqueueTask Result.success(Unit) } ?: NO_AI
+            work(PresentationGenerator(allowedModel(), catalog)) ?: return@enqueueTask Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (_: LocalAiUnreachableException) {

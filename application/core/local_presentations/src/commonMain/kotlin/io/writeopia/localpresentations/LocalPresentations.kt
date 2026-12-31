@@ -40,8 +40,9 @@ data class LocalPresentationActivity(
 
 /**
  * The presentations a local model makes on this computer, of one workspace: makes them as AI
- * tasks, keeps them, and shows them in the browser. Nothing here leaves the computer. Every change
- * is saved, and shown in an open browser, at once.
+ * tasks, keeps them, and shows them in the browser. Nothing here leaves the computer, unless the
+ * person set up a model on another one ([LocalAiStatus]). Every change is saved, and shown in an
+ * open browser, at once.
  */
 interface LocalPresentations {
     val presentations: StateFlow<List<LocalPresentation>>
@@ -57,8 +58,8 @@ interface LocalPresentations {
 
     fun isWorking(id: String): Boolean
 
-    /** Whether a local model is set up; everything but writing works without one. */
-    suspend fun isAiReady(): Boolean
+    /** The local model, as it is set up now; everything but writing works without one. */
+    suspend fun ai(): LocalAiStatus
 
     // Making
 
@@ -155,6 +156,17 @@ interface LocalPresentations {
         const val MAX_SLIDES = 40
         const val MAX_TEXT_LENGTH = 2000
     }
+}
+
+/** The local model of a workspace. */
+sealed interface LocalAiStatus {
+    data object NotSetUp : LocalAiStatus
+
+    /** [otherComputer] is where the model runs, and what it reads is sent, when it isn't this one. */
+    data class Ready(val otherComputer: String? = null) : LocalAiStatus
+
+    /** The model runs on [computer], and nothing of the private space may leave this one. */
+    data class Refused(val computer: String) : LocalAiStatus
 }
 
 sealed interface LocalInterviewAnswer {

@@ -25,6 +25,7 @@ import io.writeopia.core.presentations.jobs.PresentationJobUpdate
 import io.writeopia.localpresentations.DesktopPresentations
 import io.writeopia.localpresentations.PresentationRequest
 import io.writeopia.structured.LocalAiUnreachableException
+import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.structured.StructuredAi
 import io.writeopia.structured.StructuredRequest
 import io.writeopia.theme.WriteopiaTheme
@@ -72,9 +73,9 @@ class LocalPresentationAssistantTest {
         Unit
     }
 
-    private fun viewModel(isOnline: Boolean, prefersLocal: Boolean = true) = PresentationAssistantViewModel(
+    private fun viewModel(isOnline: Boolean, prefersLocal: Boolean = true, workspace: String = "w1") = PresentationAssistantViewModel(
         api = { _, _ -> error("the cloud is not asked") },
-        currentWorkspace = { "w1" },
+        currentWorkspace = { workspace },
         startJob = { _, _, _ -> error("the cloud is not asked") },
         follower = object : PresentationJobFollower {
             override fun follow(workspaceId: String, jobId: String, description: String): Flow<PresentationJobUpdate> = emptyFlow()
@@ -155,6 +156,30 @@ class LocalPresentationAssistantTest {
 
         viewModel.answer("A garden at school")
         assertIs<PresentationAssistantUiState.Asking>(viewModel.state.value)
+    }
+
+    @Test
+    fun `the private space refuses an AI on another computer, and says why`() = runComposeUiTest {
+        model = FakeModel(question, otherComputer = "10.0.0.7")
+        val viewModel = viewModel(isOnline = false, workspace = Workspace.disconnectedWorkspace().id)
+        show(viewModel)
+        onNodeWithTag("PresentationAssistant.setup").assertExists()
+        onNodeWithText("10.0.0.7", substring = true).assertExists()
+        screenshot("refused")
+        viewModel.answer("A garden at school")
+        assertEquals(1, assertIs<PresentationAssistantUiState.Asking>(viewModel.state.value).number)
+    }
+
+    @Test
+    fun `online an AI on another computer is told`() = runComposeUiTest {
+        model = FakeModel(question, otherComputer = "10.0.0.7")
+        show(viewModel(isOnline = true))
+        onNodeWithTag("PresentationAssistant.otherComputer").assertExists()
+        onNodeWithTag("PresentationAssistant.description").assertExists()
+        screenshot("other-computer")
+        onNodeWithTag("PresentationAssistant.ai.cloud").performClick()
+        settle()
+        onNodeWithTag("PresentationAssistant.otherComputer").assertDoesNotExist()
     }
 
     @Test
@@ -247,7 +272,7 @@ class LocalPresentationAssistantTest {
 }
 
 /** Answers in order, as a small model would. */
-private class FakeModel(vararg answers: String) : StructuredAi {
+private class FakeModel(vararg answers: String, override val otherComputer: String? = null) : StructuredAi {
     private val answers = ArrayDeque(answers.toList())
 
     override suspend fun generate(request: StructuredRequest): String =

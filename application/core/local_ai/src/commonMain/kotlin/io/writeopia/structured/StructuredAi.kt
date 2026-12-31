@@ -62,6 +62,9 @@ class LocalAiUnreachableException(cause: Throwable) : Exception(cause.message, c
 
 /** An AI that answers with JSON of a given shape. */
 interface StructuredAi {
+    /** The computer the model runs on, when it isn't this one: what is asked is sent there. */
+    val otherComputer: String?
+
     /** The JSON of the answer. Throws [StructuredAnswerException] or [LocalAiUnreachableException]. */
     suspend fun generate(request: StructuredRequest): String
 

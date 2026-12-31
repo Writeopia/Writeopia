@@ -666,6 +666,8 @@
   <string name="pa_ai_cloud">Cloud-KI</string>
   <string name="pa_ai_local">Lokale KI</string>
   <string name="pa_local_setup">Richte die lokale KI in den Einstellungen ein, um Präsentationen auf diesem Computer zu erstellen.</string>
+  <string name="pa_local_refused">Die lokale KI läuft auf einem anderen Computer (%1$s). Im privaten Bereich werden Präsentationen nur mit einer KI auf diesem Computer erstellt, damit nichts ihn verlässt. Ändere die Adresse in den Einstellungen.</string>
+  <string name="pa_local_other_computer">Die lokale KI läuft auf einem anderen Computer (%1$s). Was du hier schreibst, wird dorthin gesendet.</string>
   <string name="pa_too_long">Dieser Text ist zu lang. Kürze ihn.</string>
   <string name="pa_local_done_title">Deine Präsentation liegt auf diesem Computer</string>
   <string name="pa_local_done">Du findest sie bei deinen Dokumenten. Die Folien erscheinen im Browser, während sie geschrieben werden.</string>

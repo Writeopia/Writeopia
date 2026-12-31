@@ -1,6 +1,7 @@
 package io.writeopia.localpresentations
 
 import io.writeopia.ai.task.AiTaskManager
+import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.structured.StructuredAi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -23,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -38,10 +40,10 @@ class DesktopPresentationsTest {
     private var model: StructuredAi? = null
 
     /** As after opening the app. */
-    private fun start(): LocalPresentations {
+    private fun start(workspace: String = "w1"): LocalPresentations {
         val presentations = DesktopPresentations(folder, tasks, { model }, { opened.add(it) }, port = 0)
         started += presentations
-        return presentations.forWorkspace("w1")
+        return presentations.forWorkspace(workspace)
     }
 
     @AfterTest
@@ -106,9 +108,45 @@ class DesktopPresentationsTest {
     @Test
     fun saysWhenNoModelIsSetUp() = runBlocking {
         val library = start()
-        assertFalse(library.isAiReady())
+        assertEquals(LocalAiStatus.NotSetUp, library.ai())
         val id = library.create(garden)
         assertContains(assertNotNull(library.finish(id).failure), "Settings")
+    }
+
+    @Test
+    fun nothingOfThePrivateSpaceIsSentToAnotherComputer() = runBlocking {
+        val library = start(Workspace.disconnectedWorkspace().id)
+        val away = FakeModel(NO_COUNT, OUTLINE, SUBTITLE, STEPS, POINTS, CLOSING, otherComputer = "10.0.0.7")
+        model = away
+        assertEquals(LocalAiStatus.Refused("10.0.0.7"), library.ai())
+        library.prewarm()
+        assertContains(assertIs<LocalInterviewAnswer.Failed>(library.interview(garden)).message, "10.0.0.7")
+        val id = library.create(garden)
+        assertContains(assertNotNull(library.finish(id).failure), "10.0.0.7")
+        library.resume(id)
+        assertContains(assertNotNull(library.finish(id).failure), "10.0.0.7")
+        assertEquals(0, away.requests.size)
+
+        // Made here, it isn't changed there either.
+        model = FakeModel(NO_COUNT, OUTLINE, SUBTITLE, STEPS, POINTS, CLOSING)
+        assertEquals(LocalAiStatus.Ready(), library.ai())
+        library.resume(id)
+        assertNull(library.finish(id).failure)
+        model = away
+        val slide = library[id]!!.deck!!.slides[1].id
+        library.rewrite(id, slide, "shorter")
+        assertContains(assertNotNull(library.finish(id).editFailure), "10.0.0.7")
+        library.addSlide(id, slide, "more")
+        assertContains(assertNotNull(library.finish(id).editFailure), "10.0.0.7")
+        assertEquals(0, away.requests.size)
+    }
+
+    @Test
+    fun anOnlineWorkspaceMayUseAnotherComputer() = runBlocking {
+        val library = start()
+        model = FakeModel(NO_COUNT, OUTLINE, SUBTITLE, STEPS, POINTS, CLOSING, otherComputer = "10.0.0.7")
+        assertEquals(LocalAiStatus.Ready("10.0.0.7"), library.ai())
+        assertNull(library.finish(library.create(garden)).failure)
     }
 
     @Test

@@ -44,6 +44,30 @@ class OllamaStructuredAiTest {
     }
 
     @Test
+    fun tellsWhenItIsOnAnotherComputer() {
+        val api = LocalAiApi(HttpClient(MockEngine { respond("") }), Json)
+
+        fun computer(url: String) = OllamaStructuredAi(api, url, "m").otherComputer
+        listOf(
+            "http://localhost:11434",
+            "http://LOCALHOST:11434/",
+            "http://127.0.0.1:11434",
+            "http://127.0.1.1",
+            "http://[::1]:11434",
+            "http://0.0.0.0:11434",
+        ).forEach { assertEquals(null, computer(it), it) }
+        mapOf(
+            "http://192.168.1.20:11434" to "192.168.1.20",
+            "https://ollama.example.com" to "ollama.example.com",
+            "http://localhost.example.com" to "localhost.example.com",
+            "http://127.0.0.1.example.com" to "127.0.0.1.example.com",
+            "http://localhost@example.com:11434" to "example.com",
+            "http://localhost:11434@example.com" to "example.com",
+            "http://[2001:db8::1]:11434" to "2001:db8::1",
+        ).forEach { (url, host) -> assertEquals(host, computer(url), url) }
+    }
+
+    @Test
     fun tellsWhatWentWrong() = runTest {
         assertFailsWith<LocalAiUnreachableException> { ai(null).generate(request) }
         assertFailsWith<StructuredAnswerException> {

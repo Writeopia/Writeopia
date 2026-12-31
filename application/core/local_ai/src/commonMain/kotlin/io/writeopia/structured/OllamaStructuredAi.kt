@@ -9,6 +9,8 @@ class OllamaStructuredAi(
     private val url: String,
     private val model: String,
 ) : StructuredAi {
+    override val otherComputer: String? = otherComputerOf(url)
+
     override suspend fun generate(request: StructuredRequest): String = api.structuredReply(model, request, url)
 
     override suspend fun prewarm() {

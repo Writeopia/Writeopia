@@ -6,7 +6,11 @@ import io.writeopia.structured.StructuredAnswerException
 import io.writeopia.structured.StructuredRequest
 
 /** Answers in order; keeps what it was asked. Without answers left it can't be reached. */
-internal class FakeModel(vararg answers: String, private val onAsked: () -> Unit = {}) : StructuredAi {
+internal class FakeModel(
+    vararg answers: String,
+    private val onAsked: () -> Unit = {},
+    override val otherComputer: String? = null
+) : StructuredAi {
     private val answers = ArrayDeque(answers.toList())
     val requests = mutableListOf<StructuredRequest>()
 

@@ -193,7 +193,7 @@ class LocalPresentationEditScreenTest {
 }
 
 /** Answers in order, as a small model would. */
-private class FakeModel(vararg answers: String) : StructuredAi {
+private class FakeModel(vararg answers: String, override val otherComputer: String? = null) : StructuredAi {
     private val answers = ArrayDeque(answers.toList())
 
     override suspend fun generate(request: StructuredRequest): String =

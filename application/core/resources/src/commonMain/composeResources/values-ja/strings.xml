@@ -665,6 +665,8 @@
   <string name="pa_ai_cloud">クラウドAI</string>
   <string name="pa_ai_local">ローカルAI</string>
   <string name="pa_local_setup">このコンピューターでプレゼンテーションを作成するには、設定でローカルAIを設定してください。</string>
+  <string name="pa_local_refused">ローカルAIは別のコンピューター（%1$s）で動作しています。プライベートスペースでは、内容が外部に出ないよう、このコンピューター上のAIだけでプレゼンテーションを作成します。設定でアドレスを変更してください。</string>
+  <string name="pa_local_other_computer">ローカルAIは別のコンピューター（%1$s）で動作しています。ここに書いた内容はそのコンピューターに送信されます。</string>
   <string name="pa_too_long">テキストが長すぎます。短くしてください。</string>
   <string name="pa_local_done_title">プレゼンテーションはこのコンピューターにあります</string>
   <string name="pa_local_done">ドキュメントと一緒に保存されています。スライドは書き上がり次第ブラウザーに表示されます。</string>

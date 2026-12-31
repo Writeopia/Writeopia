@@ -666,6 +666,8 @@
   <string name="pa_ai_cloud">Cloud AI</string>
   <string name="pa_ai_local">Local AI</string>
   <string name="pa_local_setup">Set up the local AI in Settings to create presentations on this computer.</string>
+  <string name="pa_local_refused">The local AI runs on another computer (%1$s). In the private space, presentations are only made with an AI on this computer, so nothing leaves it. Change its address in Settings.</string>
+  <string name="pa_local_other_computer">The local AI runs on another computer (%1$s). What you write here is sent to it.</string>
   <string name="pa_too_long">This text is too long. Shorten it.</string>
   <string name="pa_local_done_title">Your presentation is on this computer</string>
   <string name="pa_local_done">It is with your documents. The slides appear in the browser as they are written.</string>

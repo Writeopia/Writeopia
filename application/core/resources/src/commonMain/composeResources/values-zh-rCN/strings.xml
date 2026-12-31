@@ -665,6 +665,8 @@
   <string name="pa_ai_cloud">云端 AI</string>
   <string name="pa_ai_local">本地 AI</string>
   <string name="pa_local_setup">请在设置中配置本地 AI，以便在这台电脑上创建演示文稿。</string>
+  <string name="pa_local_refused">本地 AI 运行在另一台电脑上（%1$s）。在私密空间中，演示文稿只能用这台电脑上的 AI 创建，确保内容不会离开这台电脑。请在设置中更改地址。</string>
+  <string name="pa_local_other_computer">本地 AI 运行在另一台电脑上（%1$s）。你在这里写的内容会发送到那台电脑。</string>
   <string name="pa_too_long">文本过长，请缩短。</string>
   <string name="pa_local_done_title">演示文稿已保存在这台电脑上</string>
   <string name="pa_local_done">它与您的文档保存在一起。幻灯片写好后会陆续显示在浏览器中。</string>

@@ -666,6 +666,8 @@
   <string name="pa_ai_cloud">IA na nuvem</string>
   <string name="pa_ai_local">IA local</string>
   <string name="pa_local_setup">Configure a IA local nas Configurações para criar apresentações neste computador.</string>
+  <string name="pa_local_refused">A IA local está em outro computador (%1$s). No espaço privado, as apresentações só são feitas com uma IA neste computador, para que nada saia dele. Mude o endereço nas Configurações.</string>
+  <string name="pa_local_other_computer">A IA local está em outro computador (%1$s). O que você escreve aqui é enviado para ele.</string>
   <string name="pa_too_long">Este texto é longo demais. Encurte-o.</string>
   <string name="pa_local_done_title">Sua apresentação está neste computador</string>
   <string name="pa_local_done">Ela está com seus documentos. Os slides aparecem no navegador conforme são escritos.</string>
