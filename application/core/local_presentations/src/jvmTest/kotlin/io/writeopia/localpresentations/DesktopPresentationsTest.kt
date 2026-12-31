@@ -183,6 +183,19 @@ class DesktopPresentationsTest {
     }
 
     @Test
+    fun continuingFillsTheTextsLeftEmpty() = runBlocking {
+        val library = saved()
+        library.addText(id, "s3")
+        library.setText(id, "s3", "title", "")
+        model = FakeModel(STEPS)
+        library.resume(id)
+        assertNull(library.finish(id).failure)
+        val slide = library.slides[2]
+        assertEquals(Slide.Status.READY, slide.status)
+        assertEquals(listOf("title"), slide.fields.filter { it.text.isEmpty() }.map { it.key }, "the title was emptied by the person")
+    }
+
+    @Test
     fun knowsHowMuchFits() {
         val library = saved()
         val timeline = Slide("x", "timeline", Slide.Status.READY, emptyList())

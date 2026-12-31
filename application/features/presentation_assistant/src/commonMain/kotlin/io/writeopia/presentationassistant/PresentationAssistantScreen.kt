@@ -89,11 +89,15 @@ fun PresentationAssistantScreen(
                     modifier = Modifier.testTag("$TAG.setup"),
                 )
             } else {
-                // Keeps what was typed while the AI is changed.
-                drafts.SaveableStateProvider("asking") {
+                // Keeps what was typed while the AI is changed, until it is sent.
+                val draft = "${current.number} ${current.question.text}"
+                drafts.SaveableStateProvider(draft) {
                     InterviewAsking(
                         question = current.question,
-                        onAnswer = viewModel::answer,
+                        onAnswer = { answer ->
+                            drafts.removeState(draft)
+                            viewModel.answer(answer)
+                        },
                         tagPrefix = TAG,
                         placeholder = if (current.number == 1) WrStrings.paDescribePlaceholder() else WrStrings.waDescribePlaceholder(),
                         // The local AI takes a whole text to present, and says when one is too long for it.

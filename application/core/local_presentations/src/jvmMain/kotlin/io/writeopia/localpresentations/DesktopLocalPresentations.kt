@@ -222,7 +222,11 @@ internal class DesktopLocalPresentations(
                 now.copy(
                     status = written.status,
                     layout = written.layout,
-                    fields = now.fields + written.fields.filter { now.text(it.key) == null },
+                    fields = now.fields.map { field ->
+                        // Added and left empty: still to be written. An empty title is the person's.
+                        val isToWrite = field.text.isBlank() && field.key != SlideCatalog.TITLE_KEY
+                        if (isToWrite) field.copy(text = written.text(field.key).orEmpty()) else field
+                    } + written.fields.filter { now.text(it.key) == null },
                 )
             }
         }

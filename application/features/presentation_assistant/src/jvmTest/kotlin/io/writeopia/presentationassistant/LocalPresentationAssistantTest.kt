@@ -180,6 +180,29 @@ class LocalPresentationAssistantTest {
     }
 
     @Test
+    fun `a sent answer is not in the next question, nor after starting over`() = runComposeUiTest {
+        model = FakeModel(question)
+        val viewModel = viewModel(isOnline = true)
+        show(viewModel)
+        onNodeWithTag("PresentationAssistant.description").performTextInput("A garden at school")
+        // Until the text is drawn, there is nothing to send.
+        waitForIdle()
+        onNodeWithTag("PresentationAssistant.send").performClick()
+        waitUntil(timeoutMillis = 10_000) { (viewModel.state.value as? PresentationAssistantUiState.Asking)?.number == 2 }
+        settle()
+        onNodeWithText("Parents").assertExists()
+        onNodeWithTag("PresentationAssistant.description").assertDoesNotExist()
+        onNodeWithText("Parents").performClick()
+        // The model has no more answers.
+        waitUntil(timeoutMillis = 10_000) { viewModel.state.value is PresentationAssistantUiState.Failed }
+        settle()
+        onNodeWithText("Start over").performClick()
+        settle()
+        onNodeWithTag("PresentationAssistant.description").assertExists()
+        onNodeWithText("A garden at school").assertDoesNotExist()
+    }
+
+    @Test
     fun `the interview does not wait for the local model to load`() = runComposeUiTest {
         val answers = FakeModel(question)
         model = object : StructuredAi by answers {
