@@ -31,7 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -63,7 +65,15 @@ import io.writeopia.localpresentations.LocalPresentations
 import io.writeopia.localpresentations.Slide
 import io.writeopia.localpresentations.SlideImage
 import io.writeopia.notemenu.ui.screen.file.fileChooserLoad
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * How many times something was undone or redone: a text typed and undone at once looks unchanged to
+ * its field, which must still take it back.
+ */
+private val LocalTravels = compositionLocalOf { 0 }
 
 /** Something to ask the model, waiting for the person's words. */
 private sealed interface Wish {
@@ -90,6 +100,18 @@ fun LocalPresentationEditScreen(
     var wish by remember { mutableStateOf<Wish?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    var travels by remember { mutableStateOf(0) }
+
+    fun undo() {
+        library.undo(id)
+        travels++
+    }
+
+    fun redo() {
+        library.redo(id)
+        travels++
+    }
+
     val deck = presentations.firstOrNull { it.id == id }?.deck
     LaunchedEffect(deck == null) { if (deck == null) onClose() }
     if (deck == null) return
@@ -99,55 +121,57 @@ fun LocalPresentationEditScreen(
             // Before the text fields, whose own undo knows only what was typed in one of them.
             val isUndo = event.key == Key.Z && (event.isMetaPressed || event.isCtrlPressed)
             if (isUndo && event.type == KeyEventType.KeyDown) {
-                if (event.isShiftPressed) library.redo(id) else library.undo(id)
+                if (event.isShiftPressed) redo() else undo()
             }
             isUndo
         }
     ) {
-        TopBar(deck.title, activity, onUndo = { library.undo(id) }, onRedo = { library.redo(id) }, onClose = onClose)
+        TopBar(deck.title, activity, onUndo = ::undo, onRedo = ::redo, onClose = onClose)
         HorizontalDivider()
 
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                item(key = "presentation") {
-                    Section {
-                        SyncedTextField(deck.title, { library.setTitle(id, it) }, label = "Title")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Theme", style = MaterialTheme.typography.bodyMedium)
-                            library.themes.forEach { theme ->
-                                FilterChip(
-                                    selected = theme.id == deck.theme.id,
-                                    onClick = { library.setTheme(id, theme.id) },
-                                    label = { Text(theme.id.replaceFirstChar { it.uppercase() }) },
-                                )
+        CompositionLocalProvider(LocalTravels provides travels) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item(key = "presentation") {
+                        Section {
+                            SyncedTextField(deck.title, { library.setTitle(id, it) }, label = "Title")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Theme", style = MaterialTheme.typography.bodyMedium)
+                                library.themes.forEach { theme ->
+                                    FilterChip(
+                                        selected = theme.id == deck.theme.id,
+                                        onClick = { library.setTheme(id, theme.id) },
+                                        label = { Text(theme.id.replaceFirstChar { it.uppercase() }) },
+                                    )
+                                }
                             }
+                            Hint("Changes are saved and shown in the browser as you make them.")
                         }
-                        Hint("Changes are saved and shown in the browser as you make them.")
                     }
-                }
-                itemsIndexed(deck.slides, key = { _, slide -> slide.id }) { index, slide ->
-                    val isRewriting = slide.id in activity.rewriting
-                    Section {
-                        SlideHeader(
-                            slide = slide,
-                            number = index + 1,
-                            isBusy = isRewriting || (slide.status == Slide.Status.PENDING && activity.isWorking),
-                            options = SlideOptions(
-                                moveUp = { library.moveSlide(id, slide.id, -1) }.takeIf { index > 0 },
-                                moveDown = { library.moveSlide(id, slide.id, 1) }.takeIf { index < deck.slides.lastIndex },
-                                add = { wish = Wish.Add(slide.id) }
-                                    .takeIf { hasAi && deck.slides.size < LocalPresentations.MAX_SLIDES },
-                                rewrite = { wish = Wish.Rewrite(slide.id) }
-                                    .takeIf { hasAi && !isRewriting && slide.status != Slide.Status.PENDING },
-                                delete = { library.removeSlide(id, slide.id) }.takeIf { deck.slides.size > 1 },
-                            ),
-                        )
-                        SlideTexts(library, id, slide, enabled = !isRewriting)
-                        SlidePicture(library, id, slide, onError = { error = it })
+                    itemsIndexed(deck.slides, key = { _, slide -> slide.id }) { index, slide ->
+                        val isRewriting = slide.id in activity.rewriting
+                        Section {
+                            SlideHeader(
+                                slide = slide,
+                                number = index + 1,
+                                isBusy = isRewriting || (slide.status == Slide.Status.PENDING && activity.isWorking),
+                                options = SlideOptions(
+                                    moveUp = { library.moveSlide(id, slide.id, -1) }.takeIf { index > 0 },
+                                    moveDown = { library.moveSlide(id, slide.id, 1) }.takeIf { index < deck.slides.lastIndex },
+                                    add = { wish = Wish.Add(slide.id) }
+                                        .takeIf { hasAi && deck.slides.size < LocalPresentations.MAX_SLIDES },
+                                    rewrite = { wish = Wish.Rewrite(slide.id) }
+                                        .takeIf { hasAi && !isRewriting && slide.status != Slide.Status.PENDING },
+                                    delete = { library.removeSlide(id, slide.id) }.takeIf { deck.slides.size > 1 },
+                                ),
+                            )
+                            SlideTexts(library, id, slide, enabled = !isRewriting)
+                            SlidePicture(library, id, slide, onError = { error = it })
+                        }
                     }
                 }
             }
@@ -332,7 +356,9 @@ private fun SlidePicture(library: LocalPresentations, id: String, slide: Slide, 
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val picture by produceState<ImageBitmap?>(null, image.src) {
-                value = library.image(id, slide)?.let { data -> runCatching { data.decodeToImageBitmap() }.getOrNull() }
+                value = library.image(id, slide)?.let { data ->
+                    withContext(Dispatchers.Default) { runCatching { data.decodeToImageBitmap() }.getOrNull() }
+                }
             }
             Box(modifier = Modifier.size(width = 120.dp, height = 80.dp).clip(RoundedCornerShape(8.dp))) {
                 picture?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -379,7 +405,7 @@ private fun SyncedTextField(
     var value by remember { mutableStateOf(TextFieldValue(text)) }
     var sent by remember { mutableStateOf(text) }
 
-    LaunchedEffect(text) {
+    LaunchedEffect(text, LocalTravels.current) {
         if (text != sent) {
             sent = text
             value = TextFieldValue(text, TextRange(text.length))

@@ -64,12 +64,14 @@ class PresentationGenerator(private val ai: StructuredAi, private val catalog: S
                 if (heading == null || layout == null) {
                     throw StructuredAnswerException("The slide $slideId had no title or layout.")
                 }
-                // The cover says the title the person approved.
-                val approved = request.title?.takeIf { index == 0 && it.length <= layout.titleLimit }
+                // The cover says the title the person approved, whole: a longer one is drawn smaller.
+                val approved = request.title?.takeIf { index == 0 }
                 if (approved == null && heading.length > layout.titleLimit && !isLastTry) {
                     throw StructuredAnswerException("The title of $slideId was longer than ${layout.titleLimit} characters.")
                 }
-                pending(slideId, layout, approved ?: heading)
+                pending(slideId, layout, heading).let { slide ->
+                    if (approved == null) slide else slide.copy(fields = listOf(Slide.Field(SlideCatalog.TITLE_KEY, approved)))
+                }
             }
             Deck(
                 id = id,
@@ -150,12 +152,16 @@ class PresentationGenerator(private val ai: StructuredAi, private val catalog: S
      */
     suspend fun write(slide: Slide, deck: Deck, request: PresentationRequest, wish: String = ""): Slide {
         val layout = catalog.layout(slide.layout) ?: return slide.copy(status = Slide.Status.FAILED)
-        val source = SourceText(request.texts + wish)
+        // What it says now, when it is written again: the person may ask to change it, or have typed it.
+        val now = slide.fields.filter { it.key != SlideCatalog.TITLE_KEY && it.text.isNotBlank() }.map { it.text }
+        val source = SourceText(request.texts + wish + now)
         // The same start for every slide, so the model reads it only once.
         val prompt = request.context + "\n" + titles(deck) + "\n\n" +
             "Write the texts of the slide \"${slide.title}\" (${layout.use}). Say what only this slide says: don't " +
             "repeat its title or the other slides. Short phrases, without a full stop at the end of list items.\n" +
-            layout.instructions + asked(wish)
+            layout.instructions +
+            (if (now.isEmpty()) "" else "\nThe slide says now:\n" + now.joinToString("\n")) +
+            asked(wish)
 
         return try {
             val fields = ai.ask(SYSTEM, prompt, layout.shape, maxTokens = 600) { answer, isLastTry ->

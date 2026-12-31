@@ -91,6 +91,30 @@ class PresentationGeneratorTest {
     }
 
     @Test
+    fun aLongLineIsReadQuickly() {
+        val text = "The \"Green Team\" " + "helps the school and ".repeat(750)
+        val start = System.nanoTime()
+        assertFalse(SourceText(listOf(text)).offers(SlideCatalog.SourceKind.WORDS))
+        assertTrue(System.nanoTime() - start < 2_000_000_000, "it took minutes")
+    }
+
+    @Test
+    fun theCoverHasTheWholeApprovedTitle() = runTest {
+        val title = "A".repeat(70)
+        val deck = PresentationGenerator(FakeModel(NO_COUNT, OUTLINE), catalog).outline(garden.copy(title = title), "d")
+        assertEquals(title, deck.slides.first().title)
+    }
+
+    @Test
+    fun rewritingShowsTheModelWhatTheSlideSays() = runTest {
+        val slide = Slide("s2", "bullets", Slide.Status.READY, fields("title" to "Plan", "point1" to "Dig the beds"))
+        val deck = Deck("d", "Review", "en", Deck.Theme("mono"), listOf(slide))
+        val model = FakeModel(POINTS)
+        PresentationGenerator(model, catalog).write(slide, deck, garden, "Shorter")
+        assertTrue("The slide says now:\nDig the beds" in model.requests.single().prompt)
+    }
+
+    @Test
     fun aMadeUpFigureBecomesAnotherLayout() = runTest {
         val invented = """{"number":"40%","text":"more revenue"}"""
         val model = FakeModel(invented, invented, POINTS)

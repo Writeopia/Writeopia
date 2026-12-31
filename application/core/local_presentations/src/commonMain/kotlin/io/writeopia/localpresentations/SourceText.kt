@@ -16,7 +16,9 @@ internal class SourceText(
         if (slidesAsked != null) found.remove(slidesAsked.toString())
         numbers = found.toSet()
         words = plain(text)
-        hasQuote = QUOTE.containsMatchIn(text) || CJK_QUOTE.containsMatchIn(text)
+        hasQuote =
+            QUOTED.findAll(text).any { quote -> quote.groupValues[1].count { it.isWhitespace() } >= 2 } ||
+            CJK_QUOTE.containsMatchIn(text)
     }
 
     fun offers(kind: SlideCatalog.SourceKind): Boolean = when (kind) {
@@ -32,7 +34,9 @@ internal class SourceText(
     private companion object {
         // At least three words between quotation marks: fewer is a name or a term.
         const val MARKS = "\"“”„«»「」"
-        val QUOTE = Regex("[$MARKS][^$MARKS\\n]*\\s[^$MARKS\\n]*\\s[^$MARKS\\n]*[$MARKS]")
+
+        // The words are counted apart: a pattern for them takes minutes on a long line.
+        val QUOTED = Regex("[$MARKS]([^$MARKS\\n]*)[$MARKS]")
         val CJK_QUOTE = Regex("「[^「」\\n]{8,}」")
         val NUMBER = Regex("[0-9]+(?:[.,][0-9]+)*")
 

@@ -30,6 +30,12 @@ import io.writeopia.structured.StructuredRequest
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
@@ -46,9 +52,10 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class LocalPresentationAssistantTest {
     private val folder = Files.createTempDirectory("assistant-presentations").toFile()
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val opened = mutableListOf<String>()
     private var model: StructuredAi? = null
-    private val desktop = DesktopPresentations(folder, AiTaskManager(), { model }, { opened.add(it) }, port = 0)
+    private val desktop = DesktopPresentations(folder, AiTaskManager(scope = work), { model }, { opened.add(it) }, port = 0)
     private val library = desktop.forWorkspace("w1")
     private val defaultLocale = Locale.getDefault()
 
@@ -58,6 +65,8 @@ class LocalPresentationAssistantTest {
     @AfterTest
     fun cleanUp() = runBlocking {
         Locale.setDefault(defaultLocale)
+        // Slides may still be written, which would start the server again.
+        work.coroutineContext.job.cancelAndJoin()
         desktop.stop()
         folder.deleteRecursively()
         Unit
@@ -126,7 +135,7 @@ class LocalPresentationAssistantTest {
         waitUntil(timeoutMillis = 20_000) { viewModel.state.value is PresentationAssistantUiState.Done }
         settle()
         screenshot("done")
-        onNodeWithText("Your presentation is open in the browser").assertExists()
+        onNodeWithText("Your presentation is on this computer").assertExists()
 
         val made = library.presentations.value.single()
         assertEquals("talks", made.info.folderId)
@@ -156,6 +165,30 @@ class LocalPresentationAssistantTest {
         onNodeWithTag("PresentationAssistant.ai.local").performClick()
         settle()
         onNodeWithTag("PresentationAssistant.setup").assertExists()
+    }
+
+    @Test
+    fun `what was typed stays when the AI is changed`() = runComposeUiTest {
+        show(viewModel(isOnline = true))
+        onNodeWithTag("PresentationAssistant.description").performTextInput("A garden at school")
+        onNodeWithTag("PresentationAssistant.ai.local").performClick()
+        settle()
+        onNodeWithTag("PresentationAssistant.setup").assertExists()
+        onNodeWithTag("PresentationAssistant.ai.cloud").performClick()
+        settle()
+        onNodeWithText("A garden at school").assertExists()
+    }
+
+    @Test
+    fun `the interview does not wait for the local model to load`() = runComposeUiTest {
+        val answers = FakeModel(question)
+        model = object : StructuredAi by answers {
+            override suspend fun prewarm() = awaitCancellation()
+        }
+        val viewModel = viewModel(isOnline = true)
+        show(viewModel)
+        viewModel.answer("A garden at school")
+        waitUntil(timeoutMillis = 10_000) { (viewModel.state.value as? PresentationAssistantUiState.Asking)?.number == 2 }
     }
 
     @Test

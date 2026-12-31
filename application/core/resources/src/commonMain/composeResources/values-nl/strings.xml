@@ -667,8 +667,8 @@
   <string name="pa_ai_local">Lokale AI</string>
   <string name="pa_local_setup">Stel de lokale AI in bij Instellingen om presentaties op deze computer te maken.</string>
   <string name="pa_too_long">Deze tekst is te lang. Maak hem korter.</string>
-  <string name="pa_local_done_title">Je presentatie is geopend in de browser</string>
-  <string name="pa_local_done">Hij staat op deze computer, bij je documenten. De dia’s verschijnen in de browser terwijl ze worden geschreven.</string>
+  <string name="pa_local_done_title">Je presentatie staat op deze computer</string>
+  <string name="pa_local_done">Hij staat bij je documenten. De dia’s verschijnen in de browser terwijl ze worden geschreven.</string>
   <string name="list_section_folders">Mappen</string>
   <string name="list_section_documents">Documenten</string>
   <string name="list_section_presentations">Presentaties</string>

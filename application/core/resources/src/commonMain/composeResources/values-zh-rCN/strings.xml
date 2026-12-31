@@ -666,8 +666,8 @@
   <string name="pa_ai_local">本地 AI</string>
   <string name="pa_local_setup">请在设置中配置本地 AI，以便在这台电脑上创建演示文稿。</string>
   <string name="pa_too_long">文本过长，请缩短。</string>
-  <string name="pa_local_done_title">演示文稿已在浏览器中打开</string>
-  <string name="pa_local_done">它与您的文档一起保存在这台电脑上。幻灯片写好后会陆续显示在浏览器中。</string>
+  <string name="pa_local_done_title">演示文稿已保存在这台电脑上</string>
+  <string name="pa_local_done">它与您的文档保存在一起。幻灯片写好后会陆续显示在浏览器中。</string>
   <string name="list_section_folders">文件夹</string>
   <string name="list_section_documents">文档</string>
   <string name="list_section_presentations">演示文稿</string>

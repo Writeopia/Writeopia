@@ -240,7 +240,7 @@ class LocalAiApi(
                 put("think", false)
                 put("keep_alive", KEEP_ALIVE)
                 putJsonObject("options") {
-                    put("num_ctx", STRUCTURED_CONTEXT)
+                    put("num_ctx", contextFor(request))
                     put("num_predict", request.maxTokens)
                     put("temperature", 0.4)
                 }
@@ -336,6 +336,17 @@ class LocalAiApi(
         private const val STRUCTURED_CONTEXT = 8192
         private const val STRUCTURED_TIMEOUT_MS = 600_000L
         private const val KEEP_ALIVE = "10m"
+
+        private const val MAX_STRUCTURED_CONTEXT = 32_768
+
+        /** The usual size, so the model isn't loaded again, and more only for a prompt that needs it. */
+        private fun contextFor(request: StructuredRequest): Int {
+            // Three bytes a token is less than most languages take.
+            val needed = (request.system + request.prompt).encodeToByteArray().size / 3 + request.maxTokens
+            var size = STRUCTURED_CONTEXT
+            while (size < needed && size < MAX_STRUCTURED_CONTEXT) size *= 2
+            return size
+        }
 
         fun defaultUrl() = "http://localhost:11434"
 

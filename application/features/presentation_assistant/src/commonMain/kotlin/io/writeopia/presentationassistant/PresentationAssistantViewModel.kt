@@ -176,7 +176,8 @@ class PresentationAssistantViewModel(
         val options = if (isCloudReady()) listOf(PresentationAi.CLOUD, PresentationAi.LOCAL) else listOf(PresentationAi.LOCAL)
         val selected = if (isLocalReady && prefersLocal()) PresentationAi.LOCAL else options.first()
         _aiChoice.value = PresentationAiChoice(options, selected, isLocalReady)
-        if (selected == PresentationAi.LOCAL) library.prewarm()
+        // Apart: loading a model can take minutes, and the interview waits only for the choice.
+        if (selected == PresentationAi.LOCAL) viewModelScope.launch { library.prewarm() }
     }
 
     private val isLocal: Boolean get() = _aiChoice.value?.selected == PresentationAi.LOCAL

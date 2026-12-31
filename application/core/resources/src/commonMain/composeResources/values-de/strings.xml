@@ -667,8 +667,8 @@
   <string name="pa_ai_local">Lokale KI</string>
   <string name="pa_local_setup">Richte die lokale KI in den Einstellungen ein, um Präsentationen auf diesem Computer zu erstellen.</string>
   <string name="pa_too_long">Dieser Text ist zu lang. Kürze ihn.</string>
-  <string name="pa_local_done_title">Deine Präsentation ist im Browser geöffnet</string>
-  <string name="pa_local_done">Sie liegt auf diesem Computer, bei deinen Dokumenten. Die Folien erscheinen im Browser, während sie geschrieben werden.</string>
+  <string name="pa_local_done_title">Deine Präsentation liegt auf diesem Computer</string>
+  <string name="pa_local_done">Du findest sie bei deinen Dokumenten. Die Folien erscheinen im Browser, während sie geschrieben werden.</string>
   <string name="list_section_folders">Ordner</string>
   <string name="list_section_documents">Dokumente</string>
   <string name="list_section_presentations">Präsentationen</string>

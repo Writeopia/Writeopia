@@ -395,12 +395,13 @@ class NotesUseCase internal constructor(
     suspend fun deletePresentations(ids: Set<String>, workspaceId: String): Result<Unit> =
         localPresentationsOf(workspaceId).let { local ->
             val (own, published) = ids.partition { id -> local?.get(id) != null }
-            own.forEach { id -> local?.delete(id) }
-            if (published.isEmpty()) {
+            val areOwnDeleted = own.map { id -> local?.delete(id) != false }.all { it }
+            val result = if (published.isEmpty()) {
                 Result.success(Unit)
             } else {
                 webPresentations?.delete(published.toSet(), workspaceId) ?: Result.success(Unit)
             }
+            if (areOwnDeleted) result else Result.failure(Exception("The presentation could not be deleted from this computer."))
         }
 
     /** Sends the presentations' local changes and reads them again from the backend. */

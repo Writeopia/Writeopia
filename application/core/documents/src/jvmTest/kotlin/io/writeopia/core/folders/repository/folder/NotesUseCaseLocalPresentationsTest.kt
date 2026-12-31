@@ -17,6 +17,11 @@ import io.writeopia.structured.StructuredRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
@@ -30,7 +35,8 @@ import kotlin.time.Duration.Companion.seconds
 class NotesUseCaseLocalPresentationsTest {
     private val workspace = "w1"
     private val folder = Files.createTempDirectory("menu-presentations").toFile()
-    private val desktop = DesktopPresentations(folder, AiTaskManager(), { FakeModel(*GARDEN) }, { true }, port = 0)
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val desktop = DesktopPresentations(folder, AiTaskManager(scope = work), { FakeModel(*GARDEN) }, { true }, port = 0)
     private val library = desktop.forWorkspace(workspace)
 
     private val folders = mockk<FolderRepository>(relaxed = true) {
@@ -52,6 +58,8 @@ class NotesUseCaseLocalPresentationsTest {
 
     @AfterTest
     fun cleanUp() = runBlocking {
+        // Slides may still be written, which would start the server again.
+        work.coroutineContext.job.cancelAndJoin()
         desktop.stop()
         folder.deleteRecursively()
         Unit

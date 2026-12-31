@@ -41,8 +41,15 @@ internal class PresentationFiles(private val folder: File) {
             .forEach { it.delete() }
     }
 
-    fun delete(id: String) {
-        folder.resolve(id).deleteRecursively()
+    /** False when it is still there. */
+    fun delete(id: String): Boolean {
+        val folder = folder.resolve(id)
+        // First what makes it a presentation, so one deleted half way doesn't come back.
+        val info = folder.resolve(INFO)
+        info.delete()
+        if (info.exists()) return false
+        folder.deleteRecursively()
+        return true
     }
 
     /** The file is replaced whole, so quitting the app never leaves half of one. */

@@ -1181,6 +1181,8 @@ private fun PresentationItem(
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                 DropdownMenuItem(
                     text = { Text("Edit") },
+                    // One of this computer waits for its library: it has no page to edit on the web.
+                    enabled = !presentationUi.isLocal || localMenu != null,
                     onClick = {
                         showMenu = false
                         onEdit(presentationUi.documentId, presentationUi.title)

@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
@@ -65,6 +66,7 @@ fun PresentationAssistantScreen(
     val state by viewModel.state.collectAsState()
     val aiChoice by viewModel.aiChoice.collectAsState()
     val isLocal = aiChoice?.selected == PresentationAi.LOCAL
+    val drafts = rememberSaveableStateHolder()
     val firstQuestion = InterviewQuestion(text = WrStrings.paFirstQuestion(), options = emptyList())
 
     LaunchedEffect(Unit) { viewModel.start(firstQuestion) }
@@ -87,16 +89,19 @@ fun PresentationAssistantScreen(
                     modifier = Modifier.testTag("$TAG.setup"),
                 )
             } else {
-                InterviewAsking(
-                    question = current.question,
-                    onAnswer = viewModel::answer,
-                    tagPrefix = TAG,
-                    placeholder = if (current.number == 1) WrStrings.paDescribePlaceholder() else WrStrings.waDescribePlaceholder(),
-                    // The local AI takes a whole text to present, and says when one is too long for it.
-                    maxLength = if (isLocal) Int.MAX_VALUE else InterviewFlow.MAX_ANSWER_LENGTH,
-                    isTooLong = viewModel::isTooLong,
-                    tooLongMessage = WrStrings.paTooLong(),
-                )
+                // Keeps what was typed while the AI is changed.
+                drafts.SaveableStateProvider("asking") {
+                    InterviewAsking(
+                        question = current.question,
+                        onAnswer = viewModel::answer,
+                        tagPrefix = TAG,
+                        placeholder = if (current.number == 1) WrStrings.paDescribePlaceholder() else WrStrings.waDescribePlaceholder(),
+                        // The local AI takes a whole text to present, and says when one is too long for it.
+                        maxLength = if (isLocal) Int.MAX_VALUE else InterviewFlow.MAX_ANSWER_LENGTH,
+                        isTooLong = viewModel::isTooLong,
+                        tooLongMessage = WrStrings.paTooLong(),
+                    )
+                }
             }
 
             is PresentationAssistantUiState.Failed -> InterviewFailed(

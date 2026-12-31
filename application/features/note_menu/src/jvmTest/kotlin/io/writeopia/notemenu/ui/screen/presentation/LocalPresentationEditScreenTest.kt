@@ -26,6 +26,11 @@ import io.writeopia.structured.StructuredAi
 import io.writeopia.structured.StructuredRequest
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -40,12 +45,15 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalTestApi::class)
 class LocalPresentationEditScreenTest {
     private val folder = Files.createTempDirectory("edit-presentations").toFile()
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var model: StructuredAi? = FakeModel(*GARDEN)
-    private val desktop = DesktopPresentations(folder, AiTaskManager(autoRemoveDelayMs = 50), { model }, { true }, port = 0)
+    private val desktop = DesktopPresentations(folder, AiTaskManager(scope = work, autoRemoveDelayMs = 50), { model }, { true }, port = 0)
     private val library = desktop.forWorkspace("w1")
 
     @AfterTest
     fun cleanUp() = runBlocking {
+        // Slides may still be written, which would start the server again.
+        work.coroutineContext.job.cancelAndJoin()
         desktop.stop()
         folder.deleteRecursively()
         Unit
@@ -81,6 +89,23 @@ class LocalPresentationEditScreenTest {
         onNode(hasSetTextAction() and hasText("Our garden")).performKeyInput {
             withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) }
         }
+        waitForIdle()
+        onNode(title).assertExists()
+        assertEquals("A garden", slides(id)[0].fields.first { it.key == "title" }.text)
+    }
+
+    @Test
+    fun `a text undone before it was drawn goes back in its field`() = runComposeUiTest {
+        val id = made()
+        show(id)
+        waitForIdle()
+        val title = hasSetTextAction() and hasText("A garden")
+        mainClock.autoAdvance = false
+        onNode(title).performTextReplacement("Our garden")
+        onNode(hasSetTextAction() and (hasText("Our garden") or hasText("A garden"))).performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) }
+        }
+        mainClock.autoAdvance = true
         waitForIdle()
         onNode(title).assertExists()
         assertEquals("A garden", slides(id)[0].fields.first { it.key == "title" }.text)

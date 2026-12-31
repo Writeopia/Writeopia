@@ -55,4 +55,13 @@ class OllamaStructuredAiTest {
         assertEquals("model 'm' not found", refused.message)
         ai(null).prewarm()
     }
+
+    @Test
+    fun aLongPromptGetsALargerContext() = runTest {
+        val ai = ai("""{"message":{"content":"{}"}}""")
+        ai.generate(request.copy(prompt = "a".repeat(16_000)))
+        assertContains(body, """"num_ctx":8192""")
+        ai.generate(request.copy(prompt = "a".repeat(40_000)))
+        assertContains(body, """"num_ctx":16384""")
+    }
 }

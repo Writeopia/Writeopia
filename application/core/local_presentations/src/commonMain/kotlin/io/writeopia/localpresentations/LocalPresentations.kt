@@ -75,7 +75,8 @@ interface LocalPresentations {
     /** Writes what is missing: after quitting, cancelling, or slides that failed. */
     fun resume(id: String)
 
-    fun delete(id: String)
+    /** False when its files can't be deleted: it stays. */
+    fun delete(id: String): Boolean
 
     // Showing
 

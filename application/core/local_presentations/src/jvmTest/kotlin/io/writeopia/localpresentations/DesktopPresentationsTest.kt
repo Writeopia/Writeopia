@@ -464,4 +464,50 @@ class DesktopPresentationsTest {
         first.stop()
         second.stop()
     }
+
+    @Test
+    fun aSlideBroughtBackMeanwhileLeavesNoRoomForTheNewOne() = runBlocking {
+        saved()
+        val slides = List(LocalPresentations.MAX_SLIDES) { Slide("n$it", "cover", Slide.Status.READY, fields("title" to "$it")) }
+        val files = PresentationFiles(folder.resolve("w1"))
+        val full = files.all().single()
+        files.save(full.copy(deck = full.deck?.copy(slides = slides)))
+        val library = start()
+        library.removeSlide(id, "n5")
+        model = FakeModel("""{"layout":"bullets","title":"Novo"}""", POINTS, onAsked = { library.undo(id) })
+        library.addSlide(id, "n0", "")
+        assertContains(assertNotNull(library.finish(id).editFailure), "${LocalPresentations.MAX_SLIDES} slides")
+        assertEquals(slides, library.slides)
+    }
+
+    @Test
+    fun saysWhenAChangeIsNotSaved() = runBlocking {
+        val library = saved()
+        // A file where the folder was: nothing can be written there, whoever runs this.
+        val place = folder.resolve("w1/$id")
+        place.deleteRecursively()
+        place.writeText("")
+        library.setText(id, "s1", "title", "Outra")
+        assertContains(assertNotNull(library.activity(id).first().editFailure), "could not be saved")
+
+        place.delete()
+        library.setText(id, "s1", "title", "Outra horta")
+        assertNull(library.activity(id).first().editFailure)
+        assertEquals("Outra horta", start().slides[0].title)
+    }
+
+    @Test
+    fun whatCannotBeDeletedStays() {
+        val library = saved()
+        // A folder with something in it isn't deleted as a file.
+        val info = folder.resolve("w1/$id/info.json")
+        info.delete()
+        info.resolve("inside").mkdirs()
+        assertFalse(library.delete(id))
+        assertNotNull(library[id])
+
+        info.deleteRecursively()
+        assertTrue(library.delete(id))
+        assertNull(library[id])
+    }
 }

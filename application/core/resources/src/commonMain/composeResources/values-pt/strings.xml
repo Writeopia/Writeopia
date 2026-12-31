@@ -667,8 +667,8 @@
   <string name="pa_ai_local">IA local</string>
   <string name="pa_local_setup">Configure a IA local nas Configurações para criar apresentações neste computador.</string>
   <string name="pa_too_long">Este texto é longo demais. Encurte-o.</string>
-  <string name="pa_local_done_title">Sua apresentação está aberta no navegador</string>
-  <string name="pa_local_done">Ela está neste computador, com seus documentos. Os slides aparecem no navegador conforme são escritos.</string>
+  <string name="pa_local_done_title">Sua apresentação está neste computador</string>
+  <string name="pa_local_done">Ela está com seus documentos. Os slides aparecem no navegador conforme são escritos.</string>
   <string name="list_section_folders">Pastas</string>
   <string name="list_section_documents">Documentos</string>
   <string name="list_section_presentations">Apresentações</string>
