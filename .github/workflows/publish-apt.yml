@@ -2,8 +2,9 @@ name: Publish apt repository
 
 # Builds the Linux .deb packages and publishes them to the apt repository that users add with
 #   deb [signed-by=...] https://storage.googleapis.com/writeopia-apps-download2/apt stable main
-# (also mirrored to writeopia.io/apt). The signing key comes from the `apt-release` environment:
-# see scripts/apt/README.md.
+# (also mirrored to writeopia.io/apt), and replaces the landing page's direct downloads
+# (writeopia.io/apps-download/latest/Writeopia.deb and Writeopia-arm64.deb) with the same files.
+# The signing key comes from the `apt-release` environment: see scripts/apt/README.md.
 
 # Manual only: Actions → Publish apt repository → Run workflow, on main.
 on:
@@ -65,6 +66,8 @@ jobs:
       # serves writeopia.io/apt through the load balancer.
       BUCKETS: writeopia-apps-download2 writeopia-landing-page
       URL_MAP: http-lb-writeopia2
+      # Served as writeopia.io/apps-download/latest/, the "Download .deb" links of the landing page.
+      DOWNLOAD_DIR: gs://writeopia-landing-page/apps-download/latest
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -152,8 +155,26 @@ jobs:
             gcloud storage cp --cache-control=no-cache repo/public.key "gs://$bucket/apt/public.key"
           done
 
-      - name: Invalidate the CDN cache of writeopia.io/apt
-        run: gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apt/*" --project writeopia --async
+      # After apt, so the direct download never offers a version apt doesn't have yet. The
+      # same bytes as the apt pool; amd64 keeps the name the landing page has always linked.
+      - name: Upload the direct downloads of the landing page
+        run: |
+          amd64="$(find repo/pool -name '*_amd64.deb')"
+          arm64="$(find repo/pool -name '*_arm64.deb')"
+          if [ "$(echo "$amd64" | wc -l)" -ne 1 ] || [ "$(echo "$arm64" | wc -l)" -ne 1 ] || [ -z "$amd64" ] || [ -z "$arm64" ]; then
+            echo "::error::Expected one amd64 and one arm64 .deb in the pool"
+            exit 1
+          fi
+          gcloud storage cp --cache-control=no-cache --content-type=application/vnd.debian.binary-package \
+            "$arm64" "$DOWNLOAD_DIR/Writeopia-arm64.deb"
+          gcloud storage cp --cache-control=no-cache --content-type=application/vnd.debian.binary-package \
+            "$amd64" "$DOWNLOAD_DIR/Writeopia.deb"
+
+      - name: Invalidate the CDN cache of writeopia.io
+        run: |
+          gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apt/*" --project writeopia --async
+          gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apps-download/latest/Writeopia.deb" --project writeopia --async
+          gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apps-download/latest/Writeopia-arm64.deb" --project writeopia --async
 
       - name: Summary
         run: |
@@ -163,4 +184,7 @@ jobs:
             echo '```'
             cat repo/dists/stable/main/binary-*/Packages | grep -E '^(Package|Version|Architecture|Filename):'
             echo '```'
+            echo
+            echo "Direct downloads: https://writeopia.io/apps-download/latest/Writeopia.deb (amd64),"
+            echo "https://writeopia.io/apps-download/latest/Writeopia-arm64.deb (arm64)"
           } >> "$GITHUB_STEP_SUMMARY"

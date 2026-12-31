@@ -6,7 +6,10 @@ The Linux app is published as an apt repository by `.github/workflows/publish-ap
 - signs the index with the repository key (`B599878C2F869061341647C2E901AE90BEF94A8E`, the one
   users already trust),
 - uploads it to `gs://writeopia-apps-download2/apt` (canonical, every old `.deb` stays there) and
-  `gs://writeopia-landing-page/apt` (served as `https://writeopia.io/apt`).
+  `gs://writeopia-landing-page/apt` (served as `https://writeopia.io/apt`),
+- replaces the landing page's direct downloads with the same files:
+  `https://writeopia.io/apps-download/latest/Writeopia.deb` (amd64, the "Download .deb" link)
+  and `Writeopia-arm64.deb` (arm64, which the landing page doesn't link yet).
 
 The index lists only the version just built, like the old `reprepro` setup did. The script that
 builds it, `build-apt-repo.sh`, keeps no state, and `test-apt-repo.yml` tests it on every pull
