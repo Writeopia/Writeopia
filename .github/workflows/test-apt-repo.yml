@@ -31,7 +31,8 @@ jobs:
           for arch in amd64 arm64; do
             pkg="$RUNNER_TEMP/pkg-$arch"
             mkdir -p "$pkg/DEBIAN" "$pkg/opt/writeopia"
-            printf 'Package: writeopia\nVersion: 9.9.9\nArchitecture: %s\nMaintainer: Test <test@example.invalid>\nDescription: Writeopia\n' "$arch" > "$pkg/DEBIAN/control"
+            # The Depends jpackage writes on Ubuntu 22.04 (shortened).
+            printf 'Package: writeopia\nVersion: 9.9.9\nArchitecture: %s\nMaintainer: Test <test@example.invalid>\nDescription: Writeopia\nDepends: libasound2, libc6, libpng16-16, zlib1g\n' "$arch" > "$pkg/DEBIAN/control"
             echo test > "$pkg/opt/writeopia/file"
             # Like jpackage's: set -e, a case on $1, and exit 0 at the end.
             printf '#!/bin/sh\nset -e\ncase "$1" in\n  configure) touch /tmp/original-postinst-ran ;;\nesac\nexit 0\n' > "$pkg/DEBIAN/postinst"
@@ -86,7 +87,12 @@ jobs:
 
       - name: Installing the package adds the source, removing it takes it away
         run: |
-          sudo dpkg -i debs/writeopia_9.9.9-1_amd64.deb
+          test "$(dpkg-deb --field debs/writeopia_9.9.9-1_amd64.deb Depends)" = \
+            "libasound2t64 | libasound2, libc6, libpng16-16t64 | libpng16-16, zlib1g"
+          # Through apt, on this Ubuntu 24.04 runner: the renamed libraries must resolve.
+          sudo rm /etc/apt/sources.list.d/writeopia-test.list
+          sudo apt-get update -qq
+          sudo apt-get install -y "./debs/writeopia_9.9.9-1_amd64.deb"
           test -f /tmp/original-postinst-ran
           cat /etc/apt/sources.list.d/writeopia.list
           grep -qx 'deb \[signed-by=/usr/share/keyrings/writeopia-archive-keyring.gpg\] https://writeopia.io/apt stable main' /etc/apt/sources.list.d/writeopia.list
