@@ -17,6 +17,21 @@ request that touches it.
 
 ## Installing (for users)
 
+Download the package and install it (x86_64; on ARM64 the file is `Writeopia-arm64.deb`):
+
+```sh
+wget https://writeopia.io/apps-download/latest/Writeopia.deb
+sudo apt install ./Writeopia.deb
+```
+
+Installing it also adds the apt repository (`add-apt-source.sh`, run by the publish workflow on
+every `.deb`): the package ships the key as
+`/usr/share/keyrings/writeopia-archive-keyring.gpg` and writes
+`/etc/apt/sources.list.d/writeopia.list`, so later versions come with `sudo apt upgrade`.
+Removing the package removes both.
+
+Or add the repository by hand first (the same key and file, so nothing is duplicated):
+
 ```sh
 wget -qO - https://writeopia.io/apt/public.key | sudo gpg --yes --dearmor -o /usr/share/keyrings/writeopia-archive-keyring.gpg
 echo "deb [signed-by=/usr/share/keyrings/writeopia-archive-keyring.gpg] https://writeopia.io/apt stable main" | sudo tee /etc/apt/sources.list.d/writeopia.list
