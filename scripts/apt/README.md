@@ -16,8 +16,8 @@ request that touches it.
 
 1. Bump `packageVersion` in the `linux { }` block of `application/composeApp/build.gradle.kts`.
    The workflow refuses a version that is already published.
-2. Publish a GitHub release whose tag starts with `apps-` (for example `apps-alpha58`), or run
-   **Actions → Publish apt repository → Run workflow** on `main`.
+2. Merge it to `main`, then run **Actions → Publish apt repository → Run workflow** on `main`
+   (it only runs by hand).
 3. Approve the `apt-release` deployment when GitHub asks.
 
 ## Storing the signing key (once)
@@ -46,9 +46,9 @@ gpg --list-packets private.key 2>/dev/null | grep -qi protected && echo "has a p
 **Settings → Environments → New environment → `apt-release`**, then:
 
 - **Required reviewers:** add yourself. Every publish then waits for your click.
-- **Deployment branches and tags:** *Selected branches and tags*, then add the branch `main` and
-  the tag pattern `apps-*`. A workflow run from any other branch or tag can't read the secrets,
-  even one edited in a pull request.
+- **Deployment branches and tags:** *Selected branches and tags*, then add the branch `main`.
+  A workflow run from any other branch or tag can't read the secrets, even one edited in a
+  pull request.
 
 The same with `gh`, if you prefer:
 
@@ -59,8 +59,6 @@ gh api -X PUT repos/Writeopia/Writeopia/environments/apt-release \
   -F "deployment_branch_policy[custom_branch_policies]=true"
 gh api -X POST repos/Writeopia/Writeopia/environments/apt-release/deployment-branch-policies \
   -f name=main -f type=branch
-gh api -X POST repos/Writeopia/Writeopia/environments/apt-release/deployment-branch-policies \
-  -f name='apps-*' -f type=tag
 ```
 
 Do this **before** adding the secrets, so they never sit in an unprotected environment.

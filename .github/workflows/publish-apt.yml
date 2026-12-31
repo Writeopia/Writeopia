@@ -5,10 +5,9 @@ name: Publish apt repository
 # (also mirrored to writeopia.io/apt). The signing key comes from the `apt-release` environment:
 # see scripts/apt/README.md.
 
+# Manual only: Actions → Publish apt repository → Run workflow, on main.
 on:
   workflow_dispatch:
-  release:
-    types: [published]
 
 # Two runs at once would overwrite each other's index.
 concurrency:
@@ -21,8 +20,6 @@ permissions:
 jobs:
   build_deb:
     name: Build deb (${{ matrix.arch }})
-    # Only the desktop app releases (apps-*), not the SDK ones.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'apps-')
     strategy:
       fail-fast: true
       matrix:
@@ -56,8 +53,8 @@ jobs:
     name: Sign and publish
     needs: build_deb
     runs-on: ubuntu-24.04
-    # Holds APT_GPG_PRIVATE_KEY and APT_GPG_PASSPHRASE. Restrict it to main and apps-* tags,
-    # with a required reviewer, so no other branch can read the key.
+    # Holds APT_GPG_PRIVATE_KEY and APT_GPG_PASSPHRASE. Restricted to main, with a required
+    # reviewer, so a run from any other branch can't read the key.
     environment: apt-release
     permissions:
       contents: read
