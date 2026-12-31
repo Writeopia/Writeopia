@@ -44,8 +44,9 @@ jobs:
       - name: apt reads it
         run: |
           find repo -type f | sort
-          sudo cp repo/public.key /usr/share/keyrings/writeopia-test.asc
-          echo "deb [signed-by=/usr/share/keyrings/writeopia-test.asc] file:$PWD/repo stable main" \
+          # The same key commands as the install steps in scripts/apt/README.md.
+          sudo gpg --yes --dearmor -o /usr/share/keyrings/writeopia-test.gpg < repo/public.key
+          echo "deb [signed-by=/usr/share/keyrings/writeopia-test.gpg] file:$PWD/repo stable main" \
             | sudo tee /etc/apt/sources.list.d/writeopia-test.list
           sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/writeopia-test.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
           apt-cache policy writeopia | tee policy.txt

@@ -12,6 +12,18 @@ The index lists only the version just built, like the old `reprepro` setup did. 
 builds it, `build-apt-repo.sh`, keeps no state, and `test-apt-repo.yml` tests it on every pull
 request that touches it.
 
+## Installing (for users)
+
+```sh
+wget -qO - https://writeopia.io/apt/public.key | sudo gpg --yes --dearmor -o /usr/share/keyrings/writeopia-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/writeopia-archive-keyring.gpg] https://writeopia.io/apt stable main" | sudo tee /etc/apt/sources.list.d/writeopia.list
+sudo apt update && sudo apt install writeopia
+```
+
+`public.key` is armored, so it goes through `gpg --dearmor`: apt reads a `.gpg` keyring only in
+binary form. `https://storage.googleapis.com/writeopia-apps-download2/apt` serves the same
+repository.
+
 ## Publishing a version
 
 1. Bump `packageVersion` in the `linux { }` block of `application/composeApp/build.gradle.kts`.
