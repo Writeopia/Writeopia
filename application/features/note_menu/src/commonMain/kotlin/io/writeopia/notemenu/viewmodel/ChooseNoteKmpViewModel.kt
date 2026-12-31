@@ -369,9 +369,6 @@ internal class ChooseNoteKmpViewModel(
         }.stateIn(viewModelScope, SharingStarted.Lazily, ResultData.Idle())
     }
 
-    private val _showAddMenuState = MutableStateFlow(false)
-    override val showAddMenuState: StateFlow<Boolean> = _showAddMenuState
-
     override val canCreatePresentation: StateFlow<Boolean> by lazy {
         if (webPresentationsApi == null) {
             MutableStateFlow(false)
@@ -888,14 +885,6 @@ internal class ChooseNoteKmpViewModel(
                 )
             }
             .collect(notesUseCase::saveDocumentDb)
-    }
-
-    override fun showAddMenu() {
-        _showAddMenuState.value = true
-    }
-
-    override fun hideAddMenu() {
-        _showAddMenuState.value = false
     }
 
     private suspend fun importMarkdownNotes(externalFiles: List<ExternalFile>, now: Instant) {
