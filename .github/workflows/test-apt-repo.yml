@@ -1,0 +1,62 @@
+name: Test apt repository script
+
+# Builds a repository with scripts/apt/build-apt-repo.sh from fake packages and a throwaway key,
+# then installs from it with apt. Uses no secret.
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/apt/**'
+      - '.github/workflows/publish-apt.yml'
+      - '.github/workflows/test-apt-repo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Make a throwaway key and fake packages
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          gpg --batch --passphrase test --quick-gen-key "apt test <test@example.invalid>" rsa3072 sign never
+          echo "FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')" >> "$GITHUB_ENV"
+          mkdir debs
+          for arch in amd64 arm64; do
+            pkg="$RUNNER_TEMP/pkg-$arch"
+            mkdir -p "$pkg/DEBIAN" "$pkg/opt/writeopia"
+            printf 'Package: writeopia\nVersion: 9.9.9\nArchitecture: %s\nMaintainer: Test <test@example.invalid>\nDescription: Writeopia\n' "$arch" > "$pkg/DEBIAN/control"
+            echo test > "$pkg/opt/writeopia/file"
+            dpkg-deb --build "$pkg" "debs/writeopia_9.9.9-1_$arch.deb"
+          done
+
+      - name: Build the repository
+        env:
+          GPG_PASSPHRASE: test
+        run: bash scripts/apt/build-apt-repo.sh debs repo "$FPR"
+
+      - name: apt reads it
+        run: |
+          find repo -type f | sort
+          sudo cp repo/public.key /usr/share/keyrings/writeopia-test.asc
+          echo "deb [signed-by=/usr/share/keyrings/writeopia-test.asc] file:$PWD/repo stable main" \
+            | sudo tee /etc/apt/sources.list.d/writeopia-test.list
+          sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/writeopia-test.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+          apt-cache policy writeopia | tee policy.txt
+          grep -q 'Candidate: 9.9.9' policy.txt
+
+      - name: Refuses a missing architecture
+        env:
+          GPG_PASSPHRASE: test
+        run: |
+          rm debs/*arm64.deb
+          if bash scripts/apt/build-apt-repo.sh debs repo-missing "$FPR"; then
+            echo "::error::built a repository without arm64"
+            exit 1
+          fi

@@ -1,0 +1,154 @@
+name: Publish apt repository
+
+# Builds the Linux .deb packages and publishes them to the apt repository that users add with
+#   deb [signed-by=...] https://storage.googleapis.com/writeopia-apps-download2/apt stable main
+# (also mirrored to writeopia.io/apt). The signing key comes from the `apt-release` environment:
+# see scripts/apt/README.md.
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+# Two runs at once would overwrite each other's index.
+concurrency:
+  group: publish-apt
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build_deb:
+    name: Build deb (${{ matrix.arch }})
+    # Only the desktop app releases (apps-*), not the SDK ones.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'apps-')
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Generate linux app
+        run: ./gradlew packageReleaseDeb --stacktrace
+      - name: Upload deb
+        uses: actions/upload-artifact@v7
+        with:
+          name: apt-deb-${{ matrix.arch }}
+          path: application/composeApp/build/compose/binaries/main-release/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Sign and publish
+    needs: build_deb
+    runs-on: ubuntu-24.04
+    # Holds APT_GPG_PRIVATE_KEY and APT_GPG_PASSPHRASE. Restrict it to main and apps-* tags,
+    # with a required reviewer, so no other branch can read the key.
+    environment: apt-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SIGNING_KEY_FINGERPRINT: B599878C2F869061341647C2E901AE90BEF94A8E
+      # The first bucket is the canonical repository (it keeps every old .deb); the second
+      # serves writeopia.io/apt through the load balancer.
+      BUCKETS: writeopia-apps-download2 writeopia-landing-page
+      URL_MAP: http-lb-writeopia2
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Download debs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: apt-deb-*
+          merge-multiple: true
+          path: debs
+
+      - name: Import signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::APT_GPG_PRIVATE_KEY is not set in the apt-release environment (scripts/apt/README.md)"
+            exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+          if ! gpg --batch --list-secret-keys --with-colons | grep -q "^fpr:::::::::$SIGNING_KEY_FINGERPRINT:"; then
+            echo "::error::The secret key is not $SIGNING_KEY_FINGERPRINT, the key apt users trust"
+            exit 1
+          fi
+
+      - name: Build and sign the repository
+        env:
+          GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: bash scripts/apt/build-apt-repo.sh debs repo "$SIGNING_KEY_FINGERPRINT"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gnupg"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: 'projects/640912732949/locations/global/workloadIdentityPools/github-actions-pool/providers/github-provider'
+          service_account: 'github-actions-deployer@writeopia.iam.gserviceaccount.com'
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      # A version already on the server can't be replaced: apt clients that cached its
+      # checksum would refuse the new file. Bump packageVersion in composeApp instead.
+      - name: Refuse to overwrite a published version
+        run: |
+          canonical="${BUCKETS%% *}"
+          for deb in $(cd repo && find pool -name '*.deb'); do
+            if gcloud storage objects describe "gs://$canonical/apt/$deb" >/dev/null 2>&1; then
+              echo "::error::$deb is already published. Bump packageVersion in application/composeApp/build.gradle.kts."
+              exit 1
+            fi
+          done
+
+      # Packages first, then the indexes, then the signed Release files last, so a client
+      # never reads a Release that points at files that are not there yet. The indexes are
+      # not cached: an old InRelease next to a new Packages fails apt's checksum check.
+      - name: Upload to the buckets
+        run: |
+          for bucket in $BUCKETS; do
+            echo "Publishing to gs://$bucket/apt"
+            gcloud storage cp --recursive repo/pool "gs://$bucket/apt/"
+            gcloud storage cp --recursive --cache-control=no-cache repo/dists/stable/main "gs://$bucket/apt/dists/stable/"
+            gcloud storage cp --cache-control=no-cache repo/dists/stable/Release repo/dists/stable/Release.gpg "gs://$bucket/apt/dists/stable/"
+            gcloud storage cp --cache-control=no-cache repo/dists/stable/InRelease "gs://$bucket/apt/dists/stable/"
+            gcloud storage cp --cache-control=no-cache repo/public.key "gs://$bucket/apt/public.key"
+          done
+
+      - name: Invalidate the CDN cache of writeopia.io/apt
+        run: gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apt/*" --project writeopia --async
+
+      - name: Summary
+        run: |
+          {
+            echo "### apt repository published"
+            echo
+            echo '```'
+            cat repo/dists/stable/main/binary-*/Packages | grep -E '^(Package|Version|Architecture|Filename):'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
