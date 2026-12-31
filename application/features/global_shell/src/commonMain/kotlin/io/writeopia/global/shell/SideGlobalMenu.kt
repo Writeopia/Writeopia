@@ -43,6 +43,7 @@ import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.commonui.folders.documentList
 import io.writeopia.commonui.presentations.rememberLinkOpener
 import io.writeopia.core.presentations.di.WebPresentationsInjector
+import io.writeopia.core.presentations.localPresentationLink
 import io.writeopia.resources.WrStrings
 import io.writeopia.theme.WriteopiaTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -246,8 +247,12 @@ fun SideGlobalMenu(
                             changeIcon = changeIcon,
                             openPresentation = { presentation ->
                                 openLink {
-                                    WebPresentationsInjector.provideApi()
-                                        .link(presentation.workspaceId, presentation.id, presentation.url)
+                                    if (presentation.isLocal) {
+                                        localPresentationLink(presentation.workspaceId, presentation.id)
+                                    } else {
+                                        WebPresentationsInjector.provideApi()
+                                            .link(presentation.workspaceId, presentation.id, presentation.url)
+                                    }
                                 }
                             },
                             openInNewTab = openInNewTab

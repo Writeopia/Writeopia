@@ -70,6 +70,10 @@ class AiTaskManager(
         val job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
             try {
                 if (exclusive) executionMutex.withLock { run(id, execution) } else run(id, execution)
+
+                // Shown for a while, without keeping the next task waiting.
+                delay(autoRemoveDelayMs)
+                removeTask(id)
             } catch (e: CancellationException) {
                 // Task was cancelled, status already updated by cancelTask
                 throw e
@@ -110,9 +114,6 @@ class AiTaskManager(
                 updateTaskStatus(id, AiTaskStatus.FAILED, AiTaskErrorType.UNKNOWN, exception?.message)
             }
         }
-
-        delay(autoRemoveDelayMs)
-        removeTask(id)
     }
 
     /**

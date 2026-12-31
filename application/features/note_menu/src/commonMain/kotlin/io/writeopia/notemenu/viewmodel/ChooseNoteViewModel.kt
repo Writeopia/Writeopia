@@ -9,6 +9,7 @@ import io.writeopia.sdk.models.document.MenuItem
 import io.writeopia.sdk.models.files.ExternalFile
 import io.writeopia.sdk.models.sorting.OrderBy
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.localpresentations.LocalPresentations
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -66,6 +67,9 @@ interface ChooseNoteViewModel : FolderController {
 
     fun clearPresentationError() {}
 
+    /** The presentations a local model made in this workspace; null where there is no local model. */
+    val localPresentations: StateFlow<LocalPresentations?> get() = NO_LOCAL_PRESENTATIONS
+
     /** Edits the texts of the presentations made by the cloud AI; null where there is no backend. */
     val presentationEditor: PresentationEditor? get() = null
 
@@ -92,7 +96,10 @@ interface ChooseNoteViewModel : FolderController {
 
     val titlesToDelete: StateFlow<List<String>>
 
-    /** Whether the "+" menu offers Presentation: only in an online workspace (presentations are published). */
+    /**
+     * Whether the "+" menu offers Presentation: in an online workspace, whose AI makes it, or
+     * where a local model can.
+     */
     val canCreatePresentation: StateFlow<Boolean>
 
     val editFolderState: StateFlow<Folder?>
@@ -246,3 +253,4 @@ fun StateFlow<NotesArrangement>.toNumberDesktop() =
     }
 
 private val NO_ERROR: StateFlow<String?> = MutableStateFlow(null)
+private val NO_LOCAL_PRESENTATIONS: StateFlow<LocalPresentations?> = MutableStateFlow(null)

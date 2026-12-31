@@ -91,6 +91,7 @@ kotlin {
                 implementation(project(":application:core:genai"))
                 implementation(project(":application:features:writing_agent"))
                 implementation(project(":application:features:claude_code"))
+                implementation(project(":application:core:local_presentations"))
                 implementation(project(":application:features:update"))
                 implementation(compose.desktop.currentOs)
             }

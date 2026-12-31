@@ -8,6 +8,8 @@ import io.writeopia.requests.ModelsResponse
 import io.writeopia.responses.DownloadModelResponse
 import io.writeopia.sdk.ai.AiClient
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.structured.OllamaStructuredAi
+import io.writeopia.structured.StructuredAi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -123,6 +125,13 @@ class LocalAiRepository(
 
     fun downloadModel(model: String, url: String): Flow<ResultData<DownloadModelResponse>> =
         localAiApi.downloadModel(model, url)
+
+    /** The model picked by [userId], for answers in JSON; null until there is one. Never the cloud. */
+    suspend fun structuredAi(userId: String): StructuredAi? {
+        val url = getConfiguredUrl(userId)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val model = getSelectedModel(userId)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return OllamaStructuredAi(localAiApi, url, model)
+    }
 
     companion object {
         private val _localAiUrlOverride: String? by lazy {

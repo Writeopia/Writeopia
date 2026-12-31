@@ -662,6 +662,12 @@
   <string name="pa_open">프레젠테이션 열기</string>
   <string name="pa_done">완료</string>
   <string name="pa_title_rules">제목과 설명을 입력하세요</string>
+  <string name="pa_ai_cloud">클라우드 AI</string>
+  <string name="pa_ai_local">로컬 AI</string>
+  <string name="pa_local_setup">이 컴퓨터에서 프레젠테이션을 만들려면 설정에서 로컬 AI를 설정하세요.</string>
+  <string name="pa_too_long">텍스트가 너무 깁니다. 줄여 주세요.</string>
+  <string name="pa_local_done_title">프레젠테이션이 브라우저에서 열렸습니다</string>
+  <string name="pa_local_done">문서와 함께 이 컴퓨터에 저장됩니다. 슬라이드는 작성되는 대로 브라우저에 표시됩니다.</string>
   <string name="list_section_folders">폴더</string>
   <string name="list_section_documents">문서</string>
   <string name="list_section_presentations">프레젠테이션</string>

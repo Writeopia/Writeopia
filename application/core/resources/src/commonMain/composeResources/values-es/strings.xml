@@ -663,6 +663,12 @@
   <string name="pa_open">Abrir presentación</string>
   <string name="pa_done">Listo</string>
   <string name="pa_title_rules">Escribe un título y una descripción</string>
+  <string name="pa_ai_cloud">IA en la nube</string>
+  <string name="pa_ai_local">IA local</string>
+  <string name="pa_local_setup">Configura la IA local en Ajustes para crear presentaciones en este ordenador.</string>
+  <string name="pa_too_long">Este texto es demasiado largo. Acórtalo.</string>
+  <string name="pa_local_done_title">Tu presentación está abierta en el navegador</string>
+  <string name="pa_local_done">Está en este ordenador, con tus documentos. Las diapositivas aparecen en el navegador a medida que se escriben.</string>
   <string name="list_section_folders">Carpetas</string>
   <string name="list_section_documents">Documentos</string>
   <string name="list_section_presentations">Presentaciones</string>

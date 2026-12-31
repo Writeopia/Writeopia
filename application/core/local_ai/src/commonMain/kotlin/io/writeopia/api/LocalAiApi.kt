@@ -2,13 +2,16 @@ package io.writeopia.api
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
@@ -21,8 +24,12 @@ import io.writeopia.requests.LocalAiGenerateRequest
 import io.writeopia.responses.DownloadModelResponse
 import io.writeopia.responses.LocalAiResponse
 import io.writeopia.sdk.models.utils.ResultData
+import io.writeopia.structured.LocalAiUnreachableException
+import io.writeopia.structured.StructuredAnswerException
+import io.writeopia.structured.StructuredRequest
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
@@ -31,6 +38,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val SUMMARY_PROMPT =
@@ -210,6 +226,87 @@ class LocalAiApi(
         return generateReply(model, finalPrompt, url).response ?: ""
     }
 
+    /**
+     * One JSON answer of the shape asked. Thinking is off: it would take longer than the answer.
+     * The size of the context is set because Ollama silently drops the start of a prompt that
+     * doesn't fit.
+     */
+    suspend fun structuredReply(model: String, request: StructuredRequest, url: String): String {
+        val answer = post(
+            "$url/api/chat",
+            buildJsonObject {
+                put("model", model)
+                put("stream", false)
+                put("think", false)
+                put("keep_alive", KEEP_ALIVE)
+                putJsonObject("options") {
+                    put("num_ctx", STRUCTURED_CONTEXT)
+                    put("num_predict", request.maxTokens)
+                    put("temperature", 0.4)
+                }
+                putJsonArray("messages") {
+                    addJsonObject {
+                        put("role", "system")
+                        put("content", request.system)
+                    }
+                    addJsonObject {
+                        put("role", "user")
+                        put("content", request.prompt)
+                    }
+                }
+                put("format", request.shape.schema())
+            }
+        )
+        if (answer["done_reason"]?.jsonPrimitive?.contentOrNull == "length") {
+            throw StructuredAnswerException("The answer was too long.")
+        }
+        return (answer["message"] as? JsonObject)?.get("content")?.jsonPrimitive?.contentOrNull
+            ?: throw StructuredAnswerException("The answer was empty.")
+    }
+
+    /** Loads [model] without asking it anything. */
+    suspend fun loadModel(model: String, url: String) {
+        post(
+            "$url/api/generate",
+            buildJsonObject {
+                put("model", model)
+                put("keep_alive", KEEP_ALIVE)
+                put("stream", false)
+                putJsonObject("options") { put("num_ctx", STRUCTURED_CONTEXT) }
+            }
+        )
+    }
+
+    /** Throws [LocalAiUnreachableException] when the server doesn't answer, [LocalAiException] when it refuses. */
+    private suspend fun post(url: String, body: JsonObject): JsonObject {
+        val (status, text) = try {
+            val response = client.post(url) {
+                // A cold start of a big model can take minutes before the answer.
+                timeout {
+                    requestTimeoutMillis = STRUCTURED_TIMEOUT_MS
+                    socketTimeoutMillis = STRUCTURED_TIMEOUT_MS
+                }
+                setBody(TextContent(body.toString(), ContentType.Application.Json))
+            }
+            response.status to response.bodyAsText()
+        } catch (e: CancellationException) {
+            // Cancelled here or, in some engines, by a timeout.
+            currentCoroutineContext().ensureActive()
+            throw LocalAiUnreachableException(e)
+        } catch (e: Exception) {
+            throw LocalAiUnreachableException(e)
+        }
+
+        val answer = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        if (!status.isSuccess()) {
+            throw LocalAiException(
+                (answer?.get("error") as? JsonPrimitive)?.contentOrNull
+                    ?: "The local AI answered with status ${status.value}."
+            )
+        }
+        return answer ?: throw LocalAiException("The local AI gave an answer that can't be read.")
+    }
+
     fun getModelsAsFlow(url: String): Flow<ResultData<ModelsResponse>> = flow<ResultData<ModelsResponse>> {
         emit(ResultData.Loading())
 
@@ -235,6 +332,11 @@ class LocalAiApi(
         }
 
     companion object {
+        /** Enough for the source of a presentation and one answer. */
+        private const val STRUCTURED_CONTEXT = 8192
+        private const val STRUCTURED_TIMEOUT_MS = 600_000L
+        private const val KEEP_ALIVE = "10m"
+
         fun defaultUrl() = "http://localhost:11434"
 
         /**

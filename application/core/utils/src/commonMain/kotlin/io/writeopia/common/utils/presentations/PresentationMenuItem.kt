@@ -6,6 +6,17 @@ import io.writeopia.sdk.models.document.MenuItem
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
+/** How far a presentation made on this computer, by a local model, is. */
+enum class LocalPresentationStatus {
+    /** The model is writing it. */
+    WRITING,
+
+    /** Some of it isn't written, and nobody is writing it. */
+    UNFINISHED,
+
+    READY,
+}
+
 /**
  * A presentation Claude Code published, among the documents and folders of the menu: it sorts,
  * moves, gets favorited and selected like them. [parentId] is its folder; [url] is its public
@@ -22,6 +33,8 @@ data class PresentationMenuItem(
     val url: String,
     /** The document the presentation was made from. */
     val documentId: String,
+    /** Set when it was made by a local model and lives only on this computer, with no link to share. */
+    val localStatus: LocalPresentationStatus? = null,
 ) : MenuItem {
     override val icon: MenuItem.Icon? = null
 }

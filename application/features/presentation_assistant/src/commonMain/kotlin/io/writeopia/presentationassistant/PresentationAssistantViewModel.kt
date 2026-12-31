@@ -7,8 +7,12 @@ import io.writeopia.aiinterview.InterviewQuestion
 import io.writeopia.aiinterview.InterviewStep
 import io.writeopia.aiinterview.InterviewTurn
 import io.writeopia.app.dto.ai.InterviewAnswer
+import io.writeopia.sdk.serialization.response.WebPresentationJobStatus
 import io.writeopia.core.presentations.jobs.PresentationJobFollower
 import io.writeopia.core.presentations.jobs.PresentationJobUpdate
+import io.writeopia.localpresentations.LocalInterviewAnswer
+import io.writeopia.localpresentations.LocalPresentations
+import io.writeopia.localpresentations.PresentationRequest
 import io.writeopia.sdk.models.utils.ResultData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +22,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,7 +35,32 @@ data class PresentationBrief(val title: String, val brief: String)
 data class StartedJob(val workspaceId: String, val jobId: String)
 
 /** A presentation made: its title and its public link. */
-data class MadePresentation(val id: String, val title: String, val url: String)
+data class MadePresentation(
+    val id: String,
+    val title: String,
+    val url: String,
+    /** Made by the local AI: it lives on this computer, and its browser opened it already. */
+    val isLocal: Boolean = false,
+)
+
+/** Which AI makes a presentation. */
+enum class PresentationAi {
+    /** The AI of the workspace, online. */
+    CLOUD,
+
+    /** The model running on this computer (Ollama). */
+    LOCAL,
+}
+
+/** The AI in use and the ones to choose from. */
+data class PresentationAiChoice(
+    val options: List<PresentationAi>,
+    val selected: PresentationAi,
+    val isLocalReady: Boolean,
+) {
+    /** The local AI was chosen before it was set up. */
+    val needsSetup: Boolean get() = selected == PresentationAi.LOCAL && !isLocalReady
+}
 
 /** What the presentation assistant shows. */
 sealed interface PresentationAssistantUiState {
@@ -67,6 +98,10 @@ sealed interface PresentationAssistantUiState {
  * by this view model, so "Do in background" (closing the assistant) doesn't stop it: its
  * notification or the AI tasks indicator tells how it goes, and the card is kept in the local
  * database once the page is published. The screen only listens.
+ *
+ * On the desktop the model running on the computer can make it instead ([aiChoice]), the only way
+ * in the private space: the same questions, asked by that model, and a presentation kept by
+ * [LocalPresentations] that the browser shows while its slides are written.
  */
 class PresentationAssistantViewModel(
     private val api: PresentationInterviewApi,
@@ -84,6 +119,14 @@ class PresentationAssistantViewModel(
      * assistant closes is still handed to [follower].
      */
     private val handOffScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** The presentations of the local AI in a workspace; null where there is no local AI. */
+    private val localPresentations: (workspaceId: String) -> LocalPresentations? = { null },
+    /** Whether the cloud AI can make one: a session in an online workspace. */
+    private val isCloudReady: suspend () -> Boolean = { true },
+    /** Whether the person picked the local AI in the settings. */
+    private val prefersLocal: suspend () -> Boolean = { false },
+    /** Where a local presentation goes. */
+    private val folderId: String = LocalPresentations.ROOT_FOLDER,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<PresentationAssistantUiState>(PresentationAssistantUiState.Idle)
@@ -112,7 +155,48 @@ class PresentationAssistantViewModel(
         scope = viewModelScope,
         next = ::nextTurn,
         onStep = ::show,
+        // What each AI takes is checked by isTooLong.
+        maxAnswerLength = PresentationRequest.MAX_SOURCE_SIZE,
     )
+
+    private val _aiChoice = MutableStateFlow<PresentationAiChoice?>(null)
+
+    /** Null where there is only the cloud, and until it is known. */
+    val aiChoice: StateFlow<PresentationAiChoice?> = _aiChoice.asStateFlow()
+
+    private var library: LocalPresentations? = null
+
+    /** The one of the last Create, while it has no slides: trying again replaces it. */
+    private var localId: String? = null
+
+    private val choiceLoaded = viewModelScope.launch {
+        val library = openedIn.await()?.let(localPresentations) ?: return@launch
+        this@PresentationAssistantViewModel.library = library
+        val isLocalReady = library.isAiReady()
+        val options = if (isCloudReady()) listOf(PresentationAi.CLOUD, PresentationAi.LOCAL) else listOf(PresentationAi.LOCAL)
+        val selected = if (isLocalReady && prefersLocal()) PresentationAi.LOCAL else options.first()
+        _aiChoice.value = PresentationAiChoice(options, selected, isLocalReady)
+        if (selected == PresentationAi.LOCAL) library.prewarm()
+    }
+
+    private val isLocal: Boolean get() = _aiChoice.value?.selected == PresentationAi.LOCAL
+
+    /** Changes the AI; only before the first answer, since the interview is with one of them. */
+    fun selectAi(ai: PresentationAi) {
+        val choice = _aiChoice.value ?: return
+        if (ai !in choice.options || flow.progress.answers.isNotEmpty()) return
+        _aiChoice.value = choice.copy(selected = ai)
+        if (ai == PresentationAi.LOCAL) viewModelScope.launch { library?.prewarm() }
+    }
+
+    /** Whether [text] is more than the AI in use takes as the answer waited for. */
+    fun isTooLong(text: String): Boolean =
+        // The first one may be a whole text to present, which only the local AI takes.
+        if (isLocal && flow.progress.answers.isEmpty()) {
+            PresentationRequest.isTooLong(text.trim())
+        } else {
+            text.trim().length > InterviewFlow.MAX_ANSWER_LENGTH
+        }
 
     /** Shows [firstQuestion] (translated by the screen), once. */
     fun start(firstQuestion: InterviewQuestion) {
@@ -121,7 +205,9 @@ class PresentationAssistantViewModel(
     }
 
     /** An option, or the text the person wrote. */
-    fun answer(text: String) = flow.answer(text)
+    fun answer(text: String) {
+        if (!isTooLong(text) && _aiChoice.value?.needsSetup != true) flow.answer(text)
+    }
 
     fun retry() = flow.retry()
 
@@ -130,6 +216,7 @@ class PresentationAssistantViewModel(
         generation?.cancel()
         generation = null
         stopJob()
+        dropUnplanned()
         flow.start(firstQuestion)
     }
 
@@ -139,6 +226,8 @@ class PresentationAssistantViewModel(
         if (current !is PresentationAssistantUiState.Ready && current !is PresentationAssistantUiState.GenerationFailed) return
         val edited = PresentationBrief(title.trim(), brief.trim())
         if (!isValid(edited.title, edited.brief)) return
+
+        if (isLocal) return createLocally(edited)
 
         _state.value = PresentationAssistantUiState.Generating(edited, stage = null)
         val run = Run()
@@ -180,6 +269,43 @@ class PresentationAssistantViewModel(
         }
     }
 
+    /**
+     * Makes it with the local AI. Only its planning is waited for: from then on the browser shows
+     * it, and the AI tasks tell how it goes, as they do when the assistant is closed before.
+     */
+    private fun createLocally(edited: PresentationBrief) {
+        val library = library ?: return
+        dropUnplanned()
+        val request = PresentationRequest.of(flow.progress.answers, languageTags()).copy(
+            title = edited.title,
+            brief = edited.brief,
+            isBriefChanged = edited.brief != flow.progress.result?.brief,
+        )
+        val id = runCatching { library.create(request, folderId) }.getOrElse { error ->
+            _state.value = PresentationAssistantUiState.GenerationFailed(edited, error.message)
+            return
+        }
+        localId = id
+        _state.value = PresentationAssistantUiState.Generating(edited, WebPresentationJobStatus.PLANNING)
+
+        generation = viewModelScope.launch {
+            val activity = combine(library.presentations, library.activity(id)) { _, activity -> activity }
+                .first { library[id]?.deck != null || !it.isWorking }
+            _state.value = if (library[id]?.deck != null) {
+                localId = null
+                PresentationAssistantUiState.Done(MadePresentation(id, edited.title, url = "", isLocal = true))
+            } else {
+                PresentationAssistantUiState.GenerationFailed(edited, activity.failure ?: "The presentation was stopped.")
+            }
+        }
+    }
+
+    /** A local presentation given up before it had any slide leaves nothing behind. */
+    private fun dropUnplanned() {
+        localId?.let { id -> library?.let { if (it[id]?.deck == null) it.delete(id) } }
+        localId = null
+    }
+
     /** Stops the job of the last Create, on the backend too, even one still being started. */
     private fun stopJob() {
         val run = run ?: return
@@ -206,10 +332,18 @@ class PresentationAssistantViewModel(
 
     /** Where to open the presentation just made; null when it can't be opened now (offline). */
     suspend fun linkOf(presentation: MadePresentation): String? =
-        (link(openedIn.await().orEmpty(), presentation.id, presentation.url) as? ResultData.Complete)?.data
+        if (presentation.isLocal) {
+            library?.url(
+                presentation.id
+            )
+        } else {
+            (link(openedIn.await().orEmpty(), presentation.id, presentation.url) as? ResultData.Complete)?.data
+        }
 
     private suspend fun nextTurn(answers: List<InterviewAnswer>): ResultData<InterviewTurn<PresentationBrief>> {
         lastError = null
+        choiceLoaded.join()
+        library?.takeIf { isLocal }?.let { return nextLocalTurn(it, answers) }
         return when (val result = api.next(answers, languageTags())) {
             is ResultData.Complete -> {
                 val response = result.data
@@ -233,6 +367,24 @@ class PresentationAssistantViewModel(
             else -> ResultData.Error()
         }
     }
+
+    private suspend fun nextLocalTurn(
+        library: LocalPresentations,
+        answers: List<InterviewAnswer>,
+    ): ResultData<InterviewTurn<PresentationBrief>> =
+        when (val turn = library.interview(PresentationRequest.of(answers, languageTags()))) {
+            is LocalInterviewAnswer.Question ->
+                ResultData.Complete(InterviewTurn.Question(InterviewQuestion(turn.text, turn.options)))
+
+            is LocalInterviewAnswer.Understood -> ResultData.Complete(
+                InterviewTurn.Conclusion(PresentationBrief(turn.request.title.orEmpty(), turn.request.brief.orEmpty()))
+            )
+
+            is LocalInterviewAnswer.Failed -> {
+                lastError = turn.message
+                ResultData.Error()
+            }
+        }
 
     private fun show(step: InterviewStep<PresentationBrief>) {
         _state.value = when (step) {

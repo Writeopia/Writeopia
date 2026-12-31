@@ -40,7 +40,15 @@ internal fun PresentationDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete this presentation?") },
-        text = { Text("\"$name\" will be deleted, and its link will stop working for everyone who has it.") },
+        text = {
+            Text(
+                if (presentation.isLocal) {
+                    "\"$name\" will be deleted from this computer."
+                } else {
+                    "\"$name\" will be deleted, and its link will stop working for everyone who has it."
+                }
+            )
+        },
         confirmButton = {
             TextButton(
                 onClick = {

@@ -34,6 +34,12 @@ import writeopia.application.core.resources.generated.resources.pa_done_title
 import writeopia.application.core.resources.generated.resources.pa_open
 import writeopia.application.core.resources.generated.resources.pa_done
 import writeopia.application.core.resources.generated.resources.pa_title_rules
+import writeopia.application.core.resources.generated.resources.pa_local_done
+import writeopia.application.core.resources.generated.resources.pa_local_done_title
+import writeopia.application.core.resources.generated.resources.pa_too_long
+import writeopia.application.core.resources.generated.resources.pa_local_setup
+import writeopia.application.core.resources.generated.resources.pa_ai_local
+import writeopia.application.core.resources.generated.resources.pa_ai_cloud
 import writeopia.application.core.resources.generated.resources.wa_greeting
 import writeopia.application.core.resources.generated.resources.wa_greeting_desc
 import writeopia.application.core.resources.generated.resources.wa_create
@@ -2588,6 +2594,24 @@ object WrStrings {
 
     @Composable
     fun paTitleRules() = stringResource(Res.string.pa_title_rules)
+
+    @Composable
+    fun paAiCloud() = stringResource(Res.string.pa_ai_cloud)
+
+    @Composable
+    fun paAiLocal() = stringResource(Res.string.pa_ai_local)
+
+    @Composable
+    fun paLocalSetup() = stringResource(Res.string.pa_local_setup)
+
+    @Composable
+    fun paTooLong() = stringResource(Res.string.pa_too_long)
+
+    @Composable
+    fun paLocalDoneTitle() = stringResource(Res.string.pa_local_done_title)
+
+    @Composable
+    fun paLocalDone() = stringResource(Res.string.pa_local_done)
 
     @Composable
     fun listSectionFolders() = stringResource(Res.string.list_section_folders)

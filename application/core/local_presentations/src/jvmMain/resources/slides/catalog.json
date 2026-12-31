@@ -1,0 +1,253 @@
+{
+  "format": 1,
+  "frameworkVersion": "0.3.1",
+  "layouts": [
+    {
+      "id": "cover",
+      "use": "the opening slide",
+      "position": "first",
+      "image": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "subtitle",
+          "words": 14,
+          "maxChars": 110
+        }
+      ]
+    },
+    {
+      "id": "bullets",
+      "use": "three or four parallel ideas",
+      "position": "middle",
+      "image": true,
+      "general": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "point",
+          "repeat": [
+            3,
+            4
+          ],
+          "words": 12,
+          "maxChars": 90
+        }
+      ]
+    },
+    {
+      "id": "cards",
+      "use": "three or four things of the same kind, each with a name and a short description",
+      "position": "middle",
+      "image": true,
+      "general": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "card",
+          "repeat": [
+            3,
+            4
+          ],
+          "parts": [
+            {
+              "key": "Label",
+              "words": 3,
+              "maxChars": 24
+            },
+            {
+              "key": "Text",
+              "words": 10,
+              "maxChars": 80
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "timeline",
+      "use": "stages that follow each other in time",
+      "position": "middle",
+      "image": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "step",
+          "repeat": [
+            3,
+            4
+          ],
+          "parts": [
+            {
+              "key": "Label",
+              "words": 3,
+              "maxChars": 22
+            },
+            {
+              "key": "Text",
+              "words": 10,
+              "maxChars": 80
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "comparison",
+      "use": "two sides against each other: before and after, or one option and another",
+      "position": "middle",
+      "image": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "side",
+          "repeat": [
+            2,
+            2
+          ],
+          "parts": [
+            {
+              "key": "Label",
+              "words": 3,
+              "maxChars": 24
+            },
+            {
+              "key": "Text",
+              "words": 16,
+              "maxChars": 120
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "number",
+      "use": "one figure of the source that deserves a slide of its own",
+      "position": "middle",
+      "image": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "number",
+          "words": 1,
+          "maxChars": 10,
+          "fromSource": "number"
+        },
+        {
+          "key": "text",
+          "words": 14,
+          "maxChars": 110
+        }
+      ]
+    },
+    {
+      "id": "quote",
+      "use": "the exact words someone says in the source",
+      "position": "middle",
+      "image": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "quote",
+          "words": 30,
+          "maxChars": 200,
+          "fromSource": "words"
+        },
+        {
+          "key": "author",
+          "words": 5,
+          "maxChars": 50,
+          "fromSource": "words",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "statement",
+      "use": "the one idea people must remember, said large",
+      "position": "middle",
+      "image": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "text",
+          "words": 16,
+          "maxChars": 120
+        }
+      ]
+    },
+    {
+      "id": "closing",
+      "use": "the last slide: what to do next",
+      "position": "last",
+      "image": true,
+      "fields": [
+        {
+          "key": "title",
+          "words": 8,
+          "maxChars": 60
+        },
+        {
+          "key": "text",
+          "words": 18,
+          "maxChars": 140
+        }
+      ]
+    }
+  ],
+  "themes": [
+    {
+      "id": "midnight",
+      "use": "dark; technology, product, engineering"
+    },
+    {
+      "id": "paper",
+      "use": "warm and editorial; stories, teaching, small businesses"
+    },
+    {
+      "id": "aurora",
+      "use": "colourful; launches, events, creative subjects"
+    },
+    {
+      "id": "mono",
+      "use": "minimal, strong type; strategy, reports, facts"
+    }
+  ],
+  "transitions": [
+    "fade",
+    "slide",
+    "zoom"
+  ]
+}

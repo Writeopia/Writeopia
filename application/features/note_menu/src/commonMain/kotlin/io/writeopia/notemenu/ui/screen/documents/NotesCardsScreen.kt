@@ -1,7 +1,10 @@
 package io.writeopia.notemenu.ui.screen.documents
 
 import io.writeopia.commonui.sharing.ItemSharing
+import io.writeopia.common.utils.file.directoryChooserSave
+import io.writeopia.common.utils.presentations.LocalPresentationStatus
 import io.writeopia.commonui.tabs.LocalOpenInNewTab
+import io.writeopia.notemenu.ui.screen.presentation.LocalPresentationsMenu
 import io.writeopia.commonui.tabs.OpenInNewTabMenu
 import io.writeopia.commonui.tabs.openInNewTabGestures
 import androidx.compose.material3.AlertDialog
@@ -1159,6 +1162,7 @@ private fun PresentationItem(
     var showMenu by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     val backgroundColor = WriteopiaTheme.colorScheme.cardBg
+    val localMenu = LocalPresentationsMenu.current.takeIf { presentationUi.isLocal }
 
     val optionsButton: @Composable () -> Unit = {
         Box {
@@ -1189,13 +1193,35 @@ private fun PresentationItem(
                         onOpen(presentationUi.documentId, presentationUi.url)
                     }
                 )
-                DropdownMenuItem(
-                    text = { Text("Share") },
-                    onClick = {
-                        showMenu = false
-                        onShare(presentationUi)
+                if (localMenu != null) {
+                    if (presentationUi.localStatus == LocalPresentationStatus.UNFINISHED) {
+                        DropdownMenuItem(
+                            text = { Text("Continue") },
+                            onClick = {
+                                showMenu = false
+                                localMenu.resume(presentationUi.documentId)
+                            }
+                        )
                     }
-                )
+                    DropdownMenuItem(
+                        text = { Text("Export as HTML…") },
+                        onClick = {
+                            showMenu = false
+                            directoryChooserSave("Choose a folder")?.let { folder ->
+                                localMenu.export(presentationUi.documentId, folder)
+                            }
+                        }
+                    )
+                }
+                if (!presentationUi.isLocal) {
+                    DropdownMenuItem(
+                        text = { Text("Share") },
+                        onClick = {
+                            showMenu = false
+                            onShare(presentationUi)
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                     onClick = {
@@ -1397,7 +1423,12 @@ private val GRID_CARD_HEIGHT = 170.dp
 const val PRESENTATION_ITEM_TEST_TAG = "presentationItem_"
 
 private fun presentationSubtitle(presentation: MenuItemUi.PresentationUi): String =
-    if (presentation.isPublished) "Presentation · on the web" else "Presentation · private"
+    when (presentation.localStatus) {
+        LocalPresentationStatus.WRITING -> "Presentation · being written"
+        LocalPresentationStatus.UNFINISHED -> "Presentation · not finished"
+        LocalPresentationStatus.READY -> "Presentation · on this computer"
+        null -> if (presentation.isPublished) "Presentation · on the web" else "Presentation · private"
+    }
 
 /** A picture in a grid card leaves room for the text under it. */
 private val GRID_CARD_IMAGE_MAX_HEIGHT = 50.dp

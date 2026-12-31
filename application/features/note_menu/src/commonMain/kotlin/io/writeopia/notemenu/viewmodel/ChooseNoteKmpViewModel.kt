@@ -52,6 +52,9 @@ import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.utils.map
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.core.presentations.api.WebPresentationsApi
+import io.writeopia.core.presentations.localPresentationLink
+import io.writeopia.localpresentations.LocalPresentations
+import io.writeopia.localpresentations.LocalPresentationsProvider
 import io.writeopia.common.utils.presentations.PresentationMenuItem
 import io.writeopia.sdk.preview.PreviewParser
 import io.writeopia.ui.keyboard.KeyboardEvent
@@ -67,6 +70,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
@@ -137,7 +141,20 @@ internal class ChooseNoteKmpViewModel(
         webPresentationsApi?.sharing(id, workspaceId = ::getWorkspaceId)
 
     override suspend fun presentationLink(id: String, publicUrl: String): ResultData<String> =
-        webPresentationsApi?.link(getWorkspaceId(), id, publicUrl) ?: super.presentationLink(id, publicUrl)
+        getWorkspaceId().let { workspaceId ->
+            if (LocalPresentationsProvider.forWorkspace(workspaceId)?.get(id) != null) {
+                localPresentationLink(workspaceId, id)
+            } else {
+                webPresentationsApi?.link(workspaceId, id, publicUrl) ?: super.presentationLink(id, publicUrl)
+            }
+        }
+
+    override val localPresentations: StateFlow<LocalPresentations?> by lazy {
+        authRepository.listenForWorkspace()
+            .map { workspace -> LocalPresentationsProvider.forWorkspace(workspace.id) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
 
     override fun clearPresentationError() {
         _presentationError.value = null
@@ -370,7 +387,9 @@ internal class ChooseNoteKmpViewModel(
     }
 
     override val canCreatePresentation: StateFlow<Boolean> by lazy {
-        if (webPresentationsApi == null) {
+        if (LocalPresentationsProvider.isInstalled) {
+            MutableStateFlow(true)
+        } else if (webPresentationsApi == null) {
             MutableStateFlow(false)
         } else {
             authRepository.listenForWorkspace()

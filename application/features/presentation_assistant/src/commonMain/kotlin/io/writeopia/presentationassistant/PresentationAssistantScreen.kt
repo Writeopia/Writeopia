@@ -3,6 +3,10 @@ package io.writeopia.presentationassistant
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,14 +18,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import io.writeopia.aiinterview.AssistantFrame
 import io.writeopia.aiinterview.AssistantHeader
 import io.writeopia.aiinterview.DescriptionField
 import io.writeopia.aiinterview.InterviewAsking
 import io.writeopia.aiinterview.InterviewFailed
+import io.writeopia.aiinterview.InterviewFlow
 import io.writeopia.aiinterview.InterviewQuestion
 import io.writeopia.aiinterview.Revealed
 import io.writeopia.aiinterview.ThinkingDots
@@ -32,6 +39,8 @@ import io.writeopia.designsystem.WrTypography
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.feedback.WrErrorText
+import io.writeopia.designsystem.feedback.WrPill
+import io.writeopia.designsystem.feedback.WrPillKind
 import io.writeopia.designsystem.forms.WrField
 import io.writeopia.designsystem.forms.WrTextField
 import io.writeopia.resources.WrStrings
@@ -54,6 +63,8 @@ fun PresentationAssistantScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
+    val aiChoice by viewModel.aiChoice.collectAsState()
+    val isLocal = aiChoice?.selected == PresentationAi.LOCAL
     val firstQuestion = InterviewQuestion(text = WrStrings.paFirstQuestion(), options = emptyList())
 
     LaunchedEffect(Unit) { viewModel.start(firstQuestion) }
@@ -61,17 +72,32 @@ fun PresentationAssistantScreen(
     // The brief takes the whole height, so a long one reads without scrolling the screen.
     AssistantFrame(modifier = modifier, onClose = onClose, fillHeight = state is PresentationAssistantUiState.Ready) {
         AssistantHeader(WrStrings.paEyebrow())
+        val isFirstQuestion = (state as? PresentationAssistantUiState.Asking)?.number == 1
+        aiChoice?.let { choice -> AiChoice(choice, canChange = isFirstQuestion, onSelect = viewModel::selectAi) }
 
         when (val current = state) {
             PresentationAssistantUiState.Idle,
             PresentationAssistantUiState.Thinking -> ThinkingDots(Modifier.testTag("$TAG.thinking"))
 
-            is PresentationAssistantUiState.Asking -> InterviewAsking(
-                question = current.question,
-                onAnswer = viewModel::answer,
-                tagPrefix = TAG,
-                placeholder = if (current.number == 1) WrStrings.paDescribePlaceholder() else WrStrings.waDescribePlaceholder(),
-            )
+            is PresentationAssistantUiState.Asking -> if (aiChoice?.needsSetup == true) {
+                Text(
+                    WrStrings.paLocalSetup(),
+                    style = WrTypography.bodyLarge,
+                    color = WriteopiaTheme.palette.textPrimary,
+                    modifier = Modifier.testTag("$TAG.setup"),
+                )
+            } else {
+                InterviewAsking(
+                    question = current.question,
+                    onAnswer = viewModel::answer,
+                    tagPrefix = TAG,
+                    placeholder = if (current.number == 1) WrStrings.paDescribePlaceholder() else WrStrings.waDescribePlaceholder(),
+                    // The local AI takes a whole text to present, and says when one is too long for it.
+                    maxLength = if (isLocal) Int.MAX_VALUE else InterviewFlow.MAX_ANSWER_LENGTH,
+                    isTooLong = viewModel::isTooLong,
+                    tooLongMessage = WrStrings.paTooLong(),
+                )
+            }
 
             is PresentationAssistantUiState.Failed -> InterviewFailed(
                 onRetry = viewModel::retry,
@@ -108,6 +134,33 @@ fun PresentationAssistantScreen(
             }
 
             is PresentationAssistantUiState.Done -> Done(current.presentation, viewModel::linkOf, onClose)
+        }
+    }
+}
+
+/** The AI that makes the presentation: to choose while nothing was answered, then only said. */
+@Composable
+private fun AiChoice(choice: PresentationAiChoice, canChange: Boolean, onSelect: (PresentationAi) -> Unit) {
+    val shown = if (canChange) choice.options else listOf(choice.selected)
+    Row(
+        modifier = Modifier.testTag("$TAG.ai").then(if (shown.size > 1) Modifier.selectableGroup() else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(WrSpacing.s100),
+    ) {
+        shown.forEach { ai ->
+            val name = if (ai == PresentationAi.CLOUD) WrStrings.paAiCloud() else WrStrings.paAiLocal()
+            val isSelected = ai == choice.selected
+            WrPill(
+                text = name,
+                kind = if (isSelected) WrPillKind.AI else WrPillKind.NEUTRAL,
+                showsDot = isSelected,
+                modifier = if (shown.size == 1) {
+                    Modifier
+                } else {
+                    Modifier.testTag("$TAG.ai.${ai.name.lowercase()}")
+                        .clip(CircleShape)
+                        .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(ai) })
+                },
+            )
         }
     }
 }
@@ -221,13 +274,17 @@ private fun Done(
     }
 
     // Opened once, like the editor's Presentation button; the button opens it again.
-    LaunchedEffect(presentation.id) { open() }
+    LaunchedEffect(presentation.id) { if (!presentation.isLocal) open() }
 
-    TypedText(WrStrings.paDoneTitle(), WrTypography.headingLarge)
+    TypedText(
+        if (presentation.isLocal) WrStrings.paLocalDoneTitle() else WrStrings.paDoneTitle(),
+        WrTypography.headingLarge
+    )
     Text(presentation.title, style = WrTypography.labelLarge, color = colors.textPrimary)
     Text(
         text = when {
             failed -> "The presentation could not be opened. Please try again."
+            presentation.isLocal -> WrStrings.paLocalDone()
             presentation.url.isBlank() -> "Only the members of the workspace can open it, until you publish it from the documents menu."
             else -> presentation.url
         },

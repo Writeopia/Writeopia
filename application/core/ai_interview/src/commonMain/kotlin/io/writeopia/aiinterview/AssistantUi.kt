@@ -237,7 +237,8 @@ fun Revealed(
 /**
  * A question of an interview, typed out, then its options and the free-text option ("I would like
  * to describe it"), which opens a text box with Send. A question without options shows the text
- * box at once. Test tags start with [tagPrefix].
+ * box at once. A text [isTooLong] can't be sent and shows [tooLongMessage]; by default none is,
+ * since the box stops at [maxLength]. Test tags start with [tagPrefix].
  */
 @Composable
 fun InterviewAsking(
@@ -245,6 +246,9 @@ fun InterviewAsking(
     onAnswer: (String) -> Unit,
     tagPrefix: String,
     placeholder: String = WrStrings.waDescribePlaceholder(),
+    maxLength: Int = InterviewFlow.MAX_ANSWER_LENGTH,
+    isTooLong: (String) -> Boolean = { false },
+    tooLongMessage: String = "",
 ) {
     val freeTextOnly = question.options.isEmpty()
     var typed by remember(question) { mutableStateOf(false) }
@@ -276,16 +280,18 @@ fun InterviewAsking(
         if (describing) {
             DescriptionField(
                 value = description,
-                onValueChange = { description = it.take(InterviewFlow.MAX_ANSWER_LENGTH) },
+                onValueChange = { description = it.take(maxLength) },
                 placeholder = placeholder,
                 minLines = if (freeTextOnly) 5 else 3,
                 modifier = Modifier.testTag("$tagPrefix.description"),
             )
+            val tooLong = isTooLong(description)
+            if (tooLong) WrErrorText(tooLongMessage)
             WrButton(
                 text = WrStrings.waSend(),
                 onClick = { onAnswer(description) },
                 kind = WrButtonKind.PRIMARY,
-                enabled = description.isNotBlank(),
+                enabled = description.isNotBlank() && !tooLong,
                 fillsWidth = true,
                 modifier = Modifier.testTag("$tagPrefix.send")
             )

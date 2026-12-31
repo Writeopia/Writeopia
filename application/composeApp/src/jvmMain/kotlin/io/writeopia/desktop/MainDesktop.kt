@@ -56,6 +56,10 @@ import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
 import io.writeopia.sqldelight.database.DatabaseCreation
 import io.writeopia.sqldelight.database.DatabaseFactory
 import io.writeopia.sqldelight.database.driver.DriverFactory
+import io.writeopia.ai.task.AiTaskManager
+import io.writeopia.di.LocalAiInjection
+import io.writeopia.localpresentations.DesktopPresentations
+import io.writeopia.localpresentations.LocalPresentationsProvider
 import io.writeopia.sqldelight.di.WriteopiaDbInjector
 import io.writeopia.theme.WriteopiaTheme
 import io.writeopia.update.ui.DesktopUpdatePrompt
@@ -326,6 +330,18 @@ private fun ApplicationScope.App(onCloseRequest: () -> Unit = ::exitApplication)
                     baseUrl = "https://writeopia.io"
                 )
                 WritingAgentInjection.initialize(baseUrl = "https://writeopia.io")
+                // The presentations of the local AI: kept next to the database, never sent anywhere
+                remember {
+                    val presentations = DesktopPresentations(
+                        folder = File(appDirectory, "presentations"),
+                        aiTasks = AiTaskManager.singleton(),
+                        ai = {
+                            val userId = AuthCoreInjectionNeo.singleton().provideAuthRepository().getUser().id
+                            LocalAiInjection.singleton().provideRepository().structuredAi(userId)
+                        },
+                    )
+                    LocalPresentationsProvider.install(presentations::forWorkspace)
+                }
                 // The local MCP server for Claude Code, off until turned on in the settings
                 remember {
                     ClaudeCodeServer.install(

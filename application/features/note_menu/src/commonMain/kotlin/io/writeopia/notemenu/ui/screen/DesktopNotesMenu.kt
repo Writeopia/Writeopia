@@ -1,6 +1,9 @@
 package io.writeopia.notemenu.ui.screen
 
 import io.writeopia.commonui.presentations.rememberPresentationOpener
+import io.writeopia.notemenu.ui.screen.presentation.LocalPresentationsHost
+import io.writeopia.notemenu.ui.screen.presentation.LocalPresentationsMenu
+import io.writeopia.notemenu.ui.screen.presentation.LocalPresentationsMenuState
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -20,9 +23,12 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -77,7 +83,13 @@ fun DesktopNotesMenu(
 //    editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val openPresentation = rememberPresentationOpener(chooseNoteViewModel::presentationLink)
+    val openLink = rememberPresentationOpener(chooseNoteViewModel::presentationLink)
+    // The presentations of the local AI have their own edit screen, and open once they have slides.
+    val localLibrary by chooseNoteViewModel.localPresentations.collectAsState()
+    val localScope = rememberCoroutineScope()
+    val localMenu = remember(localLibrary) { localLibrary?.let { LocalPresentationsMenuState(it, localScope) } }
+    localMenu?.let { LocalPresentationsHost(it) }
+    val openPresentation = { id: String, url: String -> if (localMenu?.showProgress(id) != true) openLink(id, url) }
     val canCreatePresentation by chooseNoteViewModel.canCreatePresentation.collectAsState()
     // The edit screen of a presentation, over the menu while one is open.
     chooseNoteViewModel.presentationEditor?.let { editor -> PresentationEditHost(editor) }
@@ -113,68 +125,72 @@ fun DesktopNotesMenu(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(start = 40.dp)
                 ) {
-                    NotesCardsScreen(
-                        // Where the folder shown is, scrolled with the notes like the native
-                        // apps. The root and the favorites have nowhere to go back to.
-                        header = if (folderPath.isNotEmpty()) {
-                            {
-                                FolderBreadcrumb(
-                                    path = folderPath,
-                                    onSelect = { folder ->
-                                        navigateToAncestor(
-                                            folder?.let { NotesNavigation.Folder(it.id) }
-                                                ?: NotesNavigation.Root
-                                        )
-                                    }
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        showTapToStart = chooseNoteViewModel.currentFolderId == NotesNavigation.Root.id,
-                        emptyMessage = if (currentTag != null) {
-                            WrStrings.tagScreenEmpty()
-                        } else {
-                            WrStrings.folderScreenEmpty()
-                        },
-                        showCreateNoteWhenEmpty = currentTag == null,
-                        isDarkTheme = isDarkTheme,
-                        documents = chooseNoteViewModel.documentsState.collectAsState().value,
-                        onPresentationClick = { id, url ->
-                            if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
-                        },
-                        onOpenPresentation = openPresentation,
-                        onDeletePresentation = chooseNoteViewModel::deletePresentation,
-                        presentationSharing = chooseNoteViewModel::presentationSharing,
-                        onEditPresentation = chooseNoteViewModel::editPresentation,
-                        presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
-                        onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
-                        loadNote = { id, title ->
-                            val handled = chooseNoteViewModel.handleMenuItemTap(id)
-                            if (!handled) {
-                                onNoteClick(id, title)
-                            }
-                        },
-                        selectionListener = chooseNoteViewModel::onDocumentSelected,
-                        folderClick = { id ->
-                            val handled = chooseNoteViewModel.handleMenuItemTap(id)
-                            if (!handled) {
-                                navigateToNotes(NotesNavigation.Folder(id))
-                            }
-                        },
-                        moveRequest = chooseNoteViewModel::moveToFolder,
-                        modifier = Modifier.weight(1F).fillMaxHeight()
-                            .padding(
-                                end = 10.dp,
-                                top = if (LocalPlatform.current == PlatformType.WEB) 0.dp else 20.dp
-                            ),
-                        changeIcon = chooseNoteViewModel::changeIcons,
-                        onSelection = chooseNoteViewModel::toggleSelection,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        newNote = onNewNoteClick,
-                        editFolder = chooseNoteViewModel::editFolder
-                    )
+                    CompositionLocalProvider(LocalPresentationsMenu provides localMenu) {
+                        NotesCardsScreen(
+                            // Where the folder shown is, scrolled with the notes like the native
+                            // apps. The root and the favorites have nowhere to go back to.
+                            header = if (folderPath.isNotEmpty()) {
+                                {
+                                    FolderBreadcrumb(
+                                        path = folderPath,
+                                        onSelect = { folder ->
+                                            navigateToAncestor(
+                                                folder?.let { NotesNavigation.Folder(it.id) }
+                                                    ?: NotesNavigation.Root
+                                            )
+                                        }
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            showTapToStart = chooseNoteViewModel.currentFolderId == NotesNavigation.Root.id,
+                            emptyMessage = if (currentTag != null) {
+                                WrStrings.tagScreenEmpty()
+                            } else {
+                                WrStrings.folderScreenEmpty()
+                            },
+                            showCreateNoteWhenEmpty = currentTag == null,
+                            isDarkTheme = isDarkTheme,
+                            documents = chooseNoteViewModel.documentsState.collectAsState().value,
+                            onPresentationClick = { id, url ->
+                                if (!chooseNoteViewModel.handleMenuItemTap(id)) openPresentation(id, url)
+                            },
+                            onOpenPresentation = openPresentation,
+                            onDeletePresentation = chooseNoteViewModel::deletePresentation,
+                            presentationSharing = chooseNoteViewModel::presentationSharing,
+                            onEditPresentation = { id, title ->
+                                if (localMenu?.edit(id) != true) chooseNoteViewModel.editPresentation(id, title)
+                            },
+                            presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
+                            onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
+                            loadNote = { id, title ->
+                                val handled = chooseNoteViewModel.handleMenuItemTap(id)
+                                if (!handled) {
+                                    onNoteClick(id, title)
+                                }
+                            },
+                            selectionListener = chooseNoteViewModel::onDocumentSelected,
+                            folderClick = { id ->
+                                val handled = chooseNoteViewModel.handleMenuItemTap(id)
+                                if (!handled) {
+                                    navigateToNotes(NotesNavigation.Folder(id))
+                                }
+                            },
+                            moveRequest = chooseNoteViewModel::moveToFolder,
+                            modifier = Modifier.weight(1F).fillMaxHeight()
+                                .padding(
+                                    end = 10.dp,
+                                    top = if (LocalPlatform.current == PlatformType.WEB) 0.dp else 20.dp
+                                ),
+                            changeIcon = chooseNoteViewModel::changeIcons,
+                            onSelection = chooseNoteViewModel::toggleSelection,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            newNote = onNewNoteClick,
+                            editFolder = chooseNoteViewModel::editFolder
+                        )
+                    }
 
                     Spacer(modifier = Modifier.width(20.dp))
 

@@ -663,6 +663,12 @@
   <string name="pa_open">Open presentation</string>
   <string name="pa_done">Done</string>
   <string name="pa_title_rules">Write a title and a description</string>
+  <string name="pa_ai_cloud">Cloud AI</string>
+  <string name="pa_ai_local">Local AI</string>
+  <string name="pa_local_setup">Set up the local AI in Settings to create presentations on this computer.</string>
+  <string name="pa_too_long">This text is too long. Shorten it.</string>
+  <string name="pa_local_done_title">Your presentation is open in the browser</string>
+  <string name="pa_local_done">It is on this computer, with your documents. The slides appear in the browser as they are written.</string>
   <string name="list_section_folders">Folders</string>
   <string name="list_section_documents">Documents</string>
   <string name="list_section_presentations">Presentations</string>

@@ -3,9 +3,13 @@ package io.writeopia.presentationassistant
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.writeopia.ai.UiConfigurationAiProviderStore
 import io.writeopia.auth.core.di.AuthCoreInjectionNeo
 import io.writeopia.core.presentations.di.WebPresentationsInjector
 import io.writeopia.core.presentations.jobs.PresentationJobs
+import io.writeopia.localpresentations.LocalPresentationsProvider
+import io.writeopia.core.configuration.di.UiConfigurationCoreInjector
+import io.writeopia.model.AiProvider
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.sdk.models.workspace.Workspace
 import io.writeopia.sdk.network.injector.WriteopiaConnectionInjector
@@ -38,6 +42,16 @@ object PresentationAssistantInjector {
             },
             follower = PresentationJobs.follower(),
             link = presentationsApi::link,
+            localPresentations = LocalPresentationsProvider::forWorkspace,
+            isCloudReady = {
+                val workspaceId = authRepository.getWorkspace()?.id
+                authRepository.isLoggedIn() && workspaceId != null && workspaceId != Workspace.disconnectedWorkspace().id
+            },
+            prefersLocal = {
+                UiConfigurationAiProviderStore(UiConfigurationCoreInjector.singleton().provideUiConfigurationRepository())
+                    .selectedProvider(authRepository.getUser().id) == AiProvider.LOCAL
+            },
+            folderId = folderId,
             languageTags = { LocaleList.current.localeList.map { it.toLanguageTag() } },
         )
     }

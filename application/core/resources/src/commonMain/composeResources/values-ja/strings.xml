@@ -662,6 +662,12 @@
   <string name="pa_open">プレゼンテーションを開く</string>
   <string name="pa_done">完了</string>
   <string name="pa_title_rules">タイトルと説明を入力してください</string>
+  <string name="pa_ai_cloud">クラウドAI</string>
+  <string name="pa_ai_local">ローカルAI</string>
+  <string name="pa_local_setup">このコンピューターでプレゼンテーションを作成するには、設定でローカルAIを設定してください。</string>
+  <string name="pa_too_long">テキストが長すぎます。短くしてください。</string>
+  <string name="pa_local_done_title">プレゼンテーションをブラウザーで開きました</string>
+  <string name="pa_local_done">ドキュメントと一緒にこのコンピューターに保存されています。スライドは書き上がり次第ブラウザーに表示されます。</string>
   <string name="list_section_folders">フォルダ</string>
   <string name="list_section_documents">ドキュメント</string>
   <string name="list_section_presentations">プレゼンテーション</string>

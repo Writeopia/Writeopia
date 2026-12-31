@@ -68,6 +68,7 @@ kotlin {
                 implementation(project(":common:endpoints"))
                 // Presentation jobs followed in the app run as AI tasks.
                 implementation(project(":application:core:local_ai"))
+                implementation(project(":application:core:local_presentations"))
 
                 implementation(libs.kotlinx.coroutines.core)
                 //

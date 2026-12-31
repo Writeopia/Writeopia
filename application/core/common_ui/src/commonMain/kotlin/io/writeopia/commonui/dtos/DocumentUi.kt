@@ -1,5 +1,6 @@
 package io.writeopia.commonui.dtos
 
+import io.writeopia.common.utils.presentations.LocalPresentationStatus
 import io.writeopia.common.utils.Node
 import io.writeopia.sdk.models.document.Folder
 import io.writeopia.sdk.models.document.MenuItem
@@ -58,9 +59,13 @@ sealed interface MenuItemUi : Node, Traversable {
         override val icon: MenuItem.Icon? = null,
         /** Epoch milliseconds; 0 when it is not known. */
         val lastUpdatedAt: Long = 0,
+        /** Set when it lives only on this computer (made by a local model). */
+        val localStatus: LocalPresentationStatus? = null,
     ) : MenuItemUi {
 
         override val id: String = documentId
+
+        val isLocal: Boolean get() = localStatus != null
 
         val isPublished: Boolean get() = url.isNotBlank()
 
