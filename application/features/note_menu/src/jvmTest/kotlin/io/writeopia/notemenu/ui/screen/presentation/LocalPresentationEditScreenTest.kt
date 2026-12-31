@@ -95,6 +95,27 @@ class LocalPresentationEditScreenTest {
     }
 
     @Test
+    fun `changes that could not be saved are not called saved`() = runComposeUiTest {
+        val id = made()
+        show(id)
+        onNodeWithText("Changes are saved", substring = true).assertExists()
+        // A file where the folder was: nothing can be written there.
+        val place = folder.resolve("w1/$id")
+        place.deleteRecursively()
+        place.writeText("")
+        onNode(hasSetTextAction() and hasText("A garden")).performTextReplacement("Our garden")
+        waitForIdle()
+        onNodeWithTag("localPresentation.unsaved").assertExists()
+        onNodeWithText("Changes are saved", substring = true).assertDoesNotExist()
+
+        place.delete()
+        onNode(hasSetTextAction() and hasText("Our garden")).performTextReplacement("A new garden")
+        waitForIdle()
+        onNodeWithTag("localPresentation.unsaved").assertDoesNotExist()
+        onNodeWithText("Changes are saved", substring = true).assertExists()
+    }
+
+    @Test
     fun `a text undone before it was drawn goes back in its field`() = runComposeUiTest {
         val id = made()
         show(id)

@@ -34,6 +34,8 @@ data class LocalPresentationActivity(
     val rewriting: Set<String> = emptySet(),
     /** Why the model couldn't write or rewrite a slide. */
     val editFailure: String? = null,
+    /** The last change couldn't be written on this computer, so quitting the app would lose it. */
+    val isUnsaved: Boolean = false,
 )
 
 /**

@@ -128,6 +128,14 @@ fun LocalPresentationEditScreen(
     ) {
         TopBar(deck.title, activity, onUndo = ::undo, onRedo = ::redo, onClose = onClose)
         HorizontalDivider()
+        if (activity.isUnsaved) {
+            Text(
+                "Your last changes are not saved. Check that the disk isn't full: the next change saves them all.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("localPresentation.unsaved"),
+            )
+        }
 
         CompositionLocalProvider(LocalTravels provides travels) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -149,7 +157,7 @@ fun LocalPresentationEditScreen(
                                     )
                                 }
                             }
-                            Hint("Changes are saved and shown in the browser as you make them.")
+                            if (!activity.isUnsaved) Hint("Changes are saved and shown in the browser as you make them.")
                         }
                     }
                     itemsIndexed(deck.slides, key = { _, slide -> slide.id }) { index, slide ->

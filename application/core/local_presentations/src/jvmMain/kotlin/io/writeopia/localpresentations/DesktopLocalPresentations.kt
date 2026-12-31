@@ -480,12 +480,7 @@ internal class DesktopLocalPresentations(
         _presentations.value = _presentations.value.map { if (it.id == id) changed else it }
         // Each change writes all of it again, so the next one is also another try.
         val isSaved = runCatching { files.save(changed) }.isSuccess
-        val shown = activities.value[id]?.editFailure
-        if (!isSaved) {
-            changeActivity(id) { it.copy(editFailure = CANT_SAVE) }
-        } else if (shown == CANT_SAVE) {
-            dismissEditFailure(id)
-        }
+        changeActivity(id) { it.copy(isUnsaved = !isSaved) }
     }
 
     private fun showHistory(id: String, history: EditHistory) =
@@ -498,8 +493,6 @@ internal class DesktopLocalPresentations(
         private const val ID_LENGTH = 36
         private const val NO_AI = "Set up the local AI in Settings to create presentations on this computer."
         private const val UNREACHABLE = "The local AI can't be reached. Is Ollama running?"
-        private const val CANT_SAVE =
-            "Your changes could not be saved on this computer. Check that the disk isn't full, then change something to try again."
         private const val CANT_WRITE = "The local AI couldn't write this slide. Try again, or ask for it in another way."
 
         /** A new id each time: a task that just failed stays in the list for a while. */

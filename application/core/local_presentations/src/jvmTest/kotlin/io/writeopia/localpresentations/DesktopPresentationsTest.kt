@@ -513,26 +513,38 @@ class DesktopPresentationsTest {
         place.deleteRecursively()
         place.writeText("")
         library.setText(id, "s1", "title", "Outra")
-        assertContains(assertNotNull(library.activity(id).first().editFailure), "could not be saved")
+        assertTrue(library.activity(id).first().isUnsaved)
+        library.dismissEditFailure(id)
+        assertTrue(library.activity(id).first().isUnsaved, "until it is written")
 
         place.delete()
         library.setText(id, "s1", "title", "Outra horta")
-        assertNull(library.activity(id).first().editFailure)
+        assertFalse(library.activity(id).first().isUnsaved)
         assertEquals("Outra horta", start().slides[0].title)
     }
 
     @Test
+    fun onePartlyDeletedIsStillListed() {
+        saved()
+        val place = folder.resolve("w1")
+        assertFalse(PresentationFiles(place) { it.name != "deck.json" && it.delete() }.delete(id))
+        assertEquals(id, PresentationFiles(place).all().single().id)
+        assertTrue(PresentationFiles(place).delete(id))
+        assertFalse(place.resolve(id).exists())
+    }
+
+    @Test
     fun whatCannotBeDeletedStays() {
-        val library = saved()
-        // A folder with something in it isn't deleted as a file.
-        val info = folder.resolve("w1/$id/info.json")
-        info.delete()
-        info.resolve("inside").mkdirs()
+        saved()
+        var isInUse = true
+        val files = PresentationFiles(folder.resolve("w1")) { !(isInUse && it.name == "deck.json") && it.delete() }
+        val library = DesktopLocalPresentations(files, tasks, { model }, { "" }, { true })
         assertFalse(library.delete(id))
         assertNotNull(library[id])
 
-        info.deleteRecursively()
+        isInUse = false
         assertTrue(library.delete(id))
         assertNull(library[id])
+        assertEquals(emptyList(), start().presentations.value)
     }
 }

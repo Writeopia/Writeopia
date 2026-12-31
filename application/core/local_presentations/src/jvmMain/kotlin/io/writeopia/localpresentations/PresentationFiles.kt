@@ -6,7 +6,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /** The presentations of one workspace, each in its folder: `info.json`, `deck.json` and `assets/`. */
-internal class PresentationFiles(private val folder: File) {
+internal class PresentationFiles(private val folder: File, private val remove: (File) -> Boolean = File::delete) {
 
     fun all(): List<LocalPresentation> =
         folder.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull(::read).sortedByDescending { it.info.createdAt }
@@ -41,15 +41,13 @@ internal class PresentationFiles(private val folder: File) {
             .forEach { it.delete() }
     }
 
-    /** False when it is still there. */
+    /** False when something of it is still there. */
     fun delete(id: String): Boolean {
         val folder = folder.resolve(id)
-        // First what makes it a presentation, so one deleted half way doesn't come back.
         val info = folder.resolve(INFO)
-        info.delete()
-        if (info.exists()) return false
-        folder.deleteRecursively()
-        return true
+        // What makes it a presentation goes last, so one deleted half way is still listed, to try again.
+        val others = folder.walkBottomUp().filter { it != folder && it != info }.toList()
+        return (others + info + folder).all { remove(it) || !it.exists() }
     }
 
     /** The file is replaced whole, so quitting the app never leaves half of one. */
