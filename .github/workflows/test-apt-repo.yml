@@ -44,6 +44,9 @@ jobs:
       - name: apt reads it
         run: |
           find repo -type f | sort
+          grep -q '^Acquire-By-Hash: yes$' repo/dists/stable/Release
+          # apt must fetch the indexes by hash: without the plain files it can only do that.
+          rm repo/dists/stable/main/binary-*/Packages repo/dists/stable/main/binary-*/Packages.gz
           # The same key commands as the install steps in scripts/apt/README.md.
           sudo gpg --yes --dearmor -o /usr/share/keyrings/writeopia-test.gpg < repo/public.key
           echo "deb [signed-by=/usr/share/keyrings/writeopia-test.gpg] file:$PWD/repo stable main" \

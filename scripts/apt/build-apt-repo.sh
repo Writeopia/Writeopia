@@ -14,6 +14,7 @@
 #   pool/main/<letter>/<package>/<package>_<version>_<arch>.deb
 #   dists/stable/{Release,Release.gpg,InRelease}
 #   dists/stable/main/binary-<arch>/{Packages,Packages.gz,Release}
+#   dists/stable/main/binary-<arch>/by-hash/{SHA256,SHA512}/<hash>
 #   public.key
 
 set -euo pipefail
@@ -74,7 +75,22 @@ apt-ftparchive \
   -o APT::FTPArchive::Release::Components="$COMPONENT" \
   -o APT::FTPArchive::Release::Description="Writeopia APT Repository" \
   release "dists/$SUITE" > Release.tmp
-mv Release.tmp "dists/$SUITE/Release"
+# By-hash copies of the indexes (written after the Release, which must not list them).
+# With Acquire-By-Hash, apt fetches an index by the hash its InRelease names, so a client
+# holding the previous InRelease while a publish is under way still finds the files it signed:
+# the old copies are never deleted.
+for arch in $ARCHES; do
+  dir="dists/$SUITE/$COMPONENT/binary-$arch"
+  for algo in SHA256 SHA512; do
+    mkdir -p "$dir/by-hash/$algo"
+    for index in Packages Packages.gz; do
+      sum="$(openssl dgst "-$(echo "$algo" | tr '[:upper:]' '[:lower:]')" -r "$dir/$index" | cut -d' ' -f1)"
+      cp "$dir/$index" "$dir/by-hash/$algo/$sum"
+    done
+  done
+done
+awk '{ print } /^Description:/ { print "Acquire-By-Hash: yes" }' Release.tmp > "dists/$SUITE/Release"
+rm Release.tmp
 
 sign() {
   # The passphrase goes through a file descriptor, never on the command line.

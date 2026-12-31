@@ -113,24 +113,39 @@ jobs:
 
       # A version already on the server can't be replaced: apt clients that cached its
       # checksum would refuse the new file. Bump packageVersion in composeApp instead.
+      # The same bytes are fine: that is "Re-run failed jobs" finishing an interrupted publish
+      # with the artifacts of the same build (a new build of the same version never matches).
+      # Only a 404 means "not published": any other error stops the run.
       - name: Refuse to overwrite a published version
         run: |
-          canonical="${BUCKETS%% *}"
-          for deb in $(cd repo && find pool -name '*.deb'); do
-            if gcloud storage objects describe "gs://$canonical/apt/$deb" >/dev/null 2>&1; then
-              echo "::error::$deb is already published. Bump packageVersion in application/composeApp/build.gradle.kts."
-              exit 1
-            fi
+          for bucket in $BUCKETS; do
+            for deb in $(cd repo && find pool -name '*.deb'); do
+              local_crc="$(gcloud storage hash "repo/$deb" --skip-md5 --format='value(crc32c_hash)')"
+              if remote_crc="$(gcloud storage objects describe "gs://$bucket/apt/$deb" --format='value(crc32c_hash)' 2>describe.err)"; then
+                if [ "$remote_crc" != "$local_crc" ]; then
+                  echo "::error::$deb is already published in $bucket with other bytes. Bump packageVersion in application/composeApp/build.gradle.kts."
+                  exit 1
+                fi
+                echo "$deb is already in $bucket with the same bytes: finishing an earlier attempt"
+              elif grep -qiE '404|not found|matched no objects' describe.err; then
+                echo "$deb is new in $bucket"
+              else
+                cat describe.err
+                echo "::error::Could not check gs://$bucket/apt/$deb"
+                exit 1
+              fi
+            done
           done
 
-      # Packages first, then the indexes, then the signed Release files last, so a client
-      # never reads a Release that points at files that are not there yet. The indexes are
-      # not cached: an old InRelease next to a new Packages fails apt's checksum check.
+      # Packages first, then the indexes (with their by-hash copies), then the signed Release
+      # files last, so a client never reads a Release that points at files that are not there
+      # yet; a client still on the previous InRelease reads the by-hash copies it names, which
+      # are never deleted. Nothing is cached, and the pool never replaces a file (--no-clobber).
       - name: Upload to the buckets
         run: |
           for bucket in $BUCKETS; do
             echo "Publishing to gs://$bucket/apt"
-            gcloud storage cp --recursive repo/pool "gs://$bucket/apt/"
+            gcloud storage cp --recursive --no-clobber repo/pool "gs://$bucket/apt/"
             gcloud storage cp --recursive --cache-control=no-cache repo/dists/stable/main "gs://$bucket/apt/dists/stable/"
             gcloud storage cp --cache-control=no-cache repo/dists/stable/Release repo/dists/stable/Release.gpg "gs://$bucket/apt/dists/stable/"
             gcloud storage cp --cache-control=no-cache repo/dists/stable/InRelease "gs://$bucket/apt/dists/stable/"

@@ -121,7 +121,12 @@ If the key was ever in a public place, make a new one instead (below).
 2. Put its fingerprint in `SIGNING_KEY_FINGERPRINT` in `publish-apt.yml`, and the key in the
    secret (`gpg --armor --export-secret-keys <fingerprint> | gh secret set APT_GPG_PRIVATE_KEY
    --repo Writeopia/Writeopia --env apt-release`).
-3. Publish a version. The workflow uploads the new `public.key`, and users run again:
+3. If the new key has a passphrase (or a different one), set it too:
+   `gh secret set APT_GPG_PASSPHRASE --repo Writeopia/Writeopia --env apt-release`. A new key
+   without one needs the old secret gone:
+   `gh secret delete APT_GPG_PASSPHRASE --repo Writeopia/Writeopia --env apt-release`.
+   Check it with the passphrase test before publishing.
+4. Publish a version. The workflow uploads the new `public.key`, and users run again:
 
    ```sh
    wget -qO - https://writeopia.io/apt/public.key | sudo gpg --yes --dearmor -o /usr/share/keyrings/writeopia-archive-keyring.gpg
