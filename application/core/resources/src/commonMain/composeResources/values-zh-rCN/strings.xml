@@ -574,6 +574,7 @@
   <string name="ob_try_again">重试</string>
   <string name="ob_no_subscription_yet">此账户尚未订阅。</string>
   <string name="ob_check_again">我已订阅 – 重新检查</string>
+  <string name="ob_help">帮助</string>
   <string name="ob_sign_out">退出登录</string>
   <string name="ob_choose_a_workspace">选择工作区</string>
   <string name="ob_signed_in_as">已登录为 %1$s</string>

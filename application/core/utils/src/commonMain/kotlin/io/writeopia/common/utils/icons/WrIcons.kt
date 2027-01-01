@@ -5,6 +5,7 @@ import io.writeopia.common.utils.icons.all.ArrowLeft
 import io.writeopia.common.utils.icons.all.AtSign
 import io.writeopia.common.utils.icons.all.Circle
 import io.writeopia.common.utils.icons.all.CircleCheck
+import io.writeopia.common.utils.icons.all.CircleHelp
 import io.writeopia.common.utils.icons.all.Cloud
 import io.writeopia.common.utils.icons.all.Hash
 import io.writeopia.common.utils.icons.all.Info
@@ -310,6 +311,8 @@ object WrIcons {
     val cloud: ImageVector get() = Cloud
 
     val info: ImageVector get() = Info
+
+    val help: ImageVector get() = CircleHelp
 
     val warning: ImageVector get() = TriangleAlert
 

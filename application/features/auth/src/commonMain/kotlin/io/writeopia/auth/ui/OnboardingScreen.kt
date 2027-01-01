@@ -46,12 +46,16 @@ internal val OnboardingCompactWidth: Dp = 600.dp
  * Where the width is compact (a phone) there is no card: the step fills the screen on the
  * raised background, anchored at the top, and the [footer] (the main action) comes right after
  * the content. Elsewhere the footer ends the card.
+ *
+ * [topEnd] is a small action in the top right corner: of the step on a phone, where it shares
+ * the first line with the content, of the window elsewhere.
  */
 @Composable
 internal fun OnboardingScreen(
     modifier: Modifier = Modifier,
     width: Dp = 520.dp,
     back: OnboardingBack? = null,
+    topEnd: (@Composable () -> Unit)? = null,
     footerSpacing: Dp = WrSpacing.s200,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -62,7 +66,7 @@ internal fun OnboardingScreen(
         val compact = maxWidth < OnboardingCompactWidth
 
         if (compact) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(colors.bgRaised)
@@ -71,16 +75,24 @@ internal fun OnboardingScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = WrSpacing.s200 + WrSpacing.s50, vertical = WrSpacing.s300)
             ) {
-                if (back != null) {
-                    BackButton(back, modifier = Modifier.padding(bottom = WrSpacing.s100))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (back != null) {
+                        BackButton(back, modifier = Modifier.padding(bottom = WrSpacing.s100))
+                    }
+                    content()
+                    if (footer != null) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = footerSpacing + WrSpacing.s100),
+                            verticalArrangement = Arrangement.spacedBy(WrSpacing.s100),
+                            content = footer
+                        )
+                    }
                 }
-                content()
-                if (footer != null) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = footerSpacing + WrSpacing.s100),
-                        verticalArrangement = Arrangement.spacedBy(WrSpacing.s100),
-                        content = footer
-                    )
+                if (topEnd != null) {
+                    // The icon itself lines up with the content's edge.
+                    Box(Modifier.align(Alignment.TopEnd).offset(x = WrBackButtonInset, y = -WrBackButtonInset)) {
+                        topEnd()
+                    }
                 }
             }
         } else {
@@ -104,11 +116,14 @@ internal fun OnboardingScreen(
                     if (back != null) {
                         BackButton(back, modifier = Modifier.align(Alignment.TopStart))
                     }
+                    if (topEnd != null) {
+                        Box(Modifier.align(Alignment.TopEnd)) { topEnd() }
+                    }
 
                     WrCard(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(vertical = if (back != null) WrSpacing.s600 else WrSpacing.s300)
+                            .padding(vertical = if (back != null || topEnd != null) WrSpacing.s600 else WrSpacing.s300)
                             .widthIn(max = width)
                     ) {
                         if (footer != null) {
