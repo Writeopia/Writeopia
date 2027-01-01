@@ -46,9 +46,9 @@ fun AccountMenuScreen(
 
         // Menu sections
         SettingsMenuItem(
-            title = WrStrings.appearance(),
-            icon = WrIcons.colorModeLight,
-            onClick = navigateToAppearance
+            title = WrStrings.account(),
+            icon = WrIcons.person,
+            onClick = navigateToAccount
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -78,9 +78,9 @@ fun AccountMenuScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         SettingsMenuItem(
-            title = WrStrings.account(),
-            icon = WrIcons.person,
-            onClick = navigateToAccount
+            title = WrStrings.appearance(),
+            icon = WrIcons.colorModeLight,
+            onClick = navigateToAppearance
         )
 
         Spacer(modifier = Modifier.height(24.dp))
