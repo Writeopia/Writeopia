@@ -11,6 +11,7 @@ import io.writeopia.api.core.auth.models.WriteopiaBeUser
 import io.writeopia.api.core.auth.repository.escapeLikeWildcards
 import io.writeopia.api.core.auth.repository.getAccountDeletionByUserId
 import io.writeopia.api.core.auth.repository.getUserById
+import io.writeopia.api.core.auth.repository.getUserStatus
 import io.writeopia.api.core.auth.repository.updateConfirmationCode
 import io.writeopia.api.core.auth.service.RefreshTokenService.revokeAllUserTokens
 import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
@@ -124,10 +125,19 @@ object AdminUserService {
             if (suspended) AdminActionResult.Done else AdminActionResult.WrongStatus
         }
 
-    /** Brings back a suspended account, or confirms one whose email never was. */
+    /**
+     * Brings back a suspended account, or confirms one whose email never was. A sign-in that ran
+     * while the account was being suspended may have left a token: refused until now, it is
+     * revoked here so it doesn't come back with the account.
+     */
     fun activateUser(writeopiaDb: WriteopiaDbBackend, userId: String): AdminActionResult =
         onUser(writeopiaDb, userId) {
-            val activated = writeopiaDb.userEntityQueries.activateUser(userId).value > 0
+            val activated = writeopiaDb.transactionWithResult {
+                val wasSuspended = writeopiaDb.getUserStatus(userId) == UserStatus.SUSPENDED
+                val changed = writeopiaDb.userEntityQueries.activateUser(userId).value > 0
+                if (changed && wasSuspended) writeopiaDb.revokeAllUserTokens(userId)
+                changed
+            }
             if (activated) AdminActionResult.Done else AdminActionResult.WrongStatus
         }
 

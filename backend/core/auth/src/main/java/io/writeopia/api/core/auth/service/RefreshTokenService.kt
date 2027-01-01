@@ -115,6 +115,17 @@ object RefreshTokenService {
             return null
         }
 
+        // A refresh leaves `rotated_at` on the token it used up and a sign-out clears it: a parent
+        // without it was signed out. That sign-out revokes the children too, except one stored by
+        // a refresh running at the same time, which this refuses.
+        val parent = storedToken.parent_id?.let { parentId ->
+            refreshTokenEntityQueries.selectRefreshTokenByIdIncludingRevoked(parentId).executeAsOneOrNull()
+        }
+        if (parent != null && parent.rotated_at == null) {
+            logger.warn("Token refresh FAILED: the token it was exchanged for was signed out (tokenId: $tokenId, userId: $userId)")
+            return null
+        }
+
         // Already used: a refresh whose answer never reached the app, or a replay.
         if (storedToken.revoked) return redeemAgainIfUnclaimed(tokenId, userId)
 

@@ -1,5 +1,6 @@
 package io.writeopia.api.core.auth.routing
 
+import app.cash.sqldelight.db.QueryResult
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.client.request.delete
@@ -38,12 +39,17 @@ import io.writeopia.api.core.auth.service.google.GoogleAuthService
 import io.writeopia.api.core.auth.service.google.GoogleCodeExchanger
 import io.writeopia.api.core.auth.service.google.GoogleTokenVerifier
 import io.writeopia.api.core.auth.utils.JwtConfig
+import io.writeopia.databse.HikariCp
 import io.writeopia.sdk.serialization.data.auth.GoogleLoginRequest
 import io.writeopia.sdk.serialization.data.auth.LoginRequest
 import io.writeopia.sql.WriteopiaDbBackend
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -210,10 +216,42 @@ class AdminUsersRoutingTest {
         assertEquals(GoogleLoginResult.Suspended, googleLogin(userId))
         assertFalse(db.confirmEmailIfNotPendingDeletion("$userId@example.com"))
         // A token made by a request that ran while the user was being suspended.
-        assertNull(db.validateAndRotate(db.generateAndStoreTokens(userId).refreshToken))
+        val racedToken = db.generateAndStoreTokens(userId).refreshToken
+        assertNull(db.validateAndRotate(racedToken))
 
         assertEquals(HttpStatusCode.NoContent, call("POST", "users/$userId/activate", token(adminId)).status)
+        assertNull(db.validateAndRotate(racedToken))
         assertIs<LoginResult.Success>(login(userId))
+    }
+
+    @Test
+    fun `a Google sign-in does not undo a suspension that commits while it activates the account`() {
+        val suspending = CountDownLatch(1)
+        val admin = thread {
+            db.transaction {
+                db.userEntityQueries.suspendUser(pendingId)
+                suspending.countDown()
+                // Commits once the sign-in, which still read the account as pending, waits to activate it.
+                val deadline = System.currentTimeMillis() + 10_000
+                while (!isSomeoneWaitingForALock() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+            }
+        }
+        assertTrue(suspending.await(10, TimeUnit.SECONDS))
+
+        val result = runBlocking { googleLogin(pendingId) }
+        admin.join()
+
+        assertEquals(GoogleLoginResult.Suspended, result)
+        assertEquals(UserStatus.SUSPENDED, db.getUserStatus(pendingId))
+    }
+
+    @Test
+    fun `activating an active user keeps their sessions`() = testApplication {
+        adminModule()
+        val refreshToken = db.generateAndStoreTokens(userId).refreshToken
+
+        assertEquals(HttpStatusCode.NoContent, call("POST", "users/$userId/activate", token(adminId)).status)
+        assertNotNull(db.validateAndRotate(refreshToken))
     }
 
     @Test
@@ -274,6 +312,13 @@ class AdminUsersRoutingTest {
 
     private fun login(id: String): LoginResult =
         AuthService.authenticate(db, LoginRequest("$id@example.com", PASSWORD))
+
+    private fun isSomeoneWaitingForALock(): Boolean = HikariCp.driver(debugMode = true).executeQuery(
+        null,
+        "SELECT COUNT(*) FROM pg_locks WHERE NOT granted",
+        { cursor -> QueryResult.Value(cursor.next().value && cursor.getLong(0)!! > 0) },
+        0,
+    ).value
 
     private suspend fun googleLogin(id: String): GoogleLoginResult = GoogleAuthService.login(
         db,

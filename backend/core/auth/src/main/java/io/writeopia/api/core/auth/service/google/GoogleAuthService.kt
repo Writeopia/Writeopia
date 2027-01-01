@@ -7,8 +7,6 @@ import io.writeopia.api.core.auth.models.GoogleTokenException
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.models.WriteopiaBeUser
 import io.writeopia.api.core.auth.repository.PROVIDER_GOOGLE
-import io.writeopia.api.core.auth.repository.clearConfirmationCode
-import io.writeopia.api.core.auth.repository.enableUserByEmail
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.getUserIdByExternalIdentity
@@ -190,13 +188,14 @@ object GoogleAuthService {
         val existing = writeopiaDb.getUserByEmail(email) ?: return Existing.None
         if (existing.status == UserStatus.DELETION_PENDING) return Existing.DeletionPending
         if (existing.status == UserStatus.EMAIL_CONFIRMATION_PENDING) {
-            writeopiaDb.enableUserByEmail(email)
-            writeopiaDb.clearConfirmationCode(email)
+            // Leaves the account alone if it was suspended or its deletion requested since it was read.
+            writeopiaDb.userEntityQueries.confirmEmailIfNotPendingDeletion(email)
         }
         writeopiaDb.insertExternalIdentity(PROVIDER_GOOGLE, identity.subject, existing.id)
         logger.info("Google identity linked to existing user ${existing.id}")
 
-        return Existing.Found(writeopiaDb.getUserById(existing.id) ?: existing)
+        val linked = writeopiaDb.getUserById(existing.id) ?: existing
+        return if (linked.status == UserStatus.DELETION_PENDING) Existing.DeletionPending else Existing.Found(linked)
     }
 
     internal fun defaultWorkspaceName(name: String): String = ExternalAccounts.defaultWorkspaceName(name)
