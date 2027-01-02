@@ -91,10 +91,6 @@ internal fun NotesSelectionMenu(
                             .widthIn(min = maxWidth),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        if (showCopy) {
-                            SelectionAction(WrSdkIcons.copy, "Copy note", tintColor, onCopy)
-                        }
-
                         SelectionAction(WrIcons.favorites, "favorite", tintColor, onFavorite)
 
                         if (onSummary != null) {
@@ -103,6 +99,10 @@ internal fun NotesSelectionMenu(
 
                         if (onMove != null) {
                             SelectionAction(WrIcons.moveToFolder, "Move to folder", tintColor, onMove)
+                        }
+
+                        if (showCopy) {
+                            SelectionAction(WrSdkIcons.copy, "Copy note", tintColor, onCopy)
                         }
 
                         SelectionAction(WrIcons.delete, "Delete", tintColor, onDelete)
