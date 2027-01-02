@@ -118,6 +118,23 @@ CREATE TABLE google_play_subscription (
 
 CREATE INDEX idx_google_play_subscription_user_id ON google_play_subscription(user_id);
 
+-- The App Store subscriptions bought in the native iOS/macOS app (billing service).
+CREATE TABLE app_store_subscription (
+  original_transaction_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  expires_at BIGINT,
+  auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
+  environment TEXT NOT NULL DEFAULT 'Production',
+  premium_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL,
+  observed_at BIGINT NOT NULL DEFAULT 0,
+  reconciled_at BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_app_store_subscription_user_id ON app_store_subscription(user_id);
+
 -- Stripe webhook events already handled.
 CREATE TABLE billing_event (
   event_id TEXT PRIMARY KEY,

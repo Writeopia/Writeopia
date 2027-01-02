@@ -127,6 +127,7 @@ import writeopia.application.core.resources.generated.resources.ob_couldnt_check
 import writeopia.application.core.resources.generated.resources.ob_try_again
 import writeopia.application.core.resources.generated.resources.ob_no_subscription_yet
 import writeopia.application.core.resources.generated.resources.ob_check_again
+import writeopia.application.core.resources.generated.resources.ob_help
 import writeopia.application.core.resources.generated.resources.ob_sign_out
 import writeopia.application.core.resources.generated.resources.ob_choose_a_workspace
 import writeopia.application.core.resources.generated.resources.ob_signed_in_as
@@ -175,6 +176,8 @@ import writeopia.application.core.resources.generated.resources.subscription_sta
 import writeopia.application.core.resources.generated.resources.subscription_title
 import writeopia.application.core.resources.generated.resources.subscription_renews_on
 import writeopia.application.core.resources.generated.resources.subscription_ends_on
+import writeopia.application.core.resources.generated.resources.subscription_app_store
+import writeopia.application.core.resources.generated.resources.subscription_app_store_payments
 import writeopia.application.core.resources.generated.resources.subscription_google_play
 import writeopia.application.core.resources.generated.resources.subscription_cancel
 import writeopia.application.core.resources.generated.resources.subscription_cancel_title
@@ -2057,6 +2060,9 @@ object WrStrings {
     fun subscriptionGooglePlay() = stringResource(Res.string.subscription_google_play)
 
     @Composable
+    fun subscriptionAppStore() = stringResource(Res.string.subscription_app_store)
+
+    @Composable
     fun subscriptionCancel() = stringResource(Res.string.subscription_cancel)
 
     @Composable
@@ -2103,6 +2109,9 @@ object WrStrings {
 
     @Composable
     fun subscriptionGooglePlayPayments() = stringResource(Res.string.subscription_google_play_payments)
+
+    @Composable
+    fun subscriptionAppStorePayments() = stringResource(Res.string.subscription_app_store_payments)
 
     // Onboarding, as the native apps.
 
@@ -2318,6 +2327,9 @@ object WrStrings {
 
     @Composable
     fun obCheckAgain() = stringResource(Res.string.ob_check_again)
+
+    @Composable
+    fun obHelp() = stringResource(Res.string.ob_help)
 
     @Composable
     fun obSignOut() = stringResource(Res.string.ob_sign_out)

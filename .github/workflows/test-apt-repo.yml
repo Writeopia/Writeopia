@@ -1,0 +1,103 @@
+name: Test apt repository script
+
+# Builds a repository with scripts/apt/build-apt-repo.sh from fake packages and a throwaway key,
+# then installs from it with apt. Uses no secret.
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/apt/**'
+      - '.github/workflows/publish-apt.yml'
+      - '.github/workflows/test-apt-repo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Make a throwaway key and fake packages
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          gpg --batch --passphrase test --quick-gen-key "apt test <test@example.invalid>" rsa3072 sign never
+          echo "FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')" >> "$GITHUB_ENV"
+          mkdir debs
+          for arch in amd64 arm64; do
+            pkg="$RUNNER_TEMP/pkg-$arch"
+            mkdir -p "$pkg/DEBIAN" "$pkg/opt/writeopia"
+            # The Depends jpackage writes on Ubuntu 22.04 (shortened).
+            printf 'Package: writeopia\nVersion: 9.9.9\nArchitecture: %s\nMaintainer: Test <test@example.invalid>\nDescription: Writeopia\nDepends: libasound2, libc6, libpng16-16, zlib1g\n' "$arch" > "$pkg/DEBIAN/control"
+            echo test > "$pkg/opt/writeopia/file"
+            # Like jpackage's: set -e, a case on $1, and exit 0 at the end.
+            printf '#!/bin/sh\nset -e\ncase "$1" in\n  configure) touch /tmp/original-postinst-ran ;;\nesac\nexit 0\n' > "$pkg/DEBIAN/postinst"
+            printf '#!/bin/sh\nset -e\nexit 0\n' > "$pkg/DEBIAN/postrm"
+            chmod 755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/postrm"
+            dpkg-deb --build "$pkg" "debs/writeopia_9.9.9-1_$arch.deb"
+          done
+          gpg --batch --armor --export "$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')" > "$RUNNER_TEMP/test-key.asc"
+
+      - name: Make the packages add the apt source
+        run: |
+          for deb in debs/*.deb; do
+            bash scripts/apt/add-apt-source.sh "$deb" "$RUNNER_TEMP/test-key.asc" "$FPR"
+          done
+          if bash scripts/apt/add-apt-source.sh debs/writeopia_9.9.9-1_amd64.deb "$RUNNER_TEMP/test-key.asc" "$FPR"; then
+            echo "::error::added the source twice"
+            exit 1
+          fi
+          if bash scripts/apt/add-apt-source.sh debs/writeopia_9.9.9-1_amd64.deb "$RUNNER_TEMP/test-key.asc" 0000000000000000000000000000000000000000; then
+            echo "::error::accepted a key with another fingerprint"
+            exit 1
+          fi
+
+      - name: Build the repository
+        env:
+          GPG_PASSPHRASE: test
+        run: bash scripts/apt/build-apt-repo.sh debs repo "$FPR"
+
+      - name: apt reads it
+        run: |
+          find repo -type f | sort
+          grep -q '^Acquire-By-Hash: yes$' repo/dists/stable/Release
+          # apt must fetch the indexes by hash: without the plain files it can only do that.
+          rm repo/dists/stable/main/binary-*/Packages repo/dists/stable/main/binary-*/Packages.gz
+          # The same key commands as the install steps in scripts/apt/README.md.
+          sudo gpg --yes --dearmor -o /usr/share/keyrings/writeopia-test.gpg < repo/public.key
+          echo "deb [signed-by=/usr/share/keyrings/writeopia-test.gpg] file:$PWD/repo stable main" \
+            | sudo tee /etc/apt/sources.list.d/writeopia-test.list
+          sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/writeopia-test.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+          apt-cache policy writeopia | tee policy.txt
+          grep -q 'Candidate: 9.9.9' policy.txt
+
+      - name: Refuses a missing architecture
+        env:
+          GPG_PASSPHRASE: test
+        run: |
+          rm debs/*arm64.deb
+          if bash scripts/apt/build-apt-repo.sh debs repo-missing "$FPR"; then
+            echo "::error::built a repository without arm64"
+            exit 1
+          fi
+
+      - name: Installing the package adds the source, removing it takes it away
+        run: |
+          test "$(dpkg-deb --field debs/writeopia_9.9.9-1_amd64.deb Depends)" = \
+            "libasound2t64 | libasound2, libc6, libpng16-16t64 | libpng16-16, zlib1g"
+          # Through apt, on this Ubuntu 24.04 runner: the renamed libraries must resolve.
+          sudo rm /etc/apt/sources.list.d/writeopia-test.list
+          sudo apt-get update -qq
+          sudo apt-get install -y "./debs/writeopia_9.9.9-1_amd64.deb"
+          test -f /tmp/original-postinst-ran
+          cat /etc/apt/sources.list.d/writeopia.list
+          grep -qx 'deb \[signed-by=/usr/share/keyrings/writeopia-archive-keyring.gpg\] https://writeopia.io/apt stable main' /etc/apt/sources.list.d/writeopia.list
+          gpg --show-keys --with-colons /usr/share/keyrings/writeopia-archive-keyring.gpg | grep -q "^fpr:::::::::$FPR:"
+          dpkg-deb --field debs/writeopia_9.9.9-1_amd64.deb Version | grep -qx 9.9.9
+          sudo dpkg -r writeopia
+          test ! -e /etc/apt/sources.list.d/writeopia.list
+          test ! -e /usr/share/keyrings/writeopia-archive-keyring.gpg

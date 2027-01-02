@@ -40,14 +40,12 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,12 +67,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.writeopia.common.utils.icons.IconChange
 import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.common.utils.icons.WrIcons.folder
 import io.writeopia.commonui.IconsPicker
-import io.writeopia.commonui.buttons.CommonButton
 import io.writeopia.commonui.dtos.MenuItemUi
 import io.writeopia.core.configuration.models.NotesArrangement
 import io.writeopia.notemenu.ui.screen.configuration.molecules.PresentationDeleteDialog
@@ -111,7 +107,6 @@ import io.writeopia.ui.model.DrawInfo
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.date.formatRelativeTime
-import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
 const val DOCUMENT_ITEM_TEST_TAG = "DocumentItem_"
@@ -146,7 +141,6 @@ private fun Modifier.bleedOutOfNotesPadding(): Modifier = layout { measurable, c
 fun NotesCardsScreen(
     isDarkTheme: Boolean,
     documents: ResultData<NotesUi>,
-    showAddMenuState: StateFlow<Boolean>,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     minimalNoteWidth: Dp = minimalNoteCardWidth(),
@@ -157,12 +151,8 @@ fun NotesCardsScreen(
     changeIcon: (String, String, Int, IconChange) -> Unit,
     onSelection: (String) -> Unit,
     newNote: () -> Unit,
-    newFolder: () -> Unit,
-    hideShowMenu: () -> Unit,
     editFolder: (MenuItemUi.FolderUi) -> Unit,
     modifier: Modifier = Modifier,
-    /** The "+" menu's Presentation (the presentation assistant); null hides it. */
-    newPresentation: (() -> Unit)? = null,
     /** Only true in the root folder: inside a folder or a tag, the new note button is enough. */
     showTapToStart: Boolean = true,
     /** Shown instead of the tap to start button when the screen is empty and it is hidden. */
@@ -349,76 +339,6 @@ fun NotesCardsScreen(
         is ResultData.Loading, is ResultData.Idle, is ResultData.InProgress -> {
             Column(modifier = modifier.fillMaxSize().padding(top = contentTopPadding)) {
                 header?.invoke()
-            }
-        }
-    }
-
-    val showAddMenu by showAddMenuState.collectAsState()
-
-    if (showAddMenu) {
-        Dialog(onDismissRequest = hideShowMenu) {
-            Card(modifier = Modifier.width(320.dp), shape = MaterialTheme.shapes.large) {
-                Column(
-                    modifier = Modifier.padding(
-                        start = 20.dp,
-                        end = 20.dp,
-                        bottom = 20.dp,
-                        top = 20.dp
-                    ),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val modifier = Modifier.height(50.dp).width(280.dp)
-
-                    Text(
-                        WrStrings.add(),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    CommonButton(
-                        modifier = modifier,
-                        text = WrStrings.document(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        clickListener = {
-                            hideShowMenu()
-                            newNote()
-                        }
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    CommonButton(
-                        modifier = modifier,
-                        text = WrStrings.folder(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        clickListener = {
-                            hideShowMenu()
-                            newFolder()
-                        }
-                    )
-
-                    if (newPresentation != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        CommonButton(
-                            modifier = modifier.testTag("AddMenu.presentation"),
-                            text = WrStrings.paAddPresentation(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            clickListener = {
-                                hideShowMenu()
-                                newPresentation()
-                            }
-                        )
-                    }
-                }
             }
         }
     }

@@ -26,7 +26,6 @@ import io.writeopia.sdk.models.story.StoryStep
 import io.writeopia.sdk.models.story.StoryTypes
 import io.writeopia.sdk.models.utils.ResultData
 import io.writeopia.theme.WriteopiaTheme
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -93,7 +92,6 @@ class NotesListRowsUiTest {
                                 documents = ResultData.Complete(
                                     NotesUi(items.toList(), NotesArrangement.LIST)
                                 ),
-                                showAddMenuState = MutableStateFlow(false),
                                 sharedTransitionScope = this@SharedTransitionLayout,
                                 animatedVisibilityScope = this,
                                 loadNote = { id, _ -> opened.add(id) },
@@ -103,8 +101,6 @@ class NotesListRowsUiTest {
                                 changeIcon = { _, _, _, _ -> },
                                 onSelection = {},
                                 newNote = {},
-                                newFolder = {},
-                                hideShowMenu = {},
                                 editFolder = { folder -> edited.add(folder.documentId) },
                                 modifier = Modifier
                                     .width(390.dp)

@@ -484,6 +484,7 @@
   <string name="subscription_renews_on">Se renueva el %1$s</string>
   <string name="subscription_ends_on">Cancelada. Premium hasta el %1$s</string>
   <string name="subscription_google_play">Pagada con Google Play</string>
+  <string name="subscription_app_store">Pagada con el App Store</string>
   <string name="subscription_cancel">Cancelar suscripción</string>
   <string name="subscription_cancel_title">¿Cancelar tu suscripción?</string>
   <string name="subscription_cancel_message">Dejará de renovarse. Seguirás siendo premium hasta el %1$s y después la cuenta volverá a ser gratuita.</string>
@@ -500,6 +501,7 @@
   <string name="subscription_no_payments">Aún no hay pagos.</string>
   <string name="subscription_payments_failed">No se pudieron cargar los pagos.</string>
   <string name="subscription_google_play_payments">Tus pagos de Google Play aparecen en Google Play.</string>
+  <string name="subscription_app_store_payments">Tus pagos del App Store aparecen en el App Store.</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">Puedes tener ambos y cambiar cuando quieras en Ajustes › Cuenta.</string>
   <string name="ob_space_subtitle_mobile">Cambia cuando quieras en Ajustes › Cuenta.</string>
@@ -572,6 +574,7 @@
   <string name="ob_try_again">Intentar de nuevo</string>
   <string name="ob_no_subscription_yet">Esta cuenta todavía no tiene una suscripción.</string>
   <string name="ob_check_again">Ya me suscribí – comprobar de nuevo</string>
+  <string name="ob_help">Ayuda</string>
   <string name="ob_sign_out">Cerrar sesión</string>
   <string name="ob_choose_a_workspace">Elige un espacio de trabajo</string>
   <string name="ob_signed_in_as">Sesión iniciada como %1$s</string>

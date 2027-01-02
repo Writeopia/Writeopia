@@ -59,6 +59,10 @@ internal val Info: ImageVector by lazy {
     lucide("Info", CIRCLE_10, "M12 16v-4", "M12 8h.01")
 }
 
+internal val CircleHelp: ImageVector by lazy {
+    lucide("CircleHelp", CIRCLE_10, "M9.09 9a3 3 0 0 1 5.83 1c0 2 -3 3 -3 3", "M12 17h.01")
+}
+
 internal val TriangleAlert: ImageVector by lazy {
     lucide(
         "TriangleAlert",

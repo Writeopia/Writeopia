@@ -1,0 +1,200 @@
+name: Publish apt repository
+
+# Builds the Linux .deb packages and publishes them to the apt repository that users add with
+#   deb [signed-by=...] https://storage.googleapis.com/writeopia-apps-download2/apt stable main
+# (also mirrored to writeopia.io/apt), and replaces the landing page's direct downloads
+# (writeopia.io/apps-download/latest/Writeopia.deb and Writeopia-arm64.deb) with the same files.
+# The signing key comes from the `apt-release` environment: see scripts/apt/README.md.
+
+# Manual only: Actions → Publish apt repository → Run workflow, on main.
+on:
+  workflow_dispatch:
+
+# Two runs at once would overwrite each other's index.
+concurrency:
+  group: publish-apt
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # The repository key apt users trust (scripts/apt/writeopia-archive-keyring.asc).
+  SIGNING_KEY_FINGERPRINT: B599878C2F869061341647C2E901AE90BEF94A8E
+
+jobs:
+  build_deb:
+    name: Build deb (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Generate linux app
+        run: ./gradlew packageReleaseDeb --stacktrace
+      # Installing the downloaded .deb then adds the apt repository, so updates come with
+      # `apt upgrade`. Done here, not in the publish job, so a re-run publishes the same bytes.
+      - name: Make the deb add the apt repository
+        run: |
+          for deb in application/composeApp/build/compose/binaries/main-release/deb/*.deb; do
+            bash scripts/apt/add-apt-source.sh "$deb" scripts/apt/writeopia-archive-keyring.asc "$SIGNING_KEY_FINGERPRINT"
+          done
+      - name: Upload deb
+        uses: actions/upload-artifact@v7
+        with:
+          name: apt-deb-${{ matrix.arch }}
+          path: application/composeApp/build/compose/binaries/main-release/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Sign and publish
+    needs: build_deb
+    runs-on: ubuntu-24.04
+    # Holds APT_GPG_PRIVATE_KEY and APT_GPG_PASSPHRASE. Restricted to main, with a required
+    # reviewer, so a run from any other branch can't read the key.
+    environment: apt-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # The first bucket is the canonical repository (it keeps every old .deb); the second
+      # serves writeopia.io/apt through the load balancer.
+      BUCKETS: writeopia-apps-download2 writeopia-landing-page
+      URL_MAP: http-lb-writeopia2
+      # Served as writeopia.io/apps-download/latest/, the "Download .deb" links of the landing page.
+      DOWNLOAD_DIR: gs://writeopia-landing-page/apps-download/latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Download debs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: apt-deb-*
+          merge-multiple: true
+          path: debs
+
+      - name: Import signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::APT_GPG_PRIVATE_KEY is not set in the apt-release environment (scripts/apt/README.md)"
+            exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+          if ! gpg --batch --list-secret-keys --with-colons | grep -q "^fpr:::::::::$SIGNING_KEY_FINGERPRINT:"; then
+            echo "::error::The secret key is not $SIGNING_KEY_FINGERPRINT, the key apt users trust"
+            exit 1
+          fi
+
+      - name: Build and sign the repository
+        env:
+          GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: bash scripts/apt/build-apt-repo.sh debs repo "$SIGNING_KEY_FINGERPRINT"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gnupg"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: 'projects/640912732949/locations/global/workloadIdentityPools/github-actions-pool/providers/github-provider'
+          service_account: 'github-actions-deployer@writeopia.iam.gserviceaccount.com'
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      # A version already on the server can't be replaced: apt clients that cached its
+      # checksum would refuse the new file. Bump packageVersion in composeApp instead.
+      # The same bytes are fine: that is "Re-run failed jobs" finishing an interrupted publish
+      # with the artifacts of the same build (a new build of the same version never matches).
+      # Only a 404 means "not published": any other error stops the run.
+      - name: Refuse to overwrite a published version
+        run: |
+          for bucket in $BUCKETS; do
+            for deb in $(cd repo && find pool -name '*.deb'); do
+              local_crc="$(gcloud storage hash "repo/$deb" --skip-md5 --format='value(crc32c_hash)')"
+              if remote_crc="$(gcloud storage objects describe "gs://$bucket/apt/$deb" --format='value(crc32c_hash)' 2>describe.err)"; then
+                if [ "$remote_crc" != "$local_crc" ]; then
+                  echo "::error::$deb is already published in $bucket with other bytes. Bump packageVersion in application/composeApp/build.gradle.kts."
+                  exit 1
+                fi
+                echo "$deb is already in $bucket with the same bytes: finishing an earlier attempt"
+              elif grep -qiE '404|not found|matched no objects' describe.err; then
+                echo "$deb is new in $bucket"
+              else
+                cat describe.err
+                echo "::error::Could not check gs://$bucket/apt/$deb"
+                exit 1
+              fi
+            done
+          done
+
+      # Packages first, then the indexes (with their by-hash copies), then the signed Release
+      # files last, so a client never reads a Release that points at files that are not there
+      # yet; a client still on the previous InRelease reads the by-hash copies it names, which
+      # are never deleted. Nothing is cached, and the pool never replaces a file (--no-clobber).
+      - name: Upload to the buckets
+        run: |
+          for bucket in $BUCKETS; do
+            echo "Publishing to gs://$bucket/apt"
+            gcloud storage cp --recursive --no-clobber repo/pool "gs://$bucket/apt/"
+            gcloud storage cp --recursive --cache-control=no-cache repo/dists/stable/main "gs://$bucket/apt/dists/stable/"
+            gcloud storage cp --cache-control=no-cache repo/dists/stable/Release repo/dists/stable/Release.gpg "gs://$bucket/apt/dists/stable/"
+            gcloud storage cp --cache-control=no-cache repo/dists/stable/InRelease "gs://$bucket/apt/dists/stable/"
+            gcloud storage cp --cache-control=no-cache repo/public.key "gs://$bucket/apt/public.key"
+          done
+
+      # After apt, so the direct download never offers a version apt doesn't have yet. The
+      # same bytes as the apt pool; amd64 keeps the name the landing page has always linked.
+      - name: Upload the direct downloads of the landing page
+        run: |
+          amd64="$(find repo/pool -name '*_amd64.deb')"
+          arm64="$(find repo/pool -name '*_arm64.deb')"
+          if [ "$(echo "$amd64" | wc -l)" -ne 1 ] || [ "$(echo "$arm64" | wc -l)" -ne 1 ] || [ -z "$amd64" ] || [ -z "$arm64" ]; then
+            echo "::error::Expected one amd64 and one arm64 .deb in the pool"
+            exit 1
+          fi
+          gcloud storage cp --cache-control=no-cache --content-type=application/vnd.debian.binary-package \
+            "$arm64" "$DOWNLOAD_DIR/Writeopia-arm64.deb"
+          gcloud storage cp --cache-control=no-cache --content-type=application/vnd.debian.binary-package \
+            "$amd64" "$DOWNLOAD_DIR/Writeopia.deb"
+
+      - name: Invalidate the CDN cache of writeopia.io
+        run: |
+          gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apt/*" --project writeopia --async
+          gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apps-download/latest/Writeopia.deb" --project writeopia --async
+          gcloud compute url-maps invalidate-cdn-cache "$URL_MAP" --path "/apps-download/latest/Writeopia-arm64.deb" --project writeopia --async
+
+      - name: Summary
+        run: |
+          {
+            echo "### apt repository published"
+            echo
+            echo '```'
+            cat repo/dists/stable/main/binary-*/Packages | grep -E '^(Package|Version|Architecture|Filename):'
+            echo '```'
+            echo
+            echo "Direct downloads: https://writeopia.io/apps-download/latest/Writeopia.deb (amd64),"
+            echo "https://writeopia.io/apps-download/latest/Writeopia-arm64.deb (arm64)"
+          } >> "$GITHUB_STEP_SUMMARY"

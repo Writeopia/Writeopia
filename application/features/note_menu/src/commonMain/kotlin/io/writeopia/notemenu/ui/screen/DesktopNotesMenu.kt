@@ -4,6 +4,7 @@ import io.writeopia.commonui.presentations.rememberPresentationOpener
 import io.writeopia.notemenu.ui.screen.presentation.PresentationEditHost
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,12 +25,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.writeopia.common.utils.configuration.LocalPlatform
 import io.writeopia.common.utils.configuration.PlatformType
 import io.writeopia.common.utils.file.directoryChooserSave
-import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.common.utils.NotesNavigation
 import io.writeopia.resources.WrStrings
 import io.writeopia.notemenu.ui.screen.menu.FolderBreadcrumb
@@ -47,8 +44,12 @@ import io.writeopia.ai.task.ui.AiTaskIndicator
 import io.writeopia.commonui.dialogs.confirmation.DeleteConfirmationDialog
 import io.writeopia.notemenu.ui.screen.documents.NotesCardsScreen
 import io.writeopia.notemenu.ui.screen.file.fileChooserLoad
+import io.writeopia.notemenu.ui.screen.menu.AddMenuAnchor
+import io.writeopia.notemenu.ui.screen.menu.AddMenuButton
+import io.writeopia.notemenu.ui.screen.menu.AddMenuCard
 import io.writeopia.notemenu.ui.screen.menu.CreateFolderDialog
 import io.writeopia.notemenu.ui.screen.menu.EditFileDialog
+import io.writeopia.notemenu.ui.screen.menu.rememberAddMenuState
 import io.writeopia.commonui.folders.MoveSelectionDialog
 import io.writeopia.notemenu.viewmodel.ChooseNoteViewModel
 import io.writeopia.notemenu.viewmodel.ConfigState
@@ -148,7 +149,6 @@ fun DesktopNotesMenu(
                         onEditPresentation = chooseNoteViewModel::editPresentation,
                         presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                         onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
-                        showAddMenuState = chooseNoteViewModel.showAddMenuState,
                         loadNote = { id, title ->
                             val handled = chooseNoteViewModel.handleMenuItemTap(id)
                             if (!handled) {
@@ -173,9 +173,6 @@ fun DesktopNotesMenu(
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
                         newNote = onNewNoteClick,
-                        newFolder = chooseNoteViewModel::newFolder,
-                        newPresentation = newPresentation.takeIf { canCreatePresentation },
-                        hideShowMenu = chooseNoteViewModel::hideAddMenu,
                         editFolder = chooseNoteViewModel::editFolder
                     )
 
@@ -219,20 +216,27 @@ fun DesktopNotesMenu(
                 )
             }
 
-            FloatingActionButton(
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(horizontal = 40.dp - borderPadding, vertical = 40.dp)
-                    .testTag("addNote"),
-                onClick = chooseNoteViewModel::showAddMenu,
-                content = {
-                    Icon(
-                        imageVector = WrIcons.add,
-                        contentDescription = "New note",
-                        tint = MaterialTheme.colorScheme.onPrimary
+            // Its own layout of shared elements: the "+" grows into the add menu's card.
+            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                val addMenu = rememberAddMenuState()
+                val anchor = AddMenuAnchor(end = 40.dp - borderPadding, bottom = 40.dp)
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AddMenuButton(
+                        state = addMenu,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .padding(end = anchor.end, bottom = anchor.bottom)
                     )
-                },
-                containerColor = MaterialTheme.colorScheme.primary
-            )
+
+                    AddMenuCard(
+                        state = addMenu,
+                        newDocument = onNewNoteClick,
+                        newFolder = chooseNoteViewModel::newFolder,
+                        newPresentation = newPresentation.takeIf { canCreatePresentation },
+                        anchor = anchor,
+                    )
+                }
+            }
 
             val configState = chooseNoteViewModel.showLocalSyncConfigState.collectAsState().value
 

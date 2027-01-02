@@ -484,6 +484,7 @@
   <string name="subscription_renews_on">%1$sに更新</string>
   <string name="subscription_ends_on">キャンセル済み。%1$sまでプレミアム</string>
   <string name="subscription_google_play">Google Play でお支払い</string>
+  <string name="subscription_app_store">App Store でお支払い</string>
   <string name="subscription_cancel">サブスクリプションをキャンセル</string>
   <string name="subscription_cancel_title">サブスクリプションをキャンセルしますか？</string>
   <string name="subscription_cancel_message">今後は更新されません。%1$sまではプレミアムのままで、その後アカウントは無料プランに戻ります。</string>
@@ -500,6 +501,7 @@
   <string name="subscription_no_payments">お支払いはまだありません。</string>
   <string name="subscription_payments_failed">お支払い履歴を読み込めませんでした。</string>
   <string name="subscription_google_play_payments">Google Play でのお支払いは Google Play で確認できます。</string>
+  <string name="subscription_app_store_payments">App Store でのお支払いは App Store で確認できます。</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">両方を持つことができ、設定 › アカウントからいつでも切り替えられます。</string>
   <string name="ob_space_subtitle_mobile">設定 › アカウントからいつでも切り替えられます。</string>
@@ -572,6 +574,7 @@
   <string name="ob_try_again">もう一度試す</string>
   <string name="ob_no_subscription_yet">このアカウントにはまだサブスクリプションがありません。</string>
   <string name="ob_check_again">登録しました – もう一度確認</string>
+  <string name="ob_help">ヘルプ</string>
   <string name="ob_sign_out">サインアウト</string>
   <string name="ob_choose_a_workspace">ワークスペースを選択</string>
   <string name="ob_signed_in_as">%1$s としてサインイン中</string>

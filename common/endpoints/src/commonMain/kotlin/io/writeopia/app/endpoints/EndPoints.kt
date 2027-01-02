@@ -36,6 +36,15 @@ object EndPoints {
      */
     fun billingGooglePlayPurchase() = "api/billing/google-play/purchase"
 
+    /**
+     * POST an App Store subscription the signed-in user bought in the native iOS/macOS app: the
+     * backend reads it from the App Store Server API and answers the subscription.
+     */
+    fun billingAppStorePurchase() = "api/billing/app-store/purchase"
+
+    /** POST from Apple: App Store Server Notifications V2. Public. */
+    fun billingAppStoreNotifications() = "api/billing/app-store/notifications"
+
     fun localAiModels() = "api/tags"
 
     fun introNotes() = "document/intro"
