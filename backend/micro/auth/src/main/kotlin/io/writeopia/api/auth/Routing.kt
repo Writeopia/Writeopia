@@ -7,6 +7,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.writeopia.api.core.auth.routing.accountDeletionEventsRoute
 import io.writeopia.api.core.auth.routing.adminProtectedRoute
+import io.writeopia.api.core.auth.routing.adminUsersRoute
 import io.writeopia.api.core.auth.routing.appleAuthRoute
 import io.writeopia.api.core.auth.routing.authRoute
 import io.writeopia.api.core.auth.routing.cookieAuthRoute
@@ -125,6 +126,9 @@ fun Application.configureRouting(
             } else {
                 logger.info("Admin key is null. Admin routes are disabled.")
             }
+
+            // Users management of the admin web app: signed-in users with the system_admin permission
+            adminUsersRoute(writeopiaDb, debugMode, appleAuthorization)
 
             emailRoute(writeopiaDb, allowlist)
 

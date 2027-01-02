@@ -140,10 +140,10 @@ fun Routing.emailRoute(
                 val confirmed = writeopiaDb.confirmEmailIfNotPendingDeletion(request.email)
 
                 if (!confirmed) {
-                    logger.warn("Email confirmation rejected, account is being deleted: ${request.email}")
+                    logger.warn("Email confirmation rejected, account is being deleted or suspended: ${request.email}")
                     call.respond(
                         HttpStatusCode.Conflict,
-                        EmailConfirmResponse(success = false, message = "Account is being deleted")
+                        EmailConfirmResponse(success = false, message = "Account can't be confirmed")
                     )
                     return@post
                 }
@@ -216,6 +216,12 @@ fun Routing.emailRoute(
 
                 user.status == UserStatus.DELETION_PENDING -> {
                     logger.warn("Resend confirmation skipped, account is being deleted: ${request.email}")
+                    call.respond(HttpStatusCode.OK, resendGenericResponse)
+                    return@post
+                }
+
+                user.status == UserStatus.SUSPENDED -> {
+                    logger.warn("Resend confirmation skipped, account is suspended: ${request.email}")
                     call.respond(HttpStatusCode.OK, resendGenericResponse)
                     return@post
                 }

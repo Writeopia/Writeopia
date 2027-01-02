@@ -18,4 +18,7 @@ sealed class LoginResult {
      * Answered 401 like [InvalidCredentials]: the apps read a 403 on login as account deletion.
      */
     object NotAllowed : LoginResult()
+
+    /** Right password, but a system admin suspended the account. Answered 401, like [NotAllowed]. */
+    object Suspended : LoginResult()
 }

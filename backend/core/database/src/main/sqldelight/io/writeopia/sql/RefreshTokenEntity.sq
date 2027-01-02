@@ -73,6 +73,11 @@ deleteExpiredTokens:
 DELETE FROM refresh_token_entity
 WHERE expires_at < ?;
 
+countActiveTokensByUserId:
+SELECT COUNT(*)
+FROM refresh_token_entity
+WHERE user_id = ? AND revoked = FALSE AND expires_at > ?;
+
 selectActiveTokensByUserId:
 SELECT *
 FROM refresh_token_entity

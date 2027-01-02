@@ -1,5 +1,6 @@
 package io.writeopia.api.core.auth.service
 
+import app.cash.sqldelight.driver.jdbc.JdbcPreparedStatement
 import io.writeopia.api.core.auth.configureTestPersistence
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.deleteUserByEmail
@@ -8,6 +9,8 @@ import io.writeopia.api.core.auth.service.RefreshTokenService.generateAndStoreTo
 import io.writeopia.api.core.auth.service.RefreshTokenService.revokeAllUserTokens
 import io.writeopia.api.core.auth.service.RefreshTokenService.revokeToken
 import io.writeopia.api.core.auth.service.RefreshTokenService.validateAndRotate
+import io.writeopia.api.core.auth.utils.JwtConfig
+import io.writeopia.databse.HikariCp
 import java.util.UUID
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
@@ -120,6 +123,21 @@ class RefreshTokenServiceTest {
         db.revokeAllUserTokens(userId)
 
         assertNull(db.validateAndRotate(token))
+    }
+
+    @Test
+    fun `a token stored by a refresh that raced a sign-out everywhere is refused`() {
+        val token = db.generateAndStoreTokens(userId).refreshToken
+        val child = assertNotNull(db.validateAndRotate(token))
+        db.revokeAllUserTokens(userId)
+        // The child was stored too late for the sign-out to see it, so it is still active.
+        HikariCp.driver(debugMode = true).execute(
+            null,
+            "UPDATE refresh_token_entity SET revoked = FALSE WHERE id = ?",
+            1,
+        ) { (this as JdbcPreparedStatement).bindString(0, JwtConfig.extractTokenId(child.refreshToken)) }
+
+        assertNull(db.validateAndRotate(child.refreshToken))
     }
 
     @Test

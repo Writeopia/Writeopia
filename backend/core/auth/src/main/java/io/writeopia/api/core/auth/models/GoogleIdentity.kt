@@ -42,4 +42,7 @@ sealed class GoogleLoginResult {
 
     /** The Google email is not on this environment's allowlist: no account, no token. */
     data object NotAllowed : GoogleLoginResult()
+
+    /** A system admin suspended the account. */
+    data object Suspended : GoogleLoginResult()
 }

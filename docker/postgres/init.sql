@@ -50,7 +50,7 @@ CREATE TABLE user_entity (
   confirmation_code TEXT,
   confirmation_code_expiry BIGINT,
   account_type TEXT NOT NULL DEFAULT 'FREE',
-  -- EMAIL_CONFIRMATION_PENDING | ACTIVE | DELETION_PENDING - see UserStatus in the app repo.
+  -- EMAIL_CONFIRMATION_PENDING | ACTIVE | DELETION_PENDING | SUSPENDED - see UserStatus in the app repo.
   status TEXT NOT NULL DEFAULT 'EMAIL_CONFIRMATION_PENDING'
 );
 
@@ -61,6 +61,14 @@ CREATE TABLE email_verification (
   code_expiry BIGINT NOT NULL,
   attempts BIGINT NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
+);
+
+-- The permissions of a user over the whole of Writeopia (system_admin) - see UserPermission.sq.
+CREATE TABLE user_permission (
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  permission TEXT NOT NULL,
+  granted_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, permission)
 );
 
 CREATE TABLE refresh_token_entity (

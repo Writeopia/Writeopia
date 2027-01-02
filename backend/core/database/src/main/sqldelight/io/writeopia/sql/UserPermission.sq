@@ -1,0 +1,33 @@
+-- What a user may do over the whole of Writeopia, not in one workspace (that is the role of
+-- workspace_to_user). The only permission so far is 'system_admin': the use of the admin web app.
+-- No route grants it: a row is inserted by hand in the database.
+CREATE TABLE user_permission (
+  user_id TEXT NOT NULL REFERENCES user_entity(id) ON DELETE CASCADE,
+  permission TEXT NOT NULL,
+  granted_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, permission)
+);
+
+insert:
+INSERT INTO user_permission(user_id, permission, granted_at)
+VALUES (?, ?, ?)
+ON CONFLICT (user_id, permission) DO NOTHING;
+
+-- Only an ACTIVE account has its permissions.
+hasPermission:
+SELECT EXISTS(
+  SELECT 1
+  FROM user_permission
+  JOIN user_entity ON user_entity.id = user_permission.user_id
+  WHERE user_permission.user_id = ?
+    AND user_permission.permission = ?
+    AND user_entity.status = 'ACTIVE'
+);
+
+-- Whether the user was given the permission, whatever the status of the account.
+isGranted:
+SELECT EXISTS(
+  SELECT 1
+  FROM user_permission
+  WHERE user_id = ? AND permission = ?
+);

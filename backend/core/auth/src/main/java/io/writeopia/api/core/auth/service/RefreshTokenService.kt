@@ -4,7 +4,9 @@ package io.writeopia.api.core.auth.service
 
 import io.writeopia.api.core.auth.hash.HashUtils
 import io.writeopia.api.core.auth.hash.toBase64
+import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.repository.getUserById
+import io.writeopia.api.core.auth.repository.getUserStatus
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.connection.logger
@@ -105,6 +107,23 @@ object RefreshTokenService {
                 logger.warn("Token refresh FAILED: user $userId is not on the allowlist")
                 return null
             }
+        }
+
+        // Suspending revokes the tokens; this refuses one made by a request that ran meanwhile.
+        if (getUserStatus(userId) == UserStatus.SUSPENDED) {
+            logger.warn("Token refresh FAILED: user $userId is suspended")
+            return null
+        }
+
+        // A refresh leaves `rotated_at` on the token it used up and a sign-out clears it: a parent
+        // without it was signed out. That sign-out revokes the children too, except one stored by
+        // a refresh running at the same time, which this refuses.
+        val parent = storedToken.parent_id?.let { parentId ->
+            refreshTokenEntityQueries.selectRefreshTokenByIdIncludingRevoked(parentId).executeAsOneOrNull()
+        }
+        if (parent != null && parent.rotated_at == null) {
+            logger.warn("Token refresh FAILED: the token it was exchanged for was signed out (tokenId: $tokenId, userId: $userId)")
+            return null
         }
 
         // Already used: a refresh whose answer never reached the app, or a replay.

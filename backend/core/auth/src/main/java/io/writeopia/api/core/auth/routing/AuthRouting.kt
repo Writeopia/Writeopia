@@ -27,6 +27,7 @@ import io.writeopia.api.core.auth.service.apple.NotConfiguredAppleAuthorization
 import io.writeopia.api.core.auth.service.AuthService
 import io.writeopia.api.core.auth.service.EmailVerificationService
 import io.writeopia.api.core.auth.service.RefreshTokenService
+import io.writeopia.api.core.auth.utils.ACCOUNT_SUSPENDED_MESSAGE
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.api.core.auth.utils.JwtConfig
 import io.writeopia.api.core.auth.utils.getUserIdFromApiGateway
@@ -111,6 +112,9 @@ fun Routing.authRoute(
 
             LoginResult.NotAllowed ->
                 call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+
+            LoginResult.Suspended ->
+                call.respond(HttpStatusCode.Unauthorized, ACCOUNT_SUSPENDED_MESSAGE)
         }
     }
 

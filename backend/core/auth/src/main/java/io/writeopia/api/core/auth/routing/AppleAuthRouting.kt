@@ -13,6 +13,7 @@ import io.writeopia.api.core.auth.service.apple.AppleAuthService
 import io.writeopia.api.core.auth.service.apple.AppleAuthorizationClient
 import io.writeopia.api.core.auth.service.apple.AppleSignUpTokens
 import io.writeopia.api.core.auth.service.apple.AppleTokenVerifier
+import io.writeopia.api.core.auth.utils.ACCOUNT_SUSPENDED_MESSAGE
 import io.writeopia.api.core.auth.utils.AccountAllowlist
 import io.writeopia.connection.logger
 import io.writeopia.sdk.serialization.data.auth.AppleLoginRequest
@@ -125,6 +126,9 @@ fun Routing.appleAuthRoute(
             // 401, not 403: the apps read a 403 here as account deletion.
             AppleLoginResult.NotAllowed ->
                 call.respond(HttpStatusCode.Unauthorized, AccountAllowlist.NOT_ALLOWED_MESSAGE)
+
+            AppleLoginResult.Suspended ->
+                call.respond(HttpStatusCode.Unauthorized, ACCOUNT_SUSPENDED_MESSAGE)
         }
     }
 

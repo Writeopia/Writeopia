@@ -7,8 +7,6 @@ import io.writeopia.api.core.auth.models.AppleTokenException
 import io.writeopia.api.core.auth.models.UserStatus
 import io.writeopia.api.core.auth.models.WriteopiaBeUser
 import io.writeopia.api.core.auth.repository.PROVIDER_APPLE
-import io.writeopia.api.core.auth.repository.clearConfirmationCode
-import io.writeopia.api.core.auth.repository.enableUserByEmail
 import io.writeopia.api.core.auth.repository.getUserByEmail
 import io.writeopia.api.core.auth.repository.getUserById
 import io.writeopia.api.core.auth.repository.getUserIdByExternalIdentity
@@ -309,6 +307,10 @@ object AppleAuthService {
             logger.info("Apple login refused, account ${user.id} not on the allowlist")
             return AppleLoginResult.NotAllowed
         }
+        if (current.status == UserStatus.SUSPENDED) {
+            logger.info("Apple login refused, account ${user.id} is suspended")
+            return AppleLoginResult.Suspended
+        }
         return AppleLoginResult.Success(current, writeopiaDb.generateAndStoreTokens(current.id), created)
     }
 
@@ -363,8 +365,8 @@ object AppleAuthService {
         if (existing.status == UserStatus.DELETION_PENDING) return Existing.DeletionPending
 
         if (existing.status == UserStatus.EMAIL_CONFIRMATION_PENDING) {
-            writeopiaDb.enableUserByEmail(existing.email)
-            writeopiaDb.clearConfirmationCode(existing.email)
+            // Leaves the account alone if it was suspended or its deletion requested since it was read.
+            writeopiaDb.userEntityQueries.confirmEmailIfNotPendingDeletion(existing.email)
         }
         writeopiaDb.insertExternalIdentity(PROVIDER_APPLE, subject, existing.id)
         logger.info("Apple ID linked to existing user ${existing.id}")

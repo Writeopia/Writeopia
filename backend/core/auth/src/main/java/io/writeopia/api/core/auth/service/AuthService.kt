@@ -52,6 +52,9 @@ object AuthService {
         if (!allowlist.allows(user.email)) return LoginResult.NotAllowed
 
         return when {
+            // Before the debug mode exception, so a suspension can be tried out locally.
+            user.status == UserStatus.SUSPENDED -> LoginResult.Suspended
+
             user.status == UserStatus.ACTIVE || debugMode -> {
                 val tokenPair = with(RefreshTokenService) {
                     writeopiaDb.generateAndStoreTokens(user.id)
