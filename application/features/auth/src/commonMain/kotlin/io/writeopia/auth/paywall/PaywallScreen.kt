@@ -11,12 +11,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +37,7 @@ import io.writeopia.common.utils.icons.WrIcons
 import io.writeopia.designsystem.buttons.WrButton
 import io.writeopia.designsystem.buttons.WrButtonKind
 import io.writeopia.designsystem.buttons.WrTextLink
+import io.writeopia.designsystem.feedback.WrSpinner
 import io.writeopia.designsystem.feedback.WrStatusBanner
 import io.writeopia.designsystem.icons.WrBrandMark
 import io.writeopia.designsystem.layout.WrDivider
@@ -132,6 +139,11 @@ private fun PaywallContent(
     OnboardingScreen(
         modifier = modifier,
         width = PaywallWidth,
+        topEnd = if (state.sellsInStore) {
+            { PaywallHelp(checking = state.checking, enabled = !busy, onCheckAgain = onCheckAgain) }
+        } else {
+            null
+        },
         footerSpacing = WrSpacing.s300,
         footer = {
             if (sells) {
@@ -154,15 +166,18 @@ private fun PaywallContent(
                 )
             }
 
-            WrButton(
-                text = WrStrings.obCheckAgain(),
-                onClick = onCheckAgain,
-                kind = if (sells) WrButtonKind.SECONDARY else WrButtonKind.PRIMARY,
-                fillsWidth = true,
-                enabled = !busy || state.checking,
-                isLoading = state.checking,
-                modifier = Modifier.testTag("Paywall.checkAgain")
-            )
+            // Where the store sells, it is under the "?" in the corner.
+            if (!state.sellsInStore) {
+                WrButton(
+                    text = WrStrings.obCheckAgain(),
+                    onClick = onCheckAgain,
+                    kind = if (sells) WrButtonKind.SECONDARY else WrButtonKind.PRIMARY,
+                    fillsWidth = true,
+                    enabled = !busy || state.checking,
+                    isLoading = state.checking,
+                    modifier = Modifier.testTag("Paywall.checkAgain")
+                )
+            }
 
             WrButton(
                 text = WrStrings.obSignOut(),
@@ -186,6 +201,55 @@ private fun PaywallContent(
             PaywallMessages(state, onCheckAgain)
 
             if (isWeb) NativeAppsAlternative()
+        }
+    }
+}
+
+/**
+ * The "?" in the corner, where the store (Google Play) sells the subscription: its menu holds
+ * "I've subscribed – check again", for who already pays, out of the way of subscribing.
+ */
+@Composable
+private fun PaywallHelp(checking: Boolean, enabled: Boolean, onCheckAgain: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier.size(WrSizes.touchTarget).testTag("Paywall.help")
+        ) {
+            if (checking) {
+                WrSpinner(size = WrSizes.iconMd)
+            } else {
+                Icon(
+                    WrIcons.help,
+                    contentDescription = WrStrings.obHelp(),
+                    tint = WriteopiaTheme.palette.iconPrimary,
+                    modifier = Modifier.size(WrSizes.iconMd)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = WriteopiaTheme.palette.bgRaised
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        WrStrings.obCheckAgain(),
+                        style = WrTypography.labelMedium,
+                        color = WriteopiaTheme.palette.textPrimary
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onCheckAgain()
+                },
+                modifier = Modifier.testTag("Paywall.checkAgain")
+            )
         }
     }
 }

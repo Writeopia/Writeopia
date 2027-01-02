@@ -574,6 +574,7 @@
   <string name="ob_try_again">もう一度試す</string>
   <string name="ob_no_subscription_yet">このアカウントにはまだサブスクリプションがありません。</string>
   <string name="ob_check_again">登録しました – もう一度確認</string>
+  <string name="ob_help">ヘルプ</string>
   <string name="ob_sign_out">サインアウト</string>
   <string name="ob_choose_a_workspace">ワークスペースを選択</string>
   <string name="ob_signed_in_as">%1$s としてサインイン中</string>

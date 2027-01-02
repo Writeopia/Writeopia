@@ -127,6 +127,7 @@ import writeopia.application.core.resources.generated.resources.ob_couldnt_check
 import writeopia.application.core.resources.generated.resources.ob_try_again
 import writeopia.application.core.resources.generated.resources.ob_no_subscription_yet
 import writeopia.application.core.resources.generated.resources.ob_check_again
+import writeopia.application.core.resources.generated.resources.ob_help
 import writeopia.application.core.resources.generated.resources.ob_sign_out
 import writeopia.application.core.resources.generated.resources.ob_choose_a_workspace
 import writeopia.application.core.resources.generated.resources.ob_signed_in_as
@@ -2326,6 +2327,9 @@ object WrStrings {
 
     @Composable
     fun obCheckAgain() = stringResource(Res.string.ob_check_again)
+
+    @Composable
+    fun obHelp() = stringResource(Res.string.ob_help)
 
     @Composable
     fun obSignOut() = stringResource(Res.string.ob_sign_out)

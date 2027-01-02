@@ -574,6 +574,7 @@
   <string name="ob_try_again">Tentar novamente</string>
   <string name="ob_no_subscription_yet">Esta conta ainda não tem uma assinatura.</string>
   <string name="ob_check_again">Já assinei – verificar novamente</string>
+  <string name="ob_help">Ajuda</string>
   <string name="ob_sign_out">Sair</string>
   <string name="ob_choose_a_workspace">Escolha a área de trabalho</string>
   <string name="ob_signed_in_as">Conectado como %1$s</string>

@@ -200,7 +200,7 @@
   <string name="drawing">드로잉</string>
   <string name="new_drawing">새 드로잉</string>
   <string name="login_failed">로그인에 실패했습니다. 로그인 정보를 확인해 주세요.</string>
-  <string name="google_sign_in_unavailable">지금은 이 앱에서 Google 로그인을 사용할 수 없습니다. 이메일과 비밀번호로 로그인해 주세요. Google로 계정을 만든 경우 먼저 \'비밀번호를 잊으셨나요?\'에서 비밀번호를 설정해 주세요.</string>
+  <string name="google_sign_in_unavailable">지금은 이 앱에서 Google 로그인을 사용할 수 없습니다. 이메일과 비밀번호로 로그인해 주세요. Google로 계정을 만든 경우 먼저 '비밀번호를 잊으셨나요?'에서 비밀번호를 설정해 주세요.</string>
   <string name="registration_failed">가입에 실패했습니다. 다시 시도해 주세요.</string>
   <string name="username_taken">이미 사용 중인 사용자 이름입니다</string>
   <string name="register_enter_email">인증 코드를 받을 이메일을 입력하세요</string>
@@ -574,6 +574,7 @@
   <string name="ob_try_again">다시 시도</string>
   <string name="ob_no_subscription_yet">이 계정에는 아직 구독이 없습니다.</string>
   <string name="ob_check_again">구독했어요 – 다시 확인</string>
+  <string name="ob_help">도움말</string>
   <string name="ob_sign_out">로그아웃</string>
   <string name="ob_choose_a_workspace">워크스페이스 선택</string>
   <string name="ob_signed_in_as">%1$s(으)로 로그인됨</string>
