@@ -484,6 +484,7 @@
   <string name="subscription_renews_on">将于 %1$s 续订</string>
   <string name="subscription_ends_on">已取消。高级版有效期至 %1$s</string>
   <string name="subscription_google_play">通过 Google Play 付费</string>
+  <string name="subscription_app_store">通过 App Store 付费</string>
   <string name="subscription_cancel">取消订阅</string>
   <string name="subscription_cancel_title">要取消订阅吗？</string>
   <string name="subscription_cancel_message">订阅将不再续订。高级版保留至 %1$s，之后账户将恢复为免费版。</string>
@@ -500,6 +501,7 @@
   <string name="subscription_no_payments">暂无付款记录。</string>
   <string name="subscription_payments_failed">无法加载付款记录。</string>
   <string name="subscription_google_play_payments">您的 Google Play 付款记录可在 Google Play 中查看。</string>
+  <string name="subscription_app_store_payments">您的 App Store 付款记录可在 App Store 中查看。</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">你可以同时拥有两者，并随时在 设置 › 账户 中切换。</string>
   <string name="ob_space_subtitle_mobile">随时在“设置 › 账户”中切换。</string>
@@ -572,6 +574,7 @@
   <string name="ob_try_again">重试</string>
   <string name="ob_no_subscription_yet">此账户尚未订阅。</string>
   <string name="ob_check_again">我已订阅 – 重新检查</string>
+  <string name="ob_help">帮助</string>
   <string name="ob_sign_out">退出登录</string>
   <string name="ob_choose_a_workspace">选择工作区</string>
   <string name="ob_signed_in_as">已登录为 %1$s</string>

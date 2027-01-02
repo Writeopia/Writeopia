@@ -14,4 +14,6 @@ actual object EnvUtils {
 
     // The native targets are iOS, which has no desktop window buttons.
     actual fun isMacOs(): Boolean = false
+
+    actual fun isLinux(): Boolean = false
 }

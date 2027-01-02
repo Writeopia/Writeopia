@@ -718,12 +718,10 @@ private fun Content(
                 onPresentationOptions = onPresentationOptions,
                 presentationError = chooseNoteViewModel.presentationError.collectAsState().value,
                 onDismissPresentationError = chooseNoteViewModel::clearPresentationError,
-                showAddMenuState = chooseNoteViewModel.showAddMenuState,
                 animatedVisibilityScope = animatedVisibilityScope,
                 sharedTransitionScope = sharedTransitionScope,
                 loadNote = loadNote,
                 selectionListener = selectionListener,
-                hideShowMenu = chooseNoteViewModel::hideAddMenu,
                 folderClick = { id ->
                     val handled = chooseNoteViewModel.handleMenuItemTap(id)
                     if (!handled) {
@@ -734,8 +732,6 @@ private fun Content(
                 moveRequest = chooseNoteViewModel::moveToFolder,
                 onSelection = {},
                 newNote = newNote,
-                newFolder = chooseNoteViewModel::newFolder,
-                newPresentation = newPresentation.takeIf { canCreatePresentation },
                 editFolder = chooseNoteViewModel::editFolder,
                 modifier = Modifier
                     .weight(1F)

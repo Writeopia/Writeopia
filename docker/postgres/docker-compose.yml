@@ -17,5 +17,22 @@ services:
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     restart: unless-stopped
 
+  # The production migrations (backend/db/migrations) on this database, the way the
+  # writeopia-db-migrate job runs them: `docker compose --profile migrate run --rm --build migrate`
+  # (or `... run --rm --build migrate info`; `--build` copies in the V files added since). init.sql already made the V1 schema, so Flyway marks V1
+  # as applied the first time (baselineOnMigrate) and runs the later V files.
+  migrate:
+    profiles: ["migrate"]
+    build: ../../backend/db
+    depends_on:
+      - postgres
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/writeopia
+      FLYWAY_USER: postgres
+      FLYWAY_PASSWORD: postgres
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+      FLYWAY_CONNECT_RETRIES: "10"
+    command: migrate
+
 volumes:
   postgres_data:

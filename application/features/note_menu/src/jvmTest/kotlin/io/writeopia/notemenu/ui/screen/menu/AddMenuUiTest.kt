@@ -2,24 +2,32 @@ package io.writeopia.notemenu.ui.screen.menu
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -70,6 +78,35 @@ class AddMenuUiTest {
                                 newDocument = { chosen += "document" },
                                 newFolder = { chosen += "folder" },
                                 newPresentation = { chosen += "presentation" }.takeIf { withPresentation },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Like the desktop's screen: the card in the corner of the button. */
+    private fun ComposeUiTest.showDesktop(size: State<DpSize> = mutableStateOf(DpSize(900.dp, 600.dp))) {
+        setContent {
+            WriteopiaTheme(darkTheme = false) {
+                Box(Modifier.size(size.value).background(WriteopiaTheme.colorScheme.globalBackground)) {
+                    SharedTransitionLayout(Modifier.fillMaxSize()) {
+                        val state = rememberAddMenuState()
+                        val anchor = AddMenuAnchor(end = 32.dp, bottom = 40.dp)
+                        Box(Modifier.fillMaxSize()) {
+                            AddMenuButton(
+                                state = state,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = anchor.end, bottom = anchor.bottom),
+                            )
+                            AddMenuCard(
+                                state = state,
+                                newDocument = { chosen += "document" },
+                                newFolder = { chosen += "folder" },
+                                newPresentation = { chosen += "presentation" },
+                                anchor = anchor,
                             )
                         }
                     }
@@ -181,6 +218,67 @@ class AddMenuUiTest {
         onNodeWithTag("AddMenu.card").assertDoesNotExist()
         assertNull(barsDim.onTap)
         assertEquals(emptyList(), chosen)
+    }
+
+    @Test
+    fun `on the desktop the button grows into a menu in its corner`() = runComposeUiTest {
+        val size = mutableStateOf(DpSize(900.dp, 600.dp))
+        showDesktop(size)
+        settle()
+        val button = onNodeWithTag("addNote").getUnclippedBoundsInRoot()
+
+        onNodeWithTag("addNote").performClick()
+        settle()
+
+        val card = onNodeWithTag("AddMenu.card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(320f, card.width.value, 1f)
+        assertEquals(button.right.value, card.right.value, 1f)
+        assertEquals(button.bottom.value, card.bottom.value, 1f)
+        onNodeWithTag("addNote").assertDoesNotExist()
+
+        // It stays in the corner when the window is resized while it is open.
+        size.value = DpSize(700.dp, 500.dp)
+        settle()
+        val moved = onNodeWithTag("AddMenu.card").getUnclippedBoundsInRoot()
+        assertEquals(700f - 32f, moved.right.value, 1f)
+        assertEquals(500f - 40f, moved.bottom.value, 1f)
+
+        onNodeWithTag("AddMenu.folder").performClick()
+        settle()
+        assertEquals(listOf("folder"), chosen)
+        onNodeWithTag("AddMenu.card").assertDoesNotExist()
+        onNodeWithTag("addNote").assertIsDisplayed()
+    }
+
+    @Test
+    fun `on the desktop Esc closes it without making anything`() = runComposeUiTest {
+        showDesktop()
+        settle()
+
+        onNodeWithTag("addNote").performClick()
+        settle()
+        onNodeWithTag("AddMenu.card").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        settle()
+
+        onNodeWithTag("AddMenu.card").assertDoesNotExist()
+        onNodeWithTag("addNote").assertIsDisplayed()
+        assertEquals(emptyList(), chosen)
+    }
+
+    @Test
+    fun desktopFramesForScreenshots() = runComposeUiTest {
+        if (System.getProperty("wr.screenshots") == null) return@runComposeUiTest
+        showDesktop()
+        settle()
+        screenshot("desktop-0")
+        mainClock.autoAdvance = false
+        onNodeWithTag("addNote").performClick()
+        listOf(48L, 110L, 600L).fold(0L) { at, t ->
+            mainClock.advanceTimeBy(t - at)
+            screenshot("desktop-$t")
+            t
+        }
     }
 
     @Test

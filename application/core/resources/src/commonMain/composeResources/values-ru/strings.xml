@@ -484,6 +484,7 @@
   <string name="subscription_renews_on">Продлится %1$s</string>
   <string name="subscription_ends_on">Отменена. Premium до %1$s</string>
   <string name="subscription_google_play">Оплачена через Google Play</string>
+  <string name="subscription_app_store">Оплачена через App Store</string>
   <string name="subscription_cancel">Отменить подписку</string>
   <string name="subscription_cancel_title">Отменить подписку?</string>
   <string name="subscription_cancel_message">Она больше не будет продлеваться. Premium сохранится до %1$s, затем аккаунт станет бесплатным.</string>
@@ -500,6 +501,7 @@
   <string name="subscription_no_payments">Платежей пока нет.</string>
   <string name="subscription_payments_failed">Не удалось загрузить платежи.</string>
   <string name="subscription_google_play_payments">Ваши платежи Google Play показаны в Google Play.</string>
+  <string name="subscription_app_store_payments">Ваши платежи App Store показаны в App Store.</string>
   <!-- Onboarding, as the native apps (translations from their catalogue) -->
   <string name="ob_space_subtitle_desktop">Можно пользоваться обоими и переключаться в Настройки › Аккаунт.</string>
   <string name="ob_space_subtitle_mobile">Переключайтесь в любой момент в Настройки › Аккаунт.</string>
@@ -572,6 +574,7 @@
   <string name="ob_try_again">Повторить</string>
   <string name="ob_no_subscription_yet">У этого аккаунта пока нет подписки.</string>
   <string name="ob_check_again">Я оформил подписку – проверить снова</string>
+  <string name="ob_help">Помощь</string>
   <string name="ob_sign_out">Выйти</string>
   <string name="ob_choose_a_workspace">Выберите рабочее пространство</string>
   <string name="ob_signed_in_as">Вы вошли как %1$s</string>

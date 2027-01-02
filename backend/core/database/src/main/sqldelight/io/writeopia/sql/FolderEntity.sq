@@ -22,6 +22,9 @@ CREATE TABLE folder_entity (
   deleted_at BIGINT
 );
 
+CREATE INDEX idx_folder_workspace_id ON folder_entity(workspace_id);
+CREATE INDEX idx_folder_parent_id ON folder_entity(parent_id);
+
 query:
 SELECT *
 FROM folder_entity
